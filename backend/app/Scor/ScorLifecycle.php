@@ -146,9 +146,11 @@ final class ScorLifecycle
         $missing = [];
         $event = DB::table('event')->where('id', $eventId)->first();
         $eventName = (string) ($event->name ?? 'Veranstaltung');
+        $live = ScorMailRoute::production();
         foreach (DB::table('team')->where('event', $eventId)->get() as $team) {
             $emails = $this->coachEmails($eventId, (int) $team->id);
-            if ($emails === []) {
+            $deliverTo = ScorMailRoute::recipients($emails);
+            if ($deliverTo === []) {
                 $missing[] = trim($team->team_number_hot.' '.$team->name);
                 continue;
             }
@@ -157,8 +159,8 @@ final class ScorLifecycle
             } catch (\RuntimeException $e) {
                 throw new ScorAccessException($e->getMessage(), 503);
             }
-            $message = Mail::to($emails);
-            if (is_string($user->email) && $user->email !== '') {
+            $message = Mail::to($deliverTo);
+            if ($live && is_string($user->email) && $user->email !== '') {
                 $message->cc($user->email);
             }
             $message->send(new ScorJuryResultMail(
