@@ -2,6 +2,7 @@
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
 import PageTabs from '@hands-on/glass/page-tabs'
+import GlassBack from '@hands-on/glass/back'
 
 const props = defineProps<{eventId: string | number, payload?: any, title?: string, embedded?: boolean}>()
 const emit = defineEmits<{exit: []}>()
@@ -17,14 +18,12 @@ const categoryLabels: Record<string, string> = {
 }
 
 const tabs = computed(() => [
-  ...(props.embedded ? [{id: 'back', label: 'Zurück', icon: 'bi-chevron-left'}] : []),
   {id: 'gesamt', label: 'Gesamtergebnis'},
   {id: 'spiel', label: 'Spiel'},
 ])
 
 function selectTab(id: string | number) {
-  if (id === 'back') emit('exit')
-  else tab.value = id as 'gesamt' | 'spiel'
+  tab.value = id as 'gesamt' | 'spiel'
 }
 
 const awards = computed(() => results.value?.awards || null)
@@ -73,6 +72,7 @@ function formatPoints(value: number | null) {
 <template>
   <div class="scor-public" :class="{'is-embedded': embedded}">
     <header class="glass-card liquid-surface-inner scor-public__head">
+      <GlassBack v-if="embedded" label="Zurück" @click="emit('exit')"/>
       <div>
         <p class="scor-public__kicker">Ergebnisse</p>
         <h1>{{ title || results?.event?.name || 'Ergebnisse' }}</h1>
@@ -218,8 +218,8 @@ function formatPoints(value: number | null) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  justify-content: flex-start;
+  gap: 0.75rem 1rem;
 }
 
 .scor-public__head h1 {
