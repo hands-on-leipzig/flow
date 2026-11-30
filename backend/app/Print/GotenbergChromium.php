@@ -70,13 +70,29 @@ HTML;
      */
     public function convertHtml(string $html): string
     {
+        return $this->convertDocument($html, [
+            'paperWidth' => '8.27',
+            'paperHeight' => '11.7',
+            'printBackground' => 'true',
+        ]);
+    }
+
+    /**
+     * A4 document with room for a header row and the printed sheet.
+     */
+    public function convertDocument(string $html, array $options = []): string
+    {
         return $this->postConvert(
             '/forms/chromium/convert/html',
-            [
+            array_merge([
                 'paperWidth' => '8.27',
                 'paperHeight' => '11.7',
+                'marginTop' => '0.4',
+                'marginBottom' => '0.4',
+                'marginLeft' => '0.45',
+                'marginRight' => '0.45',
                 'printBackground' => 'true',
-            ],
+            ], $options),
             [
                 'name' => 'files',
                 'contents' => $html,

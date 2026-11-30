@@ -5,7 +5,6 @@ namespace App\Scor;
 use App\Http\Controllers\Api\DrahtController;
 use App\Mail\ScorJuryResultMail;
 use App\Models\User;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -153,7 +152,11 @@ final class ScorLifecycle
                 $missing[] = trim($team->team_number_hot.' '.$team->name);
                 continue;
             }
-            $pdf = Pdf::loadHTML($this->pdfHtml($eventName, $team))->output();
+            try {
+                $pdf = app(JuryResultPdf::class)->forTeam($eventId, $team, $eventName);
+            } catch (\RuntimeException $e) {
+                throw new ScorAccessException($e->getMessage(), 503);
+            }
             $message = Mail::to($emails);
             if (is_string($user->email) && $user->email !== '') {
                 $message->cc($user->email);
@@ -304,27 +307,6 @@ final class ScorLifecycle
         }
 
         return array_values(array_unique($emails));
-    }
-
-    private function pdfHtml(string $eventName, object $team): string
-    {
-        $sheet = Schema::hasTable('scor_sheet')
-            ? DB::table('scor_sheet')->where('event', $team->event)->where('kind', 'jury')->where('team', $team->id)->where('match', 0)->first()
-            : null;
-        $answers = [];
-        if ($sheet && $sheet->answers) {
-            $decoded = json_decode((string) $sheet->answers, true);
-            $answers = is_array($decoded) ? ($decoded['texts'] ?? []) : [];
-        }
-        $lines = '';
-        foreach ($answers as $text) {
-            $lines .= '<p>'.e((string) $text).'</p>';
-        }
-        $points = (int) ($sheet->points ?? 0);
-        $core = (int) ($sheet->core_points ?? 0);
-
-        return '<h1>'.e($eventName).'</h1><h2>'.e(trim($team->team_number_hot.' '.$team->name)).'</h2>'
-            .'<p>Jury: '.$points.' Punkte, davon Grundwerte '.$core.'.</p>'.$lines;
     }
 
     private function defaultMail(): string
