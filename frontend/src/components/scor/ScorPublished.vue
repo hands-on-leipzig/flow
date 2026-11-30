@@ -2,6 +2,8 @@
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
 import PageTabs from '@hands-on/glass/page-tabs'
+import GlassBack from '@hands-on/glass/back'
+import {scorPublishedPreview} from './scorPublishedPreview'
 
 const props = defineProps<{eventId: string | number, payload?: any, title?: string, embedded?: boolean}>()
 const emit = defineEmits<{exit: []}>()
@@ -12,27 +14,32 @@ const tab = ref<'gesamt' | 'spiel'>('gesamt')
 const placeNumbers: Record<string, string> = {champion: '1', silver: '2', bronze: '3'}
 const categoryLabels: Record<string, string> = {
   research: 'Projekt',
-  robotdesign: 'Technisches Design',
+  robotdesign: 'Design',
   core_values: 'Grundwerte',
 }
-
+const categoryIcon: Record<string, string> = {
+  spiel: 'bi-robot',
+  research: 'bi-lightbulb',
+  robotdesign: 'bi-cpu',
+  core_values: 'bi-people',
+}
+const categoryOrder = ['research', 'robotdesign', 'core_values']
 const tabs = computed(() => [
-  ...(props.embedded ? [{id: 'back', label: 'Zurück', icon: 'bi-chevron-left'}] : []),
   {id: 'gesamt', label: 'Gesamtergebnis'},
   {id: 'spiel', label: 'Spiel'},
 ])
 
 function selectTab(id: string | number) {
-  if (id === 'back') emit('exit')
-  else tab.value = id as 'gesamt' | 'spiel'
+  tab.value = id as 'gesamt' | 'spiel'
 }
 
 const awards = computed(() => results.value?.awards || null)
 const coachingTeams = computed(() => {
   const value = awards.value?.coaching
   if (!value) return []
-  return Array.isArray(value) ? value : [value]
+  return byTeamNumber(Array.isArray(value) ? value : [value])
 })
+const gamePlaces = computed(() => [...(awards.value?.game || [])].sort((a: any, b: any) => a.place - b.place))
 const game = computed(() => results.value?.game || {rounds: [], teams: []})
 
 const roundBest = computed(() => {
@@ -45,8 +52,58 @@ const roundBest = computed(() => {
   return best
 })
 
+function byTeamNumber(teams: any[]) {
+  return [...teams].sort((a, b) => Number(a?.number) - Number(b?.number))
+}
+
+function bandTeams(category: any) {
+  const nominees = Array.isArray(category?.nominees) ? [...category.nominees] : []
+  const winner = category?.winner
+  const teams = !winner || nominees.some((team: any) => team?.number === winner.number)
+    ? nominees
+    : [winner, ...nominees]
+  return byTeamNumber(teams)
+}
+
+function isAwardWinner(category: any, team: any) {
+  return !!category?.winner && category.winner.number === team?.number
+}
+
+const prizeColumns = computed(() => {
+  const columns = []
+  if (gamePlaces.value.length) {
+    const [winner, ...rest] = gamePlaces.value
+    columns.push({
+      id: 'spiel',
+      title: 'Spiel',
+      icon: categoryIcon.spiel,
+      winner,
+      nominees: rest,
+      chip: (team: any) => `${team.place}. Platz`,
+    })
+  }
+  const categories = awards.value?.categories || []
+  const ordered = [...categories].sort((a: any, b: any) => categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category))
+  for (const category of ordered) {
+    const winner = category.winner
+    columns.push({
+      id: category.category,
+      title: categoryLabels[category.category] || category.category,
+      icon: categoryIcon[category.category] || 'bi-award',
+      winner,
+      nominees: byTeamNumber(bandTeams(category).filter((team: any) => !isAwardWinner(category, team))),
+      chip: () => 'Nominiert',
+    })
+  }
+  return columns.filter((column) => column.winner || column.nominees.length)
+})
+
 onMounted(async () => {
   if (results.value) return
+  if (String(props.eventId) === 'entwurf') {
+    results.value = scorPublishedPreview()
+    return
+  }
   try {
     const {data} = await axios.get(`/scor/public/results/${props.eventId}`)
     results.value = data
@@ -71,8 +128,9 @@ function formatPoints(value: number | null) {
 </script>
 
 <template>
-  <div class="scor-public" :class="{'is-embedded': embedded}">
+  <div class="scor-public liquid-surface-scope" :class="{'is-embedded': embedded}">
     <header class="glass-card liquid-surface-inner scor-public__head">
+      <GlassBack v-if="embedded" label="Zurück" @click="emit('exit')"/>
       <div>
         <p class="scor-public__kicker">Ergebnisse</p>
         <h1>{{ title || results?.event?.name || 'Ergebnisse' }}</h1>
@@ -92,8 +150,8 @@ function formatPoints(value: number | null) {
 
     <template v-else>
 
-      <section v-if="tab === 'gesamt'" class="glass-card liquid-surface-inner scor-public__section" role="tabpanel">
-        <h2>Pokale</h2>
+      <section v-if="tab === 'gesamt'" class="scor-public__gesamt" role="tabpanel">
+        <div class="glass-card liquid-surface-inner scor-public__section">
         <div v-if="awards.podium.length" class="scor-podium">
           <h3 class="scor-podium__title">Champion</h3>
           <ol class="scor-podium__stage">
@@ -110,49 +168,52 @@ function formatPoints(value: number | null) {
             </li>
           </ol>
         </div>
-
-        <div class="scor-public__categories">
-          <article v-for="category in awards.categories" :key="category.category" class="scor-public__category">
-            <h3>{{ categoryLabels[category.category] || category.category }}</h3>
-            <p class="scor-public__label">Nominiert</p>
-            <ul v-if="category.nominees.length">
-              <li v-for="team in category.nominees" :key="team.number">
-                <i class="bi bi-star-fill" aria-hidden="true"/>
-                <span>{{ teamLine(team) }}</span>
-              </li>
-            </ul>
-            <p v-else class="scor-public__muted">Keine Nominierung.</p>
-            <template v-if="category.winner">
-              <p class="scor-public__label scor-public__label--award">Pokal</p>
-              <p class="scor-public__winner">
-                <i class="bi bi-trophy-fill" aria-hidden="true"/>
-                <span>{{ teamLine(category.winner) }}</span>
-              </p>
-            </template>
-          </article>
-
-          <article v-if="coachingTeams.length" class="scor-public__category">
-            <h3>Coaching</h3>
-            <p class="scor-public__label scor-public__label--award">Pokal</p>
-            <ul class="scor-public__coaching">
-              <li v-for="team in coachingTeams" :key="team.number">
-                <i class="bi bi-trophy-fill" aria-hidden="true"/>
-                <span>{{ teamLine(team) }}</span>
-              </li>
-            </ul>
-          </article>
-
-          <article v-if="awards.game.length" class="scor-public__category scor-public__category--wide">
-            <h3>Spiel</h3>
-            <p class="scor-public__label scor-public__label--award">Pokal</p>
-            <ol class="scor-public__places">
-              <li v-for="team in awards.game" :key="team.number">
-                <span class="scor-public__place">{{ team.place }}</span>
-                <span>{{ teamLine(team) }}</span>
-              </li>
-            </ol>
-          </article>
         </div>
+
+        <section class="scor-prizes" aria-label="Spiel, Projekt, Design, Grundwerte">
+          <div class="scor-prizes__grid">
+            <article v-for="column in prizeColumns" :key="column.id" class="scor-prize glass-card liquid-surface-inner">
+              <i class="bi scor-prize__icon" :class="column.icon" aria-hidden="true"/>
+              <h3>{{ column.title }}</h3>
+              <div v-if="column.winner" class="scor-prize__winner">
+                <span class="scor-prize__seal">
+                  <i class="bi bi-trophy-fill" aria-hidden="true"/>
+                  <span>Pokal</span>
+                </span>
+                <span class="scor-prize__who">
+                  <strong>{{ column.winner.name }}</strong>
+                  <span>{{ column.winner.number }}</span>
+                </span>
+              </div>
+              <ul v-if="column.nominees.length">
+                <li v-for="team in column.nominees" :key="team.number">
+                  <span class="scor-prize__who">
+                    <strong>{{ team.name }}</strong>
+                    <span>{{ team.number }}</span>
+                  </span>
+                  <span class="scor-prize__chip">{{ column.chip(team) }}</span>
+                </li>
+              </ul>
+              <p v-else-if="!column.winner" class="scor-prize__blurb">Keine Nominierung.</p>
+            </article>
+          </div>
+
+          <article v-if="coachingTeams.length" class="scor-special glass-card liquid-surface-inner">
+            <h2>Coaching</h2>
+            <ul>
+              <li v-for="team in coachingTeams" :key="team.number">
+                <span class="scor-prize__seal">
+                  <i class="bi bi-trophy-fill" aria-hidden="true"/>
+                  <span>Pokal</span>
+                </span>
+                <span class="scor-prize__who">
+                  <strong>{{ team.name }}</strong>
+                  <span>{{ team.number }}</span>
+                </span>
+              </li>
+            </ul>
+          </article>
+        </section>
       </section>
 
       <section v-else class="glass-card liquid-surface-inner scor-public__section" role="tabpanel">
@@ -218,8 +279,8 @@ function formatPoints(value: number | null) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  justify-content: flex-start;
+  gap: 0.75rem 1rem;
 }
 
 .scor-public__head h1 {
@@ -252,6 +313,188 @@ function formatPoints(value: number | null) {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 800;
+}
+
+.scor-public__gesamt {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.scor-prizes {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.scor-special h2 {
+  margin: 0;
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.scor-prizes__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.scor-prize {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 1rem 0.9rem 0.85rem;
+}
+
+.scor-prize__icon {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-accent);
+  font-size: 1rem;
+}
+
+.scor-prize h3 {
+  margin: 0.35rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.scor-prize__blurb {
+  margin: 0 0 0.45rem;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.scor-prize__winner,
+.scor-special li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.35rem;
+  padding: 0.7rem;
+  border-radius: 0.9rem;
+  background: linear-gradient(180deg, #f7d461, #e0b33a);
+  color: #4a3600;
+}
+
+.scor-prize__seal {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.05rem;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #fff 42%, #f7d461);
+  color: #4a3600;
+}
+
+.scor-prize__seal .bi {
+  font-size: 1rem;
+}
+
+.scor-prize__seal span {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.scor-prize__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.scor-prize__who strong {
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.scor-prize__who span {
+  color: color-mix(in srgb, currentColor 68%, transparent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.scor-prize ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scor-prize li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.scor-prize li .scor-prize__who strong {
+  font-size: 0.92rem;
+}
+
+.scor-prize li .scor-prize__who span {
+  color: var(--color-text-muted);
+}
+
+.scor-prize__chip {
+  flex: none;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.scor-special {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 0.9fr);
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.2rem 1.3rem;
+}
+
+.scor-special ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scor-special li {
+  margin: 0;
+}
+
+@media (max-width: 980px) {
+  .scor-prizes__grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .scor-prizes__grid,
+  .scor-special {
+    grid-template-columns: 1fr;
+  }
 }
 
 .scor-podium {
@@ -387,106 +630,6 @@ function formatPoints(value: number | null) {
 
 .is-bronze .scor-podium__team .bi {
   color: #b5602a;
-}
-
-.scor-public__label {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.scor-public__label--award {
-  margin-top: 0.85rem;
-}
-
-.scor-public__categories {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 1rem;
-  width: 100%;
-}
-
-.scor-public__category--wide {
-  grid-column: 1 / -1;
-}
-
-.scor-public__category {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-
-.scor-public__category h3 {
-  margin: 0 0 0.3rem;
-  font-size: 1.3rem;
-  font-weight: 800;
-}
-
-.scor-public__category ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.scor-public__category li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 1.1rem;
-}
-
-.scor-public__category li .bi {
-  color: #b45309;
-}
-
-.scor-public__coaching {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.scor-public__coaching li {
-  padding: 0.65rem 0.8rem;
-  border-radius: 0.8rem;
-  background: color-mix(in srgb, #146c36 10%, transparent);
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.scor-public__category .scor-public__coaching .bi {
-  color: #146c36;
-}
-
-.scor-public__winner {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 0;
-  padding: 0.65rem 0.8rem;
-  border-radius: 0.8rem;
-  background: color-mix(in srgb, #146c36 10%, transparent);
-  font-size: 1.25rem;
-  line-height: 1.25;
-}
-
-.scor-public__winner span {
-  font-weight: 800;
-}
-
-.scor-public__winner .bi {
-  flex: none;
-  font-size: 1.55rem;
-  color: #146c36;
 }
 
 .scor-public__places {
