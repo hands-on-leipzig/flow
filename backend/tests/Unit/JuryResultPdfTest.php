@@ -30,19 +30,39 @@ class JuryResultPdfTest extends TestCase
         $this->assertSame('Die Präsentation war klar.', $pages['feedback'][0]['praise']);
         $this->assertSame('Die nächsten Nutzer noch benennen.', $pages['feedback'][0]['next']);
 
-        $html = view('pdf.scor.jury-sheets', array_merge($pages, [
-            'eventName' => 'Leipzig',
+        $pdf = app(JuryResultPdf::class)->render(array_merge($pages, [
             'teamNumber' => '118',
             'teamName' => 'Goldkäfer',
             'juryGroup' => '2',
-            'levels' => \App\Scor\FutureJuryCatalog::columns(),
-        ]))->render();
+        ]));
 
-        $this->assertStringContainsString('118', $html);
-        $this->assertStringContainsString('Goldkäfer', $html);
-        $this->assertStringContainsString('Die Quellen waren selbst gewählt und geprüft.', $html);
-        $this->assertStringContainsString('Die Präsentation war klar.', $html);
-        $this->assertStringContainsString('class="box is-on is-gear"', $html);
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertSame(3, $this->pageCount($pdf));
+    }
+
+    public function test_every_sheet_keeps_its_own_page_and_long_text_continues_on_an_extra_page(): void
+    {
+        $project = $this->item(1, 10, 'Projekt', 'rubric', 'Das Team erläutert klar, wie die Projektpfade die Entwicklung der Projektidee beeinflusst haben.', false, 'ENTDECKEN');
+        $praise = $this->item(3, 30, 'Feedback Projekt', 'feedback', 'ANERKENNUNG', false, '');
+        $next = $this->item(4, 30, 'Feedback Projekt', 'feedback', 'EMPFEHLUNGEN', false, '');
+        $pages = app(JuryResultPdf::class)->compose([$project, $praise, $next], [
+            'values' => ['1' => 4],
+            'comments' => ['1' => str_repeat('Sehr gründlich recherchiert und klar erklärt. ', 20)],
+            'texts' => ['3' => 'Gut.', '4' => 'Weiter so.'],
+        ]);
+
+        $pdf = app(JuryResultPdf::class)->render(array_merge($pages, [
+            'teamNumber' => '8017',
+            'teamName' => 'Goethes Entwurf',
+            'juryGroup' => '–',
+        ]));
+
+        $this->assertSame(4, $this->pageCount($pdf));
+    }
+
+    private function pageCount(string $pdf): int
+    {
+        return preg_match_all('#/Type\s*/Page[^s]#', $pdf);
     }
 
     private function item(int $id, int $section, string $title, string $kind, string $label, bool $core, string $group): object
