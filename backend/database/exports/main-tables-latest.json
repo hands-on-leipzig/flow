@@ -7378,7 +7378,7 @@
             "key": "teams_discrepancy",
             "kind": "red_dot",
             "condition_key": "teams_discrepancy",
-            "help_screen": 3,
+            "help_screen": 2,
             "title": null,
             "body": "Die Daten f\u00fcr {program} in FLOW weichen von denen der Anmeldung ab..",
             "sort_order": 1,
