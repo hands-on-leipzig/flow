@@ -506,6 +506,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/events/{eventId}/mock-data', [ScorController::class, 'mockData']);
         Route::post('/events/{eventId}/reopen', [ScorController::class, 'reopenEvent']);
         Route::post('/events/{eventId}/coach-mail', [ScorController::class, 'sendResults']);
+        Route::get('/events/{eventId}/jury-pdfs', [ScorController::class, 'juryPdfs']);
         Route::get('/events/{eventId}/matches/{match}/teams/{team}', [ScorController::class, 'referee']);
         Route::put('/events/{eventId}/matches/{match}/teams/{team}', [ScorController::class, 'saveReferee']);
         Route::post('/events/{eventId}/matches/{match}/teams/{team}/confirm', [ScorController::class, 'confirmReferee']);

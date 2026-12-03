@@ -430,6 +430,47 @@ class ScorSheetServiceTest extends TestCase
         $this->assertSame(0, DB::table('scor_sheet')->count());
     }
 
+    public function test_event_admin_downloads_one_jury_pdf_per_future_team_before_and_after_release(): void
+    {
+        Schema::create('scor_event', function (Blueprint $table) {
+            $table->unsignedInteger('event')->primary();
+            $table->timestamp('closed_at')->nullable();
+            $table->timestamp('released_at')->nullable();
+            $table->timestamp('playground_reset_at')->nullable();
+            $table->text('mail_body')->nullable();
+        });
+        DB::table('team')->insert([
+            'id' => 3, 'name' => 'Explore', 'event' => 1, 'first_program' => FirstProgram::EXPLORE->value, 'team_number_hot' => 103,
+        ]);
+
+        $names = function (): array {
+            $file = $this->sheets->juryArchive($this->user(), 1);
+            $this->assertSame('Jurybewertungen_Future_Cup.zip', $file['filename']);
+            $path = tempnam(sys_get_temp_dir(), 'scor-test-');
+            file_put_contents($path, $file['content']);
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($path) === true);
+            $names = [];
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $names[] = $zip->getNameIndex($i);
+                $this->assertStringStartsWith('%PDF', (string) $zip->getFromIndex($i));
+            }
+            $zip->close();
+            unlink($path);
+
+            return $names;
+        };
+
+        $this->assertSame(['Jurybewertung_101_Alpha.pdf', 'Jurybewertung_102_Beta.pdf'], $names());
+
+        DB::table('scor_event')->insert(['event' => 1, 'closed_at' => now(), 'released_at' => now()]);
+        $this->assertCount(2, $names());
+
+        DB::table('event_user_access')->where('user', 1)->update(['can_scor_admin' => false]);
+        $this->expectException(\App\Scor\ScorAccessException::class);
+        $this->sheets->juryArchive($this->user(), 1);
+    }
+
     public function test_noteworthy_teams_can_be_sent_on_stage_only_up_to_the_flow_count(): void
     {
         Schema::create('scor_noteworthy', function (Blueprint $table) {

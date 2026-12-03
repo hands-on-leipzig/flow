@@ -345,6 +345,16 @@ final class ScorSheetService
     }
 
     /**
+     * @return array{filename: string, content: string}
+     */
+    public function juryArchive(User $user, int $eventId): array
+    {
+        $this->requireEvent($user, $eventId);
+
+        return (new ScorLifecycle())->juryArchive($user, $eventId);
+    }
+
+    /**
      * @param  array<string, mixed>  $input
      */
     public function tagNoteworthy(User $user, int $eventId, int $teamId, bool $on): array
