@@ -10,6 +10,10 @@ const awardError = ref('')
 const awardBusy = ref(false)
 const resetOpen = ref(false)
 const reopenOpen = ref(false)
+const mailOpen = ref(false)
+const mailBusy = ref(false)
+const pdfBusy = ref(false)
+const sheetNotice = ref('')
 const trophies = ref<{team: number, category: string}[]>([])
 const nominations = ref<{team: number, category: string}[]>([])
 const coachingTeams = ref<number[]>([])
@@ -657,6 +661,55 @@ function toggleMark(rows: {team: number, category: string}[], team: number, cate
   else rows.push({team, category})
 }
 
+async function downloadJuryPdfs() {
+  if (pdfBusy.value) return
+  pdfBusy.value = true
+  sheetNotice.value = ''
+  try {
+    const response = await axios.get(`/scor/events/${props.results.event.id}/jury-pdfs`, {responseType: 'blob'})
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = response.headers['x-filename'] || 'Jurybewertungen.zip'
+    link.click()
+    window.URL.revokeObjectURL(url)
+  } catch (e: any) {
+    sheetNotice.value = await blobError(e, 'Herunterladen fehlgeschlagen.')
+  } finally {
+    pdfBusy.value = false
+  }
+}
+
+async function blobError(e: any, fallback: string) {
+  const data = e?.response?.data
+  if (data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text())?.error || fallback
+    } catch {
+      return fallback
+    }
+  }
+  return data?.error || fallback
+}
+
+async function confirmMail() {
+  mailOpen.value = false
+  if (mailBusy.value) return
+  mailBusy.value = true
+  sheetNotice.value = ''
+  try {
+    const {data} = await axios.post(`/scor/events/${props.results.event.id}/coach-mail`)
+    sheetNotice.value = data.sent
+        ? `${data.sent} ${data.sent === 1 ? 'Mail' : 'Mails'} gesendet.`
+        : 'Keine Coach-Adresse gefunden.'
+    if (data.missing?.length) sheetNotice.value += ' Ohne Adresse: '+data.missing.join(', ')
+  } catch (e: any) {
+    sheetNotice.value = e?.response?.data?.error || 'Mail fehlgeschlagen.'
+  } finally {
+    mailBusy.value = false
+  }
+}
+
 async function closeEvent() {
   window.clearTimeout(awardSaveTimer)
   if (awardSave) {
@@ -963,6 +1016,38 @@ function formatPoints(value: number) {
       <p class="scor-results__note">
         Platz und Punkte aus dem Jury-Bogen. Gleiche Punktzahl, gleicher Platz.
       </p>
+      <div v-if="results.can_edit_awards && results.lifecycle" class="scor-jury-pdfs">
+        <p class="scor-results__note">
+          Die ausgefüllten Bewertungsbögen als PDF, eins pro Team.
+          <template v-if="!results.lifecycle.released">An die Coaches gehen sie erst, wenn die Ergebnisse veröffentlicht sind.</template>
+        </p>
+        <div class="scor-award-actions">
+          <button type="button" class="glass-btn-secondary scor-reset" :disabled="pdfBusy" @click="downloadJuryPdfs">
+            <i class="bi bi-download" aria-hidden="true"/>
+            {{ pdfBusy ? 'PDFs werden erzeugt…' : 'PDFs herunterladen' }}
+          </button>
+          <button
+              type="button"
+              class="glass-btn-secondary scor-reset"
+              :disabled="!results.lifecycle.released || mailBusy"
+              @click="mailOpen = true"
+          >
+            <i class="bi bi-envelope" aria-hidden="true"/>
+            {{ mailBusy ? 'Mails werden gesendet…' : 'An Coaches senden' }}
+          </button>
+        </div>
+        <p v-if="sheetNotice" class="scor-results__note" role="status">{{ sheetNotice }}</p>
+      </div>
+      <div v-if="mailOpen" class="scor-publish" role="dialog" aria-modal="true" aria-labelledby="scor-mail-title">
+        <div class="scor-publish__card">
+          <h2 id="scor-mail-title">Bewertungsbögen an Coaches</h2>
+          <p>Die Mails gehen sofort raus. Jedes Team mit einer Coach-Adresse bekommt sein ausgefülltes PDF.</p>
+          <div class="scor-publish__actions">
+            <button type="button" class="glass-btn-secondary" @click="mailOpen = false">Abbrechen</button>
+            <button type="button" class="glass-btn-accent" @click="confirmMail">Mails senden</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section v-else class="scor-results__block">
@@ -1425,6 +1510,20 @@ span.scor-mark {
 .scor-award-actions .scor-finalize {
   flex: 1 1 auto;
   width: auto;
+}
+
+.scor-jury-pdfs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.scor-jury-pdfs .scor-results__note {
+  margin: 0;
+}
+
+.scor-jury-pdfs .scor-award-actions {
+  flex-wrap: wrap;
 }
 
 .scor-reset {
