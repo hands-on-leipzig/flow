@@ -334,7 +334,7 @@ const showTeamDataEntrySection = computed(() =>
   !!scheduleInfo.value && !!teamDataEntry.value?.enabled
 )
 
-function entryUrl(app) {
+function appUrl(app, path) {
   const host = window.location.hostname
   const tier = host.startsWith('dev.') || host === 'localhost' || host === '127.0.0.1'
     ? 'dev.'
@@ -342,8 +342,22 @@ function entryUrl(app) {
       ? 'test.'
       : ''
   const slug = encodeURIComponent(String(route.params.slug ?? ''))
-  return `https://${tier}${app}.hands-on-technology.org/eintragen/${slug}`
+  return `https://${tier}${app}.hands-on-technology.org/${path}/${slug}`
 }
+
+function entryUrl(app) {
+  return appUrl(app, 'eintragen')
+}
+
+/** HERO page that opens the inquiry to the RP; with a role, for that role right away. */
+function helperApplyUrl(role = '') {
+  const url = appUrl('hero', 'mithelfen')
+  return role ? `${url}?rolle=${encodeURIComponent(role)}` : url
+}
+
+const helperSearchHasOpenRoles = computed(() =>
+  (helperSearch.value?.scopes ?? []).some((scope) => (scope?.roles ?? []).length > 0)
+)
 
 const helperSearchPrimaryScopes = computed(() => {
   const scopes = helperSearch.value?.scopes
@@ -690,9 +704,15 @@ onMounted(async () => {
                   :key="`${scope.key}-${index}`"
                   class="pe-lane-item"
               >
-                <span class="pe-lane-item__body">
+                <a
+                    class="pe-lane-item__body pe-helper-role"
+                    :href="helperApplyUrl(role)"
+                    target="_top"
+                    :title="`Als ${role} melden`"
+                >
                   <span class="pe-lane-item__label">{{ role }}</span>
-                </span>
+                  <i class="bi bi-arrow-right-short pe-helper-role__arrow" aria-hidden="true"/>
+                </a>
               </li>
             </ol>
             <p v-else class="pe-muted pe-helper-scope-empty">komplett</p>
@@ -728,20 +748,30 @@ onMounted(async () => {
                   :key="`${scope.key}-${index}`"
                   class="pe-lane-item"
               >
-                <span class="pe-lane-item__body">
+                <a
+                    class="pe-lane-item__body pe-helper-role"
+                    :href="helperApplyUrl(role)"
+                    target="_top"
+                    :title="`Als ${role} melden`"
+                >
                   <span class="pe-lane-item__label">{{ role }}</span>
-                </span>
+                  <i class="bi bi-arrow-right-short pe-helper-role__arrow" aria-hidden="true"/>
+                </a>
               </li>
             </ol>
             <p v-else class="pe-muted pe-helper-scope-empty">komplett</p>
           </article>
         </div>
 
+        <div v-if="helperSearchHasOpenRoles" class="pe-helper-actions">
+          <a class="glass-btn-accent pe-entry-link" :href="helperApplyUrl()" target="_top">Als Helfer:in melden</a>
+          <span class="pe-muted">Rolle anklicken oder hier melden – die Anfrage geht über HERO an den Regionalpartner.</span>
+        </div>
         <a
             v-if="helperInquiryMailto"
             class="pe-helper-cta"
             :href="helperInquiryMailto"
-        >Bei Interesse bitte per E-Mail melden.</a>
+        >{{ helperSearchHasOpenRoles ? 'Fragen? Gerne per E-Mail.' : 'Bei Interesse bitte per E-Mail melden.' }}</a>
       </section>
 
       <!-- Teams -->
@@ -1334,6 +1364,43 @@ onMounted(async () => {
 .pe-helper-scope-empty {
   margin: 0;
   font-size: 0.9rem;
+}
+
+.pe-helper-role {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 0.5rem;
+}
+
+.pe-helper-role__arrow {
+  flex: none;
+  font-size: 1.25rem;
+  color: var(--pe-program, var(--color-accent));
+  opacity: 0.55;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.pe-helper-role:hover .pe-lane-item__label {
+  color: var(--color-accent);
+}
+
+.pe-helper-role:hover .pe-helper-role__arrow,
+.pe-helper-role:focus-visible .pe-helper-role__arrow {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.pe-helper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
 }
 
 .pe-helper-cta {
