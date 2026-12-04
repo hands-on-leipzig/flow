@@ -306,6 +306,38 @@ class TeamPlayersApiTest extends TestCase
         });
     }
 
+    public function test_participant_deadline_must_be_before_event_day(): void
+    {
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/team-data-deadline' => Http::response([
+                'deadline' => '2026-11-13', 'previous' => '2026-11-13', 'changed' => false, 'coaches' => [],
+            ]),
+        ]);
+
+        foreach (['2026-11-14', '2026-11-15'] as $tooLate) {
+            try {
+                app(EventTeamDataController::class)->updateDeadline(
+                    Request::create('/', 'PUT', ['deadline' => $tooLate]),
+                    Event::findOrFail(1),
+                );
+                $this->fail("Deadline {$tooLate} on or after the event day must be refused.");
+            } catch (ValidationException $e) {
+                $this->assertSame(
+                    'Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.',
+                    $e->errors()['deadline'][0],
+                );
+            }
+        }
+        Http::assertNothingSent();
+
+        $response = app(EventTeamDataController::class)->updateDeadline(
+            Request::create('/', 'PUT', ['deadline' => '2026-11-13']),
+            Event::findOrFail(1),
+        );
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
     public function test_unchanged_deadline_does_not_mail(): void
     {
         Mail::fake();

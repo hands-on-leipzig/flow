@@ -137,9 +137,16 @@ class EventTeamDataController extends Controller
 
     public function updateDeadline(Request $request, Event $event): JsonResponse
     {
+        $deadlineRules = ['required', 'date_format:Y-m-d'];
+        if ($event->date) {
+            // Team names must be final before the event day, or late JOIN edits miss SCORE.
+            $deadlineRules[] = 'before:'.\Carbon\Carbon::parse($event->date)->toDateString();
+        }
         $validated = $request->validate([
-            'deadline' => ['required', 'date_format:Y-m-d'],
+            'deadline' => $deadlineRules,
             'answers_deadline' => ['nullable', 'date_format:Y-m-d'],
+        ], [
+            'deadline.before' => 'Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.',
         ]);
 
         $event->loadMissing('programs');
