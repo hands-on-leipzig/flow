@@ -53,6 +53,44 @@ class PublicVolunteerOpeningsTest extends TestCase
         $this->assertStringContainsString('Schiedsrichter', json_encode($response->json('data.0.helper_search')));
     }
 
+    public function test_tells_which_program_each_draht_id_belongs_to(): void
+    {
+        DB::table('m_first_program')->insert([
+            'id' => 3,
+            'name' => 'EXPLORE',
+            'display_name' => 'Explore',
+            'sequence' => 1,
+            'color_hex' => '00A651',
+        ]);
+        DB::table('event')->insert([
+            'id' => 6,
+            'name' => 'Braunschweig',
+            'slug' => 'braunschweig',
+            'regional_partner' => 1,
+            'level' => 1,
+            'season' => 1,
+            'date' => '2026-11-25',
+            'days' => 1,
+            'public_helper_search' => true,
+        ]);
+        DB::table('event_program')->insert([
+            ['event' => 6, 'first_program' => 3, 'draht_id' => 601],
+            ['event' => 6, 'first_program' => 2, 'draht_id' => 602],
+        ]);
+        $this->mockOpenPositions([]);
+
+        $response = $this->getJson('/api/public/volunteer-openings');
+
+        $response->assertOk();
+        $event = collect($response->json('data'))->firstWhere('id', 6);
+        $this->assertNotNull($event);
+        $this->assertEqualsCanonicalizing([601, 602], $event['draht_ids']);
+        $this->assertEqualsCanonicalizing([
+            ['draht_id' => 601, 'program_id' => 3],
+            ['draht_id' => 602, 'program_id' => 2],
+        ], $event['draht_programs']);
+    }
+
     public function test_allows_hero_loopback_cors_origin(): void
     {
         $this->mockOpenPositions([1 => [], 2 => []]);
