@@ -4,6 +4,8 @@ import axios from 'axios'
 import Spinner from '@/components/atoms/Spinner.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
+import {useEventStore} from '@/stores/event'
+import {useNoticeStore} from '@/stores/notice'
 import type {TeamDataColumn, TeamDataRow} from '@/utils/teamDataCompletion'
 import {
   PLAYER_GENDER_OPTIONS,
@@ -18,6 +20,8 @@ import {
 const props = defineProps<{
   eventId?: number | null
   teamId: number
+  /** Current team name; editable here and written to DRAHT. */
+  teamName?: string
   /** When set, rows join the team-data table and share its columns. */
   columns?: TeamDataColumn[]
 }>()
@@ -52,6 +56,45 @@ const loadError = ref('')
 const dirty = ref(false)
 
 const today = new Date().toISOString().slice(0, 10)
+
+const eventStore = useEventStore()
+const noticeStore = useNoticeStore()
+
+/** FLOW stores team names with at most 100 characters. */
+const TEAM_NAME_MAX = 100
+const nameDraft = ref(props.teamName ?? '')
+const nameSaving = ref(false)
+watch(() => props.teamName, (next) => {
+  if (!nameSaving.value) nameDraft.value = next ?? ''
+})
+const nameDirty = computed(() => {
+  const trimmed = nameDraft.value.trim()
+  return trimmed !== '' && trimmed !== (props.teamName ?? '').trim()
+})
+
+async function saveName() {
+  if (!props.eventId || !props.teamId || nameSaving.value || !nameDirty.value) return
+  nameSaving.value = true
+  try {
+    const {data} = await axios.put<{name: string; mailed?: number; team?: TeamDataRow}>(
+      `/events/${props.eventId}/teams/${props.teamId}/name`,
+      {name: nameDraft.value.trim()},
+    )
+    nameDraft.value = data.name
+    if (data.team) emit('saved', data.team)
+    // DRAHT and FLOW now agree; reload cached registration data and the red dots.
+    await eventStore.refreshDrahtTeamData()
+    if (props.eventId) void noticeStore.refresh(props.eventId)
+    showGlassToast(
+      data.mailed ? 'Teamname gespeichert. Der Coach wurde per Mail informiert.' : 'Teamname gespeichert',
+      'success',
+    )
+  } catch (e: unknown) {
+    showGlassToast(apiError(e, 'Teamname konnte nicht gespeichert werden'), 'error')
+  } finally {
+    nameSaving.value = false
+  }
+}
 
 const atMax = computed(() => maxPlayers.value !== null && players.value.length >= maxPlayers.value)
 const aligned = computed(() => props.columns != null)
@@ -184,6 +227,29 @@ watch(
       <td :colspan="span" class="team-players-editor__error" role="alert">{{ loadError }}</td>
     </tr>
     <template v-else>
+      <tr class="team-players-editor__name-row">
+        <td :colspan="span">
+          <form class="team-players-editor__name" @submit.prevent="saveName">
+            <label :for="`team-name-${teamId}`" class="team-players-editor__role">Teamname</label>
+            <input
+                :id="`team-name-${teamId}`"
+                v-model="nameDraft"
+                type="text"
+                class="glass-input glass-input--sm team-players-editor__name-input"
+                :maxlength="TEAM_NAME_MAX"
+                :disabled="nameSaving"
+            >
+            <button
+                type="submit"
+                class="glass-btn-secondary glass-btn--sm no-touch-min"
+                :disabled="nameSaving || !nameDirty"
+            >
+              {{ nameSaving ? 'Speichern…' : 'Namen speichern' }}
+            </button>
+            <span class="vol-muted">Wird auch in der Anmeldung (DRAHT) geändert.</span>
+          </form>
+        </td>
+      </tr>
       <tr v-if="coaches.length" class="team-players-editor__coaches">
         <td :colspan="span">
           <ul class="team-players-editor__people">
@@ -625,5 +691,17 @@ tr.team-players-editor__subhead td {
 
 tr.team-players-editor__footer td {
   border-bottom: none;
+}
+
+.team-players-editor__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.team-players-editor__name-input {
+  flex: 0 1 22rem;
+  min-width: 12rem;
 }
 </style>

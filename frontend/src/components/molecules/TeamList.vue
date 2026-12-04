@@ -3,6 +3,7 @@ import {computed, ref, onMounted, watch} from 'vue'
 import {RouterLink} from 'vue-router'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
+import {useNoticeStore} from '@/stores/notice'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import SavingToast from '@/components/atoms/SavingToast.vue'
 import TeamsSyncTables from '@/components/teams/TeamsSyncTables.vue'
@@ -30,7 +31,13 @@ const isFuture8 = computed(() => programMatchesSlug(props.program, 'future_8'))
 const programLabel = computed(() => programDisplayName(props.program))
 
 const eventStore = useEventStore()
+const noticeStore = useNoticeStore()
 const event = computed(() => eventStore.selectedEvent)
+
+/** Order and no-shows feed the coach-clash and team-data dots. */
+function refreshNotices() {
+  if (event.value?.id) void noticeStore.refresh(event.value.id)
+}
 
 const teamList = ref([])
 watch(teamList, (list) => emit('teams-changed', list))
@@ -112,6 +119,7 @@ const onSort = async () => {
       order: payload,
     })
     await eventStore.updateTeamDiscrepancyStatus()
+    refreshNotices()
     await reloadTeams()
   } catch (e) {
     if (import.meta.env.DEV) console.error('Order update failed', e)
@@ -126,6 +134,7 @@ const updateTeamNoshow = async (team) => {
       noshow: team.noshow ? 1 : 0,
     })
     await eventStore.updateTeamDiscrepancyStatus()
+    refreshNotices()
   } catch (e) {
     if (import.meta.env.DEV) console.error(`Failed to update team noshow for ${team.id}`, e)
   }

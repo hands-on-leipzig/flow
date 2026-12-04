@@ -38,13 +38,26 @@ const mirrorScreenKeys = computed(() => {
 
 const allowJump = computed(() => isOverview.value || mirrorScreenKeys.value.length > 0)
 
+/**
+ * One condition can have a notice on several screens (e.g. team counts on Ablauf and per program on
+ * Reihenfolge). Pages that collect notices from several screens keep only the first screen's version.
+ */
+function onePerCondition(rows: NoticeMessage[]): NoticeMessage[] {
+  const screenByCondition = new Map<string, string | null>()
+  return rows.filter((row) => {
+    if (!row.condition_key) return true
+    if (!screenByCondition.has(row.condition_key)) screenByCondition.set(row.condition_key, row.screen_key)
+    return screenByCondition.get(row.condition_key) === row.screen_key
+  })
+}
+
 const visibleMessages = computed(() => {
   if (!eventStore.selectedEvent?.id) return []
   const all = noticeStore.messages
-  if (isOverview.value) return all
+  if (isOverview.value) return onePerCondition(all)
   const mirrored = mirrorScreenKeys.value
   if (mirrored.length) {
-    return all.filter((row) => mirrored.includes(row.screen_key ?? ''))
+    return onePerCondition(all.filter((row) => mirrored.includes(row.screen_key ?? '')))
   }
   const key = screenKey.value
   if (!key) return []

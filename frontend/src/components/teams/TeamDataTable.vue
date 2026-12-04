@@ -458,6 +458,7 @@ function countCellLabel(row: TeamDataRow, column: TeamDataColumn) {
             v-if="expandedTeamId === row.id"
             :event-id="eventId"
             :team-id="row.id"
+            :team-name="row.name"
             :columns="columns"
             @saved="emit('updated', $event)"
         />

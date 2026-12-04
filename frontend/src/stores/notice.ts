@@ -23,6 +23,9 @@ export type NoticeDots = {
   volunteers_staffing: boolean
   teams_by_program: Record<string, boolean>
   schedule_counts_by_program: Record<string, boolean>
+  coach_conflicts_by_program: Record<string, boolean>
+  /** Team data deadline passed and teams still incomplete. */
+  team_data: boolean
 }
 
 const STORAGE_KEY = 'flow.noticeToday'
@@ -35,6 +38,8 @@ const emptyDots = (): NoticeDots => ({
   volunteers_staffing: false,
   teams_by_program: {},
   schedule_counts_by_program: {},
+  coach_conflicts_by_program: {},
+  team_data: false,
 })
 
 function isIsoDate(value: string): boolean {
@@ -98,6 +103,7 @@ export const useNoticeStore = defineStore('notice', {
           ...(data?.dots ?? {}),
           teams_by_program: data?.dots?.teams_by_program ?? {},
           schedule_counts_by_program: data?.dots?.schedule_counts_by_program ?? {},
+          coach_conflicts_by_program: data?.dots?.coach_conflicts_by_program ?? {},
         }
         this.restore_available = !!data?.restore_available
       } catch (error) {

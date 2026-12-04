@@ -54,6 +54,17 @@ const showOnlyPhotoUnset = ref(false)
 const showOnlyParticipantListIncomplete = ref(false)
 const showOnlyUnconfirmed = ref(false)
 const deadline = ref('')
+/** Last allowed participant deadline: the day before the event, so names are settled before SCORE. */
+const deadlineMax = computed(() => {
+  const date = String(eventStore.selectedEvent?.date ?? '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined
+  const day = new Date(`${date}T12:00:00`)
+  day.setDate(day.getDate() - 1)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+})
+const deadlineTooLate = computed(() =>
+  !!deadlineMax.value && deadlineDraft.value !== '' && deadlineDraft.value > deadlineMax.value,
+)
 const deadlineDraft = ref('')
 const deadlineSaving = ref(false)
 const nameFilter = ref('')
@@ -412,7 +423,7 @@ const deadlineUnchanged = computed(() =>
 )
 
 async function saveDeadline() {
-  if (!eventId.value || deadlineSaving.value || deadlineUnchanged.value) return
+  if (!eventId.value || deadlineSaving.value || deadlineUnchanged.value || deadlineTooLate.value) return
   deadlineSaving.value = true
   try {
     const {data} = await axios.put(`/events/${eventId.value}/team-data-deadline`, {
@@ -423,6 +434,8 @@ async function saveDeadline() {
     deadlineDraft.value = deadline.value
     answersDeadline.value = data.answers_deadline ?? answersDeadlineDraft.value
     answersDeadlineDraft.value = answersDeadline.value
+    // The deadline decides the "no deadline yet" hint and the incomplete-teams dot.
+    void eventStore.refreshReadiness(eventId.value)
     if (data.changed) {
       showGlassToast('Frist gespeichert. Die Info-Mail ist raus.')
     } else {
@@ -545,6 +558,8 @@ onActivated(() => {
                 id="team-data-deadline"
                 v-model="deadlineDraft"
                 type="date"
+                :max="deadlineMax"
+                :title="deadlineMax ? 'Spätestens am Tag vor der Veranstaltung' : undefined"
                 class="glass-input glass-input--sm vol-roster-publish__date"
                 :disabled="!eventId || deadlineSaving"
             >
@@ -562,11 +577,14 @@ onActivated(() => {
           <button
               type="button"
               class="glass-btn-secondary vol-roster-publish__deadline-save"
-              :disabled="!eventId || deadlineSaving || deadlineUnchanged"
+              :disabled="!eventId || deadlineSaving || deadlineUnchanged || deadlineTooLate"
               @click="saveDeadline"
           >
             {{ deadlineSaving ? 'Speichern…' : 'Fristen speichern' }}
           </button>
+          <p v-if="deadlineTooLate" class="vol-roster-publish__deadline-error" role="alert">
+            Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.
+          </p>
         </div>
       </section>
       <TeamsRegistrationStats/>
@@ -824,6 +842,13 @@ onActivated(() => {
   max-height: 1.85rem;
   flex: none;
   padding: 0 0.35rem 0 0.5rem;
+}
+
+.vol-roster-publish__deadline-error {
+  flex-basis: 100%;
+  margin: 0.25rem 0 0;
+  color: #b91c1c;
+  font-size: 0.8rem;
 }
 
 .teams-overview :deep(.vol-roster-publish__deadline-save) {

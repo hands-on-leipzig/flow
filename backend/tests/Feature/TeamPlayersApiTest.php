@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\EventTeamNameController;
 use App\Http\Controllers\Api\EventTeamPlayersController;
 use App\Models\Event;
 use App\Models\Team;
@@ -14,6 +15,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Mail\TeamDataDeadlineMail;
+use App\Mail\TeamNameChangedMail;
 use App\Mail\TeamPlayersChangedMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -304,6 +306,38 @@ class TeamPlayersApiTest extends TestCase
         });
     }
 
+    public function test_participant_deadline_must_be_before_event_day(): void
+    {
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/team-data-deadline' => Http::response([
+                'deadline' => '2026-11-13', 'previous' => '2026-11-13', 'changed' => false, 'coaches' => [],
+            ]),
+        ]);
+
+        foreach (['2026-11-14', '2026-11-15'] as $tooLate) {
+            try {
+                app(EventTeamDataController::class)->updateDeadline(
+                    Request::create('/', 'PUT', ['deadline' => $tooLate]),
+                    Event::findOrFail(1),
+                );
+                $this->fail("Deadline {$tooLate} on or after the event day must be refused.");
+            } catch (ValidationException $e) {
+                $this->assertSame(
+                    'Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.',
+                    $e->errors()['deadline'][0],
+                );
+            }
+        }
+        Http::assertNothingSent();
+
+        $response = app(EventTeamDataController::class)->updateDeadline(
+            Request::create('/', 'PUT', ['deadline' => '2026-11-13']),
+            Event::findOrFail(1),
+        );
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
     public function test_unchanged_deadline_does_not_mail(): void
     {
         Mail::fake();
@@ -323,6 +357,128 @@ class TeamPlayersApiTest extends TestCase
 
         $this->assertFalse($response->getData(true)['changed']);
         Mail::assertNothingSent();
+    }
+
+    public function test_rename_writes_draht_then_flow(): void
+    {
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($this->peoplePayload([])),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => '  Robo Kids ']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('Robo Kids', $response->getData(true)['name']);
+        $this->assertSame('Robo Kids', Team::findOrFail(1)->name);
+        Http::assertSent(fn (HttpRequest $request) => $request->method() === 'PUT'
+            && $request->url() === 'http://draht.test/handson/flow/500/teams/10/name'
+            && $request->data() === ['name' => 'Robo Kids']);
+    }
+
+    public function test_rename_mails_coaches_with_old_and_new_name(): void
+    {
+        Mail::fake();
+        config(['app.public_url' => 'https://handson.tools']);
+        $people = $this->peoplePayload([]);
+        $people['10']['coaches'] = [
+            ['email' => 'Coach@Example.test', 'firstname' => 'Ada', 'name' => 'Coach'],
+            ['email' => 'cocoach@example.test', 'firstname' => 'Bea', 'name' => 'Co'],
+            ['firstname' => 'Ohne Mail'],
+        ];
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($people),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Robo Kids']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(2, $response->getData(true)['mailed']);
+        Mail::assertSent(TeamNameChangedMail::class, 2);
+        Mail::assertSent(TeamNameChangedMail::class, function (TeamNameChangedMail $mail) {
+            $html = preg_replace('/data:image\/[^"\']+/', '', $mail->render()) ?? '';
+
+            return $mail->hasTo('coach@example.test')
+                && $mail->envelope()->subject === 'Teamname geändert: Robo Kids'
+                && str_contains($html, 'Team A')
+                && str_contains($html, 'Robo Kids')
+                && str_contains($html, 'Regionalpartner')
+                && str_contains($html, $mail->flowUrl);
+        });
+    }
+
+    public function test_unchanged_name_does_not_mail(): void
+    {
+        Mail::fake();
+        $people = $this->peoplePayload([]);
+        $people['10']['coaches'] = [['email' => 'coach@example.test', 'firstname' => 'Ada']];
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Team A', 'previous' => 'Team A', 'changed' => false,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($people),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Team A']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(0, $response->getData(true)['mailed']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_rename_keeps_flow_name_when_draht_refuses(): void
+    {
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response(
+                ['error' => ['code' => 404, 'message' => 'Team not found in event']],
+                404,
+            ),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Robo Kids']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('Team not found in event', $response->getData(true)['error']);
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+    }
+
+    public function test_rename_rejects_blank_name_without_calling_draht(): void
+    {
+        Http::fake();
+
+        try {
+            app(EventTeamNameController::class)->update(
+                Request::create('/', 'PUT', ['name' => '   ']),
+                Event::findOrFail(1),
+                Team::findOrFail(1),
+            );
+            $this->fail('Blank name must not pass validation.');
+        } catch (ValidationException) {
+            // 422 over HTTP
+        }
+
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+        Http::assertNothingSent();
     }
 
     public function test_team_without_draht_link_is_not_found(): void

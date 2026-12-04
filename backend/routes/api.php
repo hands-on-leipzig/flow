@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Http\Controllers\Api\EventTeamFieldController;
+use App\Http\Controllers\Api\EventTeamNameController;
 use App\Http\Controllers\Api\EventTeamPlayersController;
 use App\Http\Controllers\Api\EventVolunteerCollectController;
 use App\Http\Controllers\Api\EventVolunteerFieldController;
@@ -392,6 +393,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::patch('/events/{event}/teams/{team}/team-data', [EventTeamDataController::class, 'update']);
     Route::get('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'show']);
     Route::put('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'update']);
+    Route::put('/events/{event}/teams/{team}/name', [EventTeamNameController::class, 'update']);
     Route::get('/events/{event}/team-data/export', [EventTeamDataController::class, 'exportXlsx']);
 
     // Volunteer staffing (pool + roster)
