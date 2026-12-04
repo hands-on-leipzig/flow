@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\EventTeamNameController;
 use App\Http\Controllers\Api\EventTeamPlayersController;
 use App\Models\Event;
 use App\Models\Team;
@@ -323,6 +324,68 @@ class TeamPlayersApiTest extends TestCase
 
         $this->assertFalse($response->getData(true)['changed']);
         Mail::assertNothingSent();
+    }
+
+    public function test_rename_writes_draht_then_flow(): void
+    {
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($this->peoplePayload([])),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => '  Robo Kids ']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('Robo Kids', $response->getData(true)['name']);
+        $this->assertSame('Robo Kids', Team::findOrFail(1)->name);
+        Http::assertSent(fn (HttpRequest $request) => $request->method() === 'PUT'
+            && $request->url() === 'http://draht.test/handson/flow/500/teams/10/name'
+            && $request->data() === ['name' => 'Robo Kids']);
+    }
+
+    public function test_rename_keeps_flow_name_when_draht_refuses(): void
+    {
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response(
+                ['error' => ['code' => 404, 'message' => 'Team not found in event']],
+                404,
+            ),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Robo Kids']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('Team not found in event', $response->getData(true)['error']);
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+    }
+
+    public function test_rename_rejects_blank_name_without_calling_draht(): void
+    {
+        Http::fake();
+
+        try {
+            app(EventTeamNameController::class)->update(
+                Request::create('/', 'PUT', ['name' => '   ']),
+                Event::findOrFail(1),
+                Team::findOrFail(1),
+            );
+            $this->fail('Blank name must not pass validation.');
+        } catch (ValidationException) {
+            // 422 over HTTP
+        }
+
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+        Http::assertNothingSent();
     }
 
     public function test_team_without_draht_link_is_not_found(): void

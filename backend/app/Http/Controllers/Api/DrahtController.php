@@ -1229,6 +1229,50 @@ class DrahtController extends Controller
     }
 
     /**
+     * Rename a DRAHT team (addressed by DRAHT event id + team ref).
+     *
+     * @return array{ok: bool, status: int, data: array<string, mixed>|null, message: ?string}
+     */
+    public function putTeamName(int $drahtEventId, int $teamNumberHot, string $name): array
+    {
+        try {
+            $response = $this->makeDrahtPutCall(
+                "/handson/flow/{$drahtEventId}/teams/{$teamNumberHot}/name",
+                ['name' => $name]
+            );
+        } catch (\Throwable $e) {
+            Log::error('Exception while renaming team in DRAHT', [
+                'draht_event_id' => $drahtEventId,
+                'team_number_hot' => $teamNumberHot,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['ok' => false, 'status' => 502, 'data' => null, 'message' => null];
+        }
+
+        if (! $response->ok()) {
+            Log::error('Failed to rename team in DRAHT', [
+                'draht_event_id' => $drahtEventId,
+                'team_number_hot' => $teamNumberHot,
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+            $message = $response->json('error.message') ?? $response->json('message');
+
+            return [
+                'ok' => false,
+                'status' => $response->status(),
+                'data' => null,
+                'message' => is_string($message) ? $message : null,
+            ];
+        }
+
+        $data = $response->json();
+
+        return ['ok' => true, 'status' => 200, 'data' => is_array($data) ? $data : null, 'message' => null];
+    }
+
+    /**
      * Set the team-data deadline on a DRAHT event (Y-m-d). Mail is sent by FLOW when `changed` is true.
      *
      * @return array{ok: bool, status: int, data: array<string, mixed>|null, message: ?string}
