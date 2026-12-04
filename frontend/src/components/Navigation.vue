@@ -391,13 +391,14 @@ function hasWarning(tabPath: string): boolean {
   const dots = noticeStore.dots
   const path = normalizePlanPath(tabPath)
 
-  // Registration changes are synced on Teamdaten; Reihenfolge flags planned ≠ registered counts.
+  // Teamdaten: registration changes to sync, or teams incomplete after the deadline.
+  // Reihenfolge: planned ≠ registered counts, or a coach with two teams at the same time.
   if (path === '/plan/teams/data') {
-    return Object.values(dots.teams_by_program ?? {}).some(Boolean)
+    return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data
   }
   if (path.startsWith('/plan/teams/')) {
-    const slug = path.replace(/^\/plan\/teams\//, '')
-    return !!dots.schedule_counts_by_program?.[programCompact(slug)]
+    const compact = programCompact(path.replace(/^\/plan\/teams\//, ''))
+    return !!dots.schedule_counts_by_program?.[compact] || !!dots.coach_conflicts_by_program?.[compact]
   }
 
   switch (path) {

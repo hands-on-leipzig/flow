@@ -52,14 +52,24 @@ const listVersion = ref(0)
 
 const attachedProgram = computed(() => findProgram(event.value, program.value))
 
+function programDotTitle(compact: string): string {
+  const reasons: string[] = []
+  if (noticeStore.dots.schedule_counts_by_program?.[compact]) reasons.push('Anzahl Teams im Ablauf passt nicht zur Anmeldung')
+  if (noticeStore.dots.coach_conflicts_by_program?.[compact]) reasons.push('Coach mit zwei Teams zur gleichen Zeit')
+  return reasons.join(' · ')
+}
+
 const programTabs = computed(() =>
-  eventPrograms(event.value).map((row) => ({
-    id: programSlug(row.name),
-    label: programDisplayName(row),
-    iconSrc: programLogoSrc(row),
-    dot: !!noticeStore.dots.schedule_counts_by_program?.[programCompact(row.name)],
-    dotTitle: 'Anzahl Teams im Ablauf passt nicht zur Anmeldung',
-  })),
+  eventPrograms(event.value).map((row) => {
+    const dotTitle = programDotTitle(programCompact(row.name))
+    return {
+      id: programSlug(row.name),
+      label: programDisplayName(row),
+      iconSrc: programLogoSrc(row),
+      dot: dotTitle !== '',
+      dotTitle,
+    }
+  }),
 )
 
 const activeSlug = computed(() =>

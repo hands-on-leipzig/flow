@@ -423,6 +423,8 @@ async function saveDeadline() {
     deadlineDraft.value = deadline.value
     answersDeadline.value = data.answers_deadline ?? answersDeadlineDraft.value
     answersDeadlineDraft.value = answersDeadline.value
+    // The deadline decides the "no deadline yet" hint and the incomplete-teams dot.
+    void eventStore.refreshReadiness(eventId.value)
     if (data.changed) {
       showGlassToast('Frist gespeichert. Die Info-Mail ist raus.')
     } else {
