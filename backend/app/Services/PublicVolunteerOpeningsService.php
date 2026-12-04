@@ -108,6 +108,7 @@ class PublicVolunteerOpeningsService
             'seeking' => $helperSearch !== null && $this->hasOpenRoles($helperSearch),
             'helper_search' => $helperSearch,
             'draht_ids' => $this->drahtIds($event),
+            'draht_programs' => $this->drahtPrograms($event),
         ], $event);
     }
 
@@ -123,6 +124,25 @@ class PublicVolunteerOpeningsService
             ->filter()
             ->map(fn ($id) => (int) $id)
             ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Which program each DRAHT id stands for, so a venue shows only the roles of its own
+     * program (plus cross and local), not the ones of the other program in the same FLOW event.
+     *
+     * @return list<array{draht_id: int, program_id: int|null}>
+     */
+    private function drahtPrograms(Event $event): array
+    {
+        return $event->programs
+            ->filter(fn ($program) => (int) $program->draht_id > 0)
+            ->unique(fn ($program) => (int) $program->draht_id)
+            ->map(fn ($program) => [
+                'draht_id' => (int) $program->draht_id,
+                'program_id' => (int) $program->first_program > 0 ? (int) $program->first_program : null,
+            ])
             ->values()
             ->all();
     }
