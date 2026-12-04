@@ -7,17 +7,19 @@ use App\Models\Event;
 use App\Models\Team;
 use App\Support\ProgramCatalog;
 use App\Support\TeamDataIndex;
+use App\Support\TeamPlayersChangeMailer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * Team name, written to DRAHT first and then to FLOW, so FLOW and the registration stay in step
- * and no sync difference appears.
+ * and no sync difference appears. Coach and co-coaches get a mail when the name really changed.
  */
 class EventTeamNameController extends Controller
 {
     public function __construct(
         private readonly DrahtController $drahtController,
+        private readonly TeamPlayersChangeMailer $mailer,
     ) {}
 
     public function update(Request $request, Event $event, Team $team): JsonResponse
@@ -41,6 +43,9 @@ class EventTeamNameController extends Controller
             return response()->json(['error' => 'Team ist nicht mit DRAHT verknüpft.'], 404);
         }
 
+        $previousName = (string) $team->name;
+        $coaches = $this->coaches($drahtEventId, $teamNumberHot);
+
         $result = $this->drahtController->putTeamName($drahtEventId, $teamNumberHot, $name);
         if (! $result['ok']) {
             $status = in_array($result['status'], [400, 404], true) ? 422 : 502;
@@ -53,13 +58,38 @@ class EventTeamNameController extends Controller
         $stored = is_string($result['data']['name'] ?? null) && $result['data']['name'] !== ''
             ? $result['data']['name']
             : $name;
+        $changed = (bool) ($result['data']['changed'] ?? ($stored !== $previousName));
         $team->name = $stored;
         $team->save();
 
+        $mailed = 0;
+        if ($changed) {
+            $previous = is_string($result['data']['previous'] ?? null) ? $result['data']['previous'] : $previousName;
+            $mailed = $this->mailer->sendNameChange($event, $team, $previous, $coaches);
+        }
+
         return response()->json([
             'name' => $stored,
-            'changed' => (bool) ($result['data']['changed'] ?? true),
+            'changed' => $changed,
+            'mailed' => $mailed,
             'team' => TeamDataIndex::teamPayload($event, $team),
         ]);
+    }
+
+    /**
+     * Coach rows of the team as DRAHT stores them; empty when DRAHT does not answer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function coaches(int $drahtEventId, int $teamNumberHot): array
+    {
+        $response = $this->drahtController->getPeople($drahtEventId);
+        if ($response->getStatusCode() !== 200) {
+            return [];
+        }
+        $people = $response->getData(true);
+        $coaches = is_array($people) ? ($people[(string) $teamNumberHot]['coaches'] ?? []) : [];
+
+        return is_array($coaches) ? array_values(array_filter($coaches, 'is_array')) : [];
     }
 }

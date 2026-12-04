@@ -15,6 +15,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Mail\TeamDataDeadlineMail;
+use App\Mail\TeamNameChangedMail;
 use App\Mail\TeamPlayersChangedMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -328,6 +329,7 @@ class TeamPlayersApiTest extends TestCase
 
     public function test_rename_writes_draht_then_flow(): void
     {
+        Mail::fake();
         Http::fake([
             'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
                 'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
@@ -347,6 +349,65 @@ class TeamPlayersApiTest extends TestCase
         Http::assertSent(fn (HttpRequest $request) => $request->method() === 'PUT'
             && $request->url() === 'http://draht.test/handson/flow/500/teams/10/name'
             && $request->data() === ['name' => 'Robo Kids']);
+    }
+
+    public function test_rename_mails_coaches_with_old_and_new_name(): void
+    {
+        Mail::fake();
+        config(['app.public_url' => 'https://handson.tools']);
+        $people = $this->peoplePayload([]);
+        $people['10']['coaches'] = [
+            ['email' => 'Coach@Example.test', 'firstname' => 'Ada', 'name' => 'Coach'],
+            ['email' => 'cocoach@example.test', 'firstname' => 'Bea', 'name' => 'Co'],
+            ['firstname' => 'Ohne Mail'],
+        ];
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($people),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Robo Kids']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(2, $response->getData(true)['mailed']);
+        Mail::assertSent(TeamNameChangedMail::class, 2);
+        Mail::assertSent(TeamNameChangedMail::class, function (TeamNameChangedMail $mail) {
+            $html = preg_replace('/data:image\/[^"\']+/', '', $mail->render()) ?? '';
+
+            return $mail->hasTo('coach@example.test')
+                && $mail->envelope()->subject === 'Teamname geändert: Robo Kids'
+                && str_contains($html, 'Team A')
+                && str_contains($html, 'Robo Kids')
+                && str_contains($html, 'Regionalpartner')
+                && str_contains($html, $mail->flowUrl);
+        });
+    }
+
+    public function test_unchanged_name_does_not_mail(): void
+    {
+        Mail::fake();
+        $people = $this->peoplePayload([]);
+        $people['10']['coaches'] = [['email' => 'coach@example.test', 'firstname' => 'Ada']];
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Team A', 'previous' => 'Team A', 'changed' => false,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($people),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Team A']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(0, $response->getData(true)['mailed']);
+        Mail::assertNothingSent();
     }
 
     public function test_rename_keeps_flow_name_when_draht_refuses(): void

@@ -76,7 +76,7 @@ async function saveName() {
   if (!props.eventId || !props.teamId || nameSaving.value || !nameDirty.value) return
   nameSaving.value = true
   try {
-    const {data} = await axios.put<{name: string; team?: TeamDataRow}>(
+    const {data} = await axios.put<{name: string; mailed?: number; team?: TeamDataRow}>(
       `/events/${props.eventId}/teams/${props.teamId}/name`,
       {name: nameDraft.value.trim()},
     )
@@ -85,7 +85,10 @@ async function saveName() {
     // DRAHT and FLOW now agree; reload cached registration data and the red dots.
     await eventStore.refreshDrahtTeamData()
     if (props.eventId) void noticeStore.refresh(props.eventId)
-    showGlassToast('Teamname gespeichert', 'success')
+    showGlassToast(
+      data.mailed ? 'Teamname gespeichert. Der Coach wurde per Mail informiert.' : 'Teamname gespeichert',
+      'success',
+    )
   } catch (e: unknown) {
     showGlassToast(apiError(e, 'Teamname konnte nicht gespeichert werden'), 'error')
   } finally {

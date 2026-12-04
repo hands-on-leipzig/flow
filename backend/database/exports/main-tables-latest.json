@@ -7539,21 +7539,6 @@
             "rel_end_days": 30
         },
         {
-            "id": 12,
-            "key": "draht_closed",
-            "kind": "time",
-            "condition_key": null,
-            "help_screen": 2,
-            "title": null,
-            "body": "Die Anmeldedaten sind jetzt eingefroren. \u00c4nderungen an Teamnamen sind nur noch \u00fcber die Gesch\u00e4ftsstelle m\u00f6glich.",
-            "sort_order": 15,
-            "time_mode": "relative",
-            "abs_start": null,
-            "abs_end": null,
-            "rel_start_days": -40,
-            "rel_end_days": -1
-        },
-        {
             "id": 13,
             "key": "xmas",
             "kind": "time",
