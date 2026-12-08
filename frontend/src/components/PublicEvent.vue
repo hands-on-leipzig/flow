@@ -293,6 +293,30 @@ const teamLanes = computed(() => {
 
 const hasTeamsSection = computed(() => teamLanes.value.length > 0)
 
+/** "2 Plätze für Qualifikation Deutschland - Aachen" per program that sends teams on. */
+const qualificationRows = computed(() => {
+  const rows = scheduleInfo.value?.qualification
+  if (!Array.isArray(rows)) return []
+  return rows
+    .map((row) => {
+      const spots = Number(row?.spots) || 0
+      const target = String(row?.qualifies_to?.name || '').trim()
+      const places = spots === 1 ? '1 Platz' : `${spots} Plätze`
+      let text = ''
+      if (spots > 0 && target) text = `${places} für ${target}`
+      else if (spots > 0) text = spots === 1 ? '1 Quali-Platz' : `${spots} Quali-Plätze`
+      else if (target) text = `Qualifikation für ${target}`
+      const hex = String(row?.color_hex || '').replace(/^#/, '')
+      return {
+        program_id: row?.program_id,
+        name: row?.name || '',
+        color: hex ? `#${hex}` : '',
+        text,
+      }
+    })
+    .filter((row) => row.text)
+})
+
 const helperSearch = computed(() => scheduleInfo.value?.helper_search ?? null)
 
 const showHelperSearchSection = computed(() => !!scheduleInfo.value && !!helperSearch.value)
@@ -618,25 +642,40 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="scheduleInfo.contact?.length" class="pe-info-block">
-            <h3 class="pe-info-block__title">
-              <i class="bi bi-envelope" aria-hidden="true"/>
-              Kontakt
-            </h3>
-            <div class="pe-contacts">
-              <div
-                  v-for="(contact, index) in scheduleInfo.contact"
-                  :key="index"
-                  class="pe-contact glass-chip liquid-surface-inner"
-              >
-                <div class="pe-contact__name">{{ contact.contact }}</div>
-                <a
-                    v-if="contact.contact_email"
-                    class="pe-contact__email"
-                    :href="`mailto:${contact.contact_email}`"
-                >{{ contact.contact_email }}</a>
-                <div v-if="contact.contact_infos" class="pe-contact__meta">{{ contact.contact_infos }}</div>
+          <div v-if="scheduleInfo.contact?.length || qualificationRows.length" class="pe-info-stack">
+            <div v-if="scheduleInfo.contact?.length" class="pe-info-block">
+              <h3 class="pe-info-block__title">
+                <i class="bi bi-envelope" aria-hidden="true"/>
+                Kontakt
+              </h3>
+              <div class="pe-contacts">
+                <div
+                    v-for="(contact, index) in scheduleInfo.contact"
+                    :key="index"
+                    class="pe-contact glass-chip liquid-surface-inner"
+                >
+                  <div class="pe-contact__name">{{ contact.contact }}</div>
+                  <a
+                      v-if="contact.contact_email"
+                      class="pe-contact__email"
+                      :href="`mailto:${contact.contact_email}`"
+                  >{{ contact.contact_email }}</a>
+                  <div v-if="contact.contact_infos" class="pe-contact__meta">{{ contact.contact_infos }}</div>
+                </div>
               </div>
+            </div>
+
+            <div v-if="qualificationRows.length" class="pe-info-block">
+              <h3 class="pe-info-block__title">
+                <i class="bi bi-trophy" aria-hidden="true"/>
+                Qualifikation
+              </h3>
+              <ul class="pe-quali">
+                <li v-for="row in qualificationRows" :key="row.program_id" class="pe-quali__row">
+                  <span v-if="row.name" class="pe-quali__program" :style="{'--quali-color': row.color}">{{ row.name }}</span>
+                  <span class="pe-quali__text">{{ row.text }}</span>
+                </li>
+              </ul>
             </div>
           </div>
         </div>
@@ -1310,6 +1349,45 @@ onMounted(async () => {
 
 .pe-map {
   margin-top: 0.85rem;
+}
+
+.pe-info-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pe-quali {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pe-quali__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.pe-quali__program {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--quali-color, var(--color-accent));
+}
+
+.pe-quali__text {
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.4;
 }
 
 .pe-contacts {

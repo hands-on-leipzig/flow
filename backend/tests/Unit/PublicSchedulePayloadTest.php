@@ -134,6 +134,53 @@ class PublicSchedulePayloadTest extends TestCase
         );
     }
 
+    public function test_lists_qualifying_spots_per_program(): void
+    {
+        $event = new Event([
+            'id' => 44,
+            'date' => '2026-02-20',
+            'days' => 1,
+            'enddate' => null,
+        ]);
+        $event->setRelation('programs', collect([
+            (object) ['first_program' => 1, 'name' => 'EXPLORE', 'sequence' => 1],
+            (object) ['first_program' => 2, 'name' => 'CHALLENGE', 'sequence' => 2],
+        ]));
+
+        Schema::getConnection()->table('m_first_program')->insert([
+            ['id' => 1, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1, 'color_hex' => '00A651'],
+            ['id' => 2, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2, 'color_hex' => 'ED1C24'],
+        ]);
+
+        $payload = PublicSchedulePayload::from($event, [
+            'programs' => [
+                [
+                    'first_program' => 1,
+                    'teams' => [],
+                    'scheduledata' => ['quali_spots' => 0, 'qualifies_to' => null],
+                ],
+                [
+                    'first_program' => 2,
+                    'teams' => [],
+                    'scheduledata' => [
+                        'quali_spots' => '2',
+                        'qualifies_to' => ['id' => 7, 'name' => 'Qualifikation Deutschland - Aachen', 'name_en' => ''],
+                    ],
+                ],
+            ],
+        ], 1);
+
+        $this->assertSame([
+            [
+                'program_id' => 2,
+                'name' => 'Challenge',
+                'color_hex' => 'ED1C24',
+                'spots' => 2,
+                'qualifies_to' => ['name' => 'Qualifikation Deutschland - Aachen', 'name_en' => null],
+            ],
+        ], $payload['qualification']);
+    }
+
     private function createSchema(): void
     {
         Schema::dropIfExists('m_first_program');
