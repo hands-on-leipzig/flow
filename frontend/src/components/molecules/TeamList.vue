@@ -281,7 +281,6 @@ onMounted(async () => {
     <TeamsSyncTables
         v-model:team-list="teamList"
         :program="program"
-        :remote-teams="remoteTeams"
         :plan-capacity="planCapacity"
         :teams-beyond-capacity="teamsBeyondCapacity"
         :has-two-explore-groups="hasTwoExploreGroups"
