@@ -30,6 +30,7 @@ final class PublicSchedulePayload
             'teams' => [
                 'lanes' => self::buildTeamLanes($event, $drahtData, $level),
             ],
+            'qualification' => self::buildQualification($event, $drahtData),
         ];
 
         if ($level >= 3 && $plan !== null) {
@@ -45,35 +46,8 @@ final class PublicSchedulePayload
      */
     private static function buildTeamLanes(Event $event, array $drahtData, int $level): array
     {
-        $event->loadMissing('programs');
-
-        $programIds = $event->programs
-            ->pluck('first_program')
-            ->map(fn ($id) => (int) $id)
-            ->filter(fn ($id) => $id > 0)
-            ->values()
-            ->all();
-
-        if ($programIds === []) {
-            return [];
-        }
-
-        $drahtByProgram = [];
-        foreach ($drahtData['programs'] ?? [] as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            $firstProgram = (int) ($row['first_program'] ?? 0);
-            if ($firstProgram > 0) {
-                $drahtByProgram[$firstProgram] = $row;
-            }
-        }
-
-        $catalogRows = DB::table('m_first_program')
-            ->whereIn('id', $programIds)
-            ->orderBy('sequence')
-            ->orderBy('id')
-            ->get(['id', 'name', 'display_name', 'sequence', 'color_hex']);
+        $drahtByProgram = self::drahtByProgram($drahtData);
+        $catalogRows = self::catalogRows($event);
 
         $lanes = [];
         foreach ($catalogRows as $catalog) {
@@ -110,6 +84,92 @@ final class PublicSchedulePayload
         );
 
         return $lanes;
+    }
+
+    /**
+     * Qualifying spots per program and the competition they lead to, from DRAHT scheduledata.
+     *
+     * @param  array<string, mixed>  $drahtData
+     * @return list<array{program_id: int, name: string, color_hex: string|null, spots: int|null, qualifies_to: array{name: string, name_en: string|null}|null}>
+     */
+    private static function buildQualification(Event $event, array $drahtData): array
+    {
+        $drahtByProgram = self::drahtByProgram($drahtData);
+        $rows = [];
+        foreach (self::catalogRows($event) as $catalog) {
+            $programId = (int) $catalog->id;
+            $schedule = $drahtByProgram[$programId]['scheduledata'] ?? null;
+            if (! is_array($schedule)) {
+                continue;
+            }
+
+            $spots = (int) ($schedule['quali_spots'] ?? 0);
+            $target = $schedule['qualifies_to'] ?? null;
+            $targetName = is_array($target) ? self::nullableString($target['name'] ?? null) : null;
+            if ($spots <= 0 && $targetName === null) {
+                continue;
+            }
+
+            $rows[] = [
+                'program_id' => $programId,
+                'name' => (string) ($catalog->display_name ?: $catalog->name),
+                'color_hex' => $catalog->color_hex !== null
+                    ? (string) $catalog->color_hex
+                    : ProgramCatalog::colorHex((string) $catalog->name),
+                'spots' => $spots > 0 ? $spots : null,
+                'qualifies_to' => $targetName === null ? null : [
+                    'name' => $targetName,
+                    'name_en' => self::nullableString($target['name_en'] ?? null),
+                ],
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $drahtData
+     * @return array<int, array<string, mixed>>
+     */
+    private static function drahtByProgram(array $drahtData): array
+    {
+        $byProgram = [];
+        foreach ($drahtData['programs'] ?? [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $firstProgram = (int) ($row['first_program'] ?? 0);
+            if ($firstProgram > 0) {
+                $byProgram[$firstProgram] = $row;
+            }
+        }
+
+        return $byProgram;
+    }
+
+    /**
+     * The event's programs from the catalog, in display order.
+     */
+    private static function catalogRows(Event $event): \Illuminate\Support\Collection
+    {
+        $event->loadMissing('programs');
+
+        $programIds = $event->programs
+            ->pluck('first_program')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->values()
+            ->all();
+
+        if ($programIds === []) {
+            return collect();
+        }
+
+        return DB::table('m_first_program')
+            ->whereIn('id', $programIds)
+            ->orderBy('sequence')
+            ->orderBy('id')
+            ->get(['id', 'name', 'display_name', 'sequence', 'color_hex']);
     }
 
     /**
