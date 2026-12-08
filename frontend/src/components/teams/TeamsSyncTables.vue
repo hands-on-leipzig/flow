@@ -2,13 +2,11 @@
 import {computed} from 'vue'
 import draggable from 'vuedraggable'
 import TeamRow from '@/components/teams/TeamRow.vue'
-import {visibleDrahtTeams} from '@/utils/teamSync'
 import { formatPlanTeamNo, MISSING_TEAM_NAME } from '@/utils/planTeamLabel'
 
 const props = defineProps({
   program: {type: String, required: true},
   teamList: {type: Array, required: true},
-  remoteTeams: {type: Array, default: () => []},
   planCapacity: {type: Number, default: 0},
   teamsBeyondCapacity: {type: Boolean, default: false},
   hasTwoExploreGroups: {type: Boolean, default: false},
@@ -28,20 +26,14 @@ const emit = defineEmits([
   'update-noshow',
 ])
 
-const visibleRemote = computed(() => visibleDrahtTeams(props.remoteTeams as Record<string, unknown>[]))
-
+/** Every Txx of the plan gets a row: slots without a team show as „Fehlendes Team“. */
 const placeholderRows = computed(() => {
-  const capacity = props.planCapacity
-  const enrolled = visibleRemote.value.length
   const currentTeams = props.teamList.length
-  if (capacity > enrolled) {
-    const count = Math.max(0, capacity - currentTeams)
-    return Array.from({length: count}, (_, idx) => ({
-      id: `empty-${currentTeams + idx}`,
-      index: currentTeams + idx,
-    }))
-  }
-  return []
+  const count = Math.max(0, props.planCapacity - currentTeams)
+  return Array.from({length: count}, (_, idx) => ({
+    id: `empty-${currentTeams + idx}`,
+    index: currentTeams + idx,
+  }))
 })
 
 const afternoonStartIndex = computed(() => {
