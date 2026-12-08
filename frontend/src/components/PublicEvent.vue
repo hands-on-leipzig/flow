@@ -293,6 +293,30 @@ const teamLanes = computed(() => {
 
 const hasTeamsSection = computed(() => teamLanes.value.length > 0)
 
+/** "2 Plätze für Qualifikation Deutschland - Aachen" per program that sends teams on. */
+const qualificationRows = computed(() => {
+  const rows = scheduleInfo.value?.qualification
+  if (!Array.isArray(rows)) return []
+  return rows
+    .map((row) => {
+      const spots = Number(row?.spots) || 0
+      const target = String(row?.qualifies_to?.name || '').trim()
+      const places = spots === 1 ? '1 Platz' : `${spots} Plätze`
+      let text = ''
+      if (spots > 0 && target) text = `${places} für ${target}`
+      else if (spots > 0) text = spots === 1 ? '1 Quali-Platz' : `${spots} Quali-Plätze`
+      else if (target) text = `Qualifikation für ${target}`
+      const hex = String(row?.color_hex || '').replace(/^#/, '')
+      return {
+        program_id: row?.program_id,
+        name: row?.name || '',
+        color: hex ? `#${hex}` : '',
+        text,
+      }
+    })
+    .filter((row) => row.text)
+})
+
 const helperSearch = computed(() => scheduleInfo.value?.helper_search ?? null)
 
 const showHelperSearchSection = computed(() => !!scheduleInfo.value && !!helperSearch.value)
@@ -334,7 +358,7 @@ const showTeamDataEntrySection = computed(() =>
   !!scheduleInfo.value && !!teamDataEntry.value?.enabled
 )
 
-function entryUrl(app) {
+function appUrl(app, path) {
   const host = window.location.hostname
   const tier = host.startsWith('dev.') || host === 'localhost' || host === '127.0.0.1'
     ? 'dev.'
@@ -342,8 +366,22 @@ function entryUrl(app) {
       ? 'test.'
       : ''
   const slug = encodeURIComponent(String(route.params.slug ?? ''))
-  return `https://${tier}${app}.hands-on-technology.org/eintragen/${slug}`
+  return `https://${tier}${app}.hands-on-technology.org/${path}/${slug}`
 }
+
+function entryUrl(app) {
+  return appUrl(app, 'eintragen')
+}
+
+/** HERO page that opens the inquiry to the RP; with a role, for that role right away. */
+function helperApplyUrl(role = '') {
+  const url = appUrl('hero', 'mithelfen')
+  return role ? `${url}?rolle=${encodeURIComponent(role)}` : url
+}
+
+const helperSearchHasOpenRoles = computed(() =>
+  (helperSearch.value?.scopes ?? []).some((scope) => (scope?.roles ?? []).length > 0)
+)
 
 const helperSearchPrimaryScopes = computed(() => {
   const scopes = helperSearch.value?.scopes
@@ -604,25 +642,40 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="scheduleInfo.contact?.length" class="pe-info-block">
-            <h3 class="pe-info-block__title">
-              <i class="bi bi-envelope" aria-hidden="true"/>
-              Kontakt
-            </h3>
-            <div class="pe-contacts">
-              <div
-                  v-for="(contact, index) in scheduleInfo.contact"
-                  :key="index"
-                  class="pe-contact glass-chip liquid-surface-inner"
-              >
-                <div class="pe-contact__name">{{ contact.contact }}</div>
-                <a
-                    v-if="contact.contact_email"
-                    class="pe-contact__email"
-                    :href="`mailto:${contact.contact_email}`"
-                >{{ contact.contact_email }}</a>
-                <div v-if="contact.contact_infos" class="pe-contact__meta">{{ contact.contact_infos }}</div>
+          <div v-if="scheduleInfo.contact?.length || qualificationRows.length" class="pe-info-stack">
+            <div v-if="scheduleInfo.contact?.length" class="pe-info-block">
+              <h3 class="pe-info-block__title">
+                <i class="bi bi-envelope" aria-hidden="true"/>
+                Kontakt
+              </h3>
+              <div class="pe-contacts">
+                <div
+                    v-for="(contact, index) in scheduleInfo.contact"
+                    :key="index"
+                    class="pe-contact glass-chip liquid-surface-inner"
+                >
+                  <div class="pe-contact__name">{{ contact.contact }}</div>
+                  <a
+                      v-if="contact.contact_email"
+                      class="pe-contact__email"
+                      :href="`mailto:${contact.contact_email}`"
+                  >{{ contact.contact_email }}</a>
+                  <div v-if="contact.contact_infos" class="pe-contact__meta">{{ contact.contact_infos }}</div>
+                </div>
               </div>
+            </div>
+
+            <div v-if="qualificationRows.length" class="pe-info-block">
+              <h3 class="pe-info-block__title">
+                <i class="bi bi-trophy" aria-hidden="true"/>
+                Qualifikation
+              </h3>
+              <ul class="pe-quali">
+                <li v-for="row in qualificationRows" :key="row.program_id" class="pe-quali__row">
+                  <span v-if="row.name" class="pe-quali__program" :style="{'--quali-color': row.color}">{{ row.name }}</span>
+                  <span class="pe-quali__text">{{ row.text }}</span>
+                </li>
+              </ul>
             </div>
           </div>
         </div>
@@ -690,12 +743,21 @@ onMounted(async () => {
                   :key="`${scope.key}-${index}`"
                   class="pe-lane-item"
               >
-                <span class="pe-lane-item__body">
+                <a
+                    class="pe-lane-item__body pe-helper-role"
+                    :href="helperApplyUrl(role)"
+                    target="_top"
+                    :title="`Als ${role} melden`"
+                >
                   <span class="pe-lane-item__label">{{ role }}</span>
-                </span>
+                  <i class="bi bi-arrow-right-short pe-helper-role__arrow" aria-hidden="true"/>
+                </a>
               </li>
             </ol>
-            <p v-else class="pe-muted pe-helper-scope-empty">komplett</p>
+            <p v-else class="pe-muted pe-helper-scope-empty">
+              <i class="bi bi-check-circle-fill pe-helper-scope-empty__icon" aria-hidden="true"/>
+              Alle Rollen besetzt
+            </p>
           </article>
         </div>
 
@@ -728,20 +790,33 @@ onMounted(async () => {
                   :key="`${scope.key}-${index}`"
                   class="pe-lane-item"
               >
-                <span class="pe-lane-item__body">
+                <a
+                    class="pe-lane-item__body pe-helper-role"
+                    :href="helperApplyUrl(role)"
+                    target="_top"
+                    :title="`Als ${role} melden`"
+                >
                   <span class="pe-lane-item__label">{{ role }}</span>
-                </span>
+                  <i class="bi bi-arrow-right-short pe-helper-role__arrow" aria-hidden="true"/>
+                </a>
               </li>
             </ol>
-            <p v-else class="pe-muted pe-helper-scope-empty">komplett</p>
+            <p v-else class="pe-muted pe-helper-scope-empty">
+              <i class="bi bi-check-circle-fill pe-helper-scope-empty__icon" aria-hidden="true"/>
+              Alle Rollen besetzt
+            </p>
           </article>
         </div>
 
+        <div v-if="helperSearchHasOpenRoles" class="pe-helper-actions">
+          <a class="glass-btn-accent pe-entry-link" :href="helperApplyUrl()" target="_top">Als Helfer:in melden</a>
+          <span class="pe-muted">Rolle anklicken oder hier melden – die Anfrage geht über HERO an den Regionalpartner.</span>
+        </div>
         <a
             v-if="helperInquiryMailto"
             class="pe-helper-cta"
             :href="helperInquiryMailto"
-        >Bei Interesse bitte per E-Mail melden.</a>
+        >{{ helperSearchHasOpenRoles ? 'Fragen? Gerne per E-Mail.' : 'Bei Interesse bitte per E-Mail melden.' }}</a>
       </section>
 
       <!-- Teams -->
@@ -1282,6 +1357,45 @@ onMounted(async () => {
   margin-top: 0.85rem;
 }
 
+.pe-info-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pe-quali {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pe-quali__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.pe-quali__program {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--quali-color, var(--color-accent));
+}
+
+.pe-quali__text {
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.4;
+}
+
 .pe-contacts {
   display: flex;
   flex-direction: column;
@@ -1332,8 +1446,63 @@ onMounted(async () => {
 }
 
 .pe-helper-scope-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
   font-size: 0.9rem;
+}
+
+.pe-helper-scope-empty__icon {
+  color: var(--color-success, #16a34a);
+}
+
+/* Higher specificity than .pe-lane-item__body (defined later): one row, label left, arrow right. */
+.pe-lane-item__body.pe-helper-role {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.1rem;
+  margin: -0.2rem -0.45rem;
+  padding: 0.2rem 0.45rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 0.5rem;
+  transition: background-color 0.15s ease;
+}
+
+.pe-lane-item__body.pe-helper-role:hover,
+.pe-lane-item__body.pe-helper-role:focus-visible {
+  background: color-mix(in srgb, var(--pe-program, var(--color-accent)) 9%, transparent);
+}
+
+.pe-helper-role__arrow {
+  flex: none;
+  font-size: 1.25rem;
+  color: var(--pe-program, var(--color-accent));
+  opacity: 0.55;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.pe-helper-role:hover .pe-lane-item__label,
+.pe-helper-role:focus-visible .pe-lane-item__label {
+  color: var(--pe-program, var(--color-accent));
+}
+
+.pe-helper-role:hover .pe-helper-role__arrow,
+.pe-helper-role:focus-visible .pe-helper-role__arrow {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.pe-helper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
 }
 
 .pe-helper-cta {
