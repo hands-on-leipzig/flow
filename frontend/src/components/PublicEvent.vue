@@ -754,7 +754,10 @@ onMounted(async () => {
                 </a>
               </li>
             </ol>
-            <p v-else class="pe-muted pe-helper-scope-empty">komplett</p>
+            <p v-else class="pe-muted pe-helper-scope-empty">
+              <i class="bi bi-check-circle-fill pe-helper-scope-empty__icon" aria-hidden="true"/>
+              Alle Rollen besetzt
+            </p>
           </article>
         </div>
 
@@ -798,7 +801,10 @@ onMounted(async () => {
                 </a>
               </li>
             </ol>
-            <p v-else class="pe-muted pe-helper-scope-empty">komplett</p>
+            <p v-else class="pe-muted pe-helper-scope-empty">
+              <i class="bi bi-check-circle-fill pe-helper-scope-empty__icon" aria-hidden="true"/>
+              Alle Rollen besetzt
+            </p>
           </article>
         </div>
 
@@ -1440,19 +1446,36 @@ onMounted(async () => {
 }
 
 .pe-helper-scope-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
   font-size: 0.9rem;
 }
 
-.pe-helper-role {
+.pe-helper-scope-empty__icon {
+  color: var(--color-success, #16a34a);
+}
+
+/* Higher specificity than .pe-lane-item__body (defined later): one row, label left, arrow right. */
+.pe-lane-item__body.pe-helper-role {
   grid-column: 1 / -1;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-height: 2.1rem;
+  margin: -0.2rem -0.45rem;
+  padding: 0.2rem 0.45rem;
   color: inherit;
   text-decoration: none;
   border-radius: 0.5rem;
+  transition: background-color 0.15s ease;
+}
+
+.pe-lane-item__body.pe-helper-role:hover,
+.pe-lane-item__body.pe-helper-role:focus-visible {
+  background: color-mix(in srgb, var(--pe-program, var(--color-accent)) 9%, transparent);
 }
 
 .pe-helper-role__arrow {
@@ -1463,8 +1486,9 @@ onMounted(async () => {
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.pe-helper-role:hover .pe-lane-item__label {
-  color: var(--color-accent);
+.pe-helper-role:hover .pe-lane-item__label,
+.pe-helper-role:focus-visible .pe-lane-item__label {
+  color: var(--pe-program, var(--color-accent));
 }
 
 .pe-helper-role:hover .pe-helper-role__arrow,
