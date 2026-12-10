@@ -42,16 +42,6 @@ const coachingTeams = computed(() => {
 const gamePlaces = computed(() => [...(awards.value?.game || [])].sort((a: any, b: any) => a.place - b.place))
 const game = computed(() => results.value?.game || {rounds: [], teams: []})
 
-const roundBest = computed(() => {
-  const best: Record<number, number> = {}
-  for (const team of game.value.teams) {
-    for (const cell of team.rounds || []) {
-      if (cell && cell.points > 0 && cell.points > (best[cell.round] ?? 0)) best[cell.round] = cell.points
-    }
-  }
-  return best
-})
-
 function byTeamNumber(teams: any[]) {
   return [...teams].sort((a, b) => Number(a?.number) - Number(b?.number))
 }
@@ -231,7 +221,6 @@ function formatPoints(value: number | null) {
                 <th scope="col">Platz</th>
                 <th scope="col">Team</th>
                 <th v-for="round in game.rounds" :key="round.round" scope="col">{{ round.label }}</th>
-                <th scope="col">Bester Lauf</th>
                 <th scope="col">Punktedurchschnitt</th>
               </tr>
             </thead>
@@ -242,14 +231,9 @@ function formatPoints(value: number | null) {
                   <span class="scor-public__team">{{ team.name }}</span>
                   <span class="scor-public__muted">{{ team.number }}</span>
                 </th>
-                <td
-                    v-for="round in game.rounds"
-                    :key="round.round"
-                    :class="{'is-round-best': roundPoints(team, round.round) !== null && roundPoints(team, round.round) === roundBest[round.round]}"
-                >
+                <td v-for="round in game.rounds" :key="round.round">
                   {{ roundPoints(team, round.round) ?? '–' }}
                 </td>
-                <td>{{ formatPoints(team.best) }}</td>
                 <td class="scor-public__average">ø {{ formatPoints(team.average) }}</td>
               </tr>
             </tbody>
@@ -706,11 +690,6 @@ function formatPoints(value: number | null) {
 .scor-public__table thead th {
   font-size: 0.9rem;
   font-weight: 700;
-}
-
-.scor-public__table td.is-round-best {
-  font-weight: 800;
-  color: #146c36;
 }
 
 .scor-public__team {
