@@ -14,7 +14,7 @@ const tab = ref<'gesamt' | 'spiel'>('gesamt')
 const placeNumbers: Record<string, string> = {champion: '1', silver: '2', bronze: '3'}
 const categoryLabels: Record<string, string> = {
   research: 'Projekt',
-  robotdesign: 'Design',
+  robotdesign: 'Technisches Design',
   core_values: 'Grundwerte',
 }
 const categoryIcon: Record<string, string> = {
@@ -160,7 +160,7 @@ function formatPoints(value: number | null) {
         </div>
         </div>
 
-        <section class="scor-prizes" aria-label="Spiel, Projekt, Design, Grundwerte">
+        <section class="scor-prizes" aria-label="Spiel, Projekt, Technisches Design, Grundwerte">
           <div class="scor-prizes__grid">
             <article v-for="column in prizeColumns" :key="column.id" class="scor-prize glass-card liquid-surface-inner">
               <i class="bi scor-prize__icon" :class="column.icon" aria-hidden="true"/>
@@ -189,7 +189,7 @@ function formatPoints(value: number | null) {
           </div>
 
           <article v-if="coachingTeams.length" class="scor-special glass-card liquid-surface-inner">
-            <h2>Coaching</h2>
+            <h3>Coaching</h3>
             <ul>
               <li v-for="team in coachingTeams" :key="team.number">
                 <span class="scor-prize__seal">
@@ -311,11 +311,10 @@ function formatPoints(value: number | null) {
   gap: 1rem;
 }
 
-.scor-special h2 {
+.scor-special h3 {
   margin: 0;
-  font-size: 1.65rem;
+  font-size: 1.15rem;
   font-weight: 800;
-  line-height: 1.15;
 }
 
 .scor-prizes__grid {
