@@ -42,8 +42,6 @@ const lastSavedWifi = ref({
   wifi_password: '' as string,
   wifi_instruction: '' as string,
 })
-let wifiSaveTimer: ReturnType<typeof setTimeout> | null = null
-const WIFI_SAVE_DEBOUNCE_MS = 450
 
 // === PDF Download (neu über Composable) ===
 const {isDownloading, anyDownloading, downloadPdf} = usePdfExport()
@@ -108,12 +106,8 @@ function pendingWifiUpdates(): Record<string, string> {
   return payload
 }
 
-/** Persist all dirty WLAN fields; regenerates server QR when SSID/password changed. */
+/** Return or leaving a field: persist all dirty WLAN fields; regenerates server QR when SSID/password changed. */
 async function flushWifiSave() {
-  if (wifiSaveTimer) {
-    clearTimeout(wifiSaveTimer)
-    wifiSaveTimer = null
-  }
   if (!eventId.value || !event.value) return
 
   const payload = pendingWifiUpdates()
@@ -121,32 +115,29 @@ async function flushWifiSave() {
 
   const touchedCredentials = 'wifi_ssid' in payload || 'wifi_password' in payload
 
+  // Mark as saved up front so Return followed by blur does not send twice
+  const previous = {...lastSavedWifi.value}
+  Object.assign(lastSavedWifi.value, payload)
+
   try {
     if (touchedCredentials) loadingWifiQr.value = true
     await axios.put(`/events/${eventId.value}`, payload)
     const {data} = await axios.get(`/events/${eventId.value}`)
+    // Keep what was typed into another field while the request was running
+    const unsaved = pendingWifiUpdates()
     eventStore.selectedEvent = new FllEvent(data)
     syncLastSavedFromEvent()
+    Object.assign(eventStore.selectedEvent, unsaved)
 
     if (showWifiPdf.value) {
       await loadPreview('plan_wifi')
     }
   } catch (e) {
+    lastSavedWifi.value = previous
     console.error('Fehler beim Aktualisieren:', e)
   } finally {
     loadingWifiQr.value = false
   }
-}
-
-function scheduleWifiSave() {
-  if (wifiSaveTimer) clearTimeout(wifiSaveTimer)
-  wifiSaveTimer = setTimeout(() => {
-    void flushWifiSave()
-  }, WIFI_SAVE_DEBOUNCE_MS)
-}
-
-function onWifiInstructionInput() {
-  scheduleWifiSave()
 }
 
 // === PNG-Download für QR ===
@@ -299,7 +290,7 @@ onBeforeUnmount(() => {
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. TH_EVENT_WLAN"
                 type="text"
-                @input="scheduleWifiSave"
+                @keydown.enter="flushWifiSave"
                 @blur="flushWifiSave"
             />
           </div>
@@ -314,7 +305,7 @@ onBeforeUnmount(() => {
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. $N#Uh)eA~ado]tyMXTkG"
                 type="text"
-                @input="scheduleWifiSave"
+                @keydown.enter="flushWifiSave"
                 @blur="flushWifiSave"
             />
           </div>
@@ -326,7 +317,6 @@ onBeforeUnmount(() => {
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. Code 'FLL' eingeben und Nutzungsbedingungen akzeptieren."
                 rows="2"
-                @input="onWifiInstructionInput"
                 @blur="flushWifiSave"
             />
           </div>
