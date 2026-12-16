@@ -5,6 +5,7 @@ import QRunConfigForm from '@/components/atoms/QRunConfigForm.vue'
 import QRunList from '@/components/atoms/QRunList.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { usePlanCacheStore } from '@/stores/planCache'
+import { juryRoundOptions } from '@/utils/qualityRounds'
 
 /** Challenge = 3, Future 8+ = 8 */
 const FIRST_PROGRAM = {
@@ -108,12 +109,16 @@ onMounted(async () => {
   }
 })
 
+const selectedJuryRounds = computed(() =>
+  juryRoundOptions(firstProgram.value).filter((round) => juryRounds.value[`rounds_${round}`]),
+)
+
 const isValid = computed(() => {
   const bounds = programBounds.value
   if (!bounds) return false
   const atLeastOneLane = Object.values(juryLanes.value).some(v => v)
   const atLeastOneTable = Object.values(tables.value).some(v => v)
-  const atLeastOneRound = Object.values(juryRounds.value).some(v => v)
+  const atLeastOneRound = selectedJuryRounds.value.length > 0
   const validTeamRange =
     minTeams.value >= bounds.minTeams &&
     maxTeams.value <= bounds.maxTeams &&
@@ -134,9 +139,7 @@ const startVolumeTest = () => {
     tables: Object.entries(tables.value)
       .filter(([_, v]) => v)
       .map(([k]) => Number(k.split('_')[1])),
-    jury_rounds: Object.entries(juryRounds.value)
-      .filter(([_, v]) => v)
-      .map(([k]) => Number(k.split('_')[1])),
+    jury_rounds: selectedJuryRounds.value,
     robot_check: Object.entries(robotCheck.value)
       .filter(([_, v]) => v)
       .map(([k]) => k.split('_')[1]),

@@ -96,6 +96,29 @@ class MatchPlanPairingQualityTest extends TestCase
         $this->assertTrue($result['match_summary'][1]['q3_ok']);
     }
 
+    public function test_q3_ignores_the_volunteer_team_and_lowers_the_target(): void
+    {
+        // 3 teams, 3 rounds: team 1 meets 3, the volunteer (0) and 2
+        $three = [
+            ['round' => 1, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 3],
+            ['round' => 2, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 0, 'table_2_team' => 1],
+            ['round' => 3, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 2],
+        ];
+        $team1 = (new MatchPlanPairingQuality())->evaluate($three, 3, 2)['match_summary'][0];
+
+        $this->assertSame(2, $team1['teams']);
+        $this->assertSame(2, $team1['q3_target']);
+        $this->assertTrue($team1['q3_ok']);
+
+        // A repeated real opponent still fails
+        $three[2]['table_2_team'] = 3;
+        $repeat = (new MatchPlanPairingQuality())->evaluate($three, 3, 2)['match_summary'][0];
+
+        $this->assertSame(1, $repeat['teams']);
+        $this->assertSame(2, $repeat['q3_target']);
+        $this->assertFalse($repeat['q3_ok']);
+    }
+
     public function test_q2_target_is_min_of_tables_and_scoring_rounds(): void
     {
         // 4 tables + 4 rounds → goal 4

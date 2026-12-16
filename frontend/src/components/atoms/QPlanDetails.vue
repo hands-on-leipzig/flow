@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import axios from 'axios'
-import { tableFieldPlural } from '@/utils/tableFieldLabels'
+import { tableFieldAbbrev, tableFieldPlural } from '@/utils/tableFieldLabels'
 import { formatPlanTeamNo } from '@/utils/planTeamLabel'
 
 const props = defineProps({
@@ -11,6 +11,12 @@ const props = defineProps({
   },
   /** Challenge (3) or Future 8+ (8); omit to use backend lead default. */
   firstProgram: {
+    type: Number,
+    required: false,
+    default: null,
+  },
+  /** Stored mass-test row: show it as it is, without re-evaluating the plan. */
+  qPlanId: {
     type: Number,
     required: false,
     default: null,
@@ -29,7 +35,9 @@ const loadDetails = async () => {
     if (props.firstProgram != null) {
       params.first_program = props.firstProgram
     }
-    const response = await axios.get(`/quality/details-by-plan/${props.planId}`, { params })
+    const response = props.qPlanId != null
+      ? await axios.get(`/quality/details/${props.qPlanId}`)
+      : await axios.get(`/quality/details-by-plan/${props.planId}`, { params })
     details.value = response.data
   } catch (err) {
     console.error('Fehler beim Laden der Plan-Details', err)
@@ -39,7 +47,7 @@ const loadDetails = async () => {
   }
 }
 
-watch(() => [props.planId, props.firstProgram], loadDetails, { immediate: true })
+watch(() => [props.planId, props.firstProgram, props.qPlanId], loadDetails, { immediate: true })
 
 const okIcon = (val) => (val == 1 || val === '1') ? '✓' : '⚠️'
 const okClass = (val) => (val == 1 || val === '1') ? 'text-gray-300' : 'text-yellow-500 font-semibold'
@@ -49,7 +57,14 @@ const scoringRounds = computed(() => details.value?.scoring_rounds ?? [1, 2, 3])
 const tablesWord = computed(() =>
   tableFieldPlural(Number(props.firstProgram ?? details.value?.first_program ?? 3)),
 )
-const opponentTarget = computed(() => scoringRounds.value.length)
+// Backend-Ziel: höchstens so viele Gegner, wie es andere Teams gibt.
+const opponentTarget = (row) => row?.q3_target ?? scoringRounds.value.length
+const programId = computed(() => Number(props.firstProgram ?? details.value?.first_program ?? 3))
+const tableColumns = computed(() => {
+  const used = (details.value?.matches ?? []).flatMap((m) => [m.table_1, m.table_2])
+  const count = Math.max(details.value?.r_tables ?? 2, ...used)
+  return Array.from({ length: count }, (_, i) => i + 1)
+})
 const showTransfer56 = computed(() => scoringRounds.value.includes(4))
 const showTransfer67 = computed(() => scoringRounds.value.includes(5))
 
@@ -60,8 +75,13 @@ const minRequiredTables = (row) => {
 
 const warnClassTables = (row) => (row?.tables ?? 0) < minRequiredTables(row) ? 'text-yellow-500 font-semibold' : 'text-gray-300'
 const iconTables = (row) => (row?.tables ?? 0) < minRequiredTables(row) ? '⚠️' : '✓'
-const warnClassOpponents = (val) => val < opponentTarget.value ? 'text-yellow-500 font-semibold' : 'text-gray-300'
-const iconOpponents = (val) => val < opponentTarget.value ? '⚠️' : '✓'
+const warnClassOpponents = (row) => (row?.teams ?? 0) < opponentTarget(row) ? 'text-yellow-500 font-semibold' : 'text-gray-300'
+const iconOpponents = (row) => (row?.teams ?? 0) < opponentTarget(row) ? '⚠️' : '✓'
+const teamOnTable = (match, table) => {
+  if (match.table_1 === table) return formatTeam(match.table_1_team)
+  if (match.table_2 === table) return formatTeam(match.table_2_team)
+  return ''
+}
 
 const formatTeam = (teamNum) => formatPlanTeamNo(teamNum)
 
@@ -171,7 +191,8 @@ const transferRows = computed(() => {
             <thead class="bg-[color-mix(in_srgb,var(--color-bg-muted)_70%,transparent)]">
               <tr>
                 <th class="px-2 py-1 text-left">Team</th>
-                <th class="px-2 py-1">TR</th>
+                <th class="px-2 py-1">{{ details.is_two_day_event ? 'TR1' : 'TR' }}</th>
+                <th v-if="details.is_two_day_event" class="px-2 py-1">TR2</th>
                 <th
                   v-for="r in scoringRounds"
                   :key="`th-t-${r}`"
@@ -193,10 +214,19 @@ const transferRows = computed(() => {
                   {{ row.tr_table ?? '–' }}
                 </td>
                 <td
+                  v-if="details.is_two_day_event"
+                  class="text-center"
+                  :class="mismatchClass(row.tr2_table, row.r2_table)"
+                >
+                  {{ row.tr2_table ?? '–' }}
+                </td>
+                <td
                   v-for="r in scoringRounds"
                   :key="`td-t-${row.team}-${r}`"
                   class="text-center"
-                  :class="r === 1 ? mismatchClass(row.tr_table, row.r1_table) : ''"
+                  :class="r === 1
+                    ? mismatchClass(row.tr_table, row.r1_table)
+                    : r === 2 && details.is_two_day_event ? mismatchClass(row.tr2_table, row.r2_table) : ''"
                 >
                   {{ row[`r${r}_table`] ?? '–' }}
                 </td>
@@ -214,8 +244,8 @@ const transferRows = computed(() => {
                   {{ formatTeam(row[`r${r}_opponent`]) || '–' }}
                 </td>
                 <td class="text-center">
-                  <span :class="warnClassOpponents(row.teams)">
-                    {{ iconOpponents(row.teams) }}
+                  <span :class="warnClassOpponents(row)">
+                    {{ iconOpponents(row) }}
                   </span>
                   {{ row.teams ?? '–' }}
                 </td>
@@ -240,10 +270,9 @@ const transferRows = computed(() => {
             <table class="table-auto text-sm border-collapse glass-list">
               <thead class="bg-[color-mix(in_srgb,var(--color-bg-muted)_70%,transparent)]">
                 <tr>
-                  <th class="px-2 py-1">T1</th>
-                  <th class="px-2 py-1">T2</th>
-                  <th class="px-2 py-1">T3</th>
-                  <th class="px-2 py-1">T4</th>
+                  <th v-for="table in tableColumns" :key="`h-${table}`" class="px-2 py-1">
+                    {{ tableFieldAbbrev(programId) }}{{ table }}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -252,21 +281,8 @@ const transferRows = computed(() => {
                   :key="match.id"
                   class="border-t"
                 >
-                  <td class="text-center">
-                    <span v-if="match.table_1 === 1">{{ formatTeam(match.table_1_team) }}</span>
-                    <span v-else-if="match.table_2 === 1">{{ formatTeam(match.table_2_team) }}</span>
-                  </td>
-                  <td class="text-center">
-                    <span v-if="match.table_1 === 2">{{ formatTeam(match.table_1_team) }}</span>
-                    <span v-else-if="match.table_2 === 2">{{ formatTeam(match.table_2_team) }}</span>
-                  </td>
-                  <td class="text-center">
-                    <span v-if="match.table_1 === 3">{{ formatTeam(match.table_1_team) }}</span>
-                    <span v-else-if="match.table_2 === 3">{{ formatTeam(match.table_2_team) }}</span>
-                  </td>
-                  <td class="text-center">
-                    <span v-if="match.table_1 === 4">{{ formatTeam(match.table_1_team) }}</span>
-                    <span v-else-if="match.table_2 === 4">{{ formatTeam(match.table_2_team) }}</span>
+                  <td v-for="table in tableColumns" :key="`c-${table}`" class="text-center">
+                    {{ teamOnTable(match, table) }}
                   </td>
                 </tr>
               </tbody>

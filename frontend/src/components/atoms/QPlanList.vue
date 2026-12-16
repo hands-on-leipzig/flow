@@ -5,6 +5,12 @@ import QPlanDetails from '@/components/atoms/QPlanDetails.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { useQualityMetrics } from '@/composables/useQualityMetrics'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
+import { checkOptionLabel, juryRoundOptions } from '@/utils/qualityRounds'
+import {
+  evaluationReasonsTooltip,
+  evaluationStatusChipClass,
+  evaluationStatusLabel,
+} from '@/composables/useQualityEvaluationStatus'
 
 const {
   ampelfarbeQ1Q4,
@@ -36,6 +42,7 @@ const runFirstProgram = computed(() => {
 
 const isFuture8 = computed(() => runFirstProgram.value === 8)
 const tablesHeader = computed(() => tableFieldPlural(runFirstProgram.value))
+const roundOptions = computed(() => juryRoundOptions(runFirstProgram.value))
 
 const filterQ = {
   1: ref(false),
@@ -93,31 +100,18 @@ const filterAsym = {
 
 const plans = computed(() => {
   return plansRaw.value.filter(plan => {
-    // Q-Checks - filter for red (problematic) plans only
+    // Q-Checks - show only plans that are not green
     const qFilterOk = [1, 2, 3, 4].every(q => {
       if (!filterQ[q].value) return true
       
       // Q1 and Q4: red if not all teams pass
       if (q === 1 || q === 4) {
         const ok = plan[`q${q}_ok_count`]
-        return ok < plan.c_teams  // Show if red (some teams failed)
+        return (ok ?? 0) < plan.c_teams  // Show if red (some teams failed)
       }
       
-      // Q2 (Tische): red based on distribution and table count
-      if (q === 2) {
-        const count1 = plan.q2_1_count ?? 0
-        const isRed = count1 > 0  // Any team with only 1 table
-        return isRed
-      }
-      
-      // Q3 (Teams): red if any team has only 1 opponent
-      if (q === 3) {
-        const count1 = plan.q3_1_count ?? 0
-        const isRed = count1 > 0
-        return isRed
-      }
-      
-      return true
+      // Q2 (Tische) and Q3 (Teams): everything that is not green
+      return (plan[`q${q}_ok_count`] ?? 0) < plan.c_teams
     })
 
     // Team count (even/odd)
@@ -132,9 +126,7 @@ const plans = computed(() => {
     const laneFilterOk = lanesActive.length === 0 || lanesActive.includes(plan.j_lanes)
 
     // Jury-Runden
-    const roundsActive = Object.entries(filterRounds)
-      .filter(([_, refVal]) => refVal.value)
-      .map(([r]) => Number(r))
+    const roundsActive = roundOptions.value.filter((r) => filterRounds[r].value)
     const roundFilterOk = roundsActive.length === 0 || roundsActive.includes(plan.j_rounds)
 
     // RG-Tische
@@ -301,7 +293,7 @@ async function startRerun() {
             <!-- Checkboxen -->
             <div class="flex items-center gap-2 ml-3">
               <label
-                v-for="round in [3,4,5,6]"
+                v-for="round in roundOptions"
                 :key="round"
                 class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]"
               >
@@ -343,11 +335,11 @@ async function startRerun() {
             <div class="flex items-center gap-2 ml-3">
               <label class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]">
                 <input type="checkbox" v-model="filterRobotCheck[0].value" class="accent-gray-600" />
-                Aus
+                {{ checkOptionLabel(runFirstProgram, false) }}
               </label>
               <label class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]">
                 <input type="checkbox" v-model="filterRobotCheck[1].value" class="accent-gray-600" />
-                An
+                {{ checkOptionLabel(runFirstProgram, true) }}
               </label>
             </div>
 
@@ -446,13 +438,21 @@ async function startRerun() {
             <template v-else>
               <span>---</span>
             </template>
+            <span
+              v-if="evaluationStatusLabel(qplan.evaluation_status)"
+              class="text-[10px] px-1.5 py-0.5 rounded"
+              :class="evaluationStatusChipClass(qplan.evaluation_status)"
+              :title="evaluationReasonsTooltip(qplan)"
+            >
+              {{ evaluationStatusLabel(qplan.evaluation_status) }}
+            </span>
           </div>
           <div>{{ qplan.c_teams }}</div>
           <div>{{ qplan.j_lanes }}</div>
           <div>{{ qplan.r_tables }}</div>
           <div>{{ qplan.j_rounds }}</div>
           <div>{{ qplan.r_asym ? 'Ja' : 'Nein' }}</div>
-          <div>{{ qplan.r_robot_check ? 'An' : 'Aus' }}</div>
+          <div>{{ checkOptionLabel(runFirstProgram, !!qplan.r_robot_check) }}</div>
           
           <!-- Q6: Dauer -->
           <div>{{ formatDuration(qplan.q6_duration) }}</div>
@@ -471,7 +471,7 @@ async function startRerun() {
 
           <!-- Q2: Tische -->
           <div class="flex items-center gap-1">
-            <span>{{ ampelfarbeQ2(qplan.q2_1_count, qplan.q2_2_count, qplan.r_tables) }}</span>
+            <span>{{ ampelfarbeQ2(qplan.q2_ok_count, qplan.q2_1_count, qplan.c_teams) }}</span>
             <span class="text-xs">{{ formatDistribution(qplan.q2_1_count, qplan.q2_2_count, qplan.q2_3_count, qplan.q2_score_avg) }}</span>
           </div>
 
@@ -483,15 +483,15 @@ async function startRerun() {
 
           <div class="flex items-center gap-2">
             <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Idle(qplan.q5_idle_avg, qplan.c_teams) }"></div>
-            <span class="flex items-center gap-1">{{ qplan.q5_idle_avg ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
+            <span class="flex items-center gap-1">{{ qplan.q5_idle_avg != null ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
             <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Stddev(qplan.q5_idle_stddev) }"></div>
-            <span class="flex items-center gap-1">{{ qplan.q5_idle_stddev ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
+            <span class="flex items-center gap-1">{{ qplan.q5_idle_stddev != null ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
           </div>
         </div>
 
         <!-- Akkordeon für Details -->
         <div v-if="expandedPlanId === qplan.id" class="bg-[var(--color-bg-muted)] px-2 py-1 border-t border-[var(--color-border)]">
-          <QPlanDetails :planId="qplan.plan || 0" />
+          <QPlanDetails :planId="qplan.plan || 0" :q-plan-id="qplan.id" />
         </div>
       </div>
     </div>

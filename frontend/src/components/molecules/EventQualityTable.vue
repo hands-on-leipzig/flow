@@ -35,13 +35,21 @@ const { goToEventSchedule } = useGoToEventSchedule()
 
 const expandedKey = ref(null)
 
+function hasProgram(firstProgram) {
+  return props.events.some((e) =>
+    e.programs?.some((p) => p.first_program === firstProgram),
+  )
+}
+
+const checkHeader = computed(() => {
+  const hasF8 = hasProgram(FIRST_PROGRAM_FUTURE_8)
+  if (hasF8 && hasProgram(FIRST_PROGRAM_CHALLENGE)) return 'Check / Allianz'
+  return hasF8 ? 'Allianz-Gespräch' : 'Robot check'
+})
+
 const tablesHeader = computed(() => {
-  const hasF8 = props.events.some((e) =>
-    e.programs?.some((p) => p.first_program === FIRST_PROGRAM_FUTURE_8),
-  )
-  const hasC = props.events.some((e) =>
-    e.programs?.some((p) => p.first_program === FIRST_PROGRAM_CHALLENGE),
-  )
+  const hasF8 = hasProgram(FIRST_PROGRAM_FUTURE_8)
+  const hasC = hasProgram(FIRST_PROGRAM_CHALLENGE)
   if (hasF8 && hasC) return tableFieldPluralSlash()
   if (hasF8) return tableFieldPlural(FIRST_PROGRAM_FUTURE_8)
   return tableFieldPlural(FIRST_PROGRAM_CHALLENGE)
@@ -131,7 +139,7 @@ function eventEvaluationNote(event) {
       <div>{{ tablesHeader }}</div>
       <div>Runden</div>
       <div>RG asym</div>
-      <div>Robot check</div>
+      <div>{{ checkHeader }}</div>
       <div>Dauer</div>
       <div>Transfer</div>
       <div>Testrunde</div>

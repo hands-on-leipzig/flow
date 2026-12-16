@@ -53,6 +53,7 @@ final class QualityTeamActivityGroups
             return [...$required, 'f8_round_4', 'f8_round_5'];
         }
 
-        return $required;
+        // Finale day 1: Live Challenge counts for transfer times (only the finale writes it).
+        return [...$required, 'lc_package'];
     }
 }

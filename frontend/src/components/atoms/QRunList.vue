@@ -179,17 +179,21 @@ function programTheme(qrun) {
 
           <!-- Spalte 2: Teams + Runden -->
           <div class="basis-[20%] flex-shrink-0 text-sm text-[var(--color-text-muted)] space-y-1">
-            <div><strong>Teams:</strong> {{ qrun.selection.min_teams ?? '?' }}–{{ qrun.selection.max_teams ?? '?' }}</div>
-            <div><strong>Runden:</strong> {{ qrun.selection.jury_rounds?.join(', ') ?? '?' }}</div>
+            <template v-if="!qrun.isPreviewRun">
+              <div><strong>Teams:</strong> {{ qrun.selection.min_teams ?? '?' }}–{{ qrun.selection.max_teams ?? '?' }}</div>
+              <div><strong>Runden:</strong> {{ qrun.selection.jury_rounds?.join(', ') ?? '?' }}</div>
+            </template>
           </div>
 
           <!-- Spalte 3: Spuren + Tische/Matten -->
           <div class="basis-[20%] flex-shrink-0 text-sm text-[var(--color-text-muted)] space-y-1">
-            <div><strong>Spuren:</strong> {{ qrun.selection.jury_lanes?.join(', ') ?? '?' }}</div>
-            <div>
-              <strong>{{ tableFieldPlural(resolveFirstProgram(qrun)) }}:</strong>
-              {{ qrun.selection.tables?.join(', ') ?? '?' }}
-            </div>
+            <template v-if="!qrun.isPreviewRun">
+              <div><strong>Spuren:</strong> {{ qrun.selection.jury_lanes?.join(', ') ?? '?' }}</div>
+              <div>
+                <strong>{{ tableFieldPlural(resolveFirstProgram(qrun)) }}:</strong>
+                {{ qrun.selection.tables?.join(', ') ?? '?' }}
+              </div>
+            </template>
           </div>
 
           <!-- Spalte 4: QPlans + Status + Start/Ende -->

@@ -46,8 +46,6 @@ class MatchPlanPairingQuality
         $n = count($scoringRounds);
         // 2 tables → goal 2; 4 tables → min(4, N) so 3 rounds max 3, 4+ rounds goal 4
         $targetTables = $n > 0 ? min($tablesAvailable, $n) : 0;
-        // Cannot meet more other teams than exist, even when there are more scoring rounds.
-        $targetOpponents = $n > 0 ? min($n, max(0, $teams - 1)) : 0;
 
         for ($team = 1; $team <= $teams; $team++) {
             $entry = ['team' => $team];
@@ -58,6 +56,7 @@ class MatchPlanPairingQuality
 
             $tablesPlayed = [];
             $opponents = [];
+            $volunteerMatches = 0;
 
             foreach ($scoringRounds as $r) {
                 $match = $this->findTeamMatch($byRound[$r] ?? [], $team);
@@ -73,7 +72,10 @@ class MatchPlanPairingQuality
                 if ($table !== null) {
                     $tablesPlayed[] = $table;
                 }
-                if ($opponent !== null) {
+                // Team 0 is the volunteer slot: we cannot know who really plays there.
+                if ($opponent === 0) {
+                    $volunteerMatches++;
+                } elseif ($opponent !== null) {
                     $opponents[] = $opponent;
                 }
             }
@@ -82,6 +84,9 @@ class MatchPlanPairingQuality
             $distinctOpponents = count(array_unique($opponents));
             $entry['tables'] = $distinctTables;
             $entry['teams'] = $distinctOpponents;
+
+            // A match against team 0 lowers the goal; more than all other teams is impossible.
+            $targetOpponents = max(0, min($n - $volunteerMatches, $teams - 1));
 
             $q2Pass = $targetTables > 0 && $distinctTables >= $targetTables;
             $q3Pass = $targetOpponents > 0 && $distinctOpponents === $targetOpponents;

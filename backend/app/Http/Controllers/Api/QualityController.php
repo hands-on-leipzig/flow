@@ -295,6 +295,8 @@ class QualityController extends Controller
             $c_teams,
             (int) $qplan->r_tables
         );
+        $pairing = app(\App\Services\QualityEvaluatorService::class)
+            ->applyFinaleTestRounds($pairing, (int) $planId, $firstProgram);
 
         $matchPlanRounds = [];
 
