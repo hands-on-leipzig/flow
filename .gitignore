@@ -54,3 +54,6 @@ Thumbs.db
 /storage/debugbar/
 /storage/logs/
 /vendor
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json

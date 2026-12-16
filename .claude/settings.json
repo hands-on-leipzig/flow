@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)",
+      "mcp__ccd_pr__set_auto_merge",
+      "Bash(git push * main)",
+      "Bash(git push * test)",
+      "Bash(git push *:main)",
+      "Bash(git push *:test)",
+      "Bash(git push *:refs/heads/main)",
+      "Bash(git push *:refs/heads/test)",
+      "Bash(git push * main *)",
+      "Bash(git push * test *)",
+      "Bash(git push *:main *)",
+      "Bash(git push *:test *)"
+    ]
+  }
+}
