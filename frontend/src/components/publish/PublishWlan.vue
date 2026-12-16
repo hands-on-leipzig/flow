@@ -20,7 +20,7 @@ defineOptions({name: 'PublishWlan'})
     <NoticePane/>
 
     <div class="wlan-page__box glass-card liquid-surface-inner">
-      <QrWifiBox embed section="wifi"/>
+      <QrWifiBox/>
     </div>
   </div>
 </template>

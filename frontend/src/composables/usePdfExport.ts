@@ -11,7 +11,7 @@ interface DownloadState {
  *
  * Beispiel:
  * const { isDownloading, anyDownloading, downloadPdf } = usePdfExport()
- * await downloadPdf('rooms', `/export/pdf_download/rooms/${eventId}`)
+ * await downloadPdf('plan', `/publish/pdf_download/plan/${eventId}`)
  */
 export function usePdfExport() {
   const isDownloading = ref<DownloadState>({})

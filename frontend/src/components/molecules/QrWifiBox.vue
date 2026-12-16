@@ -2,49 +2,23 @@
 import {computed, onActivated, onBeforeUnmount, onMounted, ref} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
-import {usePdfExport} from '@/composables/usePdfExport'
 import {flowFilename} from '@/utils/flowFilename'
 import Spinner from '@/components/atoms/Spinner.vue'
 import FllEvent from '@/models/FllEvent'
 
-const props = withDefaults(
-  defineProps<{
-    /** Skip outer card chrome when parent provides the panel. */
-    embed?: boolean
-    /**
-     * all — both columns (DuringEventBox)
-     * plan — Online-Plan PDF only
-     * wifi — credentials + QR (WLAN page; no PDF)
-     */
-    section?: 'all' | 'plan' | 'wifi'
-  }>(),
-  {embed: false, section: 'all'}
-)
-
-const showPlan = computed(() => props.section === 'all' || props.section === 'plan')
-const showWifiForm = computed(() => props.section === 'all' || props.section === 'wifi')
-const showWifiQr = computed(() => props.section === 'all' || props.section === 'wifi')
-const showWifiPdf = computed(() => props.section === 'all')
-const showWifi = computed(() => showWifiForm.value || showWifiQr.value || showWifiPdf.value)
-const singleSection = computed(() => props.section === 'plan' || props.section === 'wifi')
-/** Page already provides chrome + title — no nested card/headers. */
-const flat = computed(() => props.embed && singleSection.value)
+/** WLAN page: credentials and QR code. The surrounding page provides card and title. */
 
 // === Store & Basis ===
 const eventStore = useEventStore()
 const event = computed(() => eventStore.selectedEvent)
 const eventId = computed(() => event.value?.id)
 const qrWifiFilename = computed(() => flowFilename('QR_Code_WLAN', 'png', event.value?.date))
-const flowHint = (name: string) => flowFilename(name, 'pdf', event.value?.date)
 const loadingWifiQr = ref(false)
 const lastSavedWifi = ref({
   wifi_ssid: '' as string,
   wifi_password: '' as string,
   wifi_instruction: '' as string,
 })
-
-// === PDF Download (neu über Composable) ===
-const {isDownloading, anyDownloading, downloadPdf} = usePdfExport()
 
 // === QR ===
 function toDataUrl(raw: string | null | undefined): string {
@@ -71,23 +45,6 @@ async function refreshEventFromApi() {
     syncLastSavedFromEvent()
   } catch (e) {
     console.error('Event für QR/WLAN konnte nicht geladen werden:', e)
-  }
-}
-
-// === Preview-URLs ===
-const previewPlan = ref<string | null>(null)
-const previewPlanWifi = ref<string | null>(null)
-
-// === Previews laden ===
-async function loadPreview(type: 'plan' | 'plan_wifi') {
-  if (!event.value?.id) return
-  try {
-    const timestamp = new Date().getTime() // gegen Cache
-    const {data} = await axios.get(`/publish/pdf_preview/${type}/${event.value.id}?_=${timestamp}`)
-    if (type === 'plan') previewPlan.value = data
-    else previewPlanWifi.value = data
-  } catch (e) {
-    console.error(`Fehler beim Laden der Preview für ${type}:`, e)
   }
 }
 
@@ -128,10 +85,6 @@ async function flushWifiSave() {
     eventStore.selectedEvent = new FllEvent(data)
     syncLastSavedFromEvent()
     Object.assign(eventStore.selectedEvent, unsaved)
-
-    if (showWifiPdf.value) {
-      await loadPreview('plan_wifi')
-    }
   } catch (e) {
     lastSavedWifi.value = previous
     console.error('Fehler beim Aktualisieren:', e)
@@ -150,8 +103,6 @@ async function downloadPng(dataUrl: string, filename: string) {
 
 async function boot() {
   await refreshEventFromApi()
-  if (showPlan.value) void loadPreview('plan')
-  if (showWifiPdf.value) void loadPreview('plan_wifi')
 }
 
 onMounted(() => {
@@ -169,267 +120,89 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div :class="embed ? 'qr-wifi qr-wifi--embed' : 'glass-card liquid-surface-inner p-3 qr-wifi'">
-    <div :class="['qr-wifi__grid', singleSection && 'qr-wifi__grid--single']">
-      <!-- Online-Plan (PDF Aushang; QR/PNG live under Veröffentlichung) -->
-      <section v-if="showPlan" :class="flat ? 'qr-wifi__flat' : 'qr-wifi__col'">
-        <header v-if="!flat" class="qr-wifi__col-head">
-          <h3 class="qr-wifi__col-title">
-            <i class="bi bi-file-earmark-pdf" aria-hidden="true"/>
-            Online-Plan
-          </h3>
-          <p class="qr-wifi__col-sub">
-            Druckposter mit QR zum Link zur öffentlichen Seite.
-          </p>
-        </header>
-
-        <div class="qr-wifi__exports">
-          <div class="qr-wifi__export">
-            <img
-                v-if="previewPlan"
-                :src="previewPlan"
-                alt="Preview Plan-PDF"
-                class="qr-wifi__preview"
-            />
-            <div v-else class="qr-wifi__placeholder">Preview</div>
-            <button
-                type="button"
-                :disabled="isDownloading.plan"
-                class="glass-btn-secondary !px-3 !py-1 !text-sm inline-flex items-center gap-2"
-                @click="downloadPdf('plan', `/publish/pdf_download/plan/${eventId}`, flowHint('Plan'))"
-            >
-              <Spinner v-if="isDownloading.plan" size="sm"/>
-              <span>{{ isDownloading.plan ? 'Erzeuge…' : 'PDF' }}</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- WLAN -->
-      <section v-if="showWifi" :class="flat ? 'qr-wifi__flat' : 'qr-wifi__col'">
-        <header v-if="!flat" class="qr-wifi__col-head">
-          <h3 class="qr-wifi__col-title">
-            <i class="bi bi-wifi" aria-hidden="true"/>
-            WLAN-Zugang
-          </h3>
-          <p v-if="showWifiForm" class="qr-wifi__col-sub">
-            Netzwerke mit Schlüssel. Bei Web-Login nur SSID setzen — Rest in den Hinweisen.
-          </p>
-          <p v-else-if="showWifiPdf" class="qr-wifi__col-sub">
-            Druckposter mit Netzwerkdaten — Zugang unter WLAN vor Ort pflegen.
-          </p>
-        </header>
-
-        <!-- Compact exports first when not on the dedicated WLAN page -->
-        <div
-            v-if="!flat && (showWifiQr || showWifiPdf)"
-            :class="['qr-wifi__exports', showWifiForm && 'qr-wifi__exports--first']"
-        >
-          <div v-if="showWifiQr" class="qr-wifi__export">
-            <template v-if="!event?.wifi_ssid">
-              <div class="qr-wifi__placeholder">SSID fehlt</div>
-            </template>
-            <template v-else-if="loadingWifiQr">
-              <div class="qr-wifi__placeholder">…</div>
-            </template>
-            <template v-else-if="qrWifiUrl">
-              <img :src="qrWifiUrl" alt="QR Wifi" class="qr-wifi__thumb"/>
-              <button
-                  type="button"
-                  class="glass-btn-secondary !px-3 !py-1 !text-sm"
-                  @click="downloadPng(qrWifiUrl, qrWifiFilename)"
-              >
-                PNG
-              </button>
-            </template>
-            <template v-else>
-              <div class="qr-wifi__placeholder">Kein QR</div>
-            </template>
-          </div>
-
-          <div v-if="showWifiPdf" class="qr-wifi__export">
-            <template v-if="!event?.wifi_ssid">
-              <div class="qr-wifi__placeholder">SSID fehlt</div>
-            </template>
-            <template v-else-if="loadingWifiQr">
-              <div class="qr-wifi__placeholder">…</div>
-            </template>
-            <template v-else-if="previewPlanWifi">
-              <img
-                  :src="previewPlanWifi"
-                  alt="Preview WLAN-PDF"
-                  class="qr-wifi__preview"
-              />
-            </template>
-            <template v-else>
-              <div class="qr-wifi__placeholder">Preview</div>
-            </template>
-
-            <button
-                type="button"
-                :disabled="isDownloading.plan_wifi"
-                class="glass-btn-secondary !px-3 !py-1 !text-sm inline-flex items-center gap-2"
-                @click="downloadPdf('plan_wifi', `/publish/pdf_download/plan_wifi/${eventId}`, flowHint('Plan_mit_WLAN'))"
-            >
-              <Spinner v-if="isDownloading.plan_wifi" size="sm"/>
-              <span>{{ isDownloading.plan_wifi ? 'Erzeuge…' : 'PDF' }}</span>
-            </button>
-          </div>
-        </div>
-
-        <div
-            v-if="event && showWifiForm"
-            class="qr-wifi__fields"
-            :class="flat && 'qr-wifi__fields--flat'"
-        >
-          <div class="qr-wifi__field">
-            <label class="qr-wifi__label" for="wifi-ssid">SSID</label>
-            <input
-                id="wifi-ssid"
-                v-model="event.wifi_ssid"
-                class="glass-input glass-input--sm liquid-surface-control w-full"
-                placeholder="z. B. TH_EVENT_WLAN"
-                type="text"
-                @keydown.enter="flushWifiSave"
-                @blur="flushWifiSave"
-            />
-          </div>
-          <p class="qr-wifi__pw-hint">
-            Bei Web-Login Passwort leer lassen — Anleitung in die Hinweise.
-          </p>
-          <div class="qr-wifi__field">
-            <label class="qr-wifi__label" for="wifi-password">Passwort</label>
-            <input
-                id="wifi-password"
-                v-model="event.wifi_password"
-                class="glass-input glass-input--sm liquid-surface-control w-full"
-                placeholder="z. B. $N#Uh)eA~ado]tyMXTkG"
-                type="text"
-                @keydown.enter="flushWifiSave"
-                @blur="flushWifiSave"
-            />
-          </div>
-          <div class="qr-wifi__field qr-wifi__field--top">
-            <label class="qr-wifi__label" for="wifi-hint">Hinweise</label>
-            <textarea
-                id="wifi-hint"
-                v-model="event.wifi_instruction"
-                class="glass-input glass-input--sm liquid-surface-control w-full"
-                placeholder="z. B. Code 'FLL' eingeben und Nutzungsbedingungen akzeptieren."
-                rows="2"
-                @blur="flushWifiSave"
-            />
-          </div>
-        </div>
-
-        <!-- Flat WLAN page: large centered QR -->
-        <div v-if="flat && showWifiQr" class="qr-wifi__hero">
-          <template v-if="!event?.wifi_ssid">
-            <div class="qr-wifi__placeholder qr-wifi__placeholder--lg">SSID fehlt</div>
-          </template>
-          <template v-else-if="loadingWifiQr">
-            <div class="qr-wifi__placeholder qr-wifi__placeholder--lg">…</div>
-          </template>
-          <template v-else-if="qrWifiUrl">
-            <img :src="qrWifiUrl" alt="QR Wifi" class="qr-wifi__hero-qr"/>
-            <button
-                type="button"
-                class="glass-btn-secondary !px-3 !py-1 !text-sm"
-                @click="downloadPng(qrWifiUrl, qrWifiFilename)"
-            >
-              PNG
-            </button>
-          </template>
-          <template v-else>
-            <div class="qr-wifi__placeholder qr-wifi__placeholder--lg">Kein QR</div>
-          </template>
-        </div>
-      </section>
+  <div class="qr-wifi">
+    <div
+        v-if="event"
+        class="qr-wifi__fields"
+    >
+      <div class="qr-wifi__field">
+        <label class="qr-wifi__label" for="wifi-ssid">SSID</label>
+        <input
+            id="wifi-ssid"
+            v-model="event.wifi_ssid"
+            class="glass-input glass-input--sm liquid-surface-control w-full"
+            placeholder="z. B. TH_EVENT_WLAN"
+            type="text"
+            @keydown.enter="flushWifiSave"
+            @blur="flushWifiSave"
+        />
+      </div>
+      <p class="qr-wifi__pw-hint">
+        Bei Web-Login Passwort leer lassen — Anleitung in die Hinweise.
+      </p>
+      <div class="qr-wifi__field">
+        <label class="qr-wifi__label" for="wifi-password">Passwort</label>
+        <input
+            id="wifi-password"
+            v-model="event.wifi_password"
+            class="glass-input glass-input--sm liquid-surface-control w-full"
+            placeholder="z. B. $N#Uh)eA~ado]tyMXTkG"
+            type="text"
+            @keydown.enter="flushWifiSave"
+            @blur="flushWifiSave"
+        />
+      </div>
+      <div class="qr-wifi__field qr-wifi__field--top">
+        <label class="qr-wifi__label" for="wifi-hint">Hinweise</label>
+        <textarea
+            id="wifi-hint"
+            v-model="event.wifi_instruction"
+            class="glass-input glass-input--sm liquid-surface-control w-full"
+            placeholder="z. B. Code 'FLL' eingeben und Nutzungsbedingungen akzeptieren."
+            rows="2"
+            @blur="flushWifiSave"
+        />
+      </div>
     </div>
 
-    <div
-        v-if="anyDownloading"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/20"
-    >
-      <div class="glass-row-item inline-flex px-4 py-3 gap-2">
-        <Spinner size="sm"/>
-        <span>PDF wird erzeugt…</span>
-      </div>
+    <!-- large centered QR -->
+    <div class="qr-wifi__hero">
+      <template v-if="!event?.wifi_ssid">
+        <div class="qr-wifi__placeholder qr-wifi__placeholder--lg">SSID fehlt</div>
+      </template>
+      <template v-else-if="loadingWifiQr">
+        <div class="qr-wifi__placeholder qr-wifi__placeholder--lg">…</div>
+      </template>
+      <template v-else-if="qrWifiUrl">
+        <img :src="qrWifiUrl" alt="QR Wifi" class="qr-wifi__hero-qr"/>
+        <button
+            type="button"
+            class="glass-btn-secondary !px-3 !py-1 !text-sm"
+            @click="downloadPng(qrWifiUrl, qrWifiFilename)"
+        >
+          PNG
+        </button>
+      </template>
+      <template v-else>
+        <div class="qr-wifi__placeholder qr-wifi__placeholder--lg">Kein QR</div>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.qr-wifi--embed {
-  padding: 0;
-}
-
-.qr-wifi__grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-}
-
-@media (min-width: 900px) {
-  .qr-wifi__grid:not(.qr-wifi__grid--single) {
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-  }
-}
-
-.qr-wifi__col {
-  min-width: 0;
-  padding: 0.95rem 1rem 1.1rem;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-border-strong) 35%, transparent);
-  background: color-mix(in srgb, var(--color-bg-muted) 28%, #fff);
-}
-
-.qr-wifi__flat {
-  min-width: 0;
+.qr-wifi {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-}
-
-.qr-wifi:not(.qr-wifi--embed) .qr-wifi__col {
-  background: #fff;
-}
-
-.qr-wifi__col-head {
-  margin-bottom: 0.9rem;
-}
-
-.qr-wifi__col-title {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.98rem;
-  font-weight: 750;
-  letter-spacing: -0.015em;
-}
-
-.qr-wifi__col-title .bi {
-  color: var(--color-accent);
-}
-
-.qr-wifi__col-sub {
-  margin: 0.3rem 0 0;
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-  line-height: 1.4;
+  min-width: 0;
 }
 
 .qr-wifi__fields {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  margin-bottom: 0;
-}
-
-.qr-wifi__fields--flat {
   gap: 0.7rem;
+  margin-bottom: 0;
 }
 
 .qr-wifi__pw-hint {
@@ -439,10 +212,6 @@ onBeforeUnmount(() => {
   font-size: 0.78rem;
   line-height: 1.35;
   color: var(--color-text-muted);
-}
-
-.qr-wifi__fields--flat .qr-wifi__pw-hint {
-  padding-left: 4.5rem;
 }
 
 .qr-wifi__field {
@@ -475,43 +244,6 @@ onBeforeUnmount(() => {
   width: 13rem;
   height: 13rem;
   object-fit: contain;
-}
-
-.qr-wifi__exports {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-around;
-  gap: 0.75rem 1rem;
-}
-
-.qr-wifi__exports--first {
-  margin-bottom: 0.95rem;
-  padding-bottom: 0.9rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-border-strong) 22%, transparent);
-}
-
-.qr-wifi__export {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: 5.5rem;
-}
-
-.qr-wifi__thumb {
-  width: 5rem;
-  height: 5rem;
-  object-fit: contain;
-}
-
-.qr-wifi__preview {
-  height: 5rem;
-  width: auto;
-  max-width: 7rem;
-  object-fit: contain;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--color-border-strong) 35%, transparent);
-  background: #fff;
 }
 
 .qr-wifi__placeholder {
