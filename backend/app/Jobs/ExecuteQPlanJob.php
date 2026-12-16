@@ -2,12 +2,14 @@
 
 namespace App\Jobs;
 
+use App\Enums\QualityEvaluationStatus;
 use App\Models\QPlan;
 use App\Models\QRun;
 use App\Support\ChallengeShapedParamMap;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
 use App\Services\PlanGeneratorService;
+use App\Services\QualityEvaluatorService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -62,6 +64,7 @@ class ExecuteQPlanJob implements ShouldQueue
         ]);
 
         $generator = new PlanGeneratorService();
+        $evaluator = new QualityEvaluatorService();
 
         try {
             $this->assertProgramReady($qPlan);
@@ -74,9 +77,14 @@ class ExecuteQPlanJob implements ShouldQueue
                     'error' => $support['error'] ?? null,
                     'details' => $support['details'] ?? null,
                 ]);
+                $evaluator->applyEvaluationStatus(
+                    $qPlan->id,
+                    QualityEvaluationStatus::NOT_EVALUABLE,
+                    [$support['error'] ?? 'Plan wird nicht unterstützt'],
+                );
             } else {
                 $generator->prepare($planId, 'job', null);
-                $generator->run($planId, true);
+                $generator->run($planId);
 
                 $activityGroups = DB::table('activity_group')->where('plan', $planId)->count();
                 if ($activityGroups < 1) {
@@ -84,6 +92,9 @@ class ExecuteQPlanJob implements ShouldQueue
                         "Generate finished with 0 activity_group rows for plan {$planId} (likely mode off / stale worker)."
                     );
                 }
+
+                // After run(): the plan is DONE, and the q_plan is newer than the plan.
+                $evaluator->evaluateWithStatus($qPlan->id);
             }
         } catch (\Throwable $e) {
             Log::error('ExecuteQPlanJob: generate/evaluate failed', [
@@ -91,6 +102,11 @@ class ExecuteQPlanJob implements ShouldQueue
                 'plan_id' => $planId,
                 'error' => $e->getMessage(),
             ]);
+            $evaluator->applyEvaluationStatus(
+                $qPlan->id,
+                QualityEvaluationStatus::NOT_EVALUABLE,
+                ['Generieren oder Bewerten fehlgeschlagen: '.$e->getMessage()],
+            );
         }
 
         QPlan::where('id', $qPlan->id)->update(['calculated' => true]);

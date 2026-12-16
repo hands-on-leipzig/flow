@@ -15,6 +15,12 @@ const props = defineProps({
     required: false,
     default: null,
   },
+  /** Stored mass-test row: show it as it is, without re-evaluating the plan. */
+  qPlanId: {
+    type: Number,
+    required: false,
+    default: null,
+  },
 })
 
 const details = ref(null)
@@ -29,7 +35,9 @@ const loadDetails = async () => {
     if (props.firstProgram != null) {
       params.first_program = props.firstProgram
     }
-    const response = await axios.get(`/quality/details-by-plan/${props.planId}`, { params })
+    const response = props.qPlanId != null
+      ? await axios.get(`/quality/details/${props.qPlanId}`)
+      : await axios.get(`/quality/details-by-plan/${props.planId}`, { params })
     details.value = response.data
   } catch (err) {
     console.error('Fehler beim Laden der Plan-Details', err)
@@ -39,7 +47,7 @@ const loadDetails = async () => {
   }
 }
 
-watch(() => [props.planId, props.firstProgram], loadDetails, { immediate: true })
+watch(() => [props.planId, props.firstProgram, props.qPlanId], loadDetails, { immediate: true })
 
 const okIcon = (val) => (val == 1 || val === '1') ? '✓' : '⚠️'
 const okClass = (val) => (val == 1 || val === '1') ? 'text-gray-300' : 'text-yellow-500 font-semibold'

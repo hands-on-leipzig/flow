@@ -189,6 +189,8 @@ class QualityEvaluatorService
             $copy->q5_idle_stddev = null;
             $copy->q6_duration = null;
             $copy->calculated = 0;
+            $copy->evaluation_status = QualityEvaluationStatus::OK->value;
+            $copy->evaluation_reasons = null;
 
             $copy->save();
 
@@ -598,6 +600,29 @@ class QualityEvaluatorService
     }
 
     /**
+     * Run the hard gates, evaluate if possible, and store status and reasons.
+     */
+    public function evaluateWithStatus(int $qPlanId): void
+    {
+        $row = $this->qPlanRow($qPlanId);
+        $hard = $this->assessHardGates((int) $row->plan, (int) $row->first_program);
+
+        if ($hard['not_evaluable']) {
+            $this->applyEvaluationStatus($qPlanId, QualityEvaluationStatus::NOT_EVALUABLE, $hard['reasons']);
+
+            return;
+        }
+
+        $this->evaluate($qPlanId);
+        $softReasons = $this->assessSoftIncomplete($qPlanId);
+        $this->applyEvaluationStatus(
+            $qPlanId,
+            $softReasons === [] ? QualityEvaluationStatus::OK : QualityEvaluationStatus::INCOMPLETE,
+            $softReasons,
+        );
+    }
+
+    /**
      * Ensure a QPlan exists and is up-to-date for a given plan + Challenge-shaped program.
      */
     public function ensureEvaluatedForPlan(int $planId, int $firstProgram, bool $force = false): QPlan
@@ -677,23 +702,7 @@ class QualityEvaluatorService
             'last_change' => null,
         ]);
 
-        $hard = $this->assessHardGates($planId, $firstProgram, $plan);
-
-        if ($hard['not_evaluable']) {
-            $this->applyEvaluationStatus(
-                $qPlanId,
-                QualityEvaluationStatus::NOT_EVALUABLE,
-                $hard['reasons'],
-            );
-        } else {
-            $this->evaluate($qPlanId);
-            $softReasons = $this->assessSoftIncomplete($qPlanId);
-            $this->applyEvaluationStatus(
-                $qPlanId,
-                $softReasons === [] ? QualityEvaluationStatus::OK : QualityEvaluationStatus::INCOMPLETE,
-                $softReasons,
-            );
-        }
+        $this->evaluateWithStatus($qPlanId);
 
         $totals = DB::table('q_plan')->where('q_run', $runId)->count();
         DB::table('q_run')->where('id', $runId)->update([
@@ -703,10 +712,12 @@ class QualityEvaluatorService
             'status' => 'done',
         ]);
 
+        // Only replace earlier automatic evaluations; rows of mass-test runs stay.
         DB::table('q_plan')
             ->where('plan', $planId)
             ->where('first_program', $firstProgram)
             ->where('id', '!=', $qPlanId)
+            ->whereIn('q_run', DB::table('q_run')->select('id')->where('name', 'like', 'Auto für Plan %'))
             ->delete();
 
         return QPlan::findOrFail($qPlanId);
@@ -1164,53 +1175,68 @@ class QualityEvaluatorService
     }
 
     /**
+     * Rounds that count for Q5: Challenge 0–3, Future every round of the match list.
+     *
+     * @return list<int>
+     */
+    private function q5Rounds(int $qPlanId): array
+    {
+        $row = $this->qPlanRow($qPlanId);
+
+        if ((int) $row->first_program !== FirstProgram::FUTURE_8->value) {
+            return [0, 1, 2, 3];
+        }
+
+        return DB::table('match')
+            ->where('plan', $row->plan)
+            ->where('first_program', $row->first_program)
+            ->distinct()
+            ->orderBy('round')
+            ->pluck('round')
+            ->map(fn ($round) => (int) $round)
+            ->all();
+    }
+
+    /**
      * Evaluate Q5: Count idle matches between rounds.
      */
     private function calculateQ5(int $qPlanId): void
     {
-        $matches = $this->matchesForQPlan($qPlanId, [0, 1, 2, 3]);
+        $rounds = $this->q5Rounds($qPlanId);
+        $matches = $this->matchesForQPlan($qPlanId, $rounds);
+        $gapCount = max(1, count($rounds) - 1);
         $teams = QPlanTeam::where('q_plan', $qPlanId)->pluck('team');
         $teamIdleCounts = [];
 
         foreach ($teams as $team) {
             $idle = 0;
-            $round = -1;
-
-            $idleCounts = [
-                'q5_idle_0_1' => 0,
-                'q5_idle_1_2' => 0,
-                'q5_idle_2_3' => 0,
-            ];
+            $played = 0;
+            $gaps = [];
 
             foreach ($matches as $match) {
-                $isPlaying = ($match->table_1_team === $team || $match->table_2_team === $team);
+                $isPlaying = ((int) $match->table_1_team === $team || (int) $match->table_2_team === $team);
 
                 if ($isPlaying) {
-                    $round++;
-
-                    if ($round === 1) {
-                        $idleCounts['q5_idle_0_1'] = $idle;
-                    } elseif ($round === 2) {
-                        $idleCounts['q5_idle_1_2'] = $idle;
-                    } elseif ($round === 3) {
-                        $idleCounts['q5_idle_2_3'] = $idle;
+                    if ($played > 0) {
+                        $gaps[] = $idle;
                     }
-
+                    $played++;
                     $idle = 0;
                 } else {
                     $idle++;
                 }
             }
 
-            $avgIdle = ($idleCounts['q5_idle_0_1'] + $idleCounts['q5_idle_1_2'] + $idleCounts['q5_idle_2_3']) / 3;
+            $avgIdle = array_sum($gaps) / $gapCount;
             $teamIdleCounts[] = $avgIdle;
 
+            // Only the first three gaps have columns; the average covers all of them.
             QPlanTeam::where('q_plan', $qPlanId)
                 ->where('team', $team)
                 ->update([
-                    'q5_idle_0_1' => $idleCounts['q5_idle_0_1'],
-                    'q5_idle_1_2' => $idleCounts['q5_idle_1_2'],
-                    'q5_idle_2_3' => $idleCounts['q5_idle_2_3'],
+                    'q5_idle_0_1' => $gaps[0] ?? 0,
+                    'q5_idle_1_2' => $gaps[1] ?? 0,
+                    'q5_idle_2_3' => $gaps[2] ?? 0,
                     'q5_idle_avg' => $avgIdle,
                 ]);
         }

@@ -94,7 +94,7 @@ function onRowClick() {
           <span>{{ qplan.q4_ok_count ?? '–' }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <span>{{ ampelfarbeQ2(qplan.q2_1_count, qplan.q2_2_count, qplan.r_tables) }}</span>
+          <span>{{ ampelfarbeQ2(qplan.q2_ok_count, qplan.q2_1_count, qplan.c_teams) }}</span>
           <span class="text-xs">{{ formatDistribution(qplan.q2_1_count, qplan.q2_2_count, qplan.q2_3_count, qplan.q2_score_avg) }}</span>
         </div>
         <div class="flex items-center gap-1">

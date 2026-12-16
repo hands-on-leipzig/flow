@@ -6,6 +6,11 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import { useQualityMetrics } from '@/composables/useQualityMetrics'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
 import { juryRoundOptions } from '@/utils/qualityRounds'
+import {
+  evaluationReasonsTooltip,
+  evaluationStatusChipClass,
+  evaluationStatusLabel,
+} from '@/composables/useQualityEvaluationStatus'
 
 const {
   ampelfarbeQ1Q4,
@@ -95,31 +100,18 @@ const filterAsym = {
 
 const plans = computed(() => {
   return plansRaw.value.filter(plan => {
-    // Q-Checks - filter for red (problematic) plans only
+    // Q-Checks - show only plans that are not green
     const qFilterOk = [1, 2, 3, 4].every(q => {
       if (!filterQ[q].value) return true
       
       // Q1 and Q4: red if not all teams pass
       if (q === 1 || q === 4) {
         const ok = plan[`q${q}_ok_count`]
-        return ok < plan.c_teams  // Show if red (some teams failed)
+        return (ok ?? 0) < plan.c_teams  // Show if red (some teams failed)
       }
       
-      // Q2 (Tische): red based on distribution and table count
-      if (q === 2) {
-        const count1 = plan.q2_1_count ?? 0
-        const isRed = count1 > 0  // Any team with only 1 table
-        return isRed
-      }
-      
-      // Q3 (Teams): red if any team has only 1 opponent
-      if (q === 3) {
-        const count1 = plan.q3_1_count ?? 0
-        const isRed = count1 > 0
-        return isRed
-      }
-      
-      return true
+      // Q2 (Tische) and Q3 (Teams): everything that is not green
+      return (plan[`q${q}_ok_count`] ?? 0) < plan.c_teams
     })
 
     // Team count (even/odd)
@@ -446,6 +438,14 @@ async function startRerun() {
             <template v-else>
               <span>---</span>
             </template>
+            <span
+              v-if="evaluationStatusLabel(qplan.evaluation_status)"
+              class="text-[10px] px-1.5 py-0.5 rounded"
+              :class="evaluationStatusChipClass(qplan.evaluation_status)"
+              :title="evaluationReasonsTooltip(qplan)"
+            >
+              {{ evaluationStatusLabel(qplan.evaluation_status) }}
+            </span>
           </div>
           <div>{{ qplan.c_teams }}</div>
           <div>{{ qplan.j_lanes }}</div>
@@ -471,7 +471,7 @@ async function startRerun() {
 
           <!-- Q2: Tische -->
           <div class="flex items-center gap-1">
-            <span>{{ ampelfarbeQ2(qplan.q2_1_count, qplan.q2_2_count, qplan.r_tables) }}</span>
+            <span>{{ ampelfarbeQ2(qplan.q2_ok_count, qplan.q2_1_count, qplan.c_teams) }}</span>
             <span class="text-xs">{{ formatDistribution(qplan.q2_1_count, qplan.q2_2_count, qplan.q2_3_count, qplan.q2_score_avg) }}</span>
           </div>
 
@@ -491,7 +491,7 @@ async function startRerun() {
 
         <!-- Akkordeon für Details -->
         <div v-if="expandedPlanId === qplan.id" class="bg-[var(--color-bg-muted)] px-2 py-1 border-t border-[var(--color-border)]">
-          <QPlanDetails :planId="qplan.plan || 0" />
+          <QPlanDetails :planId="qplan.plan || 0" :q-plan-id="qplan.id" />
         </div>
       </div>
     </div>
