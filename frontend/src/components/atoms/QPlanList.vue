@@ -5,6 +5,7 @@ import QPlanDetails from '@/components/atoms/QPlanDetails.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { useQualityMetrics } from '@/composables/useQualityMetrics'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
+import { juryRoundOptions } from '@/utils/qualityRounds'
 
 const {
   ampelfarbeQ1Q4,
@@ -36,6 +37,7 @@ const runFirstProgram = computed(() => {
 
 const isFuture8 = computed(() => runFirstProgram.value === 8)
 const tablesHeader = computed(() => tableFieldPlural(runFirstProgram.value))
+const roundOptions = computed(() => juryRoundOptions(runFirstProgram.value))
 
 const filterQ = {
   1: ref(false),
@@ -132,9 +134,7 @@ const plans = computed(() => {
     const laneFilterOk = lanesActive.length === 0 || lanesActive.includes(plan.j_lanes)
 
     // Jury-Runden
-    const roundsActive = Object.entries(filterRounds)
-      .filter(([_, refVal]) => refVal.value)
-      .map(([r]) => Number(r))
+    const roundsActive = roundOptions.value.filter((r) => filterRounds[r].value)
     const roundFilterOk = roundsActive.length === 0 || roundsActive.includes(plan.j_rounds)
 
     // RG-Tische
@@ -301,7 +301,7 @@ async function startRerun() {
             <!-- Checkboxen -->
             <div class="flex items-center gap-2 ml-3">
               <label
-                v-for="round in [3,4,5,6]"
+                v-for="round in roundOptions"
                 :key="round"
                 class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]"
               >

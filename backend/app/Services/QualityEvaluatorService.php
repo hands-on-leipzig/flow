@@ -376,6 +376,25 @@ class QualityEvaluatorService
     }
 
     /**
+     * Challenge: ceil(teams/lanes). Future: jury and game rounds are 1:1, so the plan's match list counts.
+     */
+    private function juryRoundsForPlan(int $planId, int $firstProgram, int $teams, int $lanes): int
+    {
+        if ($firstProgram === FirstProgram::FUTURE_8->value) {
+            $maxRound = DB::table('match')
+                ->where('plan', $planId)
+                ->where('first_program', $firstProgram)
+                ->max('round');
+
+            if ($maxRound !== null) {
+                return (int) $maxRound + 1;
+            }
+        }
+
+        return (int) ceil(max(1, $teams) / max(1, $lanes));
+    }
+
+    /**
      * Main entry point to evaluate all quality metrics (Q1–Q6) for a given plan.
      */
     public function evaluate(int $qPlanId): void
@@ -626,11 +645,16 @@ class QualityEvaluatorService
         $teams = (int) $pp->get($map->teams(), 0);
         $tables = (int) $pp->get($map->tables(), 0);
         $lanes = (int) $pp->get($map->lanes(), 0);
-        $juryRounds = (int) ceil(max(1, $teams) / max(1, $lanes));
+        $juryRounds = $this->juryRoundsForPlan($planId, $firstProgram, $teams, $lanes);
         $robotCheck = $map->supportsRobotCheck()
             ? (bool) $pp->get($map->robotCheck(), 0)
             : false;
-        $rDurationRobotCheck = (int) $pp->get('r_duration_robot_check', 0);
+        $rDurationRobotCheck = (int) $pp->get(
+            $firstProgram === FirstProgram::FUTURE_8->value
+                ? 'f8_r_duration_alliance_meeting'
+                : 'r_duration_robot_check',
+            0,
+        );
         $transfer = (int) $pp->get($map->transfer(), 0);
         $rAsym = ($tables === 4 && ($teams % 4 === 1 || $teams % 4 === 2)) ? 1 : 0;
 
