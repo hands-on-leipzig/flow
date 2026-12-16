@@ -58,7 +58,6 @@ async function loadPosterPreviews() {
 
     <div class="pdf-plans__posters">
       <section class="pdf-plans__poster">
-        <h3 class="pdf-plans__poster-title">Online-Plan</h3>
         <img
           v-if="previewPlan"
           :src="previewPlan"
@@ -78,7 +77,6 @@ async function loadPosterPreviews() {
       </section>
 
       <section class="pdf-plans__poster">
-        <h3 class="pdf-plans__poster-title">Online-Plan und WLAN</h3>
         <template v-if="hasWifiSsid">
           <img
             v-if="previewPlanWifi"
@@ -96,7 +94,7 @@ async function loadPosterPreviews() {
           @click="downloadPdf('plan_wifi', `/publish/pdf_download/plan_wifi/${eventId}`, flowHint('Plan_mit_WLAN'))"
         >
           <Spinner v-if="isDownloading.plan_wifi" size="sm"/>
-          <span>{{ isDownloading.plan_wifi ? 'Erzeuge…' : 'PDF' }}</span>
+          <span>{{ isDownloading.plan_wifi ? 'Erzeuge…' : 'PDF mit WLAN' }}</span>
         </button>
       </section>
     </div>
@@ -146,12 +144,6 @@ async function loadPosterPreviews() {
   align-items: flex-start;
   gap: 0.45rem;
   min-width: 0;
-}
-
-.pdf-plans__poster-title {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
 .pdf-plans__note {
