@@ -16,6 +16,7 @@ class PdfDownloadRecorder
         'teamliste',
         'match_plan_score',
         'name_tags',
+        'team_signs',
     ];
 
     public function record(int $eventId, string $kind, ?int $userId): void

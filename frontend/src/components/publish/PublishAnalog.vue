@@ -10,6 +10,7 @@ import RoomSheetsPrint from '@/components/molecules/RoomSheetsPrint.vue'
 import OverviewSheetsPrint from '@/components/molecules/OverviewSheetsPrint.vue'
 import GesamtplanPrint from '@/components/molecules/GesamtplanPrint.vue'
 import TeamlistePrint from '@/components/molecules/TeamlistePrint.vue'
+import TeamSignsPrint from '@/components/molecules/TeamSignsPrint.vue'
 import MatchPlanScorePrint from '@/components/molecules/MatchPlanScorePrint.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
@@ -47,6 +48,7 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
             <div class="druck-page__col">
               <OverviewSheetsPrint/>
               <RoomSheetsPrint/>
+              <TeamSignsPrint/>
             </div>
             <RoleSheetsPrint/>
           </div>
