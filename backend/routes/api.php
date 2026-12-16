@@ -328,9 +328,6 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/{planId}/generate-lite', [PlanGeneratorController::class, 'generateLite']);
     });
 
-    // PlanExport controller
-    Route::get('/export/pdf/{planId}', [PlanExportController::class, 'exportPdf']);
-
     // PlanParameter controller
     // Route::get('/plans/{id}/copy-default', [PlanParameterController::class, 'insertParamsFirst']);
     Route::get('/plans/{planId}/ceremony-times', [PlanCeremonyTimesController::class, 'show']);
@@ -619,19 +616,8 @@ Route::middleware(['keycloak'])->group(function () {
     });
 
     Route::prefix('export')->group(function () {
-        Route::get('/pdf_preview/{eventId}', [PublishController::class, 'preview']);    // PDF mit Vorschau holen
         Route::get('/ready/{eventId}', [PlanExportController::class, 'dataReadiness']);
-        Route::get('/available-roles/{eventId}', [PlanExportController::class, 'availableRoles']);
-        Route::get('/available-team-programs/{eventId}', [PlanExportController::class, 'availableTeamPrograms']);
         Route::get('/match-teams/{planId}/{round}', [PlanExportController::class, 'matchTeams']);
-        Route::get('/match-plan/{planId}', [PlanExportController::class, 'matchPlanPdf']);
-        Route::get('/moderator-match-plan/{planId}', [PlanExportController::class, 'moderatorMatchPlanPdf']);
-        Route::get('/slot-assignments/{planId}', [PlanExportController::class, 'slotAssignmentsPdf']);
-        Route::get('/team-list/{planId}', [PlanExportController::class, 'teamListPdf']);
-        Route::get('/event-overview/{planId}', [PlanExportController::class, 'eventOverviewPdf']);
-        Route::match(['get', 'post'], '/pdf_download/{type}/{eventId}', [PlanExportController::class, 'download']);
-        Route::get('/worker-shifts/{eventId}', [PlanExportController::class, 'workerShifts']);
-        Route::get('/csv/room-utilization/{eventId}', [PlanExportController::class, 'roomUtilizationCsv']);
         Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf']);
     });
 

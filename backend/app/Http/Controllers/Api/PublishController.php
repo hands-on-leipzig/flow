@@ -24,8 +24,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-// composer require barryvdh/laravel-dompdf
-
 class PublishController extends Controller
 {
     public function __construct(private readonly EventSlugService $slugs) {}
