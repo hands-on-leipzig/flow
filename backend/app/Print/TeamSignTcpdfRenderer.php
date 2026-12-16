@@ -36,12 +36,12 @@ final class TeamSignTcpdfRenderer
             $width = $pdf->getPageWidth() - (2 * self::MARGIN);
 
             $this->programLogo($pdf, $team['program_name'], $width);
-            $this->fitText($pdf, $team['name'], 44.0, 70.0, $width, 110, 2, $pdf->boldFont);
+            $this->fitText($pdf, $team['name'], 42.0, 62.0, $width, 110, 2, $pdf->boldFont);
             // Organization large, then location, then the team number smaller
-            $y = 118.0;
+            $y = 104.0;
             if ($team['organization'] !== '') {
-                $this->fitText($pdf, $team['organization'], $y, 28.0, $width, 48, 2, $pdf->regularFont);
-                $y += 30.0;
+                $this->fitText($pdf, $team['organization'], $y, 22.0, $width, 48, 2, $pdf->regularFont);
+                $y += 23.0;
             }
             if ($team['location'] !== '') {
                 $this->fitText($pdf, $team['location'], $y, 12.0, $width, 26, 1, $pdf->regularFont);
