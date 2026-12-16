@@ -60,6 +60,9 @@ final class EventPrintPdf extends TCPDF
 
     public string $sectionSubject = '';
 
+    /** Off for sheets that show large QR codes in the body. */
+    public bool $showQrColumn = true;
+
     public bool $noshowSubject = false;
 
     public string $regularFont = 'helvetica';
@@ -170,7 +173,9 @@ final class EventPrintPdf extends TCPDF
         $midW = $rightX - self::COL_GAP - $midX;
 
         $this->drawHotLogo($leftX, $top, $sideW);
-        $this->drawQrColumn($rightX, $top);
+        if ($this->showQrColumn) {
+            $this->drawQrColumn($rightX, $top);
+        }
 
         $this->SetTextColor(0, 0, 0);
         $this->SetFont($this->regularFont, '', 9);

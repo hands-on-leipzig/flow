@@ -5,11 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Helpers\FlowFilename;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Print\QrSheetAssembler;
+use App\Print\QrSheetTcpdfRenderer;
 use App\Services\EventSlugService;
 use App\Support\KeycloakAccessToken;
 use App\Services\PublicAccessRecorder;
 use App\Services\ImportantTimesService;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
@@ -603,30 +604,6 @@ class PublishController extends Controller
     /**
      * Gemeinsamer Builder: Erzeugt HTML aus Event + Typ
      */
-    private function buildEventSheetHtml(string $type, int $eventId): string
-    {
-        $event = \App\Models\Event::findOrFail($eventId);
-
-        // WLAN-Passwort entschlüsseln
-        $wifiPassword = $event->decryptedWifiPassword();
-
-        // Get footer logos for QR PDF (logos will be rendered in content area)
-        $pdfLayoutService = app(\App\Services\PdfLayoutService::class);
-        $footerLogos = $pdfLayoutService->buildFooterLogos($event->id);
-
-        // Inhalt + Layout rendern
-        $contentHtml = view('pdf.content.qr_codes', [
-            'event' => $event,
-            'wifi' => $type === 'plan_wifi',
-            'wifiPassword' => $wifiPassword,
-            'footerLogos' => $footerLogos, // Pass logos to content template
-        ])->render();
-
-        $layout = app(\App\Services\PdfLayoutService::class);
-
-        return $layout->renderLayout($event, $contentHtml, 'Event Sheet', true); // true = isQrCodePdf
-    }
-
     /**
      * Gemeinsamer Renderer: Erzeugt PDF und (optional) PNG
      */
@@ -635,11 +612,8 @@ class PublishController extends Controller
 
         // log::alert("buildEventSheetPdf: type=$type, eventId=$eventId, asPng=" . ($asPng ? 'true' : 'false'));
 
-        $html = $this->buildEventSheetHtml($type, $eventId);
-
-        // PDF generieren (DomPDF)
-        $pdf = Pdf::loadHTML($html, 'UTF-8')->setPaper('a4', 'landscape');
-        $pdfData = $pdf->output();
+        $document = app(QrSheetAssembler::class)->assemble(Event::findOrFail($eventId), $type === 'plan_wifi');
+        $pdfData = app(QrSheetTcpdfRenderer::class)->render($document);
 
         if (! $asPng) {
 

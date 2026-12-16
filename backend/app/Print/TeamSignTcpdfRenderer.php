@@ -104,23 +104,7 @@ final class TeamSignTcpdfRenderer
      */
     private function logoRow(EventPrintPdf $pdf, array $dataUris, float $width): void
     {
-        $logos = [];
-        foreach ($dataUris as $uri) {
-            if (! preg_match('#^data:([^;]+);base64,(.+)$#s', $uri, $match)) {
-                continue;
-            }
-            $bytes = base64_decode($match[2], true);
-            if (! is_string($bytes) || $bytes === '') {
-                continue;
-            }
-            $svg = str_contains($match[1], 'svg');
-            $ratio = 1.5;
-            $size = $svg ? false : @getimagesizefromstring($bytes);
-            if (is_array($size) && $size[1] > 0) {
-                $ratio = $size[0] / $size[1];
-            }
-            $logos[] = ['bytes' => $bytes, 'svg' => $svg, 'ratio' => $ratio];
-        }
+        $logos = PrintLogo::fromDataUris($dataUris);
         if ($logos === []) {
             return;
         }
@@ -133,11 +117,7 @@ final class TeamSignTcpdfRenderer
 
         foreach ($logos as $logo) {
             $w = $logo['ratio'] * $height;
-            if ($logo['svg']) {
-                $pdf->ImageSVG('@'.$logo['bytes'], $x, $y, $w, $height);
-            } else {
-                $pdf->Image('@'.$logo['bytes'], $x, $y, $w, $height, '', '', '', true, 300);
-            }
+            PrintLogo::draw($pdf, $logo, $x, $y, $w, $height);
             $x += $w + self::LOGO_GAP;
         }
     }
