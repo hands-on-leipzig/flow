@@ -319,9 +319,11 @@ final class EventPrintPdf extends TCPDF
 
     private function drawQrSlot(float $x, float $top, ?string $png, string $caption): void
     {
-        if (is_string($png) && $png !== '') {
-            $this->Image('@'.$png, $x, $top, self::QR_SIZE, self::QR_SIZE, 'PNG', '', '', true, 300, '', false, false, 0, true);
+        // no code, no caption
+        if (! is_string($png) || $png === '') {
+            return;
         }
+        $this->Image('@'.$png, $x, $top, self::QR_SIZE, self::QR_SIZE, 'PNG', '', '', true, 300, '', false, false, 0, true);
         $this->SetTextColor(0, 0, 0);
         $this->SetFont($this->regularFont, '', 7);
         $this->SetXY($x, $top + self::QR_SIZE);
