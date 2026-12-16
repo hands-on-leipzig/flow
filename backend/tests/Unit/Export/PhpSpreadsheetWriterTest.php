@@ -9,6 +9,7 @@ use App\Export\Spreadsheet\SpreadsheetDocument;
 use App\Export\Spreadsheet\SpreadsheetSheet;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -70,6 +71,16 @@ class PhpSpreadsheetWriterTest extends TestCase
 
             $this->assertSame(3.0, (float) $people->getCell('B2')->getValue());
             $this->assertSame('Ada', $people->getCell('A3')->getValue());
+
+            $setup = $people->getPageSetup();
+            $this->assertSame(PageSetup::PAPERSIZE_A4, $setup->getPaperSize());
+            $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $setup->getOrientation());
+            $this->assertSame('A1:B3', $setup->getPrintArea());
+            $this->assertTrue($setup->getFitToPage());
+            $this->assertSame(1, $setup->getFitToWidth());
+            $this->assertSame(0, $setup->getFitToHeight());
+            $this->assertSame([1, 1], $setup->getRowsToRepeatAtTop());
+            $this->assertSame('A1:A2', $loaded->getSheet(1)->getPageSetup()->getPrintArea());
 
             $meta = $loaded->getSheet(1);
             $this->assertSame('Meta', $meta->getTitle());
