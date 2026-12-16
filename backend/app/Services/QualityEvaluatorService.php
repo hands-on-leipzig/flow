@@ -88,7 +88,7 @@ class QualityEvaluatorService
                 $suffix = '';
                 if ($paramMap->supportsRobotCheck()) {
                     $suffix = $paramMap->program === FirstProgram::FUTURE_8
-                        ? ($robotCheck === 1 ? ' AB an' : ' AB aus')
+                        ? ($robotCheck === 1 ? ' AG getrennt' : ' AG integriert')
                         : ($robotCheck === 1 ? ' RC an' : ' RC aus');
                 }
 

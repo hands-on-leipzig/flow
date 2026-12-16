@@ -5,7 +5,7 @@ import QPlanDetails from '@/components/atoms/QPlanDetails.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { useQualityMetrics } from '@/composables/useQualityMetrics'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
-import { juryRoundOptions } from '@/utils/qualityRounds'
+import { checkOptionLabel, juryRoundOptions } from '@/utils/qualityRounds'
 import {
   evaluationReasonsTooltip,
   evaluationStatusChipClass,
@@ -335,11 +335,11 @@ async function startRerun() {
             <div class="flex items-center gap-2 ml-3">
               <label class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]">
                 <input type="checkbox" v-model="filterRobotCheck[0].value" class="accent-gray-600" />
-                Aus
+                {{ checkOptionLabel(runFirstProgram, false) }}
               </label>
               <label class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]">
                 <input type="checkbox" v-model="filterRobotCheck[1].value" class="accent-gray-600" />
-                An
+                {{ checkOptionLabel(runFirstProgram, true) }}
               </label>
             </div>
 
@@ -452,7 +452,7 @@ async function startRerun() {
           <div>{{ qplan.r_tables }}</div>
           <div>{{ qplan.j_rounds }}</div>
           <div>{{ qplan.r_asym ? 'Ja' : 'Nein' }}</div>
-          <div>{{ qplan.r_robot_check ? 'An' : 'Aus' }}</div>
+          <div>{{ checkOptionLabel(runFirstProgram, !!qplan.r_robot_check) }}</div>
           
           <!-- Q6: Dauer -->
           <div>{{ formatDuration(qplan.q6_duration) }}</div>
@@ -483,9 +483,9 @@ async function startRerun() {
 
           <div class="flex items-center gap-2">
             <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Idle(qplan.q5_idle_avg, qplan.c_teams) }"></div>
-            <span class="flex items-center gap-1">{{ qplan.q5_idle_avg ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
+            <span class="flex items-center gap-1">{{ qplan.q5_idle_avg != null ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
             <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Stddev(qplan.q5_idle_stddev) }"></div>
-            <span class="flex items-center gap-1">{{ qplan.q5_idle_stddev ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
+            <span class="flex items-center gap-1">{{ qplan.q5_idle_stddev != null ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
           </div>
         </div>
 

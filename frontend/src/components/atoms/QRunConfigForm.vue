@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { programLogoSrc, programLogoAlt } from '@/utils/images'
 import { getProgramTheme } from '@/utils/programTheme'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
-import { juryRoundOptions } from '@/utils/qualityRounds'
+import { checkOptionLabel, juryRoundOptions } from '@/utils/qualityRounds'
 
 const FIRST_PROGRAM = {
   CHALLENGE: 3,
@@ -193,7 +193,7 @@ function selectProgram(id) {
               :checked="robotCheck.rc_off"
               @change="emit('update:robotCheck', { ...robotCheck, rc_off: $event.target.checked })"
             />
-            Aus
+            {{ checkOptionLabel(Number(firstProgram), false) }}
           </label>
           <label class="qrun-config__check">
             <input
@@ -201,7 +201,7 @@ function selectProgram(id) {
               :checked="robotCheck.rc_on"
               @change="emit('update:robotCheck', { ...robotCheck, rc_on: $event.target.checked })"
             />
-            An
+            {{ checkOptionLabel(Number(firstProgram), true) }}
           </label>
         </div>
       </div>
