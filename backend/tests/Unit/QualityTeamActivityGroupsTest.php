@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class QualityTeamActivityGroupsTest extends TestCase
 {
-    public function test_challenge_required_and_fetch_are_core_morning_groups(): void
+    public function test_challenge_fetch_adds_live_challenge_to_core_morning_groups(): void
     {
         $expected = [
             'j_package',
@@ -19,7 +19,7 @@ class QualityTeamActivityGroupsTest extends TestCase
         ];
 
         $this->assertSame($expected, QualityTeamActivityGroups::required(FirstProgram::CHALLENGE->value));
-        $this->assertSame($expected, QualityTeamActivityGroups::fetch(FirstProgram::CHALLENGE->value));
+        $this->assertSame([...$expected, 'lc_package'], QualityTeamActivityGroups::fetch(FirstProgram::CHALLENGE->value));
     }
 
     public function test_future_fetch_adds_catalog_rounds_four_and_five(): void

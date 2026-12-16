@@ -408,7 +408,11 @@ class QualityEvaluatorService
         $pairing = $this->pairingQualityForQPlan($qPlanId);
         $this->persistQ2FromPairing($qPlanId, $pairing);
         $this->persistQ3FromPairing($qPlanId, $pairing);
-        $this->persistQ4FromPairing($qPlanId, $pairing);
+        $row = $this->qPlanRow($qPlanId);
+        $this->persistQ4FromPairing(
+            $qPlanId,
+            $this->applyFinaleTestRounds($pairing, (int) $row->plan, (int) $row->first_program),
+        );
 
         $this->calculateQ5($qPlanId);
         $this->calculateQ6($qPlanId, $activities);
@@ -774,7 +778,7 @@ class QualityEvaluatorService
             return ['f8_j_with_team', 'f8_r_match', 'f8_r_alliance'];
         }
 
-        return ['j_with_team', 'r_match', 'r_check'];
+        return ['j_with_team', 'r_match', 'r_check', 'lc_with_team'];
     }
 
     private function fetchTeamActivitiesForPlan(int $planId, int $firstProgram): Collection
@@ -944,9 +948,13 @@ class QualityEvaluatorService
             ? \App\Models\MActivityTypeDetail::where('code', $rCheckCode)->value('id')
             : null;
 
+        $lcWithTeamId = $map->program === FirstProgram::FUTURE_8
+            ? null
+            : \App\Models\MActivityTypeDetail::where('code', 'lc_with_team')->value('id');
+
         for ($team = 1; $team <= $teamCount; $team++) {
-            $teamActivities = $activities->filter(function ($a) use ($team, $jWithTeamId, $rMatchId, $rCheckId) {
-                if ($a->activity_atd === $jWithTeamId) {
+            $teamActivities = $activities->filter(function ($a) use ($team, $jWithTeamId, $lcWithTeamId, $rMatchId, $rCheckId) {
+                if ($a->activity_atd === $jWithTeamId || ($lcWithTeamId !== null && $a->activity_atd === $lcWithTeamId)) {
                     return $a->jury_team === $team;
                 }
                 if ($a->activity_atd === $rMatchId || ($rCheckId !== null && $a->activity_atd === $rCheckId)) {
@@ -979,19 +987,11 @@ class QualityEvaluatorService
                 }
             }
 
-            // Consecutive gaps: Challenge 4; Future 8+ up to 6 when RG4/RG5 exist
-            $allTransitions = [];
+            // Consecutive gaps: Challenge 4; Future 8+ up to 6 when RG4/RG5 exist; finale 5
+            $allTransitions = $this->transferGaps($mergedActivities);
             $allGapsOk = true;
 
-            for ($i = 1; $i < count($mergedActivities); $i++) {
-                $prev = new \DateTime($mergedActivities[$i - 1]->end);
-                $curr = new \DateTime($mergedActivities[$i]->start);
-                $gap = ($curr->getTimestamp() - $prev->getTimestamp()) / 60; // gap in minutes
-
-                $allTransitions[$i] = $gap;
-
-                // error_log("T{$team} | {$prev->format('H:i')} → {$curr->format('H:i')} | Δ {$gap} min");
-
+            foreach ($allTransitions as $gap) {
                 if ($gap < $minGap) {
                     $allGapsOk = false;
                 }
@@ -1020,6 +1020,89 @@ class QualityEvaluatorService
             ->where('id', $qPlanId)
             ->update(['q1_ok_count' => $ok_count]);
 
+    }
+
+    /**
+     * Minutes between consecutive activities of one team. A night (date change) is no transfer.
+     *
+     * @param  list<object>  $activities  sorted by start, with start and end
+     * @return array<int, float|int> keyed 1..n
+     */
+    private function transferGaps(array $activities): array
+    {
+        $gaps = [];
+
+        for ($i = 1; $i < count($activities); $i++) {
+            $prev = new \DateTime($activities[$i - 1]->end);
+            $curr = new \DateTime($activities[$i]->start);
+
+            if ($prev->format('Y-m-d') !== $curr->format('Y-m-d')) {
+                continue;
+            }
+
+            $gaps[count($gaps) + 1] = ($curr->getTimestamp() - $prev->getTimestamp()) / 60;
+        }
+
+        return $gaps;
+    }
+
+    /** Only the Challenge finale runs over two days; a Future finale is not defined yet. */
+    private function isChallengeFinale(int $planId, int $firstProgram): bool
+    {
+        return $firstProgram === FirstProgram::CHALLENGE->value
+            && (bool) PlanParameter::load($planId)->get('g_finale', false);
+    }
+
+    /**
+     * Finale Q4: TR1 (day 1) is compared with round 1, TR2 with round 2.
+     * The test rounds exist only as activities, not in the match list.
+     *
+     * @param  array<string, mixed>  $pairing
+     * @return array<string, mixed>
+     */
+    public function applyFinaleTestRounds(array $pairing, int $planId, int $firstProgram): array
+    {
+        if (! $this->isChallengeFinale($planId, $firstProgram)) {
+            return $pairing;
+        }
+
+        $testRounds = DB::table('activity as a')
+            ->join('activity_group as ag', 'a.activity_group', '=', 'ag.id')
+            ->join('m_activity_type_detail as gd', 'gd.id', '=', 'ag.activity_type_detail')
+            ->join('m_activity_type_detail as ad', 'ad.id', '=', 'a.activity_type_detail')
+            ->where('ag.plan', $planId)
+            ->where('gd.code', 'r_test_round')
+            ->where('ad.code', 'r_match')
+            ->orderBy('a.start')
+            ->orderBy('a.id')
+            ->get(['a.activity_group', 'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team'])
+            ->groupBy('activity_group')
+            ->values()
+            ->map(function ($matches) {
+                $tables = [];
+                foreach ($matches as $match) {
+                    $tables[(int) $match->table_1_team] = (int) $match->table_1;
+                    $tables[(int) $match->table_2_team] = (int) $match->table_2;
+                }
+
+                return $tables;
+            });
+
+        $okCount = 0;
+        foreach ($pairing['match_summary'] as &$entry) {
+            $team = (int) $entry['team'];
+            $entry['tr_table'] = $testRounds[0][$team] ?? null;
+            $entry['tr2_table'] = $testRounds[1][$team] ?? null;
+            $entry['q4_ok'] = $entry['tr_table'] !== null
+                && $entry['tr2_table'] !== null
+                && $entry['tr_table'] === ($entry['r1_table'] ?? null)
+                && $entry['tr2_table'] === ($entry['r2_table'] ?? null);
+            $okCount += $entry['q4_ok'] ? 1 : 0;
+        }
+        unset($entry);
+        $pairing['q4_ok_count'] = $okCount;
+
+        return $pairing;
     }
 
     /**
@@ -1184,7 +1267,10 @@ class QualityEvaluatorService
         $row = $this->qPlanRow($qPlanId);
 
         if ((int) $row->first_program !== FirstProgram::FUTURE_8->value) {
-            return [0, 1, 2, 3];
+            // Finale: round 0 of the match list is not played; the test rounds are on day 1.
+            return $this->isChallengeFinale((int) $row->plan, (int) $row->first_program)
+                ? [1, 2, 3]
+                : [0, 1, 2, 3];
         }
 
         return DB::table('match')
@@ -1269,6 +1355,13 @@ class QualityEvaluatorService
     {
         if ($activities->isEmpty()) {
             return;
+        }
+
+        $row = $this->qPlanRow($qPlanId);
+        if ($this->isChallengeFinale((int) $row->plan, (int) $row->first_program)) {
+            // Finale: only day 2 (the night would make the value useless).
+            $lastDay = substr((string) $activities->max('start'), 0, 10);
+            $activities = $activities->filter(fn ($a) => str_starts_with((string) $a->start, $lastDay));
         }
 
         // Find the earliest start time across all activities

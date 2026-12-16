@@ -191,7 +191,8 @@ const transferRows = computed(() => {
             <thead class="bg-[color-mix(in_srgb,var(--color-bg-muted)_70%,transparent)]">
               <tr>
                 <th class="px-2 py-1 text-left">Team</th>
-                <th class="px-2 py-1">TR</th>
+                <th class="px-2 py-1">{{ details.is_two_day_event ? 'TR1' : 'TR' }}</th>
+                <th v-if="details.is_two_day_event" class="px-2 py-1">TR2</th>
                 <th
                   v-for="r in scoringRounds"
                   :key="`th-t-${r}`"
@@ -213,10 +214,19 @@ const transferRows = computed(() => {
                   {{ row.tr_table ?? '–' }}
                 </td>
                 <td
+                  v-if="details.is_two_day_event"
+                  class="text-center"
+                  :class="mismatchClass(row.tr2_table, row.r2_table)"
+                >
+                  {{ row.tr2_table ?? '–' }}
+                </td>
+                <td
                   v-for="r in scoringRounds"
                   :key="`td-t-${row.team}-${r}`"
                   class="text-center"
-                  :class="r === 1 ? mismatchClass(row.tr_table, row.r1_table) : ''"
+                  :class="r === 1
+                    ? mismatchClass(row.tr_table, row.r1_table)
+                    : r === 2 && details.is_two_day_event ? mismatchClass(row.tr2_table, row.r2_table) : ''"
                 >
                   {{ row[`r${r}_table`] ?? '–' }}
                 </td>
