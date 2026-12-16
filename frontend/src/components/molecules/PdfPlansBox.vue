@@ -94,7 +94,7 @@ async function loadPosterPreviews() {
           @click="downloadPdf('plan_wifi', `/publish/pdf_download/plan_wifi/${eventId}`, flowHint('Plan_mit_WLAN'))"
         >
           <Spinner v-if="isDownloading.plan_wifi" size="sm"/>
-          <span>{{ isDownloading.plan_wifi ? 'Erzeuge…' : 'PDF mit WLAN' }}</span>
+          <span>{{ isDownloading.plan_wifi ? 'Erzeuge…' : 'PDF' }}</span>
         </button>
       </section>
     </div>
