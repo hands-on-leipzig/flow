@@ -40,6 +40,7 @@ final class TeamlisteTcpdfRenderer
             $pdf->logoPath = null;
             $pdf->AddPage();
             $this->programHeading($pdf, $section);
+            $this->importantTimes($pdf, $section['times'] ?? []);
             $this->table($pdf, $section);
         }
 
@@ -66,6 +67,28 @@ final class TeamlisteTcpdfRenderer
         $html = (string) ($section['official_name'] ?? $section['display_name'] ?? '');
         $pdf->writeHTMLCell($usable - ($x - EventPrintPdf::MARGIN), 6, $x, $y, $html, 0, 1, false, true, 'L', true);
         $pdf->Ln(2);
+    }
+
+    /**
+     * @param  list<array{time:string,label:string}>  $times
+     */
+    private function importantTimes(EventPrintPdf $pdf, array $times): void
+    {
+        if ($times === []) {
+            return;
+        }
+
+        $usable = $pdf->getPageWidth() - (EventPrintPdf::MARGIN * 2);
+        $wTime = 14.0;
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFont($pdf->boldFont, '', 9);
+        $pdf->Cell($usable, 5, 'Wichtige Zeiten', 0, 1, 'L');
+        $pdf->SetFont($pdf->regularFont, '', 9);
+        foreach ($times as $time) {
+            $pdf->Cell($wTime, 4.4, $time['time'], 0, 0, 'L');
+            $pdf->Cell($usable - $wTime, 4.4, $time['label'], 0, 1, 'L');
+        }
+        $pdf->Ln(3);
     }
 
     /**
