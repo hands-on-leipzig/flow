@@ -22,10 +22,10 @@ Diese Datei gilt für alle KI-Werkzeuge im Repo (Claude Code, Cursor u. a.). Ber
 | Test (test.flow…) | Branch `test` | automatisch bei jedem Merge auf `test` |
 | Prod (flow.hands-on-technology.org) | GitHub-Release auf `test` | beim Veröffentlichen des Releases |
 
-- Nach `test` kommen nur ausgewählte Änderungen: ein Branch `test-<Thema>` von `origin/test` mit Cherry-Picks der
-  Commits aus `main`, dann ein PR nach `test`. Den Namen `test/<Thema>` lehnt Git ab, weil es den Branch `test` gibt.
-- Branches von `origin/main` oder `origin/test` immer mit `--no-track` anlegen. Sonst ginge ein einfaches `git push`
-  direkt auf `main` bzw. `test`.
+- **Die KI arbeitet nur nach `main`.** Alle PRs gehen nach `main`. Nichts geht nach `test`: keine `test-…`-Branches,
+  keine Cherry-Picks oder PRs nach `test`, und auch nicht danach fragen (Thomas, 2026-12-16).
+  `test` und Releases sind Sache der Menschen.
+- Branches von `origin/main` immer mit `--no-track` anlegen. Sonst ginge ein einfaches `git push` direkt auf `main`.
 - **Nie `test` nach `main` mergen.** Auf `test` liegen bewusste Abweichungen.
 - Details, Stolperfallen und Release-Praxis: `docs/areas/github-deploy.md`.
 
@@ -61,9 +61,7 @@ Diese Datei gilt für alle KI-Werkzeuge im Repo (Claude Code, Cursor u. a.). Ber
    Nie auf einem alten oder schon gemergten Branch weiterbauen. Commits nur zu diesem Thema.
 4. **Thomas testet lokal.** Bis dahin bleibt alles lokal.
 5. **Push und PR nur, wenn Thomas sie bestellt.**
-   - „Push und PR“ heißt: Branch pushen und einen **offenen** PR nach `main` anlegen.
-   - Der PR-Text endet mit dem Abschnitt **„Weg nach test“**: die Commits mit Hash und Titel, ob sie nach `test` sollen
-     (ja / später / nein) und ob die Dateien auf `test` abweichen.
+   - „Push und PR“ heißt: Branch pushen und einen **offenen** PR nach `main` anlegen. Kein Abschnitt „Weg nach test“.
 6. **Nie mergen, nie Auto-Merge.** Merges und Releases macht Thomas.
 
 ## Grenzen

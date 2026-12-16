@@ -81,7 +81,6 @@ Tests: `backend/tests/Unit/Quality*Test.php`, `MatchPlanPairingQualityTest.php` 
 ## Offen
 
 - Prüfung von Challenge, Einzelbewertung und Finale in der Oberfläche.
-- Übernahme nach `test`, wenn Thomas sie will.
 - Für Q5 und die Finale-Werte Q4 und Q6 fehlen automatische Tests. Der Fall „Massentest-Zeile
   wird gelöscht“ wurde nicht nachgestellt, nur nach dem Code behoben.
 - Langfristziel: alle Matchpläne liegen fertig in der DB, der Adminbereich erzeugt sie mit

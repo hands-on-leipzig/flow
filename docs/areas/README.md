@@ -9,7 +9,7 @@ Gemeinsame Regeln für alle Bereiche: `AGENTS.md` im Repo-Root.
 
 | Bereich | Wissen | Rolle | Zuständig für |
 |---|---|---|---|
-| GitHub & Deploy | [github-deploy.md](github-deploy.md) | `github-deploy` | Branches, PRs nach `main` und `test`, Cherry-Picks, Releases, Deploy-Workflows, Main-Data-Export, lokales Testen |
+| GitHub & Deploy | [github-deploy.md](github-deploy.md) | `github-deploy` | Branches, PRs nach `main`, Deploy-Workflows, Main-Data-Export, lokales Testen |
 | Helfer:innen | [helfer.md](helfer.md) | `helfer` | Helferliste, Kontaktliste, Staffing, Import/Export, Mobilnummern, Helfer:innen-Formular und Anfragen |
 | Drucksachen & Namensschilder | [drucksachen.md](drucksachen.md) | `drucksachen` | Ausgabe → Drucksachen und Namensschilder, `backend/app/Print`, PDFs, Gotenberg-Übersichtsplan |
 | Plan-Qualität | [plan-qualitaet.md](plan-qualitaet.md) | `plan-qualitaet` | Q-Werte Q1–Q6, Einzelplan, Saisonübersicht, Massentest, Challenge-Finale, Matchplan-Qualität |

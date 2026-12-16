@@ -97,7 +97,13 @@ Daraus folgende Risiken:
    Titel, z. B. „v2.0.5 Helfer:innen mehrfach zuordnen, Cockpit, DRAHT sync, Fixes“.
    Das Veröffentlichen des Releases deployt nach Produktion.
 
-### Seit 2026-11-25 so geregelt (Thomas)
+### Seit 2026-12-16: nichts mehr nach `test` (Thomas)
+
+„Es soll nie etwas nach test.“ Die KI bringt Änderungen nur per PR nach `main`: keine `test-…`-Branches,
+keine Cherry-Picks oder PRs nach `test`, kein Abschnitt „Weg nach test“, nicht danach fragen.
+Der folgende Abschnitt beschreibt die Praxis davor und gilt nicht mehr für die KI.
+
+### 2026-11-25 bis 2026-12-15 (abgelöst)
 
 - Ablauf je Thema: entwickeln → PR nach `main` → Branch `test-<Thema>` von `origin/test` mit `--no-track`,
   Cherry-Pick der Commits → PR nach `test`. Beispiele: #823 → #824 (FLOW-1621), #826 → #827 (FLOW-1628),
