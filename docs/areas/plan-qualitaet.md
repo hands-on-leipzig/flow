@@ -3,7 +3,7 @@
 Zugehörige Rolle: `.claude/agents/plan-qualitaet.md`. Diese Datei ist das Gedächtnis dieser Rolle.
 
 Zuletzt geprüft: 2026-12-16. **Die Regeln unten sind auf `feature/plan-qualitaet` umgesetzt
-(94ac8411, cfc90e65, 0ca4bff3), noch nicht in `main`.** In der laufenden App noch nicht getestet.
+(94ac8411, cfc90e65, 0ca4bff3, 3eb0cc8e), noch nicht in `main`.** Future-Massentest lokal am 2026-12-16 gelaufen (vor der Q3-Änderung); Einzelbewertung, Challenge und Finale noch nicht getestet.
 
 ## Die Q-Werte (Regeln von Thomas)
 
@@ -14,7 +14,7 @@ Alle Werte kommen immer aus dem echten Plan.
 |---|---|---|
 | Q1 | Wechselzeit eines Teams zwischen Aktivitäten | mindestens `c_duration_transfer` bzw. `f8_duration_transfer`. Robot-Check bzw. Allianz-Gespräch zählt mit dem folgenden Match als eins. Live Challenge zählt mit. |
 | Q2 | verschiedene Tische (Future: Felder) | min(Anzahl Tische, Wertungsrunden). Challenge höchstens 3, Future bis 4. Grün: alle Teams am Ziel. Gelb: darunter. Rot: ein Team nur an 1. |
-| Q3 | verschiedene Gegner | min(Wertungsrunden, Teams − 1), unabhängig von der Tischzahl. Freiwilligen-Team 0 zählt als Gegner. |
+| Q3 | verschiedene Gegner | min(Wertungsrunden, Teams − 1), unabhängig von der Tischzahl. Freiwilligen-Team 0 zählt nicht (man weiß nicht, wer dort spielt); ein Match gegen 0 senkt das Ziel. |
 | Q4 | Testrunde am selben Tisch wie Runde 1 | |
 | Q5 | Matches Pause zwischen eigenen Matches | Challenge Runden 0–3, Future alle Runden 0–n. |
 | Q6 | Spanne erste bis letzte Teamaktivität | Vormittagsblöcke. |
