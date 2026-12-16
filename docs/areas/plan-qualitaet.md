@@ -2,8 +2,10 @@
 
 Zugehörige Rolle: `.claude/agents/plan-qualitaet.md`. Diese Datei ist das Gedächtnis dieser Rolle.
 
-Zuletzt geprüft: 2026-12-16. **Die Regeln unten sind auf `feature/plan-qualitaet` umgesetzt
-(94ac8411, cfc90e65, 0ca4bff3, 3eb0cc8e), noch nicht in `main`.** Future-Massentest lokal am 2026-12-16 gelaufen (vor der Q3-Änderung); Einzelbewertung, Challenge und Finale noch nicht getestet.
+Zuletzt geprüft: 2026-12-16. Die Regeln unten sind mit PR #850 in `main` und auf Dev, **noch nicht auf
+`test`** (fünf Commits: 94ac8411, cfc90e65, 0ca4bff3, 3eb0cc8e, 28fa4dd1; in dieser Reihenfolge).
+Von Thomas lokal geprüft: Future-Massentest. Noch nicht in der Oberfläche geprüft: Challenge,
+Einzelbewertung, Finale.
 
 ## Die Q-Werte (Regeln von Thomas)
 
@@ -24,6 +26,21 @@ Future: Juryrunden = Spielrunden = Runden im Matchplan (4–6).
 
 Massentest: gleiche Prüfungen und Status wie die Einzelbewertung. Juryrunden zur Auswahl:
 Challenge 3–6, Future 4–6.
+
+## Allianz-Gespräch (Future) und Robot-Check (Challenge)
+
+Der Robot-Check ist an oder aus. Das Allianz-Gespräch lässt sich nicht abschalten: Es ist
+**integriert** (`f8_r_alliance_meeting` = 0) oder **getrennt** (= 1, Standard). So heißt es überall
+in der Oberfläche. Der Massentest rechnet die Varianten, die beim Start angehakt sind.
+
+| | Gespräch | Match in Wertungsrunden | Match in der Testrunde |
+|---|---|---|---|
+| Integriert | im Match | 15 min | 15 min |
+| Getrennt | 5 min davor | 10 min | 15 min (so gewollt, 2026-12-16) |
+
+Die Dauer setzt der Generator selbst, für Oberfläche und Massentest gleich. Getrennt macht die
+Runden kürzer (das Gespräch läuft während des vorigen Matches), Q1 und Q6 können sich daher
+unterscheiden.
 
 ## Challenge-Finale (zwei Tage)
 
@@ -63,7 +80,8 @@ Tests: `backend/tests/Unit/Quality*Test.php`, `MatchPlanPairingQualityTest.php` 
 
 ## Offen
 
-- Test der Änderungen durch Thomas, danach PR auf Bestellung.
+- Prüfung von Challenge, Einzelbewertung und Finale in der Oberfläche.
+- Übernahme nach `test`, wenn Thomas sie will.
 - Für Q5 und die Finale-Werte Q4 und Q6 fehlen automatische Tests. Der Fall „Massentest-Zeile
   wird gelöscht“ wurde nicht nachgestellt, nur nach dem Code behoben.
 - Langfristziel: alle Matchpläne liegen fertig in der DB, der Adminbereich erzeugt sie mit
