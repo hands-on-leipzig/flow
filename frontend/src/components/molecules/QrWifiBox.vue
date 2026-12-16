@@ -37,7 +37,6 @@ const eventId = computed(() => event.value?.id)
 const qrWifiFilename = computed(() => flowFilename('QR_Code_WLAN', 'png', event.value?.date))
 const flowHint = (name: string) => flowFilename(name, 'pdf', event.value?.date)
 const loadingWifiQr = ref(false)
-const localWifiQr = ref('')
 const lastSavedWifi = ref({
   wifi_ssid: '' as string,
   wifi_password: '' as string,
@@ -176,7 +175,6 @@ onActivated(() => {
 onBeforeUnmount(() => {
   void flushWifiSave()
 })
-
 </script>
 
 <template>
