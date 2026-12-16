@@ -52,12 +52,13 @@ class LabelController extends Controller
             $organizerLogos = [];
             if ($logoId !== null && $logoId !== '') {
                 $logoId = (int) $logoId;
-                if (! $this->eventOwnsLogo($eventId, $logoId)) {
+                $logo = $this->selectableLogo($eventId, $logoId);
+                if (! $logo) {
                     return response()->json([
                         'error' => 'Logo gehört nicht zu diesem Event.',
                     ], 422);
                 }
-                $organizer = $this->organizerLogoUri($eventId, $logoId);
+                $organizer = $this->organizerLogoUri($logo);
                 if ($organizer) {
                     $organizerLogos = [$organizer];
                 }
@@ -462,31 +463,36 @@ class LabelController extends Controller
         return $key !== '' ? $key : 'default';
     }
 
-    private function eventOwnsLogo(int $eventId, int $logoId): bool
+    /**
+     * Logos usable as third logo: assigned to the event (active) or owned by the event's regional partner.
+     */
+    private function selectableLogo(int $eventId, int $logoId): ?object
     {
         if ($logoId < 1) {
-            return false;
-        }
-
-        return DB::table('event_logo')
-            ->where('event', $eventId)
-            ->where('logo', $logoId)
-            ->exists();
-    }
-
-    private function organizerLogoUri(int $eventId, int $logoId): ?string
-    {
-        $logo = DB::table('logo')
-            ->join('event_logo', 'event_logo.logo', '=', 'logo.id')
-            ->where('event_logo.event', $eventId)
-            ->where('logo.id', $logoId)
-            ->select('logo.path')
-            ->first();
-
-        if (! $logo) {
             return null;
         }
 
+        $partnerId = DB::table('event')->where('id', $eventId)->value('regional_partner');
+
+        return DB::table('logo')
+            ->where('logo.id', $logoId)
+            ->where(function ($query) use ($eventId, $partnerId) {
+                $query->whereExists(function ($assigned) use ($eventId) {
+                    $assigned->select(DB::raw(1))
+                        ->from('event_logo')
+                        ->whereColumn('event_logo.logo', 'logo.id')
+                        ->where('event_logo.event', $eventId);
+                });
+                if ($partnerId !== null) {
+                    $query->orWhere('logo.regional_partner', $partnerId);
+                }
+            })
+            ->select('logo.path')
+            ->first();
+    }
+
+    private function organizerLogoUri(object $logo): ?string
+    {
         return $this->pdfLayoutService->toDataUri(storage_path('app/public/'.$logo->path));
     }
 

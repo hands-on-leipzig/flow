@@ -2,7 +2,7 @@
 /**
  * Ausgabe → Namensschilder: Namensaufkleber für Teams und Volunteers.
  */
-import {computed, ref, watch} from 'vue'
+import {computed, onActivated, ref, watch} from 'vue'
 import axios from 'axios'
 import NameTagsPrint from '@/components/molecules/NameTagsPrint.vue'
 import NameTagPreview from '@/components/molecules/NameTagPreview.vue'
@@ -21,27 +21,60 @@ type EventLogo = {
 
 const eventStore = useEventStore()
 const eventId = computed(() => eventStore.selectedEvent?.id)
+type PartnerLogo = {
+  id: number
+  title?: string | null
+  path: string
+}
+
+/** Logos assigned to the event. */
 const logos = ref<EventLogo[]>([])
+/** Logos of the regional partner that are not assigned to the event. */
+const inactiveLogos = ref<EventLogo[]>([])
 const selectedLogoId = ref<number | null>(null)
 
-const selectedLogo = computed(() =>
-  logos.value.find((logo) => logo.id === selectedLogoId.value) ?? null,
+const logoGroups = computed(() =>
+  [
+    {key: 'active', label: '', items: logos.value},
+    {key: 'inactive', label: 'Nicht aktiv', items: inactiveLogos.value},
+  ].filter((group) => group.items.length > 0),
 )
 
-async function loadLogos() {
-  if (!eventId.value) {
-    logos.value = []
-    selectedLogoId.value = null
-    return
-  }
+const selectedLogo = computed(() =>
+  [...logos.value, ...inactiveLogos.value].find((logo) => logo.id === selectedLogoId.value) ?? null,
+)
+
+async function fetchActiveLogos(id: number): Promise<EventLogo[]> {
+  const {data} = await axios.get<EventLogo[]>(`/events/${id}/logos`)
+  return Array.isArray(data) ? data : []
+}
+
+async function fetchPartnerLogos(): Promise<EventLogo[]> {
   try {
-    const {data} = await axios.get<EventLogo[]>(`/events/${eventId.value}/logos`)
-    logos.value = Array.isArray(data) ? data : []
-    if (selectedLogoId.value != null && !logos.value.some((logo) => logo.id === selectedLogoId.value)) {
-      selectedLogoId.value = null
-    }
+    const {data} = await axios.get<PartnerLogo[]>('/logos')
+    return Array.isArray(data)
+      ? data.map((logo) => ({id: logo.id, title: logo.title, url: `/storage/${logo.path.replace(/^\/+/, '')}`}))
+      : []
   } catch {
-    logos.value = []
+    return []
+  }
+}
+
+async function loadLogos() {
+  const id = eventId.value
+  let active: EventLogo[] = []
+  let partner: EventLogo[] = []
+  if (id) {
+    try {
+      ;[active, partner] = await Promise.all([fetchActiveLogos(id), fetchPartnerLogos()])
+    } catch {
+      active = []
+    }
+    if (id !== eventId.value) return
+  }
+  logos.value = active
+  inactiveLogos.value = partner.filter((logo) => !active.some((entry) => entry.id === logo.id))
+  if (selectedLogoId.value != null && !selectedLogo.value) {
     selectedLogoId.value = null
   }
 }
@@ -53,6 +86,11 @@ function toggleLogo(id: number) {
 watch(eventId, () => {
   void loadLogos()
 }, {immediate: true})
+
+// keep-alive: logos may have changed on the Logos page in the meantime
+onActivated(() => {
+  void loadLogos()
+})
 </script>
 
 <template>
@@ -88,21 +126,24 @@ watch(eventId, () => {
         <NameTagPreview :organizer-url="selectedLogo?.url ?? null"/>
         <p class="text-sm text-[var(--color-text-muted)]">Drittes Logo auswählen</p>
         <p v-if="logos.length === 0" class="text-sm text-[var(--color-text-muted)]">
-          Kein aktives Veranstalter-Logo. PDF enthält Programm- und Saisonlogo.
+          Kein aktives Veranstalter-Logo. Ohne Auswahl enthält das PDF Programm- und Saisonlogo.
         </p>
-        <div v-else class="namensschilder-logo__thumbs">
-          <button
-              v-for="logo in logos"
-              :key="logo.id"
-              type="button"
-              class="namensschilder-logo__thumb"
-              :class="{'namensschilder-logo__thumb--on': selectedLogoId === logo.id}"
-              :aria-pressed="selectedLogoId === logo.id"
-              @click="toggleLogo(logo.id)"
-          >
-            <img :src="logo.url" :alt="logo.title || 'Veranstalter-Logo'"/>
-          </button>
-        </div>
+        <template v-for="group in logoGroups" :key="group.key">
+          <p v-if="group.label" class="text-sm text-[var(--color-text-muted)]">{{ group.label }}</p>
+          <div class="namensschilder-logo__thumbs">
+            <button
+                v-for="logo in group.items"
+                :key="logo.id"
+                type="button"
+                class="namensschilder-logo__thumb"
+                :class="{'namensschilder-logo__thumb--on': selectedLogoId === logo.id}"
+                :aria-pressed="selectedLogoId === logo.id"
+                @click="toggleLogo(logo.id)"
+            >
+              <img :src="logo.url" :alt="logo.title || 'Veranstalter-Logo'"/>
+            </button>
+          </div>
+        </template>
       </section>
     </div>
   </div>

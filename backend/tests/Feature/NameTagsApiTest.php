@@ -328,6 +328,37 @@ class NameTagsApiTest extends TestCase
         ])->assertOk();
     }
 
+    public function test_inactive_logo_of_own_regional_partner_is_accepted(): void
+    {
+        $this->seedHelperPerson(12, 'Lia', 'Logo');
+        $this->seedCatalogRole(14, 'Publikum', null);
+        $this->seedStaffingRole(4, 14, 'Publikum', 1);
+        DB::table('event_staffing_assignment')->insert([
+            'event_staffing_role' => 4,
+            'event_staffing_group' => null,
+            'volunteer_person' => 12,
+            'created_at' => now(),
+        ]);
+        DB::table('event')->where('id', 1)->update(['regional_partner' => 1]);
+        DB::table('logo')->insert(['id' => 6, 'path' => 'logos/inactive.png', 'regional_partner' => 1]);
+
+        $this->postJson('/api/export/name-tags/1', [
+            'logo_id' => 6,
+            'filters' => ['cross' => ['helpers' => true]],
+        ])->assertOk();
+    }
+
+    public function test_logo_of_other_regional_partner_returns_422(): void
+    {
+        DB::table('event')->where('id', 1)->update(['regional_partner' => 1]);
+        DB::table('logo')->insert(['id' => 7, 'path' => 'logos/foreign.png', 'regional_partner' => 2]);
+
+        $this->postJson('/api/export/name-tags/1', [
+            'logo_id' => 7,
+            'filters' => ['cross' => ['helpers' => true]],
+        ])->assertStatus(422);
+    }
+
     public function test_volunteer_labels_route_is_gone(): void
     {
         $this->postJson('/api/export/volunteer-labels/1', ['volunteers' => []])
@@ -476,6 +507,7 @@ class NameTagsApiTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name')->nullable();
+            $table->unsignedInteger('regional_partner')->nullable();
             $table->unsignedInteger('season')->nullable();
             $table->date('date')->nullable();
         });
@@ -492,6 +524,7 @@ class NameTagsApiTest extends TestCase
         Schema::create('m_parameter', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');
+            $table->string('value')->nullable();
         });
         Schema::create('plan_param_value', function (Blueprint $table) {
             $table->increments('id');
@@ -549,6 +582,7 @@ class NameTagsApiTest extends TestCase
         Schema::create('logo', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('path')->nullable();
+            $table->unsignedInteger('regional_partner')->nullable();
         });
         Schema::create('event_logo', function (Blueprint $table) {
             $table->increments('id');
