@@ -46,6 +46,7 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
           </p>
           <div class="druck-page__grid">
             <div class="druck-page__col">
+              <PdfPlansBox v-if="showOnlinePlanPane"/>
               <OverviewSheetsPrint/>
               <RoomSheetsPrint/>
               <TeamSignsPrint/>
@@ -65,7 +66,6 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
           </div>
         </section>
       </div>
-      <PdfPlansBox v-if="showOnlinePlanPane" hide-heading section="plans" split-panes/>
     </div>
   </div>
 </template>
@@ -124,23 +124,5 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
   flex-direction: column;
   gap: 0.85rem;
   min-width: 0;
-}
-
-.druck-page__body :deep(.pdf-plans),
-.druck-page__body :deep(.pdf-plans__plans--split) {
-  flex: none;
-  min-height: 0;
-  overflow: visible;
-}
-
-.druck-page__body :deep(.pdf-plans__plans--split) {
-  align-items: start;
-}
-
-.druck-page__body :deep(.pdf-plans__plans--split > .pdf-plans__panel) {
-  flex: 1 1 0%;
-  min-width: 0;
-  min-height: auto;
-  overflow: visible;
 }
 </style>
