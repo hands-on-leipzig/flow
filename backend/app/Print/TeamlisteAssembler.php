@@ -6,6 +6,7 @@ namespace App\Print;
 
 use App\Enums\FirstProgram;
 use App\Models\Event;
+use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
 use App\Services\ImportantTimesService;
 use App\Services\TeamJuryAssignmentService;
@@ -18,6 +19,7 @@ final class TeamlisteAssembler
         private EventTitleService $titles,
         private TeamJuryAssignmentService $jury,
         private ImportantTimesService $importantTimes,
+        private ActivityFetcherService $fetcher,
     ) {}
 
     /**
@@ -131,19 +133,39 @@ final class TeamlisteAssembler
     }
 
     /**
+     * Rooms as the other print sheets resolve them.
+     *
+     * @return array<int, string> activity id => room name
+     */
+    private function roomsByActivity(int $planId): array
+    {
+        $rooms = [];
+        foreach ($this->fetcher->fetchActivities($planId, [], true) as $row) {
+            $name = trim((string) ($row->room_name ?? ''));
+            if ($name !== '') {
+                $rooms[(int) $row->activity_id] ??= $name;
+            }
+        }
+
+        return $rooms;
+    }
+
+    /**
      * The same important times the online plan shows, per program (first event day).
      *
      * @return array<int, list<array{time:string,label:string,room:string}>>
      */
     private function timesByProgram(int $planId): array
     {
+        $rooms = $this->roomsByActivity($planId);
+
         $byProgram = [];
         foreach ($this->importantTimes->buildPayload($planId, '', true)['lanes'] as $lane) {
             $byProgram[(int) $lane['program_id']] = array_map(
                 fn (array $time): array => [
                     'time' => date('H:i', (int) strtotime($time['value'])),
                     'label' => $time['label'],
-                    'room' => $time['room'],
+                    'room' => $rooms[$time['activity_id']] ?? '',
                 ],
                 $lane['times'],
             );
