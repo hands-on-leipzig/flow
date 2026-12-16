@@ -50,7 +50,7 @@ class TeamlisteTcpdfRendererTest extends TestCase
             'sections' => [[
                 'display_name' => 'Challenge',
                 'group_header' => 'Jury-Gruppe',
-                'times' => [['time' => '08:00', 'label' => 'Jury-Briefing']],
+                'times' => [['time' => '08:00', 'label' => 'Jury-Briefing', 'room' => 'Lehrerzimmer']],
                 'rows' => [],
             ]],
         ]);
@@ -58,6 +58,7 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $text = self::pdfText($pdf);
         $this->assertStringContainsString('Wichtige Zeiten', $text);
         $this->assertStringContainsString('Jury-Briefing', $text);
+        $this->assertStringContainsString('Lehrerzimmer', $text);
     }
 
     private static function pdfText(string $pdf): string

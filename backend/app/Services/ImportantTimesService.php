@@ -32,7 +32,7 @@ final class ImportantTimesService
     /**
      * @return array<string, mixed>
      */
-    public function buildPayload(int $planId, string $lastChange): array
+    public function buildPayload(int $planId, string $lastChange, bool $withRooms = false): array
     {
         $eventId = (int) (DB::table('plan')->where('id', $planId)->value('event') ?? 0);
         $attachedProgramIds = ProgramPresence::attachedProgramIds($eventId);
@@ -48,7 +48,7 @@ final class ImportantTimesService
         $laneShells = $this->buildLaneShells($attachedProgramIds);
         $laneTimes = array_fill_keys(array_keys($laneShells), []);
 
-        foreach ($this->fetchPublicActivities($planId) as $row) {
+        foreach ($this->fetchPublicActivities($planId, $withRooms) as $row) {
             $firstProgram = $row->first_program !== null ? (int) $row->first_program : FirstProgram::JOINT->value;
             $isJoint = $firstProgram === FirstProgram::JOINT->value;
 
@@ -57,6 +57,9 @@ final class ImportantTimesService
                 'label' => (string) $row->label,
                 'joint' => $isJoint,
             ];
+            if ($withRooms) {
+                $entry['room'] = (string) ($row->room ?? '');
+            }
 
             $targetIds = $isJoint
                 ? array_keys($laneShells)
@@ -122,9 +125,9 @@ final class ImportantTimesService
     /**
      * @return \Illuminate\Support\Collection<int, object{start: string, label: string, first_program: int|null}>
      */
-    private function fetchPublicActivities(int $planId): \Illuminate\Support\Collection
+    private function fetchPublicActivities(int $planId, bool $withRooms): \Illuminate\Support\Collection
     {
-        return DB::table('activity as a')
+        $query = DB::table('activity as a')
             ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
             ->join('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
             ->leftJoin('extra_block as peb', 'peb.id', '=', 'a.extra_block')
@@ -134,10 +137,30 @@ final class ImportantTimesService
             ->where('a.public_time', true)
             ->whereRaw('DATE(a.start) = DATE(e.date)')
             ->orderBy('a.start')
-            ->get([
+            ->select([
                 'a.start as start',
                 DB::raw("CASE WHEN peb.type = 'free' THEN COALESCE(peb.name, atd.name) ELSE atd.name END as label"),
                 DB::raw('COALESCE(peb.first_program, atd.first_program) as first_program'),
             ]);
+
+        if ($withRooms) {
+            // Room of the extra block, else the room mapped to the activity's room type
+            $query
+                ->leftJoin('room_type_room as rtr', function ($join) {
+                    $join->on('rtr.room_type', '=', 'a.room_type')
+                        ->on('rtr.event', '=', 'p.event');
+                })
+                ->leftJoin('room as type_room', function ($join) {
+                    $join->on('type_room.id', '=', 'rtr.room')
+                        ->on('type_room.event', '=', 'p.event');
+                })
+                ->leftJoin('room as block_room', function ($join) {
+                    $join->on('block_room.id', '=', 'peb.room')
+                        ->on('block_room.event', '=', 'p.event');
+                })
+                ->addSelect(DB::raw('COALESCE(block_room.name, type_room.name) as room'));
+        }
+
+        return $query->get();
     }
 }

@@ -70,7 +70,7 @@ final class TeamlisteTcpdfRenderer
     }
 
     /**
-     * @param  list<array{time:string,label:string}>  $times
+     * @param  list<array{time:string,label:string,room?:string}>  $times
      */
     private function importantTimes(EventPrintPdf $pdf, array $times): void
     {
@@ -80,13 +80,15 @@ final class TeamlisteTcpdfRenderer
 
         $usable = $pdf->getPageWidth() - (EventPrintPdf::MARGIN * 2);
         $wTime = 14.0;
+        $wLabel = 75.0;
         $pdf->SetTextColor(0, 0, 0);
         $pdf->SetFont($pdf->boldFont, '', 9);
         $pdf->Cell($usable, 5, 'Wichtige Zeiten', 0, 1, 'L');
         $pdf->SetFont($pdf->regularFont, '', 9);
         foreach ($times as $time) {
             $pdf->Cell($wTime, 4.4, $time['time'], 0, 0, 'L');
-            $pdf->Cell($usable - $wTime, 4.4, $time['label'], 0, 1, 'L');
+            $pdf->Cell($wLabel, 4.4, $time['label'], 0, 0, 'L', false, '', 1);
+            $pdf->Cell($usable - $wTime - $wLabel, 4.4, $time['room'] ?? '', 0, 1, 'L', false, '', 1);
         }
         $pdf->Ln(3);
     }
