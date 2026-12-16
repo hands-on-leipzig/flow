@@ -1,7 +1,6 @@
 <script lang="ts" setup>
-import {computed, onActivated, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, onActivated, onBeforeUnmount, onMounted, ref} from 'vue'
 import axios from 'axios'
-import QRCode from 'qrcode'
 import {useEventStore} from '@/stores/event'
 import {usePdfExport} from '@/composables/usePdfExport'
 import {flowFilename} from '@/utils/flowFilename'
@@ -38,7 +37,6 @@ const eventId = computed(() => event.value?.id)
 const qrWifiFilename = computed(() => flowFilename('QR_Code_WLAN', 'png', event.value?.date))
 const flowHint = (name: string) => flowFilename(name, 'pdf', event.value?.date)
 const loadingWifiQr = ref(false)
-/** Live preview from current SSID/password (always preferred over stored QR). */
 const localWifiQr = ref('')
 const lastSavedWifi = ref({
   wifi_ssid: '' as string,
@@ -57,36 +55,14 @@ function toDataUrl(raw: string | null | undefined): string {
   return raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`
 }
 
-const qrWifiUrl = computed(() => localWifiQr.value || toDataUrl(event.value?.wifi_qrcode))
+// Only the server QR (with the WLAN logo), the same one the PDFs print
+const qrWifiUrl = computed(() => toDataUrl(event.value?.wifi_qrcode))
 
 function syncLastSavedFromEvent() {
   lastSavedWifi.value = {
     wifi_ssid: event.value?.wifi_ssid || '',
     wifi_password: event.value?.wifi_password || '',
     wifi_instruction: event.value?.wifi_instruction || '',
-  }
-}
-
-/** Rebuild preview QR from the form values (SSID / password). */
-async function regenerateWifiQr() {
-  const ssid = event.value?.wifi_ssid?.trim()
-  if (!ssid) {
-    localWifiQr.value = ''
-    return
-  }
-  try {
-    const password = event.value?.wifi_password || ''
-    const content = password
-      ? `WIFI:T:WPA;S:${ssid};P:${password};;`
-      : `WIFI:T:nopass;S:${ssid};;`
-    localWifiQr.value = await QRCode.toDataURL(content, {
-      width: 300,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-    })
-  } catch (e) {
-    console.error('WLAN-QR konnte nicht erzeugt werden:', e)
-    localWifiQr.value = ''
   }
 }
 
@@ -99,7 +75,6 @@ async function refreshEventFromApi() {
   } catch (e) {
     console.error('Event für QR/WLAN konnte nicht geladen werden:', e)
   }
-  await regenerateWifiQr()
 }
 
 // === Preview-URLs ===
@@ -153,7 +128,6 @@ async function flushWifiSave() {
     const {data} = await axios.get(`/events/${eventId.value}`)
     eventStore.selectedEvent = new FllEvent(data)
     syncLastSavedFromEvent()
-    await regenerateWifiQr()
 
     if (showWifiPdf.value) {
       await loadPreview('plan_wifi')
@@ -170,11 +144,6 @@ function scheduleWifiSave() {
   wifiSaveTimer = setTimeout(() => {
     void flushWifiSave()
   }, WIFI_SAVE_DEBOUNCE_MS)
-}
-
-function onWifiCredentialsInput() {
-  void regenerateWifiQr()
-  scheduleWifiSave()
 }
 
 function onWifiInstructionInput() {
@@ -208,12 +177,6 @@ onBeforeUnmount(() => {
   void flushWifiSave()
 })
 
-watch(
-  () => [event.value?.wifi_ssid, event.value?.wifi_password] as const,
-  () => {
-    void regenerateWifiQr()
-  }
-)
 </script>
 
 <template>
@@ -338,7 +301,7 @@ watch(
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. TH_EVENT_WLAN"
                 type="text"
-                @input="onWifiCredentialsInput"
+                @input="scheduleWifiSave"
                 @blur="flushWifiSave"
             />
           </div>
@@ -353,7 +316,7 @@ watch(
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. $N#Uh)eA~ado]tyMXTkG"
                 type="text"
-                @input="onWifiCredentialsInput"
+                @input="scheduleWifiSave"
                 @blur="flushWifiSave"
             />
           </div>
