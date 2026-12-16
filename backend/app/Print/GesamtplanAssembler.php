@@ -107,6 +107,7 @@ final class GesamtplanAssembler
         return [
             'title_short' => $titles['title_short'],
             'title_long' => $titles['title_long'],
+            'show_program_logos' => count($programs) >= 2,
             'sections' => $sections,
         ];
     }
@@ -209,7 +210,7 @@ final class GesamtplanAssembler
     }
 
     /**
-     * @return array{start:string,end:string,room:string,action:string,strike:list<string>,italic:list<string>}
+     * @return array{start:string,end:string,program_id:int,room:string,action:string,strike:list<string>,italic:list<string>}
      */
     private function row(object $row): array
     {
@@ -228,6 +229,7 @@ final class GesamtplanAssembler
         return [
             'start' => self::clock($row->start_time ?? null),
             'end' => self::clock($row->end_time ?? null),
+            'program_id' => (int) ($row->activity_first_program_id ?? 0),
             'room' => trim((string) ($row->room_name ?? '')),
             'action' => $action,
             'strike' => [],

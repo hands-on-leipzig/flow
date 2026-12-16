@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Print;
 
+use App\Support\ProgramCatalog;
+
 final class GesamtplanTcpdfRenderer
 {
     public const ACCESS_MARK = 'Nicht barrierefrei';
 
     public const ACCESS_SUFFIX = ' — Nicht barrierefrei';
+
+    /** @var array<int, string> program id => logo file; the plan has hundreds of rows */
+    private array $logoPaths = [];
 
     /**
      * @param  array{
@@ -18,6 +23,7 @@ final class GesamtplanTcpdfRenderer
      *     public_url?:string,
      *     qr_base64?:?string,
      *     wifi_qr_base64?:?string,
+     *     show_program_logos?:bool,
      *     sections?:list<array<string,mixed>>
      * }  $document
      */
@@ -25,6 +31,7 @@ final class GesamtplanTcpdfRenderer
     {
         $pdf = EventPrintPdf::make('Gesamtplan');
         $pdf->loadChrome($document);
+        $showLogos = (bool) ($document['show_program_logos'] ?? false);
 
         $sections = $document['sections'] ?? [];
         if ($sections === []) {
@@ -44,13 +51,13 @@ final class GesamtplanTcpdfRenderer
 
             $ablauf = $section['ablauf'] ?? [];
             if (is_array($ablauf) && $ablauf !== []) {
-                $this->table($pdf, 'Ablauf', $ablauf);
+                $this->table($pdf, 'Ablauf', $ablauf, $showLogos);
             }
             if (isset($section['zusaetzlich']) && is_array($section['zusaetzlich']) && $section['zusaetzlich'] !== []) {
                 if (is_array($ablauf) && $ablauf !== []) {
                     $pdf->Ln(3);
                 }
-                $this->table($pdf, 'Zusätzlich', $section['zusaetzlich']);
+                $this->table($pdf, 'Zusätzlich', $section['zusaetzlich'], $showLogos);
             }
             if (isset($section['hinweise']) && is_array($section['hinweise']) && $section['hinweise'] !== []) {
                 $pdf->Ln(3);
@@ -62,15 +69,16 @@ final class GesamtplanTcpdfRenderer
     }
 
     /**
-     * @param  list<array{start?:string,end?:string,room?:string,action?:string,strike?:list<string>,italic?:list<string>}>  $rows
+     * @param  list<array{start?:string,end?:string,program_id?:int,room?:string,action?:string,strike?:list<string>,italic?:list<string>}>  $rows
      */
-    private function table(EventPrintPdf $pdf, string $heading, array $rows): void
+    private function table(EventPrintPdf $pdf, string $heading, array $rows, bool $showLogos): void
     {
         $usable = $pdf->getPageWidth() - (EventPrintPdf::MARGIN * 2);
+        $wLogo = $showLogos ? 7.0 : 0.0;
         $wStart = $pdf->timeColumnWidth();
         $wEnd = $wStart;
         $wRoom = 39.0;
-        $wAction = $usable - $wStart - $wEnd - $wRoom;
+        $wAction = $usable - $wLogo - $wStart - $wEnd - $wRoom;
 
         $firstH = 6.0;
         if ($rows !== []) {
@@ -86,7 +94,7 @@ final class GesamtplanTcpdfRenderer
         $pdf->SetFont($pdf->boldFont, '', 9);
         $pdf->SetTextColor(0, 0, 0);
         $pdf->Cell($usable, 6, $heading, 0, 1, 'L');
-        $this->columnHeaders($pdf, $usable, $wStart, $wEnd, $wRoom, $wAction);
+        $this->columnHeaders($pdf, $usable, $wLogo, $wStart, $wEnd, $wRoom, $wAction);
 
         $pdf->SetFont($pdf->regularFont, '', 9);
         foreach ($rows as $index => $row) {
@@ -102,7 +110,7 @@ final class GesamtplanTcpdfRenderer
             $h = max(6.0, $hRoom, $hAction);
             if ($pdf->overflows($h)) {
                 $pdf->AddPage();
-                $this->columnHeaders($pdf, $usable, $wStart, $wEnd, $wRoom, $wAction);
+                $this->columnHeaders($pdf, $usable, $wLogo, $wStart, $wEnd, $wRoom, $wAction);
                 $pdf->SetFont($pdf->regularFont, '', 9);
             }
 
@@ -113,18 +121,23 @@ final class GesamtplanTcpdfRenderer
                 $pdf->Rect(EventPrintPdf::MARGIN, $startY, $usable, $h, 'F');
             }
 
-            $pdf->SetXY(EventPrintPdf::MARGIN, $startY);
+            $x = EventPrintPdf::MARGIN + $wLogo;
+            if ($showLogos) {
+                $this->programIcon($pdf, (int) ($row['program_id'] ?? 0), EventPrintPdf::MARGIN, $startY, $h);
+            }
+
+            $pdf->SetXY($x, $startY);
             $pads = $pdf->applyTimeCellPadding();
             $pdf->MultiCell($wStart, $h, $start, 0, 'L', false, 0);
-            $pdf->SetXY(EventPrintPdf::MARGIN + $wStart, $startY);
+            $pdf->SetXY($x + $wStart, $startY);
             $pdf->MultiCell($wEnd, $h, $end, 0, 'L', false, 0);
             $pdf->restoreCellPaddings($pads);
-            $pdf->SetXY(EventPrintPdf::MARGIN + $wStart + $wEnd, $startY);
+            $pdf->SetXY($x + $wStart + $wEnd, $startY);
             $pdf->MultiCell($wRoom, $h, $room, 0, 'L', false, 0);
-            $this->writeAction($pdf, EventPrintPdf::MARGIN + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $italic);
+            $this->writeAction($pdf, $x + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $italic);
 
             if (self::shouldStrike($action, $strike)) {
-                self::strikeNames($pdf, EventPrintPdf::MARGIN + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $strike);
+                self::strikeNames($pdf, $x + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $strike);
             }
 
             $pdf->SetFont($pdf->regularFont, '', 9);
@@ -135,6 +148,7 @@ final class GesamtplanTcpdfRenderer
     private function columnHeaders(
         EventPrintPdf $pdf,
         float $usable,
+        float $wLogo,
         float $wStart,
         float $wEnd,
         float $wRoom,
@@ -143,7 +157,7 @@ final class GesamtplanTcpdfRenderer
         $headerY = $pdf->GetY();
         $pdf->SetFillColor(236, 238, 241);
         $pdf->Rect(EventPrintPdf::MARGIN, $headerY, $usable, 6, 'F');
-        $pdf->SetXY(EventPrintPdf::MARGIN, $headerY);
+        $pdf->SetXY(EventPrintPdf::MARGIN + $wLogo, $headerY);
         $pdf->SetFont($pdf->boldFont, '', 9);
         $pdf->SetTextColor(0, 0, 0);
         $pads = $pdf->applyTimeCellPadding();
@@ -154,6 +168,20 @@ final class GesamtplanTcpdfRenderer
         $pdf->Cell($wAction, 6, 'Aktion', 0, 1, 'L');
         $pdf->SetLineWidth(0.2);
         $pdf->Line(EventPrintPdf::MARGIN, $pdf->GetY(), EventPrintPdf::MARGIN + $usable, $pdf->GetY());
+    }
+
+    /**
+     * Joint activities (program 0) stay without an icon, like on the room sheets.
+     */
+    private function programIcon(EventPrintPdf $pdf, int $programId, float $x, float $y, float $h): void
+    {
+        if ($programId < 1) {
+            return;
+        }
+        $path = $this->logoPaths[$programId] ??= ProgramCatalog::logoPath($programId, 'v');
+        if (is_file($path)) {
+            $pdf->Image($path, $x + 0.5, $y + max(0.0, ($h - 6) / 2), 6, 6, '', '', '', true, 300, '', false, false, 0, true);
+        }
     }
 
     /**
