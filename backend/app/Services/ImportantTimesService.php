@@ -32,7 +32,7 @@ final class ImportantTimesService
     /**
      * @return array<string, mixed>
      */
-    public function buildPayload(int $planId, string $lastChange): array
+    public function buildPayload(int $planId, string $lastChange, bool $withActivityIds = false): array
     {
         $eventId = (int) (DB::table('plan')->where('id', $planId)->value('event') ?? 0);
         $attachedProgramIds = ProgramPresence::attachedProgramIds($eventId);
@@ -57,6 +57,9 @@ final class ImportantTimesService
                 'label' => (string) $row->label,
                 'joint' => $isJoint,
             ];
+            if ($withActivityIds) {
+                $entry['activity_id'] = (int) $row->activity_id;
+            }
 
             $targetIds = $isJoint
                 ? array_keys($laneShells)
@@ -135,6 +138,7 @@ final class ImportantTimesService
             ->whereRaw('DATE(a.start) = DATE(e.date)')
             ->orderBy('a.start')
             ->get([
+                'a.id as activity_id',
                 'a.start as start',
                 DB::raw("CASE WHEN peb.type = 'free' THEN COALESCE(peb.name, atd.name) ELSE atd.name END as label"),
                 DB::raw('COALESCE(peb.first_program, atd.first_program) as first_program'),

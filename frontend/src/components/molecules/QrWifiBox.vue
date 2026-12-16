@@ -1,7 +1,6 @@
 <script lang="ts" setup>
-import {computed, onActivated, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, onActivated, onBeforeUnmount, onMounted, ref} from 'vue'
 import axios from 'axios'
-import QRCode from 'qrcode'
 import {useEventStore} from '@/stores/event'
 import {usePdfExport} from '@/composables/usePdfExport'
 import {flowFilename} from '@/utils/flowFilename'
@@ -38,15 +37,11 @@ const eventId = computed(() => event.value?.id)
 const qrWifiFilename = computed(() => flowFilename('QR_Code_WLAN', 'png', event.value?.date))
 const flowHint = (name: string) => flowFilename(name, 'pdf', event.value?.date)
 const loadingWifiQr = ref(false)
-/** Live preview from current SSID/password (always preferred over stored QR). */
-const localWifiQr = ref('')
 const lastSavedWifi = ref({
   wifi_ssid: '' as string,
   wifi_password: '' as string,
   wifi_instruction: '' as string,
 })
-let wifiSaveTimer: ReturnType<typeof setTimeout> | null = null
-const WIFI_SAVE_DEBOUNCE_MS = 450
 
 // === PDF Download (neu über Composable) ===
 const {isDownloading, anyDownloading, downloadPdf} = usePdfExport()
@@ -57,36 +52,14 @@ function toDataUrl(raw: string | null | undefined): string {
   return raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`
 }
 
-const qrWifiUrl = computed(() => localWifiQr.value || toDataUrl(event.value?.wifi_qrcode))
+// Only the server QR (with the WLAN logo), the same one the PDFs print
+const qrWifiUrl = computed(() => toDataUrl(event.value?.wifi_qrcode))
 
 function syncLastSavedFromEvent() {
   lastSavedWifi.value = {
     wifi_ssid: event.value?.wifi_ssid || '',
     wifi_password: event.value?.wifi_password || '',
     wifi_instruction: event.value?.wifi_instruction || '',
-  }
-}
-
-/** Rebuild preview QR from the form values (SSID / password). */
-async function regenerateWifiQr() {
-  const ssid = event.value?.wifi_ssid?.trim()
-  if (!ssid) {
-    localWifiQr.value = ''
-    return
-  }
-  try {
-    const password = event.value?.wifi_password || ''
-    const content = password
-      ? `WIFI:T:WPA;S:${ssid};P:${password};;`
-      : `WIFI:T:nopass;S:${ssid};;`
-    localWifiQr.value = await QRCode.toDataURL(content, {
-      width: 300,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-    })
-  } catch (e) {
-    console.error('WLAN-QR konnte nicht erzeugt werden:', e)
-    localWifiQr.value = ''
   }
 }
 
@@ -99,7 +72,6 @@ async function refreshEventFromApi() {
   } catch (e) {
     console.error('Event für QR/WLAN konnte nicht geladen werden:', e)
   }
-  await regenerateWifiQr()
 }
 
 // === Preview-URLs ===
@@ -134,12 +106,8 @@ function pendingWifiUpdates(): Record<string, string> {
   return payload
 }
 
-/** Persist all dirty WLAN fields; regenerates server QR when SSID/password changed. */
+/** Return or leaving a field: persist all dirty WLAN fields; regenerates server QR when SSID/password changed. */
 async function flushWifiSave() {
-  if (wifiSaveTimer) {
-    clearTimeout(wifiSaveTimer)
-    wifiSaveTimer = null
-  }
   if (!eventId.value || !event.value) return
 
   const payload = pendingWifiUpdates()
@@ -147,38 +115,29 @@ async function flushWifiSave() {
 
   const touchedCredentials = 'wifi_ssid' in payload || 'wifi_password' in payload
 
+  // Mark as saved up front so Return followed by blur does not send twice
+  const previous = {...lastSavedWifi.value}
+  Object.assign(lastSavedWifi.value, payload)
+
   try {
     if (touchedCredentials) loadingWifiQr.value = true
     await axios.put(`/events/${eventId.value}`, payload)
     const {data} = await axios.get(`/events/${eventId.value}`)
+    // Keep what was typed into another field while the request was running
+    const unsaved = pendingWifiUpdates()
     eventStore.selectedEvent = new FllEvent(data)
     syncLastSavedFromEvent()
-    await regenerateWifiQr()
+    Object.assign(eventStore.selectedEvent, unsaved)
 
     if (showWifiPdf.value) {
       await loadPreview('plan_wifi')
     }
   } catch (e) {
+    lastSavedWifi.value = previous
     console.error('Fehler beim Aktualisieren:', e)
   } finally {
     loadingWifiQr.value = false
   }
-}
-
-function scheduleWifiSave() {
-  if (wifiSaveTimer) clearTimeout(wifiSaveTimer)
-  wifiSaveTimer = setTimeout(() => {
-    void flushWifiSave()
-  }, WIFI_SAVE_DEBOUNCE_MS)
-}
-
-function onWifiCredentialsInput() {
-  void regenerateWifiQr()
-  scheduleWifiSave()
-}
-
-function onWifiInstructionInput() {
-  scheduleWifiSave()
 }
 
 // === PNG-Download für QR ===
@@ -207,13 +166,6 @@ onActivated(() => {
 onBeforeUnmount(() => {
   void flushWifiSave()
 })
-
-watch(
-  () => [event.value?.wifi_ssid, event.value?.wifi_password] as const,
-  () => {
-    void regenerateWifiQr()
-  }
-)
 </script>
 
 <template>
@@ -338,7 +290,7 @@ watch(
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. TH_EVENT_WLAN"
                 type="text"
-                @input="onWifiCredentialsInput"
+                @keydown.enter="flushWifiSave"
                 @blur="flushWifiSave"
             />
           </div>
@@ -353,7 +305,7 @@ watch(
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. $N#Uh)eA~ado]tyMXTkG"
                 type="text"
-                @input="onWifiCredentialsInput"
+                @keydown.enter="flushWifiSave"
                 @blur="flushWifiSave"
             />
           </div>
@@ -365,7 +317,6 @@ watch(
                 class="glass-input glass-input--sm liquid-surface-control w-full"
                 placeholder="z. B. Code 'FLL' eingeben und Nutzungsbedingungen akzeptieren."
                 rows="2"
-                @input="onWifiInstructionInput"
                 @blur="flushWifiSave"
             />
           </div>

@@ -44,6 +44,23 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $this->assertStringContainsString('LEGO League Challenge', self::pdfText($pdf));
     }
 
+    public function test_important_times_are_printed_above_the_table(): void
+    {
+        $pdf = (new TeamlisteTcpdfRenderer)->render([
+            'sections' => [[
+                'display_name' => 'Challenge',
+                'group_header' => 'Jury-Gruppe',
+                'times' => [['time' => '08:00', 'label' => 'Jury-Briefing', 'room' => 'Lehrerzimmer']],
+                'rows' => [],
+            ]],
+        ]);
+
+        $text = self::pdfText($pdf);
+        $this->assertStringContainsString('Wichtige Zeiten', $text);
+        $this->assertStringContainsString('Jury-Briefing', $text);
+        $this->assertStringContainsString('Lehrerzimmer', $text);
+    }
+
     private static function pdfText(string $pdf): string
     {
         $chunks = [];
