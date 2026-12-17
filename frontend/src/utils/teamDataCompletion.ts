@@ -3,7 +3,8 @@ export type TeamDataColumn = {
   label: string
   kind: 'meal' | 'custom' | 'photo'
   type?: string
-  editor: 'meal_counts' | 'text' | 'number' | 'count_set' | 'boolean' | 'select'
+  /** person_consent: Fotoerlaubnis per person, shown as „answered / people“. */
+  editor: 'meal_counts' | 'text' | 'number' | 'count_set' | 'boolean' | 'select' | 'person_consent'
   field_key?: string
   options?: Array<{value: string; label: string}>
   boolean_keys?: string[]
@@ -24,8 +25,13 @@ export type TeamDataRow = {
   players_age_out_of_range: number | null
   /** Coach confirmed names, gender and birth dates. Null when DRAHT did not say. */
   players_complete?: boolean | null
+  /** Team members and coaches FLOW knows by name (the people a Fotoerlaubnis is asked for). */
+  persons_count?: number | null
+  /** People with a Fotoerlaubnis answer (granted or denied). */
   photo_answered?: number
-  meal_answered?: number
+  /** Consents whose person is no longer in the team; the regional partner assigns or deletes them. */
+  photo_orphans?: number
+  /** Counts derived from the per-person answers: unknown / yes / no. */
   photo_consent?: Record<string, number>
   meals?: Record<string, number>
   custom: Record<string, unknown>
@@ -126,12 +132,17 @@ export function countSetTotal(row: TeamDataRow, column: TeamDataColumn): number 
   return sumCountMap(countMapForColumn(row, column))
 }
 
-/** Team has not yet entered Fotoerlaubnis counts (parallel to volunteer photo unset). */
+/** Someone in the team (team member or coach) has no Fotoerlaubnis answer yet. */
 export function isTeamPhotoConsentUnset(row: TeamDataRow): boolean {
-  if (row.players_count != null && row.photo_answered != null) {
-    return row.players_count > 0 && row.photo_answered < row.players_count
+  if (row.persons_count != null && row.photo_answered != null) {
+    return row.persons_count > 0 && row.photo_answered < row.persons_count
   }
   return !row.touched?.photo
+}
+
+/** „answered / people“ for the Fotoerlaubnis cell. */
+export function photoConsentTally(row: TeamDataRow): string {
+  return `${row.photo_answered ?? 0} / ${row.persons_count ?? 0}`
 }
 
 /** Draht returned a people list and it has zero Teilnehmer (coaches ignored). */

@@ -32,7 +32,7 @@ const titleId = computed(() =>
 
 const hint = computed(() =>
   props.kind === 'team'
-    ? 'Der Status der Fotoerlaubnis ist fest im Formular. Alle anderen Spalten der Tabelle können im Formular ein- oder ausgeblendet werden.'
+    ? 'Coaches beantworten in JOIN die Fotoerlaubnis für jede Person (Team-Tab) und alle anderen Fragen einmal für das ganze Team (Event-Tab). Eigene Fragen kannst du hier ein- oder ausblenden.'
     : 'Angaben zur Person selbst und der Status der Fotoerlaubnis sind fest im Formular. Alle anderen Spalten der Tabelle können im Formular ein- oder ausgeblendet werden.',
 )
 
@@ -141,20 +141,22 @@ watch(
           <p v-if="loading" class="vol-muted">Laden…</p>
           <div v-else class="pub-form-fields">
             <template v-if="kind === 'team'">
+              <p class="pub-form-fields__group">Pro Person <span>Teammitglieder und Coaches</span></p>
               <div
                   class="pub-form-fields__check pub-form-fields__check--fixed"
-                  title="Immer im Formular (Status, nicht editierbar)"
+                  title="Immer im Formular: Coaches geben für jede Person an, ob die unterschriebene Erlaubnis vorliegt"
               >
                 <input type="checkbox" :checked="true" disabled>
-                <span>Fotoerlaubnis (nur Anzeige des Status)</span>
+                <span>Fotoerlaubnis</span>
               </div>
+              <p class="pub-form-fields__group">Fragen an das Team <span>eine Antwort pro Team</span></p>
               <div
                   v-if="collectMeal"
                   class="pub-form-fields__check pub-form-fields__check--fixed"
                   title="Immer im Formular, solange Essen in Teamdaten aktiv ist"
               >
                 <input type="checkbox" :checked="true" disabled>
-                <span>Essen</span>
+                <span>Essen (Anzahl pro Auswahl)</span>
               </div>
             </template>
             <template v-else>
@@ -246,6 +248,26 @@ watch(
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem 0.85rem;
+}
+
+.pub-form-fields__group {
+  margin: 0.6rem 0 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.pub-form-fields__group:first-child {
+  margin-top: 0;
+}
+
+.pub-form-fields__group span {
+  margin-left: 0.35rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .pub-form-fields__check--fixed {
