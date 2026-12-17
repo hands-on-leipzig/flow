@@ -108,7 +108,7 @@ watch(() => props.sheet, (sheet) => {
 
 function draftKey() {
   const sheet = props.sheet
-  return `wise-ref-${sheet.event.id}-${sheet.match.id}-${sheet.team.id}`
+  return `wise-ref-${sheet.event.id}-r${sheet.match.round}-${sheet.team.id}`
 }
 
 function readDraft(): {values?: Record<string, string | number>} | null {
@@ -379,7 +379,7 @@ async function confirm(side: 'referee' | 'team') {
 }
 
 function url() {
-  return `/scor/events/${props.sheet.event.id}/matches/${props.sheet.match.id}/teams/${props.sheet.team.id}`
+  return `/scor/events/${props.sheet.event.id}/rounds/${props.sheet.match.round}/teams/${props.sheet.team.id}`
 }
 
 function leave() {

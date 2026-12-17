@@ -82,9 +82,9 @@ final class ScorMockData
                             $answers['values'][(string) $retreat->id] = $shared;
                         }
                     }
-                    $this->sheets->saveReferee($user, $eventId, (int) $match['id'], $teamId, $answers);
-                    $this->sheets->confirmReferee($user, $eventId, (int) $match['id'], $teamId, 'referee');
-                    $this->sheets->confirmReferee($user, $eventId, (int) $match['id'], $teamId, 'team');
+                    $this->sheets->saveReferee($user, $eventId, (int) $match['round'], $teamId, $answers);
+                    $this->sheets->confirmReferee($user, $eventId, (int) $match['round'], $teamId, 'referee');
+                    $this->sheets->confirmReferee($user, $eventId, (int) $match['round'], $teamId, 'team');
                     $referee++;
                 }
             }

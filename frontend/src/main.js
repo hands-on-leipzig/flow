@@ -77,7 +77,9 @@ const scoreRoutes = [
     {path: scorePath('/ergebnisse/:eventId'), component: ScorPublished, props: true, meta: {public: true}},
     {path: scorePath(), component: ScorApp},
     {path: scorePath('/:eventId(\\d+)'), component: ScorApp},
-    {path: scorePath('/:eventId(\\d+)/match/:matchId/team/:teamId'), component: ScorApp},
+    {path: scorePath('/:eventId(\\d+)/round/:round(\\d+)/team/:teamId'), component: ScorApp},
+    // Sheets used to hang on the match id, which changes when the plan is regenerated.
+    {path: scorePath('/:eventId(\\d+)/match/:matchId/team/:teamId'), redirect: (to) => scorePath(`/${to.params.eventId}`)},
     {path: scorePath('/:eventId(\\d+)/jury/:teamId'), component: ScorApp},
 ]
 
