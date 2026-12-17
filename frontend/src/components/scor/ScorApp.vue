@@ -71,7 +71,7 @@ const stageDragY = ref(0)
 let stageDragStart = 0
 
 const eventId = computed(() => route.params.eventId ? Number(route.params.eventId) : null)
-const matchId = computed(() => route.params.matchId ? Number(route.params.matchId) : null)
+const sheetRound = computed(() => typeof route.params.round === 'string' && route.params.round !== '' ? Number(route.params.round) : null)
 const teamId = computed(() => route.params.teamId ? Number(route.params.teamId) : null)
 const juryRoute = computed(() => route.path.includes('/jury/'))
 
@@ -181,8 +181,8 @@ async function load() {
       wiseRoles.setRoles(null)
       return
     }
-    if (matchId.value && teamId.value) {
-      const {data} = await axios.get(`/scor/events/${eventId.value}/matches/${matchId.value}/teams/${teamId.value}`)
+    if (sheetRound.value !== null && teamId.value) {
+      const {data} = await axios.get(`/scor/events/${eventId.value}/rounds/${sheetRound.value}/teams/${teamId.value}`)
       sheet.value = data
       return
     }
@@ -232,9 +232,9 @@ function confirmOpen(done: boolean) {
   return window.confirm('Dieser Bogen ist abgeschlossen. Trotzdem öffnen?')
 }
 
-function openMatch(matchIdValue: number, teamIdValue: number, done = false) {
+function openMatch(roundValue: number, teamIdValue: number, done = false) {
   if (!confirmOpen(done)) return
-  void router.push(scorePath(`/${eventId.value}/match/${matchIdValue}/team/${teamIdValue}`))
+  void router.push(scorePath(`/${eventId.value}/round/${roundValue}/team/${teamIdValue}`))
 }
 
 function openJury(teamIdValue: number, done = false) {
@@ -374,7 +374,7 @@ async function saveStage() {
       </li>
     </ul>
 
-    <ScorRefereeSheet v-if="sheet && matchId" :sheet="sheet" @update="sheet = $event"/>
+    <ScorRefereeSheet v-if="sheet && sheetRound !== null" :sheet="sheet" @update="sheet = $event"/>
     <ScorJurySheet v-else-if="sheet && juryRoute" :sheet="sheet" @update="sheet = $event"/>
 
     <template v-else-if="overview">
@@ -428,7 +428,7 @@ async function saveStage() {
                   class="scor-side"
                   :class="side.id ? `scor-side--${side.referee_status || 'open'}` : 'scor-side--empty'"
                   :disabled="!side.id"
-                  @click="side.id && openMatch(match.id, side.id, side.referee_status === 'done')"
+                  @click="side.id && openMatch(match.round, side.id, side.referee_status === 'done')"
               >
                 <span class="scor-side__place">{{ side.table_label }}</span>
                 <span v-if="side.staff?.length" class="scor-side__staff">{{ side.staff.join(', ') }}</span>

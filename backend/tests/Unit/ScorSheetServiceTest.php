@@ -364,6 +364,7 @@ class ScorSheetServiceTest extends TestCase
             'kind' => 'referee',
             'team' => 1,
             'match' => 1,
+            'round' => 1,
             'points' => 10,
         ]);
 
@@ -384,7 +385,7 @@ class ScorSheetServiceTest extends TestCase
         $this->createAwardTable();
         DB::table('event')->where('id', 1)->update(['date' => now()->toDateString()]);
         DB::table('scor_award')->insert(['event' => 1, 'team' => 1, 'category' => 'champion', 'kind' => 'trophy']);
-        DB::table('scor_sheet')->insert($this->refereeRow(1, 1, 40, true));
+        DB::table('scor_sheet')->insert($this->refereeRow(1, 1, 40, true, 1));
         $life = new \App\Scor\ScorLifecycle();
 
         $this->sheets->closeEvent($this->user(), 1);
@@ -937,8 +938,8 @@ class ScorSheetServiceTest extends TestCase
         ]);
         $referee = $this->sheets->refereeSheet($this->user(), 1, 1, 1);
         $gracious = collect($referee['sections'])->firstWhere('title', 'Freundliches Miteinander')['items'][0]['id'];
-        foreach ([1 => 3, 5 => 1] as $matchId => $option) {
-            DB::table('scor_sheet')->insert(array_merge($this->refereeRow(1, $matchId, 0, false), [
+        foreach ([[1, 1, 3], [5, 0, 1]] as [$matchId, $round, $option]) {
+            DB::table('scor_sheet')->insert(array_merge($this->refereeRow(1, $matchId, 0, false, $round), [
                 'answers' => json_encode(['values' => [(string) $gracious => $option]]),
             ]));
         }
@@ -1122,11 +1123,11 @@ class ScorSheetServiceTest extends TestCase
             ],
         ]);
         DB::table('scor_sheet')->insert([
-            $this->refereeRow(1, 1, 10, true),
-            $this->refereeRow(1, 3, 30, false),
-            $this->refereeRow(1, 4, 99, true),
-            $this->refereeRow(2, 1, 30, true),
-            $this->refereeRow(3, 2, 20, true),
+            $this->refereeRow(1, 1, 10, true, 1),
+            $this->refereeRow(1, 3, 30, false, 2),
+            $this->refereeRow(1, 4, 99, true, 0),
+            $this->refereeRow(2, 1, 30, true, 1),
+            $this->refereeRow(3, 2, 20, true, 1),
         ]);
 
         $formId = app(ScorFormStore::class)->formId(1, 'jury');
@@ -1181,13 +1182,153 @@ class ScorSheetServiceTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function refereeRow(int $teamId, int $matchId, int $points, bool $confirmed): array
+    public function test_referee_sheet_stays_with_team_and_round_when_the_plan_is_regenerated(): void
+    {
+        $formId = app(ScorFormStore::class)->formId(1, 'referee');
+        app(ScorFormStore::class)->replace($formId, [[
+            'title' => 'Mission',
+            'kind' => 'mission',
+            'note' => '',
+            'items' => [[
+                'item_type' => 'count',
+                'label' => 'Token',
+                'config' => ['max' => 4, 'points_each' => 5],
+            ]],
+        ]]);
+        $token = $this->sheets->refereeSheet($this->user(), 1, 1, 1)['sections'][0]['items'][0]['id'];
+        $this->sheets->saveReferee($this->user(), 1, 1, 1, ['values' => [$token => 4]]);
+        $this->sheets->confirmReferee($this->user(), 1, 1, 1, 'referee');
+        $this->sheets->confirmReferee($this->user(), 1, 1, 1, 'team');
+
+        // Regenerating replaces every match row with new ids; here the sides swap as well.
+        DB::table('match')->delete();
+        DB::table('match')->insert([
+            'id' => 7,
+            'plan' => 1,
+            'first_program' => FirstProgram::FUTURE_8->value,
+            'round' => 1,
+            'match_no' => 1,
+            'table_1' => 1,
+            'table_2' => 2,
+            'table_1_team' => 2,
+            'table_2_team' => 1,
+        ]);
+
+        $sheet = $this->sheets->refereeSheet($this->user(), 1, 1, 1);
+        $this->assertSame(7, $sheet['match']['id']);
+        $this->assertSame(20, $sheet['points']);
+        $this->assertTrue($sheet['locked']);
+        $this->assertSame('done', $this->sheets->overview($this->user(), 1)['matches'][0]['team_2']['referee_status']);
+        $alpha = collect($this->sheets->results($this->user(), 1)['teams'])->firstWhere('id', 1);
+        $this->assertSame(20, $alpha['rounds'][0]['points']);
+    }
+
+    public function test_reattach_gives_orphaned_sheets_the_round_from_the_generator_order(): void
+    {
+        DB::table('match')->delete();
+        foreach ([20 => 0, 21 => 1, 22 => 2] as $id => $round) {
+            DB::table('match')->insert([
+                'id' => $id,
+                'plan' => 1,
+                'first_program' => FirstProgram::FUTURE_8->value,
+                'round' => $round,
+                'match_no' => 1,
+                'table_1' => 1,
+                'table_2' => 2,
+                'table_1_team' => 1,
+                'table_2_team' => 2,
+            ]);
+        }
+        DB::table('scor_sheet')->insert([
+            $this->refereeRow(1, 1, 5, true, null),
+            $this->refereeRow(2, 1, 6, true, null),
+            $this->refereeRow(1, 2, 10, true, null),
+            $this->refereeRow(2, 2, 11, true, null),
+            $this->refereeRow(1, 3, 20, true, null),
+            $this->refereeRow(2, 3, 21, true, null),
+        ]);
+        $reattach = new \App\Scor\ScorSheetReattach();
+
+        $rows = $reattach->plan(1);
+
+        $this->assertSame(['offset'], array_values(array_unique(array_column($rows, 'method'))));
+        $this->assertSame([0, 0, 1, 1, 2, 2], array_column($rows, 'round'));
+        $this->assertSame([20, 20, 21, 21, 22, 22], array_column($rows, 'match'));
+        $this->assertSame(0, DB::table('scor_sheet')->whereNotNull('round')->count(), 'Preview writes nothing.');
+
+        $this->assertSame(6, $reattach->apply($rows));
+        $alpha = collect($this->sheets->results($this->user(), 1)['teams'])->firstWhere('id', 1);
+        $this->assertSame([10, 20], array_column($alpha['rounds'], 'points'));
+        $this->assertSame([], $reattach->plan(1));
+    }
+
+    public function test_reattach_leaves_a_round_that_already_has_a_sheet(): void
+    {
+        DB::table('scor_sheet')->insert([
+            $this->refereeRow(1, 1, 30, true, 1),
+            $this->refereeRow(1, 99, 10, true, null),
+        ]);
+
+        $rows = (new \App\Scor\ScorSheetReattach())->plan(1);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('conflict', $rows[0]['method']);
+        $this->assertNull($rows[0]['round']);
+    }
+
+    public function test_migration_gives_sheets_the_round_of_their_match(): void
+    {
+        Schema::drop('scor_sheet');
+        Schema::create('scor_sheet', function (Blueprint $table) {
+            $table->unsignedInteger('id')->autoIncrement();
+            $table->unsignedInteger('event');
+            $table->string('kind', 16);
+            $table->unsignedInteger('team');
+            $table->unsignedInteger('match')->default(0);
+            $table->json('answers')->nullable();
+            $table->integer('points')->default(0);
+            $table->integer('core_points')->default(0);
+            $table->boolean('confirmed_referee')->default(false);
+            $table->boolean('confirmed_team')->default(false);
+            $table->boolean('completed')->default(false);
+            $table->timestamp('updated_at')->nullable();
+            $table->unique(['event', 'kind', 'team', 'match'], 'scor_sheet_event_kind_team_match');
+        });
+        DB::table('match')->insert([
+            'id' => 2,
+            'plan' => 1,
+            'first_program' => FirstProgram::FUTURE_8->value,
+            'round' => 1,
+            'match_no' => 2,
+            'table_1' => 1,
+            'table_2' => 2,
+            'table_1_team' => 1,
+            'table_2_team' => 0,
+        ]);
+        $jury = DB::table('scor_sheet')->insertGetId(['event' => 1, 'kind' => 'jury', 'team' => 1, 'match' => 0]);
+        $kept = DB::table('scor_sheet')->insertGetId(['event' => 1, 'kind' => 'referee', 'team' => 1, 'match' => 1, 'confirmed_referee' => true, 'confirmed_team' => true]);
+        $duplicate = DB::table('scor_sheet')->insertGetId(['event' => 1, 'kind' => 'referee', 'team' => 1, 'match' => 2, 'updated_at' => now()]);
+        $orphan = DB::table('scor_sheet')->insertGetId(['event' => 1, 'kind' => 'referee', 'team' => 2, 'match' => 99]);
+
+        (require base_path('database/migrations/2026_12_17_190000_add_round_to_scor_sheet.php'))->up();
+
+        $rounds = DB::table('scor_sheet')->pluck('round', 'id');
+        $this->assertSame(0, (int) $rounds[$jury]);
+        $this->assertSame(1, (int) $rounds[$kept]);
+        $this->assertNull($rounds[$duplicate]);
+        $this->assertNull($rounds[$orphan]);
+        $this->assertTrue(Schema::hasIndex('scor_sheet', 'scor_sheet_event_kind_team_round'));
+        $this->assertFalse(Schema::hasIndex('scor_sheet', 'scor_sheet_event_kind_team_match'));
+    }
+
+    private function refereeRow(int $teamId, int $matchId, int $points, bool $confirmed, ?int $round): array
     {
         return [
             'event' => 1,
             'kind' => 'referee',
             'team' => $teamId,
             'match' => $matchId,
+            'round' => $round,
             'points' => $points,
             'core_points' => 0,
             'confirmed_referee' => $confirmed,
@@ -1369,6 +1510,7 @@ class ScorSheetServiceTest extends TestCase
             $table->string('kind', 16);
             $table->unsignedInteger('team');
             $table->unsignedInteger('match')->default(0);
+            $table->unsignedSmallInteger('round')->nullable();
             $table->json('answers')->nullable();
             $table->integer('points')->default(0);
             $table->integer('core_points')->default(0);

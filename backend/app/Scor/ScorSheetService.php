@@ -53,7 +53,7 @@ final class ScorSheetService
         $sheets = DB::table('scor_sheet')->where('event', $eventId)->get();
         $status = [];
         foreach ($sheets as $sheet) {
-            $status[$sheet->kind.'-'.$sheet->match.'-'.$sheet->team] = $this->statusOf($sheet);
+            $status[$sheet->kind.'-'.$sheet->round.'-'.$sheet->team] = $this->statusOf($sheet);
         }
 
         $groups = $this->staffingGroups($eventId);
@@ -73,7 +73,7 @@ final class ScorSheetService
                     continue;
                 }
                 $teams[$team['id']] = $team;
-                $match[$side]['referee_status'] = $status['referee-'.$match['id'].'-'.$team['id']] ?? 'open';
+                $match[$side]['referee_status'] = $status['referee-'.$match['round'].'-'.$team['id']] ?? 'open';
                 $match[$side]['jury_status'] = $status['jury-0-'.$team['id']] ?? 'open';
             }
         }
@@ -120,11 +120,9 @@ final class ScorSheetService
         $event = $this->eventRow($eventId);
         $planId = $this->planId($eventId);
         $matches = $planId ? $this->matches($planId) : [];
-        $matchById = [];
         $rounds = [];
         $teams = [];
         foreach ($matches as $match) {
-            $matchById[$match['id']] = $match;
             if ($match['round'] > 0 && !isset($rounds[$match['round']])) {
                 $rounds[$match['round']] = [
                     'round' => $match['round'],
@@ -152,12 +150,11 @@ final class ScorSheetService
             if ($sheet->kind !== 'referee') {
                 continue;
             }
-            $match = $matchById[(int) $sheet->match] ?? null;
             $teamId = (int) $sheet->team;
-            if (!$match || (int) $match['round'] < 1 || !isset($teams[$teamId])) {
+            if ($sheet->round === null || (int) $sheet->round < 1 || !isset($teams[$teamId])) {
                 continue;
             }
-            $round = (int) $match['round'];
+            $round = (int) $sheet->round;
             $points = (int) $sheet->points;
             $current = $referee[$teamId][$round] ?? null;
             if ($current !== null && $points < $current['points']) {
@@ -461,15 +458,19 @@ final class ScorSheetService
         return $out;
     }
 
-    public function refereeSheet(User $user, int $eventId, int $matchId, int $teamId): array
+    /**
+     * A referee sheet belongs to team and round. The match is looked up in the current plan,
+     * so the sheet stays when the plan is regenerated, also during the event.
+     */
+    public function refereeSheet(User $user, int $eventId, int $round, int $teamId): array
     {
         $roles = $this->requireEvent($user, $eventId);
         if (!$roles->allowsReferee()) {
             throw new ScorAccessException('Kein Zugriff auf den Schiri-Bogen.');
         }
 
-        $context = $this->matchTeam($eventId, $matchId, $teamId);
-        $sheet = $this->findSheet($eventId, 'referee', $teamId, $matchId);
+        $context = $this->roundTeam($eventId, $round, $teamId);
+        $sheet = $this->findSheet($eventId, 'referee', $teamId, $round);
         $formId = $this->forms->formId((int) $this->eventRow($eventId)->season, 'referee');
 
         return $this->sheetPayload($eventId, 'referee', $context, $sheet, $formId, $roles, $user);
@@ -478,16 +479,16 @@ final class ScorSheetService
     /**
      * @param  array<string, mixed>  $answers
      */
-    public function saveReferee(User $user, int $eventId, int $matchId, int $teamId, array $answers): array
+    public function saveReferee(User $user, int $eventId, int $round, int $teamId, array $answers): array
     {
-        $this->refereeSheet($user, $eventId, $matchId, $teamId);
-        $this->writeSheet($user, $eventId, 'referee', $teamId, $matchId, $answers, complete: false);
-        $this->syncRetreat($eventId, $matchId, $teamId, $answers);
+        $matchId = (int) $this->refereeSheet($user, $eventId, $round, $teamId)['match']['id'];
+        $this->writeSheet($user, $eventId, 'referee', $teamId, $round, $matchId, $answers, complete: false);
+        $this->syncRetreat($eventId, $round, $teamId, $answers);
 
-        return $this->refereeSheet($user, $eventId, $matchId, $teamId);
+        return $this->refereeSheet($user, $eventId, $round, $teamId);
     }
 
-    public function confirmReferee(User $user, int $eventId, int $matchId, int $teamId, string $side): array
+    public function confirmReferee(User $user, int $eventId, int $round, int $teamId, string $side): array
     {
         if (!in_array($side, ['referee', 'team'], true)) {
             throw new ScorAccessException('Unbekannte Bestätigung.', 422);
@@ -496,9 +497,9 @@ final class ScorSheetService
         if (!$roles->allowsReferee()) {
             throw new ScorAccessException('Kein Zugriff auf den Schiri-Bogen.');
         }
-        $this->matchTeam($eventId, $matchId, $teamId);
+        $matchId = (int) $this->roundTeam($eventId, $round, $teamId)['match']['id'];
         $formId = $this->forms->formId((int) $this->eventRow($eventId)->season, 'referee');
-        $sheet = $this->findSheet($eventId, 'referee', $teamId, $matchId);
+        $sheet = $this->findSheet($eventId, 'referee', $teamId, $round);
         if ($this->isLocked($sheet)) {
             throw new ScorAccessException('Bogen ist bestätigt.', 409);
         }
@@ -506,31 +507,31 @@ final class ScorSheetService
         $this->assertAnswered($formId, $answers, requireComments: false);
 
         $column = $side === 'referee' ? 'confirmed_referee' : 'confirmed_team';
-        $this->storeFlags($eventId, 'referee', $teamId, $matchId, $answers, $formId, [
+        $this->storeFlags($eventId, 'referee', $teamId, $round, $matchId, $answers, $formId, [
             $column => true,
         ]);
 
-        return $this->refereeSheet($user, $eventId, $matchId, $teamId);
+        return $this->refereeSheet($user, $eventId, $round, $teamId);
     }
 
-    public function reopenReferee(User $user, int $eventId, int $matchId, int $teamId): array
+    public function reopenReferee(User $user, int $eventId, int $round, int $teamId): array
     {
         if (!$this->requireEvent($user, $eventId)->reopensReferee()) {
             throw new ScorAccessException('Schiri-Bögen öffnen Head Ref und Veranstaltung-Admin wieder.');
         }
-        $this->matchTeam($eventId, $matchId, $teamId);
+        $this->roundTeam($eventId, $round, $teamId);
         DB::table('scor_sheet')
             ->where('event', $eventId)
             ->where('kind', 'referee')
             ->where('team', $teamId)
-            ->where('match', $matchId)
+            ->where('round', $round)
             ->update([
                 'confirmed_referee' => false,
                 'confirmed_team' => false,
                 'updated_at' => now(),
             ]);
 
-        return $this->refereeSheet($user, $eventId, $matchId, $teamId);
+        return $this->refereeSheet($user, $eventId, $round, $teamId);
     }
 
     public function jurySheet(User $user, int $eventId, int $teamId): array
@@ -555,7 +556,7 @@ final class ScorSheetService
         if ($current['completed']) {
             throw new ScorAccessException('Bewertung ist abgeschlossen.', 409);
         }
-        $this->writeSheet($user, $eventId, 'jury', $teamId, 0, $answers, complete: false);
+        $this->writeSheet($user, $eventId, 'jury', $teamId, 0, 0, $answers, complete: false);
 
         return $this->jurySheet($user, $eventId, $teamId);
     }
@@ -577,7 +578,7 @@ final class ScorSheetService
                 unset($answers['texts'][(string) $item->id]);
             }
         }
-        $this->storeFlags($eventId, 'jury', $teamId, 0, $answers, $formId, ['completed' => true]);
+        $this->storeFlags($eventId, 'jury', $teamId, 0, 0, $answers, $formId, ['completed' => true]);
 
         return $this->jurySheet($user, $eventId, $teamId);
     }
@@ -592,16 +593,19 @@ final class ScorSheetService
             ->where('event', $eventId)
             ->where('kind', 'jury')
             ->where('team', $teamId)
-            ->where('match', 0)
+            ->where('round', 0)
             ->update(['completed' => false, 'updated_at' => now()]);
 
         return $this->jurySheet($user, $eventId, $teamId);
     }
 
-    private function writeSheet(User $user, int $eventId, string $kind, int $teamId, int $matchId, array $answers, bool $complete): void
+    /**
+     * Jury sheets use round 0 and match 0. Referee sheets also use round 0 for the test round.
+     */
+    private function writeSheet(User $user, int $eventId, string $kind, int $teamId, int $round, int $matchId, array $answers, bool $complete): void
     {
         (new ScorLifecycle())->assertWritable($eventId);
-        $sheet = $this->findSheet($eventId, $kind, $teamId, $matchId);
+        $sheet = $this->findSheet($eventId, $kind, $teamId, $round);
         if ($kind === 'referee' && $this->isLocked($sheet)) {
             throw new ScorAccessException('Bogen ist bestätigt.', 409);
         }
@@ -612,7 +616,7 @@ final class ScorSheetService
         $formId = $this->forms->formId((int) $this->eventRow($eventId)->season, $kind);
         $normalized = $this->normalizeAnswers($answers);
         if ($sheet && $this->answersChanged($this->answersOf($sheet), $normalized)) {
-            $this->storeFlags($eventId, $kind, $teamId, $matchId, $normalized, $formId, [
+            $this->storeFlags($eventId, $kind, $teamId, $round, $matchId, $normalized, $formId, [
                 'confirmed_referee' => false,
                 'confirmed_team' => false,
                 'completed' => $complete,
@@ -621,7 +625,7 @@ final class ScorSheetService
             return;
         }
 
-        $this->storeFlags($eventId, $kind, $teamId, $matchId, $normalized, $formId, [
+        $this->storeFlags($eventId, $kind, $teamId, $round, $matchId, $normalized, $formId, [
             'completed' => $complete,
         ]);
     }
@@ -629,8 +633,9 @@ final class ScorSheetService
     /**
      * @param  array<string, mixed>  $answers
      * @param  array<string, mixed>  $flags
+     * @param  int  $matchId  the match in the current plan; kept for reference only, the sheet is found by round
      */
-    private function storeFlags(int $eventId, string $kind, int $teamId, int $matchId, array $answers, int $formId, array $flags): void
+    private function storeFlags(int $eventId, string $kind, int $teamId, int $round, int $matchId, array $answers, int $formId, array $flags): void
     {
         $scored = $this->score($formId, $answers);
         $points = $scored['points'];
@@ -639,8 +644,9 @@ final class ScorSheetService
             FutureRefereeRules::assertLegal($items, $answers);
             $points = FutureRefereeRules::finalizePoints($points, $items, $answers);
         }
-        $existing = $this->findSheet($eventId, $kind, $teamId, $matchId);
+        $existing = $this->findSheet($eventId, $kind, $teamId, $round);
         $row = array_merge([
+            'match' => $matchId,
             'answers' => json_encode($answers, JSON_UNESCAPED_UNICODE),
             'points' => $points,
             'core_points' => $scored['core_points'],
@@ -657,7 +663,7 @@ final class ScorSheetService
             'event' => $eventId,
             'kind' => $kind,
             'team' => $teamId,
-            'match' => $matchId,
+            'round' => $round,
             'confirmed_referee' => false,
             'confirmed_team' => false,
             'completed' => false,
@@ -748,8 +754,9 @@ final class ScorSheetService
             ->where('event', $eventId)
             ->where('kind', 'referee')
             ->where('team', $teamId)
+            ->whereNotNull('round')
             ->get()
-            ->keyBy('match');
+            ->keyBy('round');
 
         $rounds = [];
         foreach ($this->matches($planId) as $match) {
@@ -758,7 +765,7 @@ final class ScorSheetService
             if ($round < 1 || !$plays) {
                 continue;
             }
-            $raw = $this->answersOf($sheets[$match['id']] ?? null)['values'][(string) $item->id] ?? null;
+            $raw = $this->answersOf($sheets[$round] ?? null)['values'][(string) $item->id] ?? null;
             $points = is_numeric($raw) ? $this->choicePoints($config, (int) $raw) : null;
             if (isset($rounds[$round]) && ($points === null || $rounds[$round]['points'] !== null)) {
                 continue;
@@ -1384,30 +1391,30 @@ final class ScorSheetService
     /**
      * @return array{match: array<string, mixed>, team: array<string, mixed>, opponent: array<string, mixed>|null}
      */
-    private function matchTeam(int $eventId, int $matchId, int $teamId): array
+    /**
+     * The match a team plays in a round, from the current plan.
+     *
+     * @return array{match: array<string, mixed>, team: array<string, mixed>, opponent: array<string, mixed>|null}
+     */
+    private function roundTeam(int $eventId, int $round, int $teamId): array
     {
         $planId = $this->planId($eventId);
         if (!$planId) {
             throw new ScorAccessException('Für diese Veranstaltung gibt es noch keinen Matchplan.', 422);
         }
-        $match = collect($this->matches($planId))->firstWhere('id', $matchId);
-        if (!$match) {
-            throw new ScorAccessException('Match nicht gefunden.', 404);
-        }
-        $team = null;
-        $opponent = null;
-        foreach (['team_1', 'team_2'] as $side) {
-            $other = $side === 'team_1' ? 'team_2' : 'team_1';
-            if (($match[$side]['id'] ?? null) === $teamId) {
-                $team = $match[$side];
-                $opponent = $match[$other];
+        foreach ($this->matches($planId) as $match) {
+            if ($match['round'] !== $round) {
+                continue;
+            }
+            foreach (['team_1', 'team_2'] as $side) {
+                $other = $side === 'team_1' ? 'team_2' : 'team_1';
+                if (($match[$side]['id'] ?? null) === $teamId) {
+                    return ['match' => $match, 'team' => $match[$side], 'opponent' => $match[$other]];
+                }
             }
         }
-        if (!$team) {
-            throw new ScorAccessException('Dieses Team spielt in dem Match nicht.', 404);
-        }
 
-        return ['match' => $match, 'team' => $team, 'opponent' => $opponent];
+        throw new ScorAccessException('Dieses Team spielt in der Runde nicht.', 404);
     }
 
     /**
@@ -1434,13 +1441,13 @@ final class ScorSheetService
         throw new ScorAccessException('Team nicht gefunden.', 404);
     }
 
-    private function findSheet(int $eventId, string $kind, int $teamId, int $matchId): ?object
+    private function findSheet(int $eventId, string $kind, int $teamId, int $round): ?object
     {
         return DB::table('scor_sheet')
             ->where('event', $eventId)
             ->where('kind', $kind)
             ->where('team', $teamId)
-            ->where('match', $matchId)
+            ->where('round', $round)
             ->first();
     }
 
@@ -1460,7 +1467,7 @@ final class ScorSheetService
     /**
      * @param  array<string, mixed>  $answers
      */
-    private function syncRetreat(int $eventId, int $matchId, int $teamId, array $answers): void
+    private function syncRetreat(int $eventId, int $round, int $teamId, array $answers): void
     {
         $formId = $this->forms->formId((int) $this->eventRow($eventId)->season, 'referee');
         $items = $this->forms->itemsFor($formId);
@@ -1474,11 +1481,13 @@ final class ScorSheetService
             return;
         }
         $value = (int) $raw;
-        $opponentId = $this->matchTeam($eventId, $matchId, $teamId)['opponent']['id'] ?? null;
+        $context = $this->roundTeam($eventId, $round, $teamId);
+        $matchId = (int) $context['match']['id'];
+        $opponentId = $context['opponent']['id'] ?? null;
         if (!$opponentId) {
             return;
         }
-        $opponent = $this->findSheet($eventId, 'referee', (int) $opponentId, $matchId);
+        $opponent = $this->findSheet($eventId, 'referee', (int) $opponentId, $round);
         $existing = $this->answersOf($opponent)['values'][(string) $item->id] ?? null;
         if ($this->isLocked($opponent)) {
             if ($existing !== null && (int) $existing !== $value) {
@@ -1492,7 +1501,7 @@ final class ScorSheetService
         }
         $oppAnswers = $this->answersOf($opponent);
         $oppAnswers['values'][(string) $item->id] = $value;
-        $this->storeFlags($eventId, 'referee', (int) $opponentId, $matchId, $oppAnswers, $formId, []);
+        $this->storeFlags($eventId, 'referee', (int) $opponentId, $round, $matchId, $oppAnswers, $formId, []);
     }
 
     /**
