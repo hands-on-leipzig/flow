@@ -22,10 +22,13 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\TeamPhotoConsentSchema;
 use Tests\TestCase;
 
 class TeamPlayersApiTest extends TestCase
 {
+    use TeamPhotoConsentSchema;
+
     private const CHALLENGE_RULE = ['minAge' => 9, 'maxAge' => 16, 'referenceDate' => '2026-01-01'];
 
     protected function setUp(): void
@@ -93,16 +96,16 @@ class TeamPlayersApiTest extends TestCase
         $this->assertSame(self::CHALLENGE_RULE, $data['player_age_rule']);
         $this->assertSame(
             [
-                ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'F', 'birthday' => '2014-05-05', 'photo' => '', 'meal' => '', 'age_out_of_range' => null],
-                ['firstname' => 'Ben', 'name' => 'B', 'gender' => 'M', 'birthday' => '2008-06-01', 'photo' => '', 'meal' => '', 'age_out_of_range' => 17],
-                ['firstname' => 'Cem', 'name' => 'C', 'gender' => '', 'birthday' => null, 'photo' => '', 'meal' => '', 'age_out_of_range' => null],
+                ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'F', 'birthday' => '2014-05-05', 'age_out_of_range' => null, 'person_key' => 'p:ada|a|2014-05-05', 'photo_consent' => null],
+                ['firstname' => 'Ben', 'name' => 'B', 'gender' => 'M', 'birthday' => '2008-06-01', 'age_out_of_range' => 17, 'person_key' => 'p:ben|b|2008-06-01', 'photo_consent' => null],
+                ['firstname' => 'Cem', 'name' => 'C', 'gender' => '', 'birthday' => null, 'age_out_of_range' => null, 'person_key' => 'p:cem|c|', 'photo_consent' => null],
             ],
             $data['players'],
         );
         $this->assertSame(
             [
-                ['role' => 'coach', 'firstname' => 'C', 'name' => 'Coach', 'email' => '', 'phone' => ''],
-                ['role' => 'co_coach', 'firstname' => 'Bea', 'name' => 'Co', 'email' => 'bea@example.test', 'phone' => '0123'],
+                ['role' => 'coach', 'firstname' => 'C', 'name' => 'Coach', 'email' => '', 'phone' => '', 'person_key' => 'c:c|coach', 'photo_consent' => null],
+                ['role' => 'co_coach', 'firstname' => 'Bea', 'name' => 'Co', 'email' => 'bea@example.test', 'phone' => '0123', 'person_key' => 'c:bea@example.test', 'photo_consent' => null],
             ],
             $data['coaches'],
         );
@@ -110,6 +113,36 @@ class TeamPlayersApiTest extends TestCase
         $row = TeamDataIndex::teamPayload(Event::findOrFail(1), Team::findOrFail(1));
         $this->assertSame(3, $row['players_count']);
         $this->assertSame(1, $row['players_age_out_of_range']);
+    }
+
+    public function test_regional_partner_sets_and_reassigns_photo_consent(): void
+    {
+        $ada = ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'F', 'birthday' => $this->ts('2014-05-05')];
+        $max = ['firstname' => 'Max', 'name' => 'M', 'gender' => 'M', 'birthday' => $this->ts('2015-02-02')];
+        Http::fakeSequence('http://draht.test/handson/flow/500/people')
+            ->push($this->peoplePayload([$ada]))
+            ->push($this->peoplePayload([$ada]))
+            ->whenEmpty(Http::response($this->peoplePayload([$max])));
+        $controller = app(\App\Http\Controllers\Api\EventTeamPhotoConsentController::class);
+        $event = Event::findOrFail(1);
+        $team = Team::findOrFail(1);
+
+        $set = $controller->update(Request::create('/', 'PUT', ['key' => 'p:ada|a|2014-05-05', 'status' => 'granted']), $event, $team);
+        $this->assertSame(200, $set->getStatusCode());
+        $this->assertSame('rp', $set->getData(true)['persons'][0]['photo_consent']['source']);
+
+        // DRAHT now lists Max where Ada was: Ada's consent must not move to him.
+        $show = app(EventTeamPlayersController::class)->show($event, $team)->getData(true);
+        $this->assertNull($show['players'][0]['photo_consent']);
+        $this->assertSame('Ada A', $show['photo_orphans'][0]['label']);
+
+        $assigned = $controller->update(
+            Request::create('/', 'PUT', ['orphan_key' => 'p:ada|a|2014-05-05', 'assign_to' => 'p:max|m|2015-02-02']),
+            $event,
+            $team,
+        )->getData(true);
+        $this->assertSame('granted', $assigned['persons'][0]['photo_consent']['status']);
+        $this->assertSame([], $assigned['photo_orphans']);
     }
 
     public function test_roster_equality_ignores_blank_rows_and_gender_case(): void
@@ -545,6 +578,7 @@ class TeamPlayersApiTest extends TestCase
 
     private function createSchema(): void
     {
+        $this->createPhotoConsentTables();
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');

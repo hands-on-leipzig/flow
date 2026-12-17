@@ -43,13 +43,16 @@ final class TeamPeopleCounts
     }
 
     /**
-     * @return array<int, array{coaches: int, players: int, total: int, players_age_out_of_range: int, players_complete: bool|null, team_data_deadline: string|null}|null>
+     * persons / photo_orphans / photo_answered / photo_buckets: see TeamPhotoConsents::syncTeams().
+     *
+     * @return array<int, array<string, mixed>|null>
      */
     private function computeBreakdowns(Event $event): array
     {
         $event->loadMissing('programs');
         $teams = Team::query()->where('event', $event->id)->get();
         $result = array_fill_keys($teams->pluck('id')->all(), null);
+        $personsByTeamId = [];
 
         foreach ($event->programs as $program) {
             $drahtId = (int) ($program->draht_id ?? 0);
@@ -91,13 +94,11 @@ final class TeamPeopleCounts
 
                 $coaches = is_array($teamData['coaches'] ?? null) ? count($teamData['coaches']) : 0;
                 $players = TeamPlayers::serializeList($teamData['players'] ?? null);
-                $answers = TeamPlayers::answerCounts($players);
+                $personsByTeamId[$team->id] = TeamPhotoConsents::personsFromTeamData($teamData);
                 $result[$team->id] = [
                     'coaches' => $coaches,
                     'players' => count($players),
                     'total' => $coaches + count($players),
-                    'photo_answered' => $answers['photo'],
-                    'meal_answered' => $answers['meal'],
                     'answers_deadline' => $answersDeadline,
                     'players_age_out_of_range' => TeamPlayers::countAgeOutOfRange(
                         $players,
@@ -109,6 +110,14 @@ final class TeamPeopleCounts
                     'team_data_deadline' => $deadline,
                 ];
             }
+        }
+
+        // Fotoerlaubnis per person (team members and coaches), kept in FLOW.
+        foreach (TeamPhotoConsents::syncTeams($event->id, $personsByTeamId) as $teamId => $consent) {
+            $result[$teamId]['persons'] = $consent['persons'];
+            $result[$teamId]['photo_orphans'] = $consent['orphans'];
+            $result[$teamId]['photo_answered'] = $consent['answered'];
+            $result[$teamId]['photo_buckets'] = $consent['buckets'];
         }
 
         return $result;

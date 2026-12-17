@@ -15,10 +15,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\TeamPhotoConsentSchema;
 use Tests\TestCase;
 
 class TeamPublicFormTest extends TestCase
 {
+    use TeamPhotoConsentSchema;
+
     private string $privatePem = '';
 
     private string $publicKeyRelativePath = 'storage/framework/testing/oauth-public.pem';
@@ -189,6 +192,97 @@ class TeamPublicFormTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('form.photo_consent.yes', 0);
         $this->assertDatabaseMissing('event_team_photo_count', ['team' => 1, 'bucket' => 'yes']);
+    }
+
+    public function test_coach_sets_photo_consent_per_person(): void
+    {
+        $this->mockPeople($this->namedPeople());
+
+        $lookup = $this->withTeamOtp()->getJson('/api/public-team-form/test/lookup?email=coach@example.com');
+        $lookup->assertOk();
+        $this->assertSame(
+            ['p:ada|a|2014-05-05', 'p:ben|b|2013-01-01', 'c:coach@example.com'],
+            array_column($lookup->json('form.persons'), 'key'),
+        );
+        $lookup->assertJsonPath('form.persons.0.photo_consent', null);
+
+        $save = $this->withTeamOtp()->postJson('/api/public-team-form/test/save', [
+            'email' => 'coach@example.com',
+            'team' => 1,
+            'photo_consents' => [
+                ['key' => 'p:ada|a|2014-05-05', 'status' => 'granted'],
+                ['key' => 'c:coach@example.com', 'status' => 'denied'],
+            ],
+        ]);
+        $save->assertOk();
+        $save->assertJsonPath('form.persons.0.photo_consent.status', 'granted');
+        $save->assertJsonPath('form.persons.0.photo_consent.source', 'coach');
+        $save->assertJsonPath('form.persons.2.photo_consent.status', 'denied');
+        $save->assertJsonPath('form.photo_consent', ['unknown' => 1, 'yes' => 1, 'no' => 1]);
+
+        $cleared = $this->withTeamOtp()->postJson('/api/public-team-form/test/save', [
+            'email' => 'coach@example.com',
+            'team' => 1,
+            'photo_consents' => [['key' => 'p:ada|a|2014-05-05', 'status' => null]],
+        ]);
+        $cleared->assertOk();
+        $cleared->assertJsonPath('form.persons.0.photo_consent', null);
+    }
+
+    public function test_coach_cannot_answer_for_strangers_or_overwrite_a_document(): void
+    {
+        $this->mockPeople($this->namedPeople());
+
+        $this->withTeamOtp()->postJson('/api/public-team-form/test/save', [
+            'email' => 'coach@example.com',
+            'team' => 1,
+            'photo_consents' => [['key' => 'p:someone|else|', 'status' => 'granted']],
+        ])->assertStatus(422);
+
+        DB::table('event_team_photo_consent')->insert([
+            'team' => 1,
+            'person_kind' => 'player',
+            'person_key' => 'p:ben|b|2013-01-01',
+            'person_label' => 'Ben B',
+            'status' => 'granted',
+            'source' => 'document',
+            'document' => 5,
+        ]);
+        $this->withTeamOtp()->postJson('/api/public-team-form/test/save', [
+            'email' => 'coach@example.com',
+            'team' => 1,
+            'photo_consents' => [['key' => 'p:ben|b|2013-01-01', 'status' => 'denied']],
+        ])->assertStatus(422);
+        $this->assertDatabaseHas('event_team_photo_consent', ['person_key' => 'p:ben|b|2013-01-01', 'status' => 'granted']);
+    }
+
+    public function test_meal_answers_from_draht_become_team_meal_counts_once(): void
+    {
+        $people = $this->namedPeople();
+        $people[10]['players'][0]['meal'] = 'vegan';
+        $people[10]['players'][1]['meal'] = 'standard';
+        $this->mockPeople($people);
+
+        $lookup = $this->withTeamOtp()->getJson('/api/public-team-form/test/lookup?email=coach@example.com');
+        $lookup->assertOk();
+        $lookup->assertJsonPath('form.meals.vegan', 1);
+        $lookup->assertJsonPath('form.meals.standard', 1);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function namedPeople(): array
+    {
+        return [
+            10 => [
+                'coaches' => [['firstname' => 'Cora', 'name' => 'Coach', 'email' => 'coach@example.com']],
+                'players' => [
+                    ['firstname' => 'Ada', 'name' => 'A', 'birthday' => '2014-05-05'],
+                    ['firstname' => 'Ben', 'name' => 'B', 'birthday' => '2013-01-01'],
+                ],
+            ],
+        ];
     }
 
     public function test_otp_mail_is_not_sent_without_tester_on_non_prod(): void
@@ -426,6 +520,8 @@ class TeamPublicFormTest extends TestCase
     private function truncateData(): void
     {
         foreach ([
+            'event_team_photo_consent',
+            'event_team_roster_snapshot',
             'event_team_photo_count',
             'event_team_meal_count',
             'event_team_field_value',
@@ -445,6 +541,7 @@ class TeamPublicFormTest extends TestCase
 
     private function createSchema(): void
     {
+        $this->createPhotoConsentTables();
         if (! Schema::hasTable('m_season')) {
             Schema::create('m_season', function (Blueprint $table) {
                 $table->unsignedInteger('id')->primary();
