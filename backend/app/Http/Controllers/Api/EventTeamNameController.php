@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Team;
 use App\Support\ProgramCatalog;
 use App\Support\TeamDataIndex;
+use App\Support\TeamNameLock;
 use App\Support\TeamPlayersChangeMailer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,12 +15,14 @@ use Illuminate\Http\Request;
 /**
  * Team name, written to DRAHT first and then to FLOW, so FLOW and the registration stay in step
  * and no sync difference appears. Coach and co-coaches get a mail when the name really changed.
+ * Once the name is fixed (see TeamNameLock), only a FLOW admin may still change it.
  */
 class EventTeamNameController extends Controller
 {
     public function __construct(
         private readonly DrahtController $drahtController,
         private readonly TeamPlayersChangeMailer $mailer,
+        private readonly TeamNameLock $lock,
     ) {}
 
     public function update(Request $request, Event $event, Team $team): JsonResponse
@@ -35,6 +38,11 @@ class EventTeamNameController extends Controller
         $name = trim((string) $validated['name']);
         if ($name === '') {
             return response()->json(['error' => 'Der Teamname darf nicht leer sein.'], 422);
+        }
+
+        $locked = $this->lock->reasonFor($event, (int) $team->first_program);
+        if ($locked !== null && ! $request->user()?->isFlowAdmin()) {
+            return response()->json(['error' => $locked], 422);
         }
 
         $teamNumberHot = (int) ($team->team_number_hot ?? 0);

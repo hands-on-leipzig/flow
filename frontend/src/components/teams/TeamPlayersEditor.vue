@@ -7,6 +7,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {useEventStore} from '@/stores/event'
 import {useNoticeStore} from '@/stores/notice'
+import {useAuth} from '@/composables/useAuth'
 import type {TeamDataColumn, TeamDataRow} from '@/utils/teamDataCompletion'
 import {
   PLAYER_GENDER_OPTIONS,
@@ -24,6 +25,8 @@ const props = defineProps<{
   teamId: number
   /** Current team name; editable here and written to DRAHT. */
   teamName?: string
+  /** Why the name is fixed; then only a FLOW admin may still change it. */
+  nameLock?: string | null
   /** When set, rows join the team-data table and share its columns. */
   columns?: TeamDataColumn[]
 }>()
@@ -73,13 +76,16 @@ const nameSaving = ref(false)
 watch(() => props.teamName, (next) => {
   if (!nameSaving.value) nameDraft.value = next ?? ''
 })
+const {isAdmin} = useAuth()
+/** Fixed for everyone but FLOW admins; the backend refuses the change too. */
+const nameReadonly = computed(() => !!props.nameLock && !isAdmin.value)
 const nameDirty = computed(() => {
   const trimmed = nameDraft.value.trim()
   return trimmed !== '' && trimmed !== (props.teamName ?? '').trim()
 })
 
 async function saveName() {
-  if (!props.eventId || !props.teamId || nameSaving.value || !nameDirty.value) return
+  if (!props.eventId || !props.teamId || nameSaving.value || nameReadonly.value || !nameDirty.value) return
   nameSaving.value = true
   try {
     const {data} = await axios.put<{name: string; mailed?: number; team?: TeamDataRow}>(
@@ -301,15 +307,20 @@ watch(
                 class="glass-input glass-input--sm team-players-editor__name-input"
                 :maxlength="TEAM_NAME_MAX"
                 :disabled="nameSaving"
+                :readonly="nameReadonly"
             >
             <button
+                v-if="!nameReadonly"
                 type="submit"
                 class="glass-btn-secondary glass-btn--sm no-touch-min"
                 :disabled="nameSaving || !nameDirty"
             >
               {{ nameSaving ? 'Speichern…' : 'Namen speichern' }}
             </button>
-            <span class="vol-muted">Wird auch in der Anmeldung (DRAHT) geändert.</span>
+            <span v-if="nameLock" class="vol-muted">
+              {{ nameLock }}<template v-if="!nameReadonly"> Als FLOW-Admin kannst du ihn trotzdem ändern.</template>
+            </span>
+            <span v-else class="vol-muted">Wird auch in der Anmeldung (DRAHT) geändert.</span>
           </form>
         </td>
       </tr>
