@@ -449,6 +449,7 @@ function countCellLabel(row: TeamDataRow, column: TeamDataColumn) {
             :event-id="eventId"
             :team-id="row.id"
             :team-name="row.name"
+            :name-lock="row.name_lock"
             :columns="columns"
             @saved="emit('updated', $event)"
         />

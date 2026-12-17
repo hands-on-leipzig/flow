@@ -6,7 +6,10 @@ use App\Http\Controllers\Api\EventTeamNameController;
 use App\Http\Controllers\Api\EventTeamPlayersController;
 use App\Models\Event;
 use App\Models\Team;
+use App\Models\User;
+use App\Scor\ScorLifecycle;
 use App\Support\TeamDataIndex;
+use App\Support\TeamNameLock;
 use App\Support\TeamPeopleCounts;
 use App\Support\TeamPlayers;
 use Carbon\Carbon;
@@ -22,6 +25,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Mockery;
 use Tests\Support\TeamPhotoConsentSchema;
 use Tests\TestCase;
 
@@ -512,6 +516,100 @@ class TeamPlayersApiTest extends TestCase
 
         $this->assertSame('Team A', Team::findOrFail(1)->name);
         Http::assertNothingSent();
+    }
+
+    public function test_fixed_name_is_refused_without_calling_draht(): void
+    {
+        $this->fixChallengeNames();
+        Http::fake();
+
+        $response = app(EventTeamNameController::class)->update(
+            $this->renameRequest('Robo Kids', admin: false),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(TeamNameLock::CHALLENGE, $response->getData(true)['error']);
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+        Http::assertNothingSent();
+    }
+
+    public function test_flow_admin_may_still_change_a_fixed_name(): void
+    {
+        $this->fixChallengeNames();
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($this->peoplePayload([])),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            $this->renameRequest('Robo Kids', admin: true),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('Robo Kids', Team::findOrFail(1)->name);
+        $this->assertSame(TeamNameLock::CHALLENGE, $response->getData(true)['team']['name_lock']);
+    }
+
+    public function test_team_payload_shows_no_lock_while_names_are_open(): void
+    {
+        $this->assertNull(TeamDataIndex::teamPayload(Event::findOrFail(1), Team::findOrFail(1))['name_lock']);
+    }
+
+    public function test_future_names_fix_with_the_first_saved_sheet_after_the_playground(): void
+    {
+        DB::table('m_first_program')->insert(['id' => 8, 'name' => 'FUTURE_8', 'sequence' => 3]);
+        DB::table('event_program')->insert(['event' => 1, 'first_program' => 8, 'draht_id' => 501]);
+        Schema::create('scor_sheet', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('kind', 16);
+            $table->unsignedInteger('team');
+            $table->unsignedInteger('match')->default(0);
+        });
+        $lock = app(TeamNameLock::class);
+        $event = fn () => Event::findOrFail(1);
+
+        // Event day, nothing saved yet: open.
+        Carbon::setTestNow('2026-11-14 08:00');
+        $this->assertNull($lock->reasonFor($event(), 8));
+
+        // Saved during the playground the day before: still open.
+        Carbon::setTestNow('2026-11-13 18:00');
+        DB::table('scor_sheet')->insert(['event' => 1, 'kind' => 'referee', 'team' => 1, 'match' => 1]);
+        $this->assertNull($lock->reasonFor($event(), 8));
+
+        // Event day with a saved sheet: fixed, for Future only.
+        Carbon::setTestNow('2026-11-14 09:00');
+        $this->assertSame(TeamNameLock::FUTURE, $lock->reasonFor($event(), 8));
+        $this->assertSame([8 => TeamNameLock::FUTURE], $lock->reasonsForEvent($event()));
+    }
+
+    private function fixChallengeNames(): void
+    {
+        $this->app->bind(TeamNameLock::class, fn ($app) => new class($app->make(ScorLifecycle::class)) extends TeamNameLock
+        {
+            protected function challengeCreated(Event $event): bool
+            {
+                return true;
+            }
+        });
+    }
+
+    private function renameRequest(string $name, bool $admin): Request
+    {
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $request = Request::create('/', 'PUT', ['name' => $name]);
+        $request->setUserResolver(fn () => $user);
+
+        return $request;
     }
 
     public function test_team_without_draht_link_is_not_found(): void

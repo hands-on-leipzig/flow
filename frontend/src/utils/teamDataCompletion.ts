@@ -13,6 +13,8 @@ export type TeamDataColumn = {
 export type TeamDataRow = {
   id: number
   name: string
+  /** Why the name is fixed (only a FLOW admin may still change it); null while it is open. */
+  name_lock?: string | null
   organization: string | null
   location?: string | null
   team_number_hot: number | null
