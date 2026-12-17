@@ -55,9 +55,16 @@ class ScorController extends Controller
     public function localAccounts(Request $request, int $eventId): JsonResponse
     {
         return $this->respond(function () use ($request, $eventId) {
-            app(ScorLocalAccounts::class)->assertManager($request->user(), $eventId);
+            $accounts = app(ScorLocalAccounts::class);
+            $user = $request->user();
+            $accounts->assertManager($user, $eventId);
 
-            return ['accounts' => app(ScorLocalAccounts::class)->list($eventId)];
+            return [
+                'accounts' => $accounts->list($eventId),
+                'central' => $accounts->isCentral($eventId),
+                'can_create' => $accounts->canCreate($user, $eventId),
+                'can_configure' => $user->isFlowAdmin(),
+            ];
         });
     }
 

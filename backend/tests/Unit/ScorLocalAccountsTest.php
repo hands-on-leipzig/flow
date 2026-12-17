@@ -22,6 +22,7 @@ class ScorLocalAccountsTest extends TestCase
         }
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
         Schema::dropIfExists('scor_local_account');
+        Schema::dropIfExists('scor_event');
         Schema::dropIfExists('event_user_access');
         Schema::dropIfExists('user_regional_partner');
         Schema::dropIfExists('event');
@@ -63,6 +64,10 @@ class ScorLocalAccountsTest extends TestCase
             $table->string('username');
             $table->string('password');
         });
+        Schema::create('scor_event', function (Blueprint $table) {
+            $table->unsignedInteger('event')->primary();
+            $table->boolean('local_accounts_central')->default(false);
+        });
         DB::table('user')->insert(['id' => 1, 'subject' => 'rp', 'name' => 'RP', 'email' => 'rp@example.test']);
         DB::table('event')->insert(['id' => 1, 'regional_partner' => 1]);
         DB::table('event_user_access')->insert([
@@ -95,5 +100,49 @@ class ScorLocalAccountsTest extends TestCase
 
         $this->expectException(\App\Scor\ScorAccessException::class);
         $this->accounts->login('Schiri 1', 'falsch');
+    }
+
+    public function test_central_mode_reserves_accounts_to_flow_admins(): void
+    {
+        $rp = new User;
+        $rp->id = 1;
+        $created = $this->accounts->create($rp, 1, 'Schiri 1', ScorGrant::fromFlags(true, false, false));
+
+        $this->asFlowAdmin();
+        $admin = new User;
+        $admin->id = 99;
+        $this->accounts->setCentral($admin, 1, true);
+        $this->assertTrue($this->accounts->isCentral(1));
+        $this->accounts->create($admin, 1, 'Schiri 2', ScorGrant::fromFlags(true, false, false));
+        $this->accounts->resetPassword($admin, 1, $created['id']);
+
+        $this->asRegularUser();
+        $this->assertFalse($this->accounts->canCreate($rp, 1));
+        $this->accounts->assertManager($rp, 1);
+        $this->assertCount(2, $this->accounts->list(1));
+
+        foreach ([
+            fn () => $this->accounts->create($rp, 1, 'Schiri 3', ScorGrant::fromFlags(true, false, false)),
+            fn () => $this->accounts->resetPassword($rp, 1, $created['id']),
+            fn () => $this->accounts->setCentral($rp, 1, false),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Expected the regional partner to be refused.');
+            } catch (\App\Scor\ScorAccessException $e) {
+                $this->assertSame(403, $e->status);
+            }
+        }
+        $this->assertSame(2, DB::table('scor_local_account')->count());
+    }
+
+    private function asFlowAdmin(): void
+    {
+        request()->attributes->set('jwt', ['realm_access' => ['roles' => ['flow_admin']]]);
+    }
+
+    private function asRegularUser(): void
+    {
+        request()->attributes->remove('jwt');
     }
 }

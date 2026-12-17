@@ -12,14 +12,17 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Event accounts such as "Schiri 1". They stay in SCORE and are not HERO users.
+ * Per event a FLOW admin can take them over centrally; then only FLOW admins create them or reset passwords.
  */
 final class ScorLocalAccounts
 {
     public const ISSUER = 'scor-local';
 
+    public const CENTRAL_MESSAGE = 'Die SCORE-Konten für diese Veranstaltung legt der FLOW-Admin zentral an.';
+
     public function create(User $actor, int $eventId, string $username, ScorGrant $roles): array
     {
-        $this->assertManager($actor, $eventId);
+        $this->assertCreator($actor, $eventId);
         if (!$roles->any()) {
             throw new ScorAccessException('Mindestens eine Berechtigung wählen.', 422);
         }
@@ -100,7 +103,7 @@ final class ScorLocalAccounts
 
     public function resetPassword(User $actor, int $eventId, int $accountId): array
     {
-        $this->assertManager($actor, $eventId);
+        $this->assertCreator($actor, $eventId);
         $account = DB::table('scor_local_account')->where('id', $accountId)->where('event', $eventId)->first();
         if (!$account) {
             throw new ScorAccessException('Konto nicht gefunden.', 404);
@@ -179,6 +182,44 @@ final class ScorLocalAccounts
         if (!$admin) {
             throw new ScorAccessException('Konten anlegen geht nur mit dem Recht Veranstaltung-Admin.');
         }
+    }
+
+    /** Managers see the accounts; creating them and resetting passwords can be reserved to FLOW admins. */
+    public function assertCreator(User $actor, int $eventId): void
+    {
+        $this->assertManager($actor, $eventId);
+        if (!$this->canCreate($actor, $eventId)) {
+            throw new ScorAccessException(self::CENTRAL_MESSAGE);
+        }
+    }
+
+    public function canCreate(User $actor, int $eventId): bool
+    {
+        return $actor->isFlowAdmin() || !$this->isCentral($eventId);
+    }
+
+    public function isCentral(int $eventId): bool
+    {
+        if (!Schema::hasTable('scor_event') || !Schema::hasColumn('scor_event', 'local_accounts_central')) {
+            return false;
+        }
+
+        return (bool) DB::table('scor_event')->where('event', $eventId)->value('local_accounts_central');
+    }
+
+    public function setCentral(User $actor, int $eventId, bool $central): void
+    {
+        if (!$actor->isFlowAdmin()) {
+            throw new ScorAccessException('Das geht nur als FLOW-Admin.');
+        }
+        if (!Schema::hasTable('scor_event') || !Schema::hasColumn('scor_event', 'local_accounts_central')) {
+            throw new ScorAccessException('Die Einstellung ist noch nicht eingerichtet.', 503);
+        }
+        if (!DB::table('event')->where('id', $eventId)->exists()) {
+            throw new ScorAccessException('Veranstaltung nicht gefunden.', 404);
+        }
+
+        DB::table('scor_event')->updateOrInsert(['event' => $eventId], ['local_accounts_central' => $central]);
     }
 
     private function normalize(string $username): string

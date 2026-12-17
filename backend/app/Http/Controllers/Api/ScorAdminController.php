@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\EventVolunteerRoster;
+use App\Scor\ScorAccessException;
+use App\Scor\ScorLocalAccounts;
 use App\Services\EventAccessService;
 use App\Support\ScorGrant;
 use Illuminate\Http\JsonResponse;
@@ -114,6 +116,19 @@ class ScorAdminController extends Controller
         $this->access->grantUser($actor, $eventId, (int) $userId, $roles, false);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Whether the regional partner creates local SCORE accounts, or the FLOW admin does centrally. */
+    public function setLocalAccountsMode(Request $request, int $eventId, ScorLocalAccounts $accounts): JsonResponse
+    {
+        $validated = $request->validate(['central' => 'required|boolean']);
+        try {
+            $accounts->setCentral($request->user(), $eventId, (bool) $validated['central']);
+        } catch (ScorAccessException $e) {
+            return response()->json(['error' => $e->getMessage()], $e->status);
+        }
+
+        return response()->json(['central' => $accounts->isCentral($eventId)]);
     }
 
     public function log(): JsonResponse
