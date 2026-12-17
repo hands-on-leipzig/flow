@@ -55,13 +55,60 @@ class UserAccessInvitationTest extends TestCase
         $this->postJson('/api/user/access/grants', [
             'event_id' => 10,
             'email' => '  New.Person@Example.org ',
-            'can_flow' => false,
-            'can_scor' => true,
+            'can_flow' => true,
+            'can_scor' => false,
         ], $this->bearer('rp', 'rp@example.org'))
             ->assertCreated()
             ->assertJsonPath('can_manage', true)
             ->assertJsonPath('invitations.0.email', 'new.person@example.org')
-            ->assertJsonPath('invitations.0.can_scor', true);
+            ->assertJsonPath('invitations.0.can_flow', true)
+            ->assertJsonPath('invitations.0.can_scor', false);
+    }
+
+    public function test_draht_contact_cannot_share_scor_roles(): void
+    {
+        $headers = $this->bearer('rp', 'rp@example.org');
+
+        $this->postJson('/api/user/access/grants', [
+            'event_id' => 10, 'email' => 'judge@example.org', 'can_flow' => true, 'can_scor_jury' => true,
+        ], $headers)->assertStatus(422);
+        $this->postJson('/api/user/access/grants', [
+            'event_id' => 10, 'email' => 'judge@example.org', 'can_flow' => false, 'can_scor' => true,
+        ], $headers)->assertStatus(422);
+        $this->assertSame(0, DB::table('event_invitation')->count());
+
+        $this->patchJson('/api/user/access/grants', [
+            'event_id' => 10, 'user_id' => 2, 'can_flow' => true, 'can_scor_referee' => true,
+        ], $headers)->assertStatus(422);
+        $this->assertFalse((bool) DB::table('event_user_access')->where('user', 2)->value('can_scor'));
+    }
+
+    public function test_admin_can_still_share_scor_roles(): void
+    {
+        $this->postJson('/api/user/access/grants', [
+            'event_id' => 10, 'email' => 'judge@example.org', 'can_flow' => false, 'can_scor_jury' => true,
+        ], $this->bearer('admin', 'admin@example.org', roles: ['flow_admin']))
+            ->assertCreated()
+            ->assertJsonPath('invitations.0.can_scor_jury', true);
+    }
+
+    public function test_only_own_partner_events_can_be_shared(): void
+    {
+        DB::table('regional_partner')->insert(['id' => 2, 'name' => 'RP Halle']);
+        DB::table('event')->insert(['id' => 20, 'name' => 'Halle', 'regional_partner' => 2]);
+        DB::table('event_user_access')->insert([
+            'user' => 1, 'event' => 20, 'can_flow' => true, 'can_scor' => false, 'granted_by' => null,
+        ]);
+
+        $rp = collect($this->getJson('/api/user/access', $this->bearer('rp', 'rp@example.org'))
+            ->assertOk()->json('events'))->keyBy('id');
+        $this->assertTrue($rp[10]['can_manage']);
+        $this->assertFalse($rp[20]['can_manage']);
+
+        $helper = $this->getJson('/api/user/access', $this->bearer('helper', 'helper@example.org'))
+            ->assertOk()->json('events');
+        $this->assertSame([10], array_column($helper, 'id'));
+        $this->assertFalse($helper[0]['can_manage']);
     }
 
     public function test_invited_planner_cannot_invite_others(): void
@@ -135,10 +182,11 @@ class UserAccessInvitationTest extends TestCase
     {
         $headers = $this->bearer('rp', 'rp@example.org');
 
+        DB::table('event_user_access')->where('user', 2)->update(['can_scor' => true, 'can_scor_jury' => true]);
         $this->patchJson('/api/user/access/grants', [
-            'event_id' => 10, 'user_id' => 2, 'can_flow' => true, 'can_scor' => true,
+            'event_id' => 10, 'user_id' => 2, 'can_flow' => true, 'can_scor_jury' => false,
         ], $headers)->assertOk();
-        $this->assertTrue((bool) DB::table('event_user_access')->where('user', 2)->value('can_scor'));
+        $this->assertFalse((bool) DB::table('event_user_access')->where('user', 2)->value('can_scor'));
 
         $this->deleteJson('/api/user/access/grants', ['event_id' => 10, 'user_id' => 2], $headers)->assertOk();
         $this->assertFalse(DB::table('event_user_access')->where('user', 2)->exists());
@@ -256,7 +304,7 @@ class UserAccessInvitationTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['access_log', 'event_user_access', 'event_invitation', 'user_regional_partner', 'event', 'regional_partner', 'user'] as $table) {
+        foreach (['access_log', 'event_user_access', 'event_invitation', 'user_regional_partner', 'event_program', 'm_first_program', 'event', 'regional_partner', 'user'] as $table) {
             Schema::dropIfExists($table);
         }
 
@@ -281,7 +329,22 @@ class UserAccessInvitationTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name')->nullable();
+            $table->date('date')->nullable();
+            $table->unsignedInteger('season')->nullable();
+            $table->unsignedInteger('level')->nullable();
             $table->unsignedInteger('regional_partner');
+        });
+
+        Schema::create('event_program', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->unsignedInteger('first_program')->nullable();
+        });
+
+        Schema::create('m_first_program', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->string('name')->nullable();
+            $table->integer('sequence')->default(0);
         });
 
         Schema::create('user_regional_partner', function (Blueprint $table) {

@@ -6,7 +6,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import ScorLocalAccounts from '@/components/scor/ScorLocalAccounts.vue'
-import {SCOR_RIGHTS, hasScorRight, noScorRights, scorRightLabels, type ScorRightKey, type ScorRights} from '@/constants/scorRights'
+import {scorRightLabels, type ScorRights} from '@/constants/scorRights'
 
 defineOptions({name: 'AccessManagement'})
 
@@ -69,6 +69,7 @@ type EventRow = {
   season_year?: number | null
   regional_partner_id: number
   regional_partner_name: string | null
+  can_manage?: boolean
 }
 
 type SeasonGroup = {
@@ -93,15 +94,15 @@ const canManage = ref(false)
 const usersLoading = ref(false)
 
 const inviteEmail = ref('')
-const inviteFlow = ref(true)
-const inviteRights = ref(noScorRights())
 const grantBusy = ref(false)
 
 const canInvite = computed(() =>
     !!shareEventId.value
     && inviteEmail.value.includes('@')
-    && (inviteFlow.value || hasScorRight(inviteRights.value))
 )
+
+// Only Draht contacts (and FLOW admins) share access; invited people just see their events.
+const shareableEvents = computed(() => events.value.filter((e) => e.can_manage))
 
 const shareEvent = computed(() =>
     events.value.find((e) => e.id === shareEventId.value) ?? null
@@ -111,13 +112,15 @@ const eventCount = computed(() => events.value.length)
 
 const selectableGroups = computed(() => {
   const q = eventSearch.value.trim().toLowerCase()
-  if (!q) return eventsBySeason.value
   return eventsBySeason.value
       .map((group) => ({
         ...group,
         events: group.events.filter((ev) =>
-            ev.id === shareEventId.value
-            || [ev.name, ev.regional_partner_name].some((s) => s?.toLowerCase().includes(q))
+            ev.can_manage && (
+                !q
+                || ev.id === shareEventId.value
+                || [ev.name, ev.regional_partner_name].some((s) => s?.toLowerCase().includes(q))
+            )
         ),
       }))
       .filter((group) => group.events.length)
@@ -137,13 +140,10 @@ async function loadOverview() {
     eventsBySeason.value = data.events_by_season || []
     events.value = data.events || []
 
-    const preferred = data.selected_event_id
-        || eventStore.selectedEvent?.id
-        || events.value[0]?.id
-        || null
-    shareEventId.value = preferred && events.value.some((e) => e.id === preferred)
+    const preferred = data.selected_event_id || eventStore.selectedEvent?.id || null
+    shareEventId.value = preferred && shareableEvents.value.some((e) => e.id === preferred)
         ? preferred
-        : (events.value[0]?.id ?? null)
+        : (shareableEvents.value[0]?.id ?? null)
   } catch (e: any) {
     error.value = e?.response?.data?.error || 'Zugangsdaten konnten nicht geladen werden.'
   } finally {
@@ -177,7 +177,7 @@ async function loadEventUsers() {
 
 async function inviteByEmail() {
   if (!canInvite.value) {
-    showGlassToast('Bitte E-Mail-Adresse und mindestens eine Berechtigung wählen.', 'info')
+    showGlassToast('Bitte eine E-Mail-Adresse eingeben.', 'info')
     return
   }
   grantBusy.value = true
@@ -185,8 +185,7 @@ async function inviteByEmail() {
     const {data} = await axios.post('/user/access/grants', {
       event_id: shareEventId.value,
       email: inviteEmail.value.trim(),
-      can_flow: inviteFlow.value,
-      ...inviteRights.value,
+      can_flow: true,
     })
     applyAccess(data)
     inviteEmail.value = ''
@@ -204,26 +203,6 @@ async function inviteByEmail() {
 }
 
 type Target = {user_id: number} | {invitation_id: number}
-
-async function setPermission(target: Target, current: Permissions, key: 'can_flow' | ScorRightKey, value: boolean) {
-  const next = {...current, [key]: value}
-  if (!next.can_flow && !hasScorRight(next)) {
-    showGlassToast('Mindestens eine Berechtigung muss bleiben.', 'info')
-    await loadEventUsers()
-    return
-  }
-  try {
-    const {data} = await axios.patch('/user/access/grants', {
-      ...target,
-      event_id: shareEventId.value,
-      ...next,
-    })
-    applyAccess(data)
-  } catch (e: any) {
-    showGlassToast(e?.response?.data?.error || 'Speichern fehlgeschlagen', 'error')
-    await loadEventUsers()
-  }
-}
 
 async function revoke(target: Target, message: string) {
   if (!shareEventId.value) return
@@ -267,6 +246,11 @@ function actionLabel(action: string) {
 watch(shareEventId, (id, prev) => {
   if (id && id !== prev && !loading.value) void loadEventUsers()
 })
+
+function shareFor(id: number) {
+  shareEventId.value = id
+  document.getElementById('zugriff-teilen')?.scrollIntoView({behavior: 'smooth', block: 'start'})
+}
 
 onMounted(async () => {
   await loadOverview()
@@ -369,9 +353,10 @@ onMounted(async () => {
                   </p>
                 </div>
                 <button
+                    v-if="ev.can_manage"
                     type="button"
                     class="text-xs font-semibold text-[var(--color-accent)] hover:underline shrink-0"
-                    @click="shareEventId = ev.id"
+                    @click="shareFor(ev.id)"
                 >
                   Zugriff teilen
                 </button>
@@ -382,16 +367,20 @@ onMounted(async () => {
       </section>
       </template>
 
-      <!-- 3. Share access for a specific event -->
-      <section class="glass-card liquid-surface-inner p-5 space-y-4">
+      <!-- 3. Share access for a specific event (Draht contacts and admins only) -->
+      <section
+          v-if="isAdmin || shareableEvents.length"
+          id="zugriff-teilen"
+          class="glass-card liquid-surface-inner p-5 space-y-4"
+      >
         <div>
           <h2 class="font-bold text-lg">Zugriff teilen</h2>
           <p class="text-sm text-[var(--color-text-muted)]">
-            Wähle eine Veranstaltung und lade eine Person per E-Mail ein. Der Zugang gilt nur für diese Veranstaltung.
+            Wähle eine Veranstaltung und lade eine Person per E-Mail ein. Sie bekommt FLOW-Zugang nur für diese Veranstaltung.
           </p>
         </div>
 
-        <div v-if="!events.length" class="text-sm text-[var(--color-text-muted)]">
+        <div v-if="!shareableEvents.length" class="text-sm text-[var(--color-text-muted)]">
           Ohne eigene Veranstaltungen kannst du hier niemanden einladen.
         </div>
 
@@ -443,6 +432,7 @@ onMounted(async () => {
               Die Person braucht ein Hands-on-Login mit bestätigter E-Mail-Adresse.
               Die Einladung gilt 30 Tage und nur für die gewählte Veranstaltung.
               Eine E-Mail geht an die eingeladene Adresse.
+              Geteilt wird nur der FLOW-Zugang. SCORE-Rollen für Helfer:innen laufen über die lokalen SCORE-Konten.
             </p>
             <div class="flex flex-col sm:flex-row sm:items-center gap-2">
               <input
@@ -453,14 +443,6 @@ onMounted(async () => {
                   autocomplete="off"
                   @keydown.enter.prevent="inviteByEmail"
               />
-              <label class="inline-flex items-center gap-1.5 text-sm">
-                <input v-model="inviteFlow" type="checkbox" class="accent-gray-600"/>
-                FLOW
-              </label>
-              <label v-for="right in SCOR_RIGHTS" :key="right.key" class="inline-flex items-center gap-1.5 text-sm">
-                <input v-model="inviteRights[right.key]" type="checkbox" class="accent-gray-600"/>
-                {{ right.label }}
-              </label>
               <button
                   type="button"
                   class="glass-btn-accent !px-4 !py-2 !text-sm shrink-0"
@@ -507,40 +489,19 @@ onMounted(async () => {
                   </p>
                 </div>
                 <div class="flex items-center gap-3">
-                  <template v-if="canEditRow(row)">
-                    <label class="inline-flex items-center gap-1.5 text-sm">
-                      <input
-                          type="checkbox"
-                          class="accent-gray-600"
-                          :checked="row.can_flow"
-                          @change="setPermission({user_id: row.user_id}, row, 'can_flow', ($event.target as HTMLInputElement).checked)"
-                      />
-                      FLOW
-                    </label>
-                    <label v-for="right in SCOR_RIGHTS" :key="right.key" class="inline-flex items-center gap-1.5 text-sm">
-                      <input
-                          type="checkbox"
-                          class="accent-gray-600"
-                          :checked="!!row[right.key]"
-                          @change="setPermission({user_id: row.user_id}, row, right.key, ($event.target as HTMLInputElement).checked)"
-                      />
-                      {{ right.label }}
-                    </label>
-                    <button
-                        type="button"
-                        class="glass-btn-secondary !px-3 !py-1.5 !text-sm text-red-700"
-                        @click="revoke({user_id: row.user_id}, 'Zugriff entfernt.')"
-                    >
-                      Entfernen
-                    </button>
-                  </template>
-                  <template v-else>
-                    <span
-                        v-for="label in permissionLabels(row)"
-                        :key="label"
-                        class="glass-chip !px-2 !py-0.5 !text-xs"
-                    >{{ label }}</span>
-                  </template>
+                  <span
+                      v-for="label in permissionLabels(row)"
+                      :key="label"
+                      class="glass-chip !px-2 !py-0.5 !text-xs"
+                  >{{ label }}</span>
+                  <button
+                      v-if="canEditRow(row)"
+                      type="button"
+                      class="glass-btn-secondary !px-3 !py-1.5 !text-sm text-red-700"
+                      @click="revoke({user_id: row.user_id}, 'Zugriff entfernt.')"
+                  >
+                    Entfernen
+                  </button>
                 </div>
               </li>
               <li
@@ -557,24 +518,11 @@ onMounted(async () => {
                   </p>
                 </div>
                 <div class="flex items-center gap-3">
-                  <label class="inline-flex items-center gap-1.5 text-sm">
-                    <input
-                        type="checkbox"
-                        class="accent-gray-600"
-                        :checked="inv.can_flow"
-                        @change="setPermission({invitation_id: inv.id}, inv, 'can_flow', ($event.target as HTMLInputElement).checked)"
-                    />
-                    FLOW
-                  </label>
-                  <label v-for="right in SCOR_RIGHTS" :key="right.key" class="inline-flex items-center gap-1.5 text-sm">
-                    <input
-                        type="checkbox"
-                        class="accent-gray-600"
-                        :checked="!!inv[right.key]"
-                        @change="setPermission({invitation_id: inv.id}, inv, right.key, ($event.target as HTMLInputElement).checked)"
-                    />
-                    {{ right.label }}
-                  </label>
+                  <span
+                      v-for="label in permissionLabels(inv)"
+                      :key="label"
+                      class="glass-chip !px-2 !py-0.5 !text-xs"
+                  >{{ label }}</span>
                   <button
                       type="button"
                       class="glass-btn-secondary !px-3 !py-1.5 !text-sm text-red-700"
