@@ -505,10 +505,10 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/events/{eventId}/mock-data', [ScorController::class, 'mockData']);
         Route::post('/events/{eventId}/reopen', [ScorController::class, 'reopenEvent']);
         Route::post('/events/{eventId}/coach-mail', [ScorController::class, 'sendResults']);
-        Route::get('/events/{eventId}/matches/{match}/teams/{team}', [ScorController::class, 'referee']);
-        Route::put('/events/{eventId}/matches/{match}/teams/{team}', [ScorController::class, 'saveReferee']);
-        Route::post('/events/{eventId}/matches/{match}/teams/{team}/confirm', [ScorController::class, 'confirmReferee']);
-        Route::post('/events/{eventId}/matches/{match}/teams/{team}/reopen', [ScorController::class, 'reopenReferee']);
+        Route::get('/events/{eventId}/rounds/{round}/teams/{team}', [ScorController::class, 'referee']);
+        Route::put('/events/{eventId}/rounds/{round}/teams/{team}', [ScorController::class, 'saveReferee']);
+        Route::post('/events/{eventId}/rounds/{round}/teams/{team}/confirm', [ScorController::class, 'confirmReferee']);
+        Route::post('/events/{eventId}/rounds/{round}/teams/{team}/reopen', [ScorController::class, 'reopenReferee']);
         Route::get('/events/{eventId}/teams/{team}/jury', [ScorController::class, 'jury']);
         Route::put('/events/{eventId}/teams/{team}/jury', [ScorController::class, 'saveJury']);
         Route::post('/events/{eventId}/teams/{team}/jury/complete', [ScorController::class, 'completeJury']);
