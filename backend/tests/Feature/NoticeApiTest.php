@@ -368,7 +368,7 @@ class NoticeApiTest extends TestCase
         $this->assertTrue($payload['dots']['schedule_counts_by_program']['explore']);
     }
 
-    public function test_coach_with_overlapping_teams_lights_reihenfolge(): void
+    public function test_coach_with_overlapping_teams_gets_no_red_dot(): void
     {
         $this->addNotice('coach_conflicts', 'red_dot', 'coach_conflicts', 3, 'Bei {program} hat mindestens ein Coach zwei Teams zur gleichen Zeit.', 8);
         $this->seedEvent(date: '2026-11-20');
@@ -391,17 +391,29 @@ class NoticeApiTest extends TestCase
             '11' => ['name' => 'B', 'coaches' => [$coach]],
         ]]);
 
+        // Slots 1 and 2 overlap; the Reihenfolge page still marks the coach, but no dot or notice.
         $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
-        $row = collect($payload['messages'])->firstWhere('key', 'coach_conflicts');
-        $this->assertTrue($payload['dots']['coach_conflicts_by_program']['explore']);
-        $this->assertSame('Bei Explore hat mindestens ein Coach zwei Teams zur gleichen Zeit.', $row['body']);
-        $this->assertSame('/plan/teams/explore', $row['jump_path']);
-
-        // Moving the second team to a later slot clears the clash.
-        DB::table('team_plan')->where('team', 2)->update(['team_number_plan' => 3]);
-        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
-        $this->assertFalse($payload['dots']['coach_conflicts_by_program']['explore']);
+        $this->assertArrayNotHasKey('coach_conflicts_by_program', $payload['dots']);
         $this->assertNotContains('coach_conflicts', collect($payload['messages'])->pluck('key')->all());
+    }
+
+    public function test_pending_hero_inquiry_lights_volunteers_until_decided(): void
+    {
+        $this->seedEvent(date: '2026-11-20');
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($payload['dots']['volunteer_inquiries']);
+
+        DB::table('volunteer_inquiry')->insert([
+            ['id' => 1, 'event' => 1, 'role' => 'Schiedsrichter', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.org', 'status' => 'pending'],
+            ['id' => 2, 'event' => 1, 'role' => 'Jury', 'first_name' => 'Kim', 'last_name' => 'Coach', 'email' => 'kim@example.org', 'status' => 'declined'],
+        ]);
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertTrue($payload['dots']['volunteer_inquiries']);
+
+        DB::table('volunteer_inquiry')->where('id', 1)->update(['status' => 'accepted']);
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($payload['dots']['volunteer_inquiries']);
     }
 
     public function test_incomplete_teams_light_teamdaten_only_after_deadline(): void
@@ -769,6 +781,16 @@ class NoticeApiTest extends TestCase
             $table->unsignedInteger('event_staffing_role')->nullable();
             $table->unsignedInteger('event_staffing_group')->nullable();
             $table->unsignedInteger('volunteer_person')->nullable();
+        });
+
+        Schema::create('volunteer_inquiry', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('role', 255);
+            $table->string('first_name', 100);
+            $table->string('last_name', 100);
+            $table->string('email', 255);
+            $table->string('status', 20)->default('pending');
         });
     }
 }

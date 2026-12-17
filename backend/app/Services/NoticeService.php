@@ -7,8 +7,8 @@ use App\Http\Controllers\Api\PlanRoomTypeController;
 use App\Models\Event;
 use App\Models\EventNoticeHidden;
 use App\Models\MNotice;
+use App\Models\VolunteerInquiry;
 use App\Support\ProgramCatalog;
-use App\Support\TeamSlotSchedule;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -116,9 +116,9 @@ class NoticeService
      *     staffing_below_min: array<string, string>,
      *     staffing_surplus: bool,
      *     schedule_counts_detail: array<string, array{planned: int, registered: int}>,
-     *     coach_conflicts_by_program: array<string, bool>,
      *     team_data_incomplete: int,
-     *     team_data_no_deadline: bool
+     *     team_data_no_deadline: bool,
+     *     volunteer_inquiries_pending: bool
      * }
      */
     private function evaluateConditions(Event $event, Carbon $today): array
@@ -147,7 +147,6 @@ class NoticeService
 
         return [
             'schedule_counts_detail' => $countsDetail,
-            'coach_conflicts_by_program' => $this->coachConflictsByProgram($event, $plan, $people),
             'team_data_incomplete' => $this->incompleteTeamsAfterDeadline($event, $plan, $people, $today),
             'team_data_no_deadline' => $this->noTeamDataDeadline($people),
             'teams_by_program' => $teamsByProgram,
@@ -158,6 +157,7 @@ class NoticeService
             'rooms_teams' => ! $this->roomsTeamsOk($event, $plan),
             'staffing_below_min' => $this->staffingBelowMinScopes($event),
             'staffing_surplus' => $this->hasStaffingSurplus((int) $event->id),
+            'volunteer_inquiries_pending' => $this->hasPendingVolunteerInquiries((int) $event->id),
         ];
     }
 
@@ -172,7 +172,6 @@ class NoticeService
         return match ($key) {
             'teams_discrepancy' => $this->teamsMessages($row, $conditions),
             'schedule_counts' => $this->scheduleCountsMessages($row, $conditions),
-            'coach_conflicts' => $this->perProgramMessages($row, $conditions['coach_conflicts_by_program'] ?? [], $conditions),
             'team_data_incomplete' => $this->teamDataIncompleteMessages($row, $conditions),
             'rooms_activities' => ($conditions['rooms_activities'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
@@ -346,12 +345,6 @@ class NoticeService
             $countsByProgram[$compact] = (bool) ($conditions['schedule_counts_by_program'][$compact] ?? false);
         }
 
-        $coachConflictsByProgram = [];
-        foreach ($event->programs as $program) {
-            $compact = $this->programCompact((string) $program->name);
-            $coachConflictsByProgram[$compact] = (bool) ($conditions['coach_conflicts_by_program'][$compact] ?? false);
-        }
-
         $roomsActivities = (bool) ($conditions['rooms_activities'] ?? false);
         $roomsTeams = (bool) ($conditions['rooms_teams'] ?? false);
         $belowMin = $conditions['staffing_below_min'] ?? [];
@@ -365,8 +358,8 @@ class NoticeService
             'volunteers_staffing' => $belowMin !== [] || $surplus,
             'teams_by_program' => $teamsByProgram,
             'schedule_counts_by_program' => $countsByProgram,
-            'coach_conflicts_by_program' => $coachConflictsByProgram,
             'team_data' => (int) ($conditions['team_data_incomplete'] ?? 0) > 0,
+            'volunteer_inquiries' => (bool) ($conditions['volunteer_inquiries_pending'] ?? false),
         ];
     }
 
@@ -464,120 +457,6 @@ class NoticeService
         }
 
         return $teams;
-    }
-
-    /**
-     * Programs with a coach whose teams have overlapping activities in the saved order.
-     * Only overlaps count; a short transfer is a recommendation and stays on the Reihenfolge page.
-     *
-     * @param  array<string, array{first_program: int, data: array<string, mixed>|null}>  $people
-     * @return array<string, bool> program compact => clash
-     */
-    private function coachConflictsByProgram(Event $event, mixed $plan, array $people): array
-    {
-        $result = array_fill_keys(array_keys($people), false);
-        if (! $plan) {
-            return $result;
-        }
-
-        $byCoach = [];
-        foreach ($people as $compact => $entry) {
-            foreach ($this->peopleTeams($entry['data'] ?? []) as $hot => $team) {
-                foreach ((array) ($team['coaches'] ?? []) as $coach) {
-                    $key = $this->coachKey($coach);
-                    if ($key === null) {
-                        continue;
-                    }
-                    $byCoach[$key][$entry['first_program'].':'.$hot] = [
-                        'compact' => $compact,
-                        'first_program' => $entry['first_program'],
-                        'hot' => $hot,
-                    ];
-                }
-            }
-        }
-        $byCoach = array_filter($byCoach, fn (array $teams) => count($teams) > 1);
-        if ($byCoach === []) {
-            return $result;
-        }
-
-        try {
-            $slotByTeam = [];
-            DB::table('team')
-                ->join('team_plan', 'team_plan.team', '=', 'team.id')
-                ->where('team.event', $event->id)
-                ->where('team_plan.plan', $plan->id)
-                ->get(['team.first_program', 'team.team_number_hot', 'team_plan.team_number_plan'])
-                ->each(function ($row) use (&$slotByTeam) {
-                    $slotByTeam[(int) $row->first_program.':'.(int) $row->team_number_hot] = (int) $row->team_number_plan;
-                });
-
-            $schedules = [];
-            $activities = function (array $team) use (&$schedules, $slotByTeam, $plan): array {
-                $slot = $slotByTeam[$team['first_program'].':'.$team['hot']] ?? 0;
-                if ($slot <= 0) {
-                    return [];
-                }
-                $programId = $team['first_program'];
-                $schedules[$programId] ??= TeamSlotSchedule::bySlot((int) $plan->id, $programId);
-
-                return $schedules[$programId][$slot] ?? [];
-            };
-
-            foreach ($byCoach as $teams) {
-                $teams = array_values($teams);
-                for ($i = 0; $i < count($teams); $i++) {
-                    for ($j = $i + 1; $j < count($teams); $j++) {
-                        if ($this->activitiesOverlap($activities($teams[$i]), $activities($teams[$j]))) {
-                            $result[$teams[$i]['compact']] = true;
-                            $result[$teams[$j]['compact']] = true;
-                        }
-                    }
-                }
-            }
-        } catch (\Throwable $e) {
-            Log::error('NoticeService coach conflict check failed for event '.$event->id.': '.$e->getMessage());
-        }
-
-        return $result;
-    }
-
-    /** Same identity as the coach tile on Reihenfolge: e-mail if there is one, else the name. */
-    private function coachKey(mixed $coach): ?string
-    {
-        if (is_string($coach)) {
-            $name = strtolower(trim($coach));
-
-            return $name === '' ? null : 'name:'.$name;
-        }
-        if (! is_array($coach)) {
-            return null;
-        }
-        $email = strtolower(trim((string) ($coach['email'] ?? '')));
-        if ($email !== '') {
-            return 'email:'.$email;
-        }
-        $name = strtolower(trim(trim((string) ($coach['firstname'] ?? '')).' '.trim((string) ($coach['name'] ?? ''))));
-
-        return $name === '' ? null : 'name:'.$name;
-    }
-
-    /**
-     * @param  list<array{start: string, end: string}>  $a
-     * @param  list<array{start: string, end: string}>  $b
-     */
-    private function activitiesOverlap(array $a, array $b): bool
-    {
-        foreach ($a as $first) {
-            foreach ($b as $second) {
-                if (strtotime($first['start']) < strtotime($second['end'])
-                    && strtotime($second['start']) < strtotime($first['end'])) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -856,6 +735,15 @@ class NoticeService
         }
 
         return $scopes;
+    }
+
+    /** HERO inquiries for an open role that nobody has accepted or declined yet. */
+    private function hasPendingVolunteerInquiries(int $eventId): bool
+    {
+        return VolunteerInquiry::query()
+            ->where('event', $eventId)
+            ->where('status', VolunteerInquiry::STATUS_PENDING)
+            ->exists();
     }
 
     private function hasStaffingSurplus(int $eventId): bool

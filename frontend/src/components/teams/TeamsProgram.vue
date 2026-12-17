@@ -55,7 +55,6 @@ const attachedProgram = computed(() => findProgram(event.value, program.value))
 function programDotTitle(compact: string): string {
   const reasons: string[] = []
   if (noticeStore.dots.schedule_counts_by_program?.[compact]) reasons.push('Anzahl Teams im Ablauf passt nicht zur Anmeldung')
-  if (noticeStore.dots.coach_conflicts_by_program?.[compact]) reasons.push('Coach mit zwei Teams zur gleichen Zeit')
   return reasons.join(' · ')
 }
 
