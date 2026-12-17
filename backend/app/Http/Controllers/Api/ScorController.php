@@ -185,32 +185,32 @@ class ScorController extends Controller
         return $this->respond(fn () => $this->sheets->saveAwards($request->user(), $eventId, $request->all()));
     }
 
-    public function referee(Request $request, int $eventId, int $match, int $team): JsonResponse
+    public function referee(Request $request, int $eventId, int $round, int $team): JsonResponse
     {
-        return $this->respond(fn () => $this->sheets->refereeSheet($request->user(), $eventId, $match, $team));
+        return $this->respond(fn () => $this->sheets->refereeSheet($request->user(), $eventId, $round, $team));
     }
 
-    public function saveReferee(Request $request, int $eventId, int $match, int $team): JsonResponse
+    public function saveReferee(Request $request, int $eventId, int $round, int $team): JsonResponse
     {
         return $this->respond(fn () => $this->sheets->saveReferee(
             $request->user(),
             $eventId,
-            $match,
+            $round,
             $team,
             $request->all(),
         ));
     }
 
-    public function confirmReferee(Request $request, int $eventId, int $match, int $team): JsonResponse
+    public function confirmReferee(Request $request, int $eventId, int $round, int $team): JsonResponse
     {
         $side = (string) $request->input('side', '');
 
-        return $this->respond(fn () => $this->sheets->confirmReferee($request->user(), $eventId, $match, $team, $side));
+        return $this->respond(fn () => $this->sheets->confirmReferee($request->user(), $eventId, $round, $team, $side));
     }
 
-    public function reopenReferee(Request $request, int $eventId, int $match, int $team): JsonResponse
+    public function reopenReferee(Request $request, int $eventId, int $round, int $team): JsonResponse
     {
-        return $this->respond(fn () => $this->sheets->reopenReferee($request->user(), $eventId, $match, $team));
+        return $this->respond(fn () => $this->sheets->reopenReferee($request->user(), $eventId, $round, $team));
     }
 
     public function jury(Request $request, int $eventId, int $team): JsonResponse
