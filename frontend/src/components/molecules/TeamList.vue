@@ -34,7 +34,7 @@ const eventStore = useEventStore()
 const noticeStore = useNoticeStore()
 const event = computed(() => eventStore.selectedEvent)
 
-/** Order and no-shows feed the coach-clash and team-data dots. */
+/** No-shows feed the team-data dot. */
 function refreshNotices() {
   if (event.value?.id) void noticeStore.refresh(event.value.id)
 }
@@ -119,7 +119,6 @@ const onSort = async () => {
       order: payload,
     })
     await eventStore.updateTeamDiscrepancyStatus()
-    refreshNotices()
     await reloadTeams()
   } catch (e) {
     if (import.meta.env.DEV) console.error('Order update failed', e)

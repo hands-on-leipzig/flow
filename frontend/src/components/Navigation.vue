@@ -392,13 +392,13 @@ function hasWarning(tabPath: string): boolean {
   const path = normalizePlanPath(tabPath)
 
   // Teamdaten: registration changes to sync, or teams incomplete after the deadline.
-  // Reihenfolge: planned ≠ registered counts, or a coach with two teams at the same time.
+  // Reihenfolge: planned ≠ registered counts. Coach overlaps stay on the page, without a dot.
   if (path === '/plan/teams/data') {
     return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data
   }
   if (path.startsWith('/plan/teams/')) {
     const compact = programCompact(path.replace(/^\/plan\/teams\//, ''))
-    return !!dots.schedule_counts_by_program?.[compact] || !!dots.coach_conflicts_by_program?.[compact]
+    return !!dots.schedule_counts_by_program?.[compact]
   }
 
   switch (path) {
@@ -406,6 +406,8 @@ function hasWarning(tabPath: string): boolean {
       return !!dots.schedule
     case '/plan/rooms':
       return !!dots.rooms
+    case '/plan/volunteers':
+      return !!dots.volunteer_inquiries
     case '/plan/volunteers/staffing':
       return !!dots.volunteers_staffing
     default:

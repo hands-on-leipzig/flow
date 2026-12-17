@@ -3,6 +3,7 @@ import {computed, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
+import {useNoticeStore} from '@/stores/notice'
 import VolunteerEmailOutreach from '@/components/molecules/VolunteerEmailOutreach.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
@@ -51,6 +52,7 @@ const emptyDraft = (): PersonDraft => ({
 })
 
 const eventStore = useEventStore()
+const noticeStore = useNoticeStore()
 const route = useRoute()
 const eventId = computed(() => eventStore.selectedEvent?.id)
 
@@ -448,6 +450,11 @@ async function confirmRemoveFromRoster() {
   }
 }
 
+/** The open inquiries feed the red dot on Personen. */
+function refreshNotices() {
+  if (eventId.value) void noticeStore.refresh(eventId.value)
+}
+
 async function confirmAcceptInquiry() {
   const inquiry = acceptInquiryTarget.value
   if (!eventId.value || !inquiry || decidingInquiryId.value) return
@@ -456,6 +463,7 @@ async function confirmAcceptInquiry() {
     await axios.post(`/events/${eventId.value}/volunteer-inquiries/${inquiry.id}/accept`)
     acceptInquiryTarget.value = null
     await load()
+    refreshNotices()
     showGlassToast('Person übernommen', 'success')
   } catch (e: unknown) {
     showGlassToast(apiError(e, 'Übernahme fehlgeschlagen'), 'error')
@@ -472,6 +480,7 @@ async function confirmDeclineInquiry() {
     await axios.post(`/events/${eventId.value}/volunteer-inquiries/${inquiry.id}/decline`)
     declineInquiryTarget.value = null
     await load()
+    refreshNotices()
     showGlassToast('Anfrage abgelehnt', 'success')
   } catch (e: unknown) {
     showGlassToast(apiError(e, 'Ablehnen fehlgeschlagen'), 'error')
