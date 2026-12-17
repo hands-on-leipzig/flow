@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 class UserAccessController extends Controller
 {
+    /** Regional partners share FLOW only; SCORE roles go through the local SCORE accounts. */
+    private const FLOW_ONLY = 'Hier lässt sich nur der FLOW-Zugang teilen. SCORE-Rollen laufen über die lokalen SCORE-Konten.';
+
     public function __construct(
         private EventTitleService $eventTitles,
         private EventAccessService $access,
@@ -79,10 +82,12 @@ class UserAccessController extends Controller
 
         $myPartners = $this->partnersOf($user);
 
-        $isAdmin = FlowAccess::isAdmin(FlowAccess::rolesFromJwt($request->attributes->get('jwt'))) || $user->isFlowAdmin();
+        $isAdmin = $this->isAdmin($request, $user);
         $eventIds = $isAdmin ? null : $user->accessibleEventIds(FlowAccess::PERMISSION_FLOW);
         $eventsBySeason = [];
         $flatEvents = [];
+        $managed = $isAdmin ? null : $this->managedRegionalPartnerIds($user);
+        $canManage = fn (Event $e) => $managed === null || in_array((int) $e->regional_partner, $managed, true);
 
         if ($eventIds !== []) {
             $events = Event::query()
@@ -101,11 +106,12 @@ class UserAccessController extends Controller
                 'season_year' => $e->seasonRel?->year,
                 'regional_partner_id' => (int) $e->regional_partner,
                 'regional_partner_name' => $e->regionalPartner?->name,
+                'can_manage' => $canManage($e),
             ], $e))->values()->all();
 
             $eventsBySeason = $events
                 ->groupBy(fn (Event $e) => $e->seasonRel?->id ?? 0)
-                ->map(function ($seasonEvents) {
+                ->map(function ($seasonEvents) use ($canManage) {
                     /** @var Event $first */
                     $first = $seasonEvents->first();
                     return [
@@ -124,6 +130,7 @@ class UserAccessController extends Controller
                                 'level' => $e->levelRel?->name,
                                 'regional_partner_id' => (int) $e->regional_partner,
                                 'regional_partner_name' => $e->regionalPartner?->name,
+                                'can_manage' => $canManage($e),
                             ], $e)),
                     ];
                 })
@@ -206,6 +213,9 @@ class UserAccessController extends Controller
         }
 
         $roles = $this->resolveRoles($validated);
+        if (!$this->isAdmin($request, $actor) && ($roles->any() || !$validated['can_flow'])) {
+            return response()->json(['error' => self::FLOW_ONLY], 422);
+        }
         if (!$validated['can_flow'] && !$roles->any()) {
             return response()->json(['error' => 'Bitte wähle mindestens eine Berechtigung.'], 422);
         }
@@ -279,6 +289,7 @@ class UserAccessController extends Controller
         }
 
         $canFlow = (bool) $validated['can_flow'];
+        $isAdmin = $this->isAdmin($request, $actor);
 
         if (!empty($validated['invitation_id'])) {
             $invitation = DB::table('event_invitation')
@@ -288,12 +299,18 @@ class UserAccessController extends Controller
             if (!$invitation) {
                 return response()->json(['error' => 'Einladung nicht gefunden'], 404);
             }
+            if (!$isAdmin && $this->addsScorRight($roles, ScorGrant::fromRow($invitation))) {
+                return response()->json(['error' => self::FLOW_ONLY], 422);
+            }
 
             $this->access->updateInvitation((int) $invitation->id, $eventId, $regionalPartnerId, $actor, $canFlow, $roles->any(), $roles);
         } else {
             $grant = $this->eventGrant($actor, (int) $validated['user_id'], $eventId);
             if ($grant instanceof JsonResponse) {
                 return $grant;
+            }
+            if (!$isAdmin && $this->addsScorRight($roles, ScorGrant::fromRow($grant))) {
+                return response()->json(['error' => self::FLOW_ONLY], 422);
             }
 
             $this->access->updateGrant((int) $grant->id, $eventId, $regionalPartnerId, $actor, (int) $grant->user, $canFlow, $roles->any(), $roles);
@@ -355,6 +372,35 @@ class UserAccessController extends Controller
             'message' => 'Zugriff entfernt',
             ...$this->accessPayload($actor, $eventId, $regionalPartnerId),
         ]);
+    }
+
+    private function isAdmin(Request $request, User $user): bool
+    {
+        return FlowAccess::isAdmin(FlowAccess::rolesFromJwt($request->attributes->get('jwt'))) || $user->isFlowAdmin();
+    }
+
+    /**
+     * Regional partners whose access the user manages: their Draht contacts.
+     *
+     * @return list<int>
+     */
+    private function managedRegionalPartnerIds(User $user): array
+    {
+        return DB::table('user_regional_partner')
+            ->where('user', $user->id)
+            ->where('source', FlowAccess::SOURCE_DRAHT)
+            ->pluck('regional_partner')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    private function addsScorRight(ScorGrant $next, ScorGrant $current): bool
+    {
+        return ($next->referee && !$current->referee)
+            || ($next->jury && !$current->jury)
+            || ($next->admin && !$current->admin)
+            || ($next->headReferee && !$current->headReferee)
+            || ($next->headJudge && !$current->headJudge);
     }
 
     /**

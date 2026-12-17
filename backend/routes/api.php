@@ -489,6 +489,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/admin/event-admin/{eventId}/reset-scores', [ScorEventAdminController::class, 'resetScores']);
     Route::get('/admin/scor/events/{eventId}/helpers', [ScorAdminController::class, 'helpers']);
     Route::post('/admin/scor/events/{eventId}/helpers', [ScorAdminController::class, 'grantHelper']);
+    Route::put('/admin/scor/events/{eventId}/local-accounts-mode', [ScorAdminController::class, 'setLocalAccountsMode']);
     Route::get('/admin/scor/log', [ScorAdminController::class, 'log']);
     Route::get('/admin/scor-forms', [ScorFormAdminController::class, 'show']);
     Route::put('/admin/scor-forms/{form}', [ScorFormAdminController::class, 'update']);
