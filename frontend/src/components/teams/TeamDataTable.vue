@@ -5,14 +5,12 @@ import TeamPlayersEditor from '@/components/teams/TeamPlayersEditor.vue'
 import {
   countSetCellMismatch,
   countSetTotal,
+  isTeamPhotoConsentUnset,
   isTeamRowIncomplete,
+  photoConsentTally,
   type TeamDataColumn,
   type TeamDataRow,
 } from '@/utils/teamDataCompletion'
-import {
-  photoConsentStatusClass,
-  photoConsentStatusForTeam,
-} from '@/utils/photoConsentStatus'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {getProgramTheme} from '@/utils/programTheme'
@@ -84,16 +82,8 @@ function displayPlace(value: string | null | undefined) {
   return trimmed === '' ? '' : trimmed
 }
 
-function photoCellClass(row: TeamDataRow, column: TeamDataColumn) {
-  if (column.key !== 'photo_consent' && column.kind !== 'photo') {
-    return {
-      'vol-detail-trigger--unset': countSetTotal(row, column) === 0,
-      'team-data-cell--mismatch': countSetCellMismatch(row, column),
-    }
-  }
-  const status = photoConsentStatusForTeam(row.photo_consent, row.people_count).status
+function countCellClass(row: TeamDataRow, column: TeamDataColumn) {
   return {
-    [photoConsentStatusClass(status)]: true,
     'vol-detail-trigger--unset': countSetTotal(row, column) === 0,
     'team-data-cell--mismatch': countSetCellMismatch(row, column),
   }
@@ -207,17 +197,12 @@ function onCountCellClick(event: MouseEvent, row: TeamDataRow, column: TeamDataC
   emit('open-count', row, column, target)
 }
 
-/** Show entered total against registered people for Fotoerlaubnis / Essen. */
-function answerTally(row: TeamDataRow, column: TeamDataColumn) {
-  const total = row.players_count ?? 0
-  const answered = column.kind === 'photo' ? (row.photo_answered ?? 0) : (row.meal_answered ?? 0)
-  return `${answered} / ${total}`
-}
-
-function answerTallyOpen(row: TeamDataRow, column: TeamDataColumn) {
-  const total = row.players_count ?? 0
-  const answered = column.kind === 'photo' ? (row.photo_answered ?? 0) : (row.meal_answered ?? 0)
-  return total > 0 && answered < total
+function photoTallyTitle(row: TeamDataRow) {
+  const parts = ['Fotoerlaubnis pro Person (Teammitglieder und Coaches) – aufklappen zum Bearbeiten']
+  const orphans = row.photo_orphans ?? 0
+  if (orphans === 1) parts.push('1 Erlaubnis ist keiner Person zugeordnet')
+  else if (orphans > 1) parts.push(`${orphans} Erlaubnisse sind keiner Person zugeordnet`)
+  return parts.join(' – ')
 }
 
 function countCellLabel(row: TeamDataRow, column: TeamDataColumn) {
@@ -370,17 +355,22 @@ function countCellLabel(row: TeamDataRow, column: TeamDataColumn) {
               :key="`${row.id}-${column.key}`"
               class="vol-table__field"
           >
-            <span
-                v-if="column.kind === 'photo' || column.kind === 'meal'"
-                :class="{'team-data-cell--mismatch': answerTallyOpen(row, column)}"
+            <button
+                v-if="column.kind === 'photo'"
+                type="button"
+                class="team-data-photo-tally no-touch-min"
+                :class="{'team-data-cell--mismatch': isTeamPhotoConsentUnset(row) || (row.photo_orphans ?? 0) > 0}"
+                :title="photoTallyTitle(row)"
+                @click.stop="expandedTeamId = row.id"
             >
-              {{ answerTally(row, column) }}
-            </span>
+              {{ photoConsentTally(row) }}
+              <i v-if="(row.photo_orphans ?? 0) > 0" class="bi bi-person-exclamation" aria-hidden="true"/>
+            </button>
             <button
                 v-else-if="column.editor === 'meal_counts' || column.editor === 'count_set'"
                 type="button"
                 class="vol-detail-trigger glass-input glass-input--sm team-data-count-trigger team-data-control no-touch-min"
-                :class="photoCellClass(row, column)"
+                :class="countCellClass(row, column)"
                 :title="row.people_count !== null ? `Summe ${countSetTotal(row, column)} von ${row.people_count} Personen` : undefined"
                 @click="onCountCellClick($event, row, column)"
             >
@@ -498,6 +488,22 @@ function countCellLabel(row: TeamDataRow, column: TeamDataColumn) {
 .vol-col--players { width: 11rem; }
 .vol-col--answers { width: 8.75rem; }
 .vol-col--photo { width: 9rem; }
+
+.team-data-photo-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.team-data-photo-tally:hover {
+  text-decoration: underline;
+}
 .vol-col--meal { width: 9.75rem; }
 .vol-col--custom { width: 8.5rem; }
 .vol-col--custom-text { width: 12rem; }

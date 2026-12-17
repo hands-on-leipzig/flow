@@ -16,7 +16,7 @@ use App\Support\TeamDataCustomFields;
 use App\Support\TeamDataIndex;
 use App\Support\TeamMealCounts;
 use App\Support\TeamPeopleCounts;
-use App\Support\TeamPhotoCounts;
+use App\Support\TeamPhotoConsents;
 use App\Support\VolunteerCollectOptions;
 use App\Support\VolunteerMealOptions;
 use Illuminate\Http\JsonResponse;
@@ -164,8 +164,14 @@ class TeamPublicFormController extends Controller
         $peopleCount = $peopleCounts[$team->id] ?? null;
 
         $collectMeal = VolunteerCollectOptions::collectsMeal($event);
-        // Fotoerlaubnis is read-only on the public form; only organizers write via team-data API.
         $hasMeals = $request->has('meals');
+
+        if ($request->has('photo_consents')) {
+            $error = $this->savePhotoConsents($event, $team, $request->input('photo_consents'), $email);
+            if ($error !== null) {
+                return response()->json(['error' => $error], 422);
+            }
+        }
 
         if ($hasMeals && $peopleCount === null) {
             return response()->json(['error' => 'Personenanzahl für dieses Team fehlt.'], 422);
@@ -239,6 +245,48 @@ class TeamPublicFormController extends Controller
         return response()->json([
             'form' => $this->formPayload($event, $team),
         ]);
+    }
+
+    /**
+     * Coach answers per person: [{key, status: granted|denied|null}]. A consent backed by an
+     * uploaded document is not overwritten from the form.
+     */
+    private function savePhotoConsents(Event $event, Team $team, mixed $input, string $email): ?string
+    {
+        if (! is_array($input)) {
+            return 'Ungültige Fotoerlaubnis.';
+        }
+
+        $breakdown = TeamPeopleCounts::breakdownForTeam($event, $team->id);
+        if (! is_array($breakdown) || ! isset($breakdown['persons'])) {
+            return 'Die Personen dieses Teams konnten nicht geladen werden.';
+        }
+        $persons = collect($breakdown['persons'])->keyBy('key');
+
+        $changes = [];
+        foreach ($input as $item) {
+            $key = is_array($item) ? (string) ($item['key'] ?? '') : '';
+            $status = is_array($item) ? ($item['status'] ?? null) : null;
+            $person = $persons->get($key);
+            if ($person === null) {
+                return 'Diese Person gehört nicht (mehr) zum Team. Bitte die Seite neu laden.';
+            }
+            if ($status !== null && ! in_array($status, TeamPhotoConsents::STATUSES, true)) {
+                return 'Ungültige Fotoerlaubnis.';
+            }
+            if (($person['photo_consent']['has_document'] ?? false) === true) {
+                return 'Für '.$person['label'].' liegt das Erlaubnisdokument schon vor.';
+            }
+            $changes[] = [$person, $status];
+        }
+
+        DB::transaction(function () use ($team, $changes, $email) {
+            foreach ($changes as [$person, $status]) {
+                TeamPhotoConsents::set($team->id, $person, $status, TeamPhotoConsents::SOURCE_COACH, $email);
+            }
+        });
+
+        return null;
     }
 
     /**
@@ -342,7 +390,12 @@ class TeamPublicFormController extends Controller
                 'people_count' => $row['people_count'],
             ],
             'columns' => $columns,
-            'photo_consent' => $row['photo_consent'] ?? TeamPhotoCounts::mapForTeamWithDefaults($team->id),
+            'photo_consent' => $row['photo_consent'],
+            // Everyone of the team, team members first, each with their Fotoerlaubnis.
+            'persons' => array_map(
+                fn (array $person) => TeamPhotoConsents::publicPerson($person),
+                TeamPeopleCounts::breakdownForTeam($event, $team->id)['persons'] ?? [],
+            ),
             'meals' => $collectMeal
                 ? ($row['meals'] ?? TeamMealCounts::mapForTeamWithCatalog($team->id, $event->id))
                 : [],

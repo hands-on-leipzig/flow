@@ -16,7 +16,6 @@ use App\Support\TeamIdsFilter;
 use App\Support\TeamMealCounts;
 use App\Support\TeamPeopleCounts;
 use App\Mail\TeamDataDeadlineMail;
-use App\Support\TeamPhotoCounts;
 use App\Support\VolunteerCollectOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,18 +45,7 @@ class EventTeamDataController extends Controller
         $peopleCount = TeamPeopleCounts::countsByTeamIdForEvent($event)[$team->id] ?? null;
 
         if ($request->has('photo_consent')) {
-            $validation = TeamPhotoCounts::validateCountMap($request->input('photo_consent'));
-            if (! $validation['ok']) {
-                return response()->json(['error' => $validation['error']], 422);
-            }
-            if ($peopleCount !== null && array_sum($validation['api']) !== (int) $peopleCount) {
-                return response()->json(['error' => 'Fotoerlaubnis muss in der Summe der Personenanzahl entsprechen.'], 422);
-            }
-            try {
-                TeamPhotoCounts::replaceForTeam($team->id, $validation['api']);
-            } catch (\InvalidArgumentException $e) {
-                return response()->json(['error' => $e->getMessage()], 422);
-            }
+            return response()->json(['error' => 'Die Fotoerlaubnis wird pro Person erfasst.'], 422);
         }
 
         if ($request->has('meals')) {

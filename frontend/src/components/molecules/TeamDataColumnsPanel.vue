@@ -201,8 +201,10 @@ watch(
       @close="requestClose"
   >
     <template #hint>
-      Die ersten Spalten kommen aus der Anmeldung. Fotoerlaubnis ist immer da.<br>
-      Essen kann abgewählt werden. Die Einstellung gilt auch für die Helfer:innenliste.
+      Die ersten Spalten kommen aus der Anmeldung. Die Fotoerlaubnis wird pro Person erfasst
+      (Teammitglieder und Coaches) und ist immer da.<br>
+      Essen und eigene Spalten sind Fragen an das ganze Team. Essen kann abgewählt werden;
+      die Einstellung gilt auch für die Helfer:innenliste.
     </template>
     <template #builtins>
       <li class="vol-columns-dialog__builtin">Teamname</li>
