@@ -117,8 +117,11 @@ Route::get('/public/sharepoint/documents-file-stream', [SharepointController::cl
 Route::get('/public/event-links', [PublicEventLinkController::class, 'index']); // JOIN: public links of a season, addressed with DRAHT ids
 Route::get('/plans/public/{eventId}', [PlanController::class, 'getOrCreatePlanForEvent']); // Public plan lookup by event ID
 Route::get('/events/{eventId}/logos', [LogoController::class, 'getEventLogos']); // Public logos for event
-Route::get('/geocode', [EventController::class, 'geocodeAddress']); // Public geocoding endpoint
-Route::post('/geocode-cities', [EventController::class, 'geocodeCities']);
+// Public geocoding for the maps of FLOW, HERO and JOIN (glass venue map); other websites are turned away.
+Route::middleware(['own.apps', 'throttle:60,1'])->group(function () {
+    Route::get('/geocode', [EventController::class, 'geocodeAddress']);
+    Route::post('/geocode-cities', [EventController::class, 'geocodeCities']);
+});
 Route::post('/one-link-access', [PublishController::class, 'logOneLinkAccess']); // Public one-link access logging
 Route::post('/surface-access', [UsageCaptureController::class, 'surface']);
 Route::post('/display-heartbeat', [UsageCaptureController::class, 'heartbeat']);
