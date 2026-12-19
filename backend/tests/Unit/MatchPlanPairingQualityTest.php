@@ -96,27 +96,104 @@ class MatchPlanPairingQualityTest extends TestCase
         $this->assertTrue($result['match_summary'][1]['q3_ok']);
     }
 
-    public function test_q3_ignores_the_volunteer_team_and_lowers_the_target(): void
+    public function test_q3_ignores_the_volunteer_team_and_keeps_the_target(): void
     {
-        // 3 teams, 3 rounds: team 1 meets 3, the volunteer (0) and 2
-        $three = [
-            ['round' => 1, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 3],
+        // 5 teams, 4 rounds: team 1 meets 2, 3, 4 and the volunteer (0)
+        $matches = [
+            ['round' => 1, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 2],
             ['round' => 2, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 0, 'table_2_team' => 1],
-            ['round' => 3, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 2],
+            ['round' => 3, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 3],
+            ['round' => 4, 'match_no' => 1, 'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 4],
         ];
+        $team1 = (new MatchPlanPairingQuality())->evaluate($matches, 5, 2)['match_summary'][0];
+
+        $this->assertSame(3, $team1['teams']);
+        $this->assertSame(4, $team1['q3_target']);
+        $this->assertFalse($team1['q3_ok']);
+
+        // 3 teams: there are only 2 other teams, so the match against 0 costs nothing
+        $three = array_slice($matches, 0, 3);
         $team1 = (new MatchPlanPairingQuality())->evaluate($three, 3, 2)['match_summary'][0];
 
         $this->assertSame(2, $team1['teams']);
         $this->assertSame(2, $team1['q3_target']);
         $this->assertTrue($team1['q3_ok']);
+    }
 
-        // A repeated real opponent still fails
-        $three[2]['table_2_team'] = 3;
-        $repeat = (new MatchPlanPairingQuality())->evaluate($three, 3, 2)['match_summary'][0];
+    public function test_q5_spread_covers_every_single_pause_not_team_averages(): void
+    {
+        // Same order in every round: all pauses are equal
+        $matches = $this->rounds([
+            [[1, 2], [3, 4]],
+            [[1, 2], [3, 4]],
+        ]);
+        $same = (new MatchPlanPairingQuality())->pauses($matches, 4);
+        $this->assertSame([1], $same['teams'][1]['gaps']);
+        $this->assertSame(0.0, $same['stddev']);
 
-        $this->assertSame(1, $repeat['teams']);
-        $this->assertSame(2, $repeat['q3_target']);
-        $this->assertFalse($repeat['q3_ok']);
+        $matches = $this->rounds([
+            [[3, 4], [1, 2]],
+            [[1, 2], [3, 4]],
+            [[3, 4], [1, 2]],
+        ]);
+        $result = (new MatchPlanPairingQuality())->pauses($matches, 4);
+
+        $this->assertSame([0, 2], $result['teams'][1]['gaps']);
+        $this->assertSame([2, 0], $result['teams'][3]['gaps']);
+        // Every team averages 1, yet the single pauses differ
+        $this->assertSame(1.0, (float) $result['teams'][1]['avg']);
+        $this->assertSame(1.0, (float) $result['teams'][3]['avg']);
+        $this->assertSame(1.0, (float) $result['avg']);
+        $this->assertSame(1.0, (float) $result['stddev']);
+    }
+
+    public function test_q5_counts_only_the_given_rounds_and_skips_the_volunteer(): void
+    {
+        $matches = $this->rounds([
+            [[1, 2], [3, 0]],
+            [[3, 1], [2, 0]],
+            [[2, 3], [1, 0]],
+        ]);
+        $quality = new MatchPlanPairingQuality();
+
+        $all = $quality->pauses(array_reverse($matches), 3); // input order does not matter
+        $this->assertSame([1, 2, 3], array_keys($all['teams']));
+        $this->assertSame([1, 2], $all['teams'][1]['gaps']);
+
+        $withoutTestRound = $quality->pauses($matches, 3, [1, 2]);
+        $this->assertSame([2], $withoutTestRound['teams'][1]['gaps']);
+    }
+
+    public function test_q5_is_zero_without_matches(): void
+    {
+        $result = (new MatchPlanPairingQuality())->pauses([], 2);
+
+        $this->assertSame(0.0, $result['avg']);
+        $this->assertSame(0.0, $result['stddev']);
+        $this->assertSame([], $result['teams'][2]['gaps']);
+    }
+
+    /**
+     * @param  list<list<array{0: int, 1: int}>>  $rounds  team pairs per round, starting with the test round
+     * @return list<array<string, int>>
+     */
+    private function rounds(array $rounds): array
+    {
+        $matches = [];
+        foreach ($rounds as $round => $pairs) {
+            foreach ($pairs as $index => [$team1, $team2]) {
+                $matches[] = [
+                    'round' => $round,
+                    'match_no' => $index + 1,
+                    'table_1' => 1,
+                    'table_2' => 2,
+                    'table_1_team' => $team1,
+                    'table_2_team' => $team2,
+                ];
+            }
+        }
+
+        return $matches;
     }
 
     public function test_q2_target_is_min_of_tables_and_scoring_rounds(): void

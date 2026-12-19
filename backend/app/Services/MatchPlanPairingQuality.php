@@ -56,7 +56,6 @@ class MatchPlanPairingQuality
 
             $tablesPlayed = [];
             $opponents = [];
-            $volunteerMatches = 0;
 
             foreach ($scoringRounds as $r) {
                 $match = $this->findTeamMatch($byRound[$r] ?? [], $team);
@@ -72,10 +71,8 @@ class MatchPlanPairingQuality
                 if ($table !== null) {
                     $tablesPlayed[] = $table;
                 }
-                // Team 0 is the volunteer slot: we cannot know who really plays there.
-                if ($opponent === 0) {
-                    $volunteerMatches++;
-                } elseif ($opponent !== null) {
+                // Team 0 is the volunteer slot: the table may even stay empty, so it is no opponent.
+                if ($opponent !== null && $opponent !== 0) {
                     $opponents[] = $opponent;
                 }
             }
@@ -85,8 +82,8 @@ class MatchPlanPairingQuality
             $entry['tables'] = $distinctTables;
             $entry['teams'] = $distinctOpponents;
 
-            // A match against team 0 lowers the goal; more than all other teams is impossible.
-            $targetOpponents = max(0, min($n - $volunteerMatches, $teams - 1));
+            // A match against team 0 does not lower the goal; more than all other teams is impossible.
+            $targetOpponents = max(0, min($n, $teams - 1));
 
             $q2Pass = $targetTables > 0 && $distinctTables >= $targetTables;
             $q3Pass = $targetOpponents > 0 && $distinctOpponents === $targetOpponents;
@@ -124,6 +121,60 @@ class MatchPlanPairingQuality
             'teams' => $teams,
             'tables' => $tablesAvailable,
         ];
+    }
+
+    /**
+     * Q5: pauses, counted as matches between two own matches.
+     *
+     * stddev covers every single pause of every team, not the team averages:
+     * a team with pauses 0 and 10 is not as well off as one with 5 and 5.
+     *
+     * @param  list<MatchRow>  $matches
+     * @param  list<int>|null  $rounds  rounds that count; null = all, including the test round
+     * @return array{
+     *   teams: array<int, array{gaps: list<int>, avg: float}>,
+     *   avg: float,
+     *   stddev: float
+     * }
+     */
+    public function pauses(array $matches, int $teams, ?array $rounds = null): array
+    {
+        if ($rounds !== null) {
+            $matches = array_filter($matches, static fn ($m) => in_array((int) $m['round'], $rounds, true));
+        }
+        usort($matches, static fn ($a, $b) => [(int) $a['round'], (int) $a['match_no']] <=> [(int) $b['round'], (int) $b['match_no']]);
+
+        $lastPlayed = [];
+        $gaps = $teams > 0 ? array_fill(1, $teams, []) : [];
+        foreach ($matches as $position => $match) {
+            foreach (array_unique([(int) $match['table_1_team'], (int) $match['table_2_team']]) as $team) {
+                if (! isset($gaps[$team])) {
+                    continue; // volunteer slot
+                }
+                if (isset($lastPlayed[$team])) {
+                    $gaps[$team][] = $position - $lastPlayed[$team] - 1;
+                }
+                $lastPlayed[$team] = $position;
+            }
+        }
+
+        $byTeam = [];
+        foreach ($gaps as $team => $teamGaps) {
+            $byTeam[$team] = [
+                'gaps' => $teamGaps,
+                'avg' => $teamGaps === [] ? 0.0 : array_sum($teamGaps) / count($teamGaps),
+            ];
+        }
+
+        $all = array_merge(...array_values($gaps));
+        if ($all === []) {
+            return ['teams' => $byTeam, 'avg' => 0.0, 'stddev' => 0.0];
+        }
+
+        $mean = array_sum($all) / count($all);
+        $variance = array_sum(array_map(static fn ($gap) => ($gap - $mean) ** 2, $all)) / count($all);
+
+        return ['teams' => $byTeam, 'avg' => $mean, 'stddev' => sqrt($variance)];
     }
 
     /**
