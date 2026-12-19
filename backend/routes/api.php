@@ -557,7 +557,7 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('admin/match-plans')->group(function () {
         Route::get('/programs', [MatchPlanCatalogController::class, 'programs']);
-        Route::get('/keys', [MatchPlanCatalogController::class, 'keys']);
+        Route::get('/supported', [MatchPlanCatalogController::class, 'supported']);
         Route::get('/', [MatchPlanCatalogController::class, 'show']);
         Route::put('/', [MatchPlanCatalogController::class, 'save']);
         Route::delete('/', [MatchPlanCatalogController::class, 'destroy']);

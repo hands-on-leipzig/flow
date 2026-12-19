@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\FirstProgram;
 use App\Models\MMatch;
-use App\Support\ProgramCatalog;
+use App\Models\MSupportedPlan;
 use App\Services\MatchPlanPairingQuality;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,26 +39,49 @@ class MatchPlanCatalogController extends Controller
         return response()->json(['programs' => $programs]);
     }
 
-    public function keys(Request $request): JsonResponse
+    /**
+     * Combinations from m_supported_plan with the quality of their stored plan.
+     * Without an own plan in m_match the quality stays null.
+     */
+    public function supported(Request $request): JsonResponse
     {
         if ($deny = $this->denyUnlessAdmin($request)) {
             return $deny;
         }
 
-        $keys = MMatch::query()
-            ->select('first_program', 'teams', 'lanes', 'tables')
-            ->selectRaw('COUNT(*) as match_count')
-            ->selectRaw('MAX(round) as max_round')
-            ->selectRaw('MAX(comment) as comment')
-            ->groupBy('first_program', 'teams', 'lanes', 'tables')
-            ->orderByRaw(ProgramCatalog::sequenceOrderSql('first_program'))
-            ->orderBy('first_program')
+        $data = $request->validate([
+            'first_program' => 'required|integer|exists:m_first_program,id',
+        ]);
+        $firstProgram = (int) $data['first_program'];
+
+        $key = static fn ($row) => "{$row->teams}-{$row->lanes}-{$row->tables}";
+        $matchesByKey = MMatch::query()
+            ->where('first_program', $firstProgram)
+            ->orderBy('round')
+            ->orderBy('match_no')
+            ->get()
+            ->groupBy($key);
+
+        $plans = MSupportedPlan::query()
+            ->where('first_program', $firstProgram)
             ->orderBy('teams')
             ->orderBy('lanes')
             ->orderBy('tables')
-            ->get();
+            ->get()
+            ->map(function ($row) use ($key, $matchesByKey) {
+                $matches = $matchesByKey->get($key($row));
 
-        return response()->json(['keys' => $keys]);
+                return [
+                    'teams' => (int) $row->teams,
+                    'lanes' => (int) $row->lanes,
+                    'tables' => (int) $row->tables,
+                    'quality' => $matches === null
+                        ? null
+                        : $this->qualitySummary($matches->toArray(), (int) $row->teams, (int) $row->tables),
+                ];
+            });
+
+        return response()->json(['plans' => $plans]);
     }
 
     public function show(Request $request): JsonResponse
@@ -226,6 +249,7 @@ class MatchPlanCatalogController extends Controller
             'tables' => 'required|integer|in:2,4',
             'matches' => 'required|array',
             'matches.*.round' => 'required|integer|min:0',
+            'matches.*.match_no' => 'required|integer|min:1',
             'matches.*.table_1' => 'required|integer',
             'matches.*.table_2' => 'required|integer',
             'matches.*.table_1_team' => 'required|integer|min:0',
@@ -238,7 +262,28 @@ class MatchPlanCatalogController extends Controller
             (int) $data['tables'],
         );
 
+        $result['pauses'] = $this->pairingQuality->pauses($data['matches'], (int) $data['teams']);
+
         return response()->json($result);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $matches
+     * @return array<string, int|float>
+     */
+    private function qualitySummary(array $matches, int $teams, int $tables): array
+    {
+        $pairing = $this->pairingQuality->evaluate($matches, $teams, $tables);
+        $summary = collect($pairing['match_summary']);
+
+        return [
+            'q4_ok_count' => $pairing['q4_ok_count'],
+            'q2_ok_count' => $pairing['q2_ok_count'],
+            'q2_1_count' => $summary->where('tables', 1)->count(),
+            'q3_ok_count' => $pairing['q3_ok_count'],
+            'q3_2_count' => $summary->where('q3_ok', false)->where('teams', '>=', 2)->count(),
+            'q5_idle_stddev' => round($this->pairingQuality->pauses($matches, $teams)['stddev'], 2),
+        ];
     }
 
     /**

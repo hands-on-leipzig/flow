@@ -1,23 +1,31 @@
 <script setup>
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
 import {showGlassToast} from '@/composables/useGlassToast'
-import {tableFieldPlural} from '@/utils/tableFieldLabels'
+import {useQualityMetrics} from '@/composables/useQualityMetrics'
+import {FIRST_PROGRAM_FUTURE_8, tableFieldPlural} from '@/utils/tableFieldLabels'
 import {formatPlanTeamNo} from '@/utils/planTeamLabel'
 
 defineOptions({name: 'MatchPlansAdmin'})
 
 /** @typedef {{ round: number, match_no: number, table_1: number, table_2: number, table_1_team: number, table_2_team: number }} MatchRow */
 
+/** Programs offered in the filter; Challenge does not read its plans from m_match yet. */
+const FILTER_PROGRAM_IDS = [FIRST_PROGRAM_FUTURE_8]
+
+const {ampelfarbeQ1Q4, ampelfarbeQ2, ampelfarbeQ3, farbeQ5Stddev} = useQualityMetrics()
+
 const programs = ref([])
-const storedKeys = ref([])
-const firstProgram = ref(3)
-const teams = ref(8)
-const lanes = ref(1)
+/** Rows of m_supported_plan for the filtered program, with the quality of their stored plan. */
+const supportedPlans = ref([])
+const firstProgram = ref(FIRST_PROGRAM_FUTURE_8)
+/** False until a row on the left was clicked. */
+const planSelected = ref(false)
+const teams = ref(0)
+const lanes = ref(0)
 const tables = ref(2)
 /** @type {import('vue').Ref<MatchRow[]>} */
 const matches = ref([])
-const existsInDb = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const quality = ref(null)
@@ -25,7 +33,6 @@ const dirty = ref(false)
 const comment = ref('')
 const saveCommentDraft = ref('')
 const showSaveCommentModal = ref(false)
-const showLoadPickerModal = ref(false)
 
 const selectedProgram = computed(() =>
   programs.value.find((p) => p.id === firstProgram.value) ?? null,
@@ -67,51 +74,19 @@ const canAddRound = computed(() => {
 
 const canRemoveRound = computed(() => scoringRounds.value.length > 1)
 
-const existsWarning = computed(() => {
-  return storedKeys.value.some(
-    (k) =>
-      Number(k.first_program) === Number(firstProgram.value) &&
-      Number(k.teams) === Number(teams.value) &&
-      Number(k.lanes) === Number(lanes.value) &&
-      Number(k.tables) === Number(tables.value),
-  )
-})
+const existsInDb = computed(() =>
+  supportedPlans.value.some((row) => isSelected(row) && row.quality !== null),
+)
 
-function programSequence(firstProgram) {
-  const row = programs.value.find((program) => Number(program.id) === Number(firstProgram))
-  return row?.sequence ?? Number.POSITIVE_INFINITY
-}
+const selectablePrograms = computed(() =>
+  programs.value.filter((program) => FILTER_PROGRAM_IDS.includes(Number(program.id))),
+)
 
-const selectablePrograms = computed(() => {
-  const ids = new Set(storedKeys.value.map((key) => Number(key.first_program)))
-  return programs.value
-    .filter((program) => ids.has(Number(program.id)))
-    .slice()
-    .sort((a, b) => {
-      const seqA = a.sequence ?? Number.POSITIVE_INFINITY
-      const seqB = b.sequence ?? Number.POSITIVE_INFINITY
-      if (seqA !== seqB) return seqA - seqB
-      return Number(a.id) - Number(b.id)
-    })
-})
-
-const sortedStoredKeys = computed(() => {
-  return [...storedKeys.value].sort((a, b) => {
-    const pa = programSequence(a.first_program) - programSequence(b.first_program)
-    if (pa !== 0) return pa
-    const byId = Number(a.first_program) - Number(b.first_program)
-    if (byId !== 0) return byId
-    const ta = Number(a.teams) - Number(b.teams)
-    if (ta !== 0) return ta
-    const la = Number(a.lanes) - Number(b.lanes)
-    if (la !== 0) return la
-    return Number(a.tables) - Number(b.tables)
-  })
-})
-
-function programLabel(programId) {
-  const p = programs.value.find((row) => Number(row.id) === Number(programId))
-  return p?.display_name || p?.name || `Programm ${programId}`
+function isSelected(row) {
+  return planSelected.value
+    && row.teams === teams.value
+    && row.lanes === lanes.value
+    && row.tables === tables.value
 }
 
 function emptyMatch(round, matchNo, pair = [1, 2]) {
@@ -223,125 +198,25 @@ function teamClass(round, matchNo, team) {
   return classes.join(' ')
 }
 
-function confirmChange(message, {irreversible = false} = {}) {
-  const suffix = irreversible
-    ? '\n\nDiese Änderung kann nicht rückgängig gemacht werden!'
-    : ''
-  return window.confirm(`${message}${suffix}`)
+function confirmDiscard() {
+  return !dirty.value || window.confirm('Ungespeicherte Änderungen verwerfen?')
 }
 
-function onProgramSelect(event) {
+async function onProgramSelect(event) {
   const next = Number(event.target.value)
-  if (next === firstProgram.value) return
-  const label = programs.value.find((p) => p.id === next)
-  const name = label?.display_name || label?.name || String(next)
-  if (!confirmChange(`Programm auf „${name}“ wechseln?`)) {
+  if (!confirmDiscard()) {
     event.target.value = String(firstProgram.value)
     return
   }
-  changeProgram(next)
-}
-
-function onTeamsInput(event) {
-  const raw = String(event.target.value).trim()
-  const next = Number(raw)
-  if (!Number.isFinite(next) || next < 2 || next === teams.value) {
-    event.target.value = String(teams.value)
-    return
+  firstProgram.value = next
+  planSelected.value = false
+  dirty.value = false
+  supportedPlans.value = []
+  try {
+    await loadSupportedPlans()
+  } catch (e) {
+    showGlassToast(e?.response?.data?.error || 'Liste konnte nicht geladen werden', 'error')
   }
-  const irreversible = next < teams.value
-  if (!confirmChange(`Teams von ${teams.value} auf ${next} ändern?`, {irreversible})) {
-    event.target.value = String(teams.value)
-    return
-  }
-  resizeTeams(next)
-  event.target.value = String(teams.value)
-}
-
-function onLanesInput(event) {
-  const raw = String(event.target.value).trim()
-  const next = Number(raw)
-  if (!Number.isFinite(next) || next < 1 || !Number.isInteger(next) || next === lanes.value) {
-    event.target.value = String(lanes.value)
-    return
-  }
-  if (!confirmChange(`Lanes von ${lanes.value} auf ${next} ändern?`)) {
-    event.target.value = String(lanes.value)
-    return
-  }
-  lanes.value = next
-  dirty.value = true
-  event.target.value = String(lanes.value)
-}
-
-function onTablesSelect(event) {
-  const next = Number(event.target.value)
-  if (next === tables.value) return
-  if (next !== 2 && next !== 4) {
-    event.target.value = String(tables.value)
-    return
-  }
-  const irreversible = next < tables.value
-  if (!confirmChange(`${tablesWord.value} von ${tables.value} auf ${next} ändern?`, {irreversible})) {
-    event.target.value = String(tables.value)
-    return
-  }
-  changeTables(next)
-}
-
-function resizeTeams(newTeams) {
-  if (newTeams === teams.value) return
-  if (newTeams < 2) return
-  const roundList = roundsPresent.value.length ? roundsPresent.value : [0, 1]
-  const per = Math.ceil(newTeams / 2)
-  /** @type {MatchRow[]} */
-  const next = []
-  for (const round of roundList) {
-    const existing = matchesForRound(round)
-    for (let i = 1; i <= per; i++) {
-      const src = existing.find((m) => m.match_no === i)
-      if (src) {
-        next.push({
-          ...src,
-          match_no: i,
-          table_1_team: src.table_1_team > newTeams ? 0 : src.table_1_team,
-          table_2_team: src.table_2_team > newTeams ? 0 : src.table_2_team,
-          ...(tables.value === 2 ? {table_1: 1, table_2: 2} : {}),
-        })
-      } else {
-        next.push(emptyMatch(round, i))
-      }
-    }
-  }
-  teams.value = newTeams
-  matches.value = next
-  dirty.value = true
-  void refreshQuality()
-}
-
-function changeTables(newTables) {
-  if (newTables === tables.value) return
-  if (newTables !== 2 && newTables !== 4) return
-  if (newTables < tables.value) {
-    matches.value = matches.value.map((m) => ({
-      ...m,
-      table_1: 1,
-      table_2: 2,
-    }))
-  }
-  tables.value = newTables
-  dirty.value = true
-  void refreshQuality()
-}
-
-function changeProgram(id) {
-  firstProgram.value = Number(id)
-  const max = maxMatchRounds.value
-  if (roundsPresent.value.some((r) => r > max)) {
-    matches.value = matches.value.filter((m) => m.round === 0 || m.round <= max)
-    dirty.value = true
-  }
-  void refreshQuality()
 }
 
 function parseTeamField(match, key, event) {
@@ -511,81 +386,45 @@ function onTeamEdit() {
 async function loadPrograms() {
   const {data} = await axios.get('/admin/match-plans/programs')
   programs.value = data.programs ?? []
-  if (!programs.value.some((p) => p.id === firstProgram.value) && programs.value.length) {
-    firstProgram.value = programs.value[0].id
-  }
 }
 
-async function loadKeys() {
-  const {data} = await axios.get('/admin/match-plans/keys')
-  storedKeys.value = data.keys ?? []
-  if (
-    selectablePrograms.value.length
-    && !selectablePrograms.value.some((program) => program.id === firstProgram.value)
-  ) {
-    firstProgram.value = selectablePrograms.value[0].id
-  }
+async function loadSupportedPlans() {
+  const {data} = await axios.get('/admin/match-plans/supported', {
+    params: {first_program: firstProgram.value},
+  })
+  supportedPlans.value = data.plans ?? []
 }
 
-async function openLoadPicker() {
+async function selectPlan(row) {
+  if (loading.value || !confirmDiscard()) return
   loading.value = true
   try {
-    await loadKeys()
-    if (!storedKeys.value.length) {
-      showGlassToast('Keine gespeicherten Matchpläne in der DB', 'info')
-      return
-    }
-    showLoadPickerModal.value = true
-  } catch (e) {
-    showGlassToast(e?.response?.data?.error || 'Liste konnte nicht geladen werden', 'error')
-  } finally {
-    loading.value = false
-  }
-}
-
-function cancelLoadPicker() {
-  showLoadPickerModal.value = false
-}
-
-async function loadPlanKey(key) {
-  showLoadPickerModal.value = false
-  loading.value = true
-  try {
-    const programId = Number(key.first_program)
-    const teamCount = Number(key.teams)
-    const laneCount = Number(key.lanes ?? 1)
-    const tableCount = Number(key.tables)
     const {data} = await axios.get('/admin/match-plans', {
       params: {
-        first_program: programId,
-        teams: teamCount,
-        lanes: laneCount,
-        tables: tableCount,
+        first_program: firstProgram.value,
+        teams: row.teams,
+        lanes: row.lanes,
+        tables: row.tables,
       },
     })
-    firstProgram.value = programId
-    teams.value = teamCount
-    lanes.value = laneCount
-    tables.value = tableCount
-    existsInDb.value = Boolean(data.exists)
+    teams.value = row.teams
+    lanes.value = row.lanes
+    tables.value = row.tables
     comment.value = data.comment ?? ''
-    if (data.exists && Array.isArray(data.matches) && data.matches.length) {
-      matches.value = data.matches.map((m) => ({
-        round: Number(m.round),
-        match_no: Number(m.match_no),
-        table_1: Number(m.table_1),
-        table_2: Number(m.table_2),
-        table_1_team: Number(m.table_1_team),
-        table_2_team: Number(m.table_2_team),
-      }))
-      showGlassToast('Plan geladen', 'success')
-    } else {
-      matches.value = buildEmptyPlan()
-      comment.value = ''
-      showGlassToast('Kein gespeicherter Plan — leeres Raster', 'info')
-    }
+    matches.value = data.exists
+      ? data.matches.map((m) => ({
+          round: Number(m.round),
+          match_no: Number(m.match_no),
+          table_1: Number(m.table_1),
+          table_2: Number(m.table_2),
+          table_1_team: Number(m.table_1_team),
+          table_2_team: Number(m.table_2_team),
+        }))
+      : buildEmptyPlan()
+    planSelected.value = true
     dirty.value = false
-    await refreshQuality()
+    quality.value = null
+    void refreshQuality()
   } catch (e) {
     showGlassToast(e?.response?.data?.error || 'Laden fehlgeschlagen', 'error')
   } finally {
@@ -594,7 +433,7 @@ async function loadPlanKey(key) {
 }
 
 async function saveToDb() {
-  if (existsWarning.value) {
+  if (existsInDb.value) {
     const ok = window.confirm(
       `Plan für Programm ${firstProgram.value}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value} existiert bereits und wird überschrieben. Fortfahren?`,
     )
@@ -621,10 +460,9 @@ async function confirmSaveComment() {
       comment: comment.value,
       matches: matches.value,
     })
-    existsInDb.value = true
     comment.value = data.comment ?? comment.value
     dirty.value = false
-    await loadKeys()
+    await loadSupportedPlans()
     showGlassToast(`Gespeichert (${data.matches?.length ?? 0} Zeilen)`, 'success')
   } catch (e) {
     showGlassToast(e?.response?.data?.error || 'Speichern fehlgeschlagen', 'error')
@@ -634,7 +472,7 @@ async function confirmSaveComment() {
 }
 
 async function deleteFromDb() {
-  if (!existsWarning.value && !existsInDb.value) {
+  if (!existsInDb.value) {
     showGlassToast('Kein Plan in der DB für diesen Schlüssel', 'info')
     return
   }
@@ -648,9 +486,8 @@ async function deleteFromDb() {
         tables: tables.value,
       },
     })
-    existsInDb.value = false
     comment.value = ''
-    await loadKeys()
+    await loadSupportedPlans()
     showGlassToast('Plan gelöscht', 'success')
   } catch (e) {
     showGlassToast(e?.response?.data?.error || 'Löschen fehlgeschlagen', 'error')
@@ -684,84 +521,95 @@ function formatMatchTeam(n) {
 
 onMounted(async () => {
   try {
-    await loadPrograms()
-    await loadKeys()
-    matches.value = buildEmptyPlan()
-    await refreshQuality()
+    await Promise.all([loadPrograms(), loadSupportedPlans()])
   } catch (e) {
     showGlassToast(e?.response?.data?.error || 'Initialisierung fehlgeschlagen', 'error')
   }
 })
 
-watch([firstProgram, teams, lanes, tables], () => {
-  // existence flag for current key
-  existsInDb.value = existsWarning.value
-})
 </script>
 
 <template>
-  <div class="match-plans-admin space-y-6">
+  <div class="match-plans-admin">
+    <!-- Left: supported combinations -->
+    <aside class="match-plans-list glass-card liquid-surface-inner !p-3">
+      <select
+        class="glass-input w-full !text-sm"
+        aria-label="Programm"
+        :value="firstProgram"
+        @change="onProgramSelect"
+      >
+        <option v-for="p in selectablePrograms" :key="p.id" :value="p.id">
+          {{ p.display_name || p.name }}
+        </option>
+      </select>
+
+      <table class="table-auto w-full text-sm border-collapse mt-3">
+        <thead class="text-[var(--color-text-muted)]">
+          <tr>
+            <th class="px-1 py-1 text-right">Teams</th>
+            <th class="px-1 py-1 text-right">Lanes</th>
+            <th class="px-1 py-1 text-right">{{ tablesWord }}</th>
+            <th class="px-1 py-1 text-left" title="Q4: Teams mit gleicher Matte in Testrunde und Runde 1">TR</th>
+            <th class="px-1 py-1 text-left" :title="`Q2: Teams am Ziel bei verschiedenen ${tablesWord}`">Ta</th>
+            <th class="px-1 py-1 text-left" title="Q3: Teams am Ziel bei verschiedenen Gegnern">Te</th>
+            <th class="px-1 py-1 text-left" title="Q5: Streuung aller Pausen, in Matches">Pausen</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="row in supportedPlans"
+            :key="`${row.teams}-${row.lanes}-${row.tables}`"
+            class="match-plans-list__row"
+            :class="{'match-plans-list__row--selected': isSelected(row)}"
+            tabindex="0"
+            :aria-selected="isSelected(row)"
+            @click="selectPlan(row)"
+            @keydown.enter="selectPlan(row)"
+          >
+            <td class="px-1 py-1 text-right">{{ row.teams }}</td>
+            <td class="px-1 py-1 text-right">{{ row.lanes }}</td>
+            <td class="px-1 py-1 text-right">{{ row.tables }}</td>
+            <template v-if="row.quality">
+              <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ1Q4(row.quality.q4_ok_count, row.teams) }} {{ row.quality.q4_ok_count }}</td>
+              <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ2(row.quality.q2_ok_count, row.quality.q2_1_count, row.teams) }} {{ row.quality.q2_ok_count }}</td>
+              <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ3(row.quality.q3_ok_count, row.quality.q3_2_count, row.teams) }} {{ row.quality.q3_ok_count }}</td>
+              <td class="px-1 py-1 whitespace-nowrap">
+                <span class="match-plans-list__color" :style="{backgroundColor: farbeQ5Stddev(row.quality.q5_idle_stddev, row.teams)}" />
+                {{ row.quality.q5_idle_stddev.toFixed(2) }}
+              </td>
+            </template>
+            <template v-else>
+              <td v-for="n in 4" :key="n" class="px-1 py-1 text-[var(--color-text-subtle)]">–</td>
+            </template>
+          </tr>
+        </tbody>
+      </table>
+    </aside>
+
+    <div v-if="!planSelected" class="text-sm text-[var(--color-text-muted)]">
+      Links eine Zeile anklicken, um den Matchplan zu laden.
+    </div>
+
+    <!-- Right: editor for the selected combination -->
+    <div v-else class="min-w-0 space-y-6">
     <!-- Section 1: Plan header -->
     <section class="glass-card liquid-surface-inner !p-4 space-y-3">
-      <div class="text-sm font-semibold text-[var(--color-text-muted)]">Plan</div>
-      <div class="flex flex-wrap gap-3 items-end">
-        <label class="flex flex-col gap-1 text-sm">
-          <span>Programm</span>
-          <select
-            class="glass-input min-w-[10rem]"
-            :value="firstProgram"
-            @change="onProgramSelect"
-          >
-            <option v-for="p in selectablePrograms" :key="p.id" :value="p.id">
-              {{ p.display_name || p.name }} (max {{ p.max_match_rounds }})
-            </option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span>Teams</span>
-          <input
-            type="text"
-            inputmode="numeric"
-            class="glass-input w-24"
-            :value="teams"
-            @change="onTeamsInput"
-          />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span>Lanes</span>
-          <input
-            type="text"
-            inputmode="numeric"
-            class="glass-input w-24"
-            :value="lanes"
-            @change="onLanesInput"
-          />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span>{{ tablesWord }}</span>
-          <select
-            class="glass-input w-24"
-            :value="tables"
-            @change="onTablesSelect"
-          >
-            <option :value="2">2</option>
-            <option :value="4">4</option>
-          </select>
-        </label>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="font-semibold">
+          {{ teams }} Teams · {{ lanes }} {{ lanes === 1 ? 'Lane' : 'Lanes' }} · {{ tables }} {{ tablesWord }}
+        </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="glass-btn-secondary !px-3 !py-1.5 !text-sm" :disabled="loading" @click="openLoadPicker">
-            Aus DB laden
-          </button>
           <button type="button" class="glass-btn-accent !px-3 !py-1.5 !text-sm" :disabled="saving" @click="saveToDb">
             In DB speichern
           </button>
-          <button type="button" class="glass-btn-secondary !px-3 !py-1.5 !text-sm" @click="deleteFromDb">
+          <button type="button" class="glass-btn-secondary !px-3 !py-1.5 !text-sm" :disabled="!existsInDb" @click="deleteFromDb">
             Löschen
           </button>
         </div>
       </div>
-      <p v-if="existsWarning" class="text-sm text-amber-700">
-        Warnung: Für diese Kombination (Programm / Teams / Lanes / {{ tablesWord }}) existiert bereits ein Plan — Speichern überschreibt.
+      <p v-if="!existsInDb" class="text-sm text-amber-700">
+        Für diese Kombination gibt es noch keinen eigenen Plan.
       </p>
       <p v-if="dirty" class="text-sm text-[var(--color-text-muted)]">Ungespeicherte Änderungen</p>
       <div v-if="comment" class="text-sm">
@@ -936,7 +784,14 @@ watch([firstProgram, teams, lanes, tables], () => {
 
     <!-- Section 3: Quality -->
     <section class="glass-card liquid-surface-inner !p-4 space-y-4">
-      <div class="text-sm font-semibold text-[var(--color-text-muted)]">Planqualität</div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div class="font-semibold text-[var(--color-text-muted)]">Planqualität</div>
+        <div v-if="quality?.pauses" title="Pausen in Matches zwischen zwei eigenen Matches, inklusive Testrunde">
+          Pausen: Streuung
+          <span class="match-plans-list__color" :style="{backgroundColor: farbeQ5Stddev(quality.pauses.stddev, teams)}" />
+          {{ quality.pauses.stddev.toFixed(2) }} · Mittelwert {{ quality.pauses.avg.toFixed(2) }}
+        </div>
+      </div>
 
       <div
         v-if="quality?.meeting_matrix || quality?.match_summary"
@@ -978,7 +833,7 @@ watch([firstProgram, teams, lanes, tables], () => {
 
         <div v-if="quality?.match_summary" class="overflow-x-auto min-w-0 flex-1">
           <div class="text-sm font-semibold text-[var(--color-text-muted)] mb-1">
-            Testrunde, {{ tablesWord }} und Teams gegenüber
+            Testrunde, {{ tablesWord }}, Teams gegenüber und Pausen
           </div>
           <table class="table-auto text-sm border-collapse glass-list">
             <thead class="bg-[color-mix(in_srgb,var(--color-bg-muted)_70%,transparent)]">
@@ -997,6 +852,7 @@ watch([firstProgram, teams, lanes, tables], () => {
                   class="px-2 py-1"
                 >R{{ r }}</th>
                 <th class="px-2 py-1">Teams</th>
+                <th class="px-2 py-1" title="Matches zwischen zwei eigenen Matches, ab der Testrunde">Pausen</th>
               </tr>
             </thead>
             <tbody>
@@ -1025,6 +881,7 @@ watch([firstProgram, teams, lanes, tables], () => {
                   <span :class="row.q3_ok ? '' : 'text-amber-700'">{{ row.q3_ok ? '✓' : '⚠️' }}</span>
                   {{ row.teams ?? '–' }}
                 </td>
+                <td class="px-2 text-center whitespace-nowrap">{{ quality.pauses?.teams[row.team]?.gaps.join(' · ') || '–' }}</td>
               </tr>
             </tbody>
           </table>
@@ -1032,39 +889,6 @@ watch([firstProgram, teams, lanes, tables], () => {
       </div>
     </section>
 
-    <div
-      v-if="showLoadPickerModal"
-      class="match-comment-overlay"
-      @click.self="cancelLoadPicker"
-    >
-      <div class="glass-modal match-load-dialog" role="dialog" aria-labelledby="match-load-title">
-        <h3 id="match-load-title" class="text-sm font-semibold mb-3">Matchplan aus DB laden</h3>
-        <div class="match-load-list">
-          <button
-            v-for="key in sortedStoredKeys"
-            :key="`${key.first_program}-${key.teams}-${key.lanes}-${key.tables}`"
-            type="button"
-            class="match-load-item"
-            @click="loadPlanKey(key)"
-          >
-            <div class="match-load-item__main">
-              <span class="font-semibold">{{ programLabel(key.first_program) }}</span>
-              <span>{{ key.teams }} Teams</span>
-              <span>{{ key.lanes }} Lanes</span>
-              <span>{{ key.tables }} {{ tableFieldPlural(Number(key.first_program)) }}</span>
-              <span>{{ Number(key.max_round) || 0 }} Runden</span>
-            </div>
-            <div class="match-load-item__comment">
-              {{ key.comment || 'Kein Kommentar' }}
-            </div>
-          </button>
-        </div>
-        <div class="flex justify-end mt-3">
-          <button type="button" class="glass-btn-secondary !px-3 !py-1.5 !text-sm" @click="cancelLoadPicker">
-            Abbrechen
-          </button>
-        </div>
-      </div>
     </div>
 
     <div
@@ -1100,6 +924,41 @@ watch([firstProgram, teams, lanes, tables], () => {
 </template>
 
 <style scoped>
+.match-plans-admin {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.match-plans-list__row {
+  border-top: 1px solid var(--color-border);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-plans-list__row:hover {
+  background: var(--color-bg-hover);
+}
+
+.match-plans-list__row--selected {
+  background: color-mix(in srgb, var(--color-accent, #3b82f6) 18%, transparent);
+}
+
+.match-plans-list__color {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.15rem;
+  vertical-align: -0.05rem;
+}
+
+@media (max-width: 1024px) {
+  .match-plans-admin {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .match-pair {
   display: inline-flex;
   align-items: center;
@@ -1211,49 +1070,4 @@ watch([firstProgram, teams, lanes, tables], () => {
   font-size: 0.875rem;
 }
 
-.match-load-dialog {
-  width: min(36rem, 100%);
-  padding: 1rem 1.25rem;
-  max-height: min(80vh, 40rem);
-  display: flex;
-  flex-direction: column;
-}
-
-.match-load-list {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-height: 0;
-}
-
-.match-load-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
-  background: #fff;
-  color: #111;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.match-load-item:hover {
-  border-color: var(--color-accent, #3b82f6);
-  background: color-mix(in srgb, var(--color-accent, #3b82f6) 8%, #fff);
-}
-
-.match-load-item__main {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.match-load-item__comment {
-  margin-top: 0.25rem;
-  white-space: pre-wrap;
-  color: var(--color-text-muted);
-}
 </style>
