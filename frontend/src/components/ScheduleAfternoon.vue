@@ -9,6 +9,7 @@ import {useScheduleWorkspace} from '@/composables/useScheduleWorkspace'
 import type {Parameter} from '@/models/Parameter'
 import type {OwnAfternoonBlock} from '@/types/extraBlock'
 import {programDisplayName, programId} from '@/utils/eventPrograms'
+import {notifyPlanPreviewReload} from '@/utils/planPreviewSync'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import ProgramSection from '@/components/atoms/ProgramSection.vue'
 
@@ -297,6 +298,7 @@ function changeOwnBlock(code: string, patch: Partial<OwnAfternoonBlock>) {
       scheduleBlockTrigger(`afternoon_own_${code}`, JSON.stringify(OWN_BLOCK_PLAN_FIELDS.map((field) => next[field])))
     } else {
       previewReload.value += 1
+      notifyPlanPreviewReload(planId)
     }
   })
 }
