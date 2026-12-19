@@ -327,13 +327,13 @@ function paramValueByName(name: string): unknown {
   <div class="schedule-afternoon flex flex-col pb-2">
     <!-- Policy C: vertical stack of program tiles (same rhythm as Ablauf → Allgemein) -->
     <template v-if="splitLists">
-      <ProgramSection program="challenge" :short-name="challengeLabel">
+      <ProgramSection program="future8" :short-name="futureLabel">
         <div class="afternoon-tile flex flex-col">
           <section class="afternoon-anchor glass-stack-card glass-stack-card--dashed">
             <h2 class="afternoon-anchor__title">{{ MORNING_ROUNDS_ANCHOR }}</h2>
           </section>
           <draggable
-              v-model="challengeBlocks"
+              v-model="futureBlocks"
               animation="150"
               chosen-class="drag-chosen"
               class="afternoon-stack"
@@ -341,7 +341,7 @@ function paramValueByName(name: string): unknown {
               ghost-class="drag-ghost"
               handle=".drag-handle"
               item-key="id"
-              :move="allowMoveChallenge"
+              :move="allowMoveFuture"
               @end="saveOrder"
           >
             <template #item="{ element }">
@@ -384,13 +384,13 @@ function paramValueByName(name: string): unknown {
         </div>
       </ProgramSection>
 
-      <ProgramSection program="future8" :short-name="futureLabel">
+      <ProgramSection program="challenge" :short-name="challengeLabel">
         <div class="afternoon-tile flex flex-col">
           <section class="afternoon-anchor glass-stack-card glass-stack-card--dashed">
             <h2 class="afternoon-anchor__title">{{ MORNING_ROUNDS_ANCHOR }}</h2>
           </section>
           <draggable
-              v-model="futureBlocks"
+              v-model="challengeBlocks"
               animation="150"
               chosen-class="drag-chosen"
               class="afternoon-stack"
@@ -398,7 +398,7 @@ function paramValueByName(name: string): unknown {
               ghost-class="drag-ghost"
               handle=".drag-handle"
               item-key="id"
-              :move="allowMoveFuture"
+              :move="allowMoveChallenge"
               @end="saveOrder"
           >
             <template #item="{ element }">
