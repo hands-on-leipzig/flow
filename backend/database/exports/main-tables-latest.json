@@ -1543,6 +1543,60 @@
             "link_text": null,
             "activity_type": 12,
             "role": 2
+        },
+        {
+            "id": 94,
+            "name": "Eigener Block",
+            "code": "g_afternoon_block",
+            "presence": "punctual",
+            "public_time": 0,
+            "name_preview": null,
+            "sequence": 30,
+            "first_program": null,
+            "afternoon_chain": 0,
+            "afternoon_default": 10,
+            "afternoon_parameter": null,
+            "description": null,
+            "link": null,
+            "link_text": null,
+            "activity_type": 9,
+            "role": null
+        },
+        {
+            "id": 95,
+            "name": "Eigener Block Challenge",
+            "code": "c_afternoon_block",
+            "presence": "punctual",
+            "public_time": 0,
+            "name_preview": null,
+            "sequence": 81,
+            "first_program": 3,
+            "afternoon_chain": null,
+            "afternoon_default": null,
+            "afternoon_parameter": null,
+            "description": "",
+            "link": null,
+            "link_text": null,
+            "activity_type": 15,
+            "role": null
+        },
+        {
+            "id": 96,
+            "name": "Eigener Block Future 8+",
+            "code": "f8_afternoon_block",
+            "presence": "punctual",
+            "public_time": 0,
+            "name_preview": null,
+            "sequence": 81,
+            "first_program": 8,
+            "afternoon_chain": null,
+            "afternoon_default": null,
+            "afternoon_parameter": null,
+            "description": "",
+            "link": null,
+            "link_text": null,
+            "activity_type": 24,
+            "role": null
         }
     ],
     "m_ceremonies": [
@@ -7378,7 +7432,7 @@
             "key": "teams_discrepancy",
             "kind": "red_dot",
             "condition_key": "teams_discrepancy",
-            "help_screen": 2,
+            "help_screen": 3,
             "title": null,
             "body": "Die Daten f\u00fcr {program} in FLOW weichen von denen der Anmeldung ab..",
             "sort_order": 1,
@@ -7539,6 +7593,21 @@
             "rel_end_days": 30
         },
         {
+            "id": 12,
+            "key": "draht_closed",
+            "kind": "time",
+            "condition_key": null,
+            "help_screen": 3,
+            "title": null,
+            "body": "Die Anmeldedaten sind jetzt eingefroren. \u00c4nderungen an Teamnamen sind nur noch \u00fcber die Gesch\u00e4ftsstelle m\u00f6glich.",
+            "sort_order": 15,
+            "time_mode": "relative",
+            "abs_start": null,
+            "abs_end": null,
+            "rel_start_days": -40,
+            "rel_end_days": -1
+        },
+        {
             "id": 13,
             "key": "xmas",
             "kind": "time",
@@ -7567,66 +7636,6 @@
             "abs_end": "2027-01-07",
             "rel_start_days": null,
             "rel_end_days": null
-        },
-        {
-            "id": 15,
-            "key": "schedule_counts_reihenfolge",
-            "kind": "red_dot",
-            "condition_key": "schedule_counts",
-            "help_screen": 3,
-            "title": null,
-            "body": "Der Ablauf f\u00fcr {program} ist f\u00fcr {planned} Teams geplant, angemeldet sind {registered}. Die Anzahl wird unter Ablauf \u203a Allgemein eingestellt.",
-            "sort_order": 7,
-            "time_mode": null,
-            "abs_start": null,
-            "abs_end": null,
-            "rel_start_days": null,
-            "rel_end_days": null
-        },
-        {
-            "id": 16,
-            "key": "coach_conflicts",
-            "kind": "red_dot",
-            "condition_key": "coach_conflicts",
-            "help_screen": 3,
-            "title": null,
-            "body": "Bei {program} hat mindestens ein Coach zwei Teams zur gleichen Zeit. Bitte die Reihenfolge \u00e4ndern.",
-            "sort_order": 8,
-            "time_mode": null,
-            "abs_start": null,
-            "abs_end": null,
-            "rel_start_days": null,
-            "rel_end_days": null
-        },
-        {
-            "id": 17,
-            "key": "team_data_incomplete",
-            "kind": "red_dot",
-            "condition_key": "team_data_incomplete",
-            "help_screen": 2,
-            "title": null,
-            "body": "Die Frist f\u00fcr die Teilnehmenden ist abgelaufen. Bei {teams} sind die Teamdaten in JOIN noch nicht als vollst\u00e4ndig markiert.",
-            "sort_order": 9,
-            "time_mode": null,
-            "abs_start": null,
-            "abs_end": null,
-            "rel_start_days": null,
-            "rel_end_days": null
-        },
-        {
-            "id": 18,
-            "key": "team_data_no_deadline",
-            "kind": "time",
-            "condition_key": "team_data_no_deadline",
-            "help_screen": 2,
-            "title": null,
-            "body": "Es ist noch keine Frist f\u00fcr die Teamdaten gesetzt. Mit dem Speichern der Frist bekommen die Coaches eine Info-Mail, bis wann sie ihre Daten in JOIN eintragen sollen.",
-            "sort_order": 18,
-            "time_mode": "relative",
-            "abs_start": null,
-            "abs_end": null,
-            "rel_start_days": -42,
-            "rel_end_days": -7
         }
     ],
     "m_parameter": [
@@ -8212,7 +8221,7 @@
             "step": "5",
             "first_program": 3,
             "sequence": 145,
-            "ui_label": "Wechsel zur Preisverleihung",
+            "ui_label": "Wechsel vom Robot-Game zur Preisverleihung",
             "ui_description": "Zeit f\u00fcr den Umbau von Finalrunden zur Preisverleihung.\n\u00dcblicherweise werden die Robot-Game-Tische zur Seite gestellt. Die Teams der Finalrunden bringen ihr Material in den Vorbereitungsbereich und dann versammeln sich alle wieder vor der \"B\u00fchne\"."
         },
         {
@@ -9397,7 +9406,7 @@
             "step": "5",
             "first_program": 8,
             "sequence": 146,
-            "ui_label": "Wechsel zur Preisverleihung",
+            "ui_label": "Wechsel vom Spiel zur Preisverleihung",
             "ui_description": "Zeit f\u00fcr den Umbau von den Spielrunden zur Preisverleihung.\r \u00dcblicherweise werden die Spielfelder zur Seite gestellt. Die Teams bringen ihr Material in den Vorbereitungsbereich und dann versammeln sich alle wieder vor der \"B\u00fchne\"."
         },
         {
@@ -10955,6 +10964,11 @@
             "id": 3,
             "name": "BIOGLOW",
             "year": 2026
+        },
+        {
+            "id": 4,
+            "name": "SHIFT",
+            "year": 2027
         }
     ],
     "m_staffing_rule": [
@@ -15077,10 +15091,235 @@
             "id": 1305,
             "activity_type_detail": 93,
             "role": 34
+        },
+        {
+            "id": 1313,
+            "activity_type_detail": 94,
+            "role": 2
+        },
+        {
+            "id": 1314,
+            "activity_type_detail": 94,
+            "role": 3
+        },
+        {
+            "id": 1315,
+            "activity_type_detail": 94,
+            "role": 4
+        },
+        {
+            "id": 1316,
+            "activity_type_detail": 94,
+            "role": 5
+        },
+        {
+            "id": 1317,
+            "activity_type_detail": 94,
+            "role": 6
+        },
+        {
+            "id": 1318,
+            "activity_type_detail": 94,
+            "role": 8
+        },
+        {
+            "id": 1319,
+            "activity_type_detail": 94,
+            "role": 9
+        },
+        {
+            "id": 1320,
+            "activity_type_detail": 94,
+            "role": 10
+        },
+        {
+            "id": 1321,
+            "activity_type_detail": 94,
+            "role": 11
+        },
+        {
+            "id": 1322,
+            "activity_type_detail": 94,
+            "role": 12
+        },
+        {
+            "id": 1323,
+            "activity_type_detail": 94,
+            "role": 13
+        },
+        {
+            "id": 1324,
+            "activity_type_detail": 94,
+            "role": 14
+        },
+        {
+            "id": 1325,
+            "activity_type_detail": 94,
+            "role": 16
+        },
+        {
+            "id": 1326,
+            "activity_type_detail": 94,
+            "role": 21
+        },
+        {
+            "id": 1327,
+            "activity_type_detail": 94,
+            "role": 22
+        },
+        {
+            "id": 1328,
+            "activity_type_detail": 94,
+            "role": 23
+        },
+        {
+            "id": 1329,
+            "activity_type_detail": 94,
+            "role": 24
+        },
+        {
+            "id": 1330,
+            "activity_type_detail": 94,
+            "role": 25
+        },
+        {
+            "id": 1331,
+            "activity_type_detail": 94,
+            "role": 27
+        },
+        {
+            "id": 1332,
+            "activity_type_detail": 94,
+            "role": 28
+        },
+        {
+            "id": 1333,
+            "activity_type_detail": 94,
+            "role": 29
+        },
+        {
+            "id": 1334,
+            "activity_type_detail": 94,
+            "role": 30
+        },
+        {
+            "id": 1335,
+            "activity_type_detail": 94,
+            "role": 31
+        },
+        {
+            "id": 1336,
+            "activity_type_detail": 94,
+            "role": 32
+        },
+        {
+            "id": 1337,
+            "activity_type_detail": 94,
+            "role": 33
+        },
+        {
+            "id": 1338,
+            "activity_type_detail": 94,
+            "role": 34
+        },
+        {
+            "id": 1339,
+            "activity_type_detail": 95,
+            "role": 2
+        },
+        {
+            "id": 1340,
+            "activity_type_detail": 95,
+            "role": 3
+        },
+        {
+            "id": 1341,
+            "activity_type_detail": 95,
+            "role": 4
+        },
+        {
+            "id": 1342,
+            "activity_type_detail": 95,
+            "role": 5
+        },
+        {
+            "id": 1343,
+            "activity_type_detail": 95,
+            "role": 6
+        },
+        {
+            "id": 1344,
+            "activity_type_detail": 95,
+            "role": 11
+        },
+        {
+            "id": 1345,
+            "activity_type_detail": 95,
+            "role": 13
+        },
+        {
+            "id": 1346,
+            "activity_type_detail": 95,
+            "role": 14
+        },
+        {
+            "id": 1347,
+            "activity_type_detail": 95,
+            "role": 16
+        },
+        {
+            "id": 1348,
+            "activity_type_detail": 96,
+            "role": 2
+        },
+        {
+            "id": 1349,
+            "activity_type_detail": 96,
+            "role": 14
+        },
+        {
+            "id": 1350,
+            "activity_type_detail": 96,
+            "role": 21
+        },
+        {
+            "id": 1351,
+            "activity_type_detail": 96,
+            "role": 22
+        },
+        {
+            "id": 1352,
+            "activity_type_detail": 96,
+            "role": 23
+        },
+        {
+            "id": 1353,
+            "activity_type_detail": 96,
+            "role": 24
+        },
+        {
+            "id": 1354,
+            "activity_type_detail": 96,
+            "role": 25
+        },
+        {
+            "id": 1355,
+            "activity_type_detail": 96,
+            "role": 29
+        },
+        {
+            "id": 1356,
+            "activity_type_detail": 96,
+            "role": 30
+        },
+        {
+            "id": 1357,
+            "activity_type_detail": 96,
+            "role": 31
         }
     ],
     "_metadata": {
-        "exported_at": "2026-11-09T12:45:21.165110Z",
+        "exported_at": "2026-12-19T18:15:37.890776Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
