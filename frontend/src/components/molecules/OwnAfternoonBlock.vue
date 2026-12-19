@@ -25,10 +25,10 @@ const emit = defineEmits<{
 
 type MinutesField = 'buffer_before' | 'duration' | 'buffer_after'
 
-const minuteFields: {key: MinutesField; label: string; min: number}[] = [
-  {key: 'buffer_before', label: 'Pause davor', min: 0},
-  {key: 'duration', label: 'Dauer', min: SLOT_DURATION_MIN},
-  {key: 'buffer_after', label: 'Pause danach', min: 0},
+const minuteFields: {key: MinutesField; label: string; title: string; min: number}[] = [
+  {key: 'buffer_before', label: 'Davor', title: 'Pause davor in Minuten', min: 0},
+  {key: 'duration', label: 'Dauer', title: 'Dauer in Minuten', min: SLOT_DURATION_MIN},
+  {key: 'buffer_after', label: 'Danach', title: 'Pause danach in Minuten', min: 0},
 ]
 
 const title = computed(() => props.block.name?.trim() || 'Eigener Block')
@@ -76,10 +76,11 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
       </p>
 
       <div class="own-block__times">
-        <label v-for="field in minuteFields" :key="field.key" class="own-block__minutes">
+        <label v-for="field in minuteFields" :key="field.key" class="own-block__minutes" :title="field.title">
           <span>{{ field.label }}</span>
           <input
               :value="block[field.key]"
+              :aria-label="field.title"
               class="glass-input glass-input--sm liquid-surface-control"
               type="number"
               :min="field.min"
@@ -171,25 +172,29 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
 }
 
 .own-block__times {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.9rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 5rem)) auto;
+  align-items: end;
+  gap: 0.5rem;
 }
 
 .own-block__minutes {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
   font-size: 0.8rem;
   color: var(--color-text-muted);
 }
 
 .own-block__minutes .glass-input {
-  width: 4.5rem;
+  width: 100%;
+  min-width: 0;
+  /* Room for three digits next to the stepper in the narrow column. */
+  padding-inline: 0.5rem;
 }
 
 .own-block__program {
-  margin-left: auto;
+  justify-self: start;
 }
 </style>
