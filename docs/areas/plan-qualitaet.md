@@ -2,8 +2,8 @@
 
 Zugehörige Rolle: `.claude/agents/plan-qualitaet.md`. Diese Datei ist das Gedächtnis dieser Rolle.
 
-Zuletzt geprüft: 2026-12-16. Die Regeln unten sind mit PR #850 in `main` und auf Dev, **noch nicht auf
-`test`** (fünf Commits: 94ac8411, cfc90e65, 0ca4bff3, 3eb0cc8e, 28fa4dd1; in dieser Reihenfolge).
+Zuletzt geprüft: 2026-12-19. Die Regeln unten sind mit PR #850 und PR #865 (Q3, Q5, Future-Matchpläne)
+in `main`. PR #850 ist **noch nicht auf `test`** (fünf Commits: 94ac8411, cfc90e65, 0ca4bff3, 3eb0cc8e, 28fa4dd1; in dieser Reihenfolge).
 Von Thomas lokal geprüft: Future-Massentest. Noch nicht in der Oberfläche geprüft: Challenge,
 Einzelbewertung, Finale.
 
@@ -16,9 +16,9 @@ Alle Werte kommen immer aus dem echten Plan.
 |---|---|---|
 | Q1 | Wechselzeit eines Teams zwischen Aktivitäten | mindestens `c_duration_transfer` bzw. `f8_duration_transfer`. Robot-Check bzw. Allianz-Gespräch zählt mit dem folgenden Match als eins. Live Challenge zählt mit. |
 | Q2 | verschiedene Tische (Future: Felder) | min(Anzahl Tische, Wertungsrunden). Challenge höchstens 3, Future bis 4. Grün: alle Teams am Ziel. Gelb: darunter. Rot: ein Team nur an 1. |
-| Q3 | verschiedene Gegner | min(Wertungsrunden, Teams − 1), unabhängig von der Tischzahl. Freiwilligen-Team 0 zählt nicht (man weiß nicht, wer dort spielt); ein Match gegen 0 senkt das Ziel. |
+| Q3 | verschiedene Gegner | min(Wertungsrunden, Teams − 1), unabhängig von der Tischzahl. Freiwilligen-Team 0 zählt nicht als Gegner und senkt das Ziel **nicht**; ungerade Teamzahlen ab 5 werden so nie ganz grün (gewollt). Grün: alle Teams am Ziel. Gelb: alle übrigen haben mindestens 2 Gegner. Sonst rot. |
 | Q4 | Testrunde am selben Tisch wie Runde 1 | |
-| Q5 | Matches Pause zwischen eigenen Matches | Challenge Runden 0–3, Future alle Runden 0–n. |
+| Q5 | Matches Pause zwischen eigenen Matches | Standardabweichung aller einzelnen Pausen aller Teams, möglichst klein; der Mittelwert ist zweitrangig. Challenge Runden 0–3, Finale 1–3, Future alle. Farbe: Streuung / Matches pro Runde, grün bis 0,35, rot ab 0,50. |
 | Q6 | Spanne erste bis letzte Teamaktivität | Vormittagsblöcke. |
 
 Runden: Challenge-Juryrunden = ceil(Teams / Jurygruppen), Spielrunden immer 0 + 3.
@@ -26,6 +26,13 @@ Future: Juryrunden = Spielrunden = Runden im Matchplan (4–6).
 
 Massentest: gleiche Prüfungen und Status wie die Einzelbewertung. Juryrunden zur Auswahl:
 Challenge 3–6, Future 4–6.
+
+## Rangfolge der Ziele
+
+Der erste Unterschied entscheidet.
+
+- Future: Gegner (Q3) > Matten (Q2) > Testrunde (Q4) > Pausen (Q5).
+- Challenge: Tische (Q2) > Gegner (Q3) > Testrunde (Q4) > Pausen (Q5).
 
 ## Allianz-Gespräch (Future) und Robot-Check (Challenge)
 
@@ -59,15 +66,17 @@ Ein Future-Finale gibt es noch nicht, der Ablauf ist offen.
 | Thema | Backend | Frontend |
 |---|---|---|
 | Bewertung | `Services/QualityEvaluatorService.php` | |
-| Paarungen (Q2–Q4) | `Services/MatchPlanPairingQuality.php` (auch Matchplan-Editor) | |
+| Paarungen (Q2–Q4), Pausen (Q5: `pauses()`) | `Services/MatchPlanPairingQuality.php` (auch Matchplan-Editor) | |
+| Future-Matchpläne | `Services/MatchPlanRules.php` (Pflichtregeln), `MatchPlanOptimizer.php` (Suche), `Http/Controllers/Api/MatchPlanCatalogController.php` | `molecules/MatchPlansAdmin.vue`, `MatchPlanList.vue` |
 | Massentest | `Jobs/GenerateQPlans*.php`, `Jobs/ExecuteQPlanJob.php` | `molecules/Quality.vue`, `atoms/QRunConfigForm.vue`, `atoms/QPlanList.vue` |
 | Detailansicht | `Http/Controllers/Api/QualityController.php` | `atoms/QPlanDetails.vue` (Zeitplan-Reiter „Plan-Qualität“, Massentest, Saisonübersicht) |
 | Saisonübersicht | `Http/Controllers/Api/PlanQualityController.php` | `molecules/EventQualityTable.vue` |
 | Ampeln, Status | | `composables/useQualityMetrics.ts`, `useQualityEvaluationStatus.ts` |
 | Programm-Unterschiede | `Support/ChallengeShapedParamMap.php`, `Support/QualityTeamActivityGroups.php` | `utils/qualityRounds.ts`, `utils/tableFieldLabels.ts` |
 
-Matchpläne: Challenge rechnet `MatchPlanBuilder` im Generator, Future kopiert aus dem Katalog
-`m_match` (`MatchPlanCatalogLoader`). `m_supported_plan` legt fest, welche Kombinationen es gibt.
+Matchpläne: Challenge rechnet `MatchPlanBuilder` im Generator. Future wird im Adminbereich berechnet
+und liegt im Katalog `m_match`; jede Zeile in `m_supported_plan` hat einen eigenen Plan.
+`MatchPlanCatalogLoader` kopiert ihn, der Rückgriff auf Teams + 1 ist nur noch Sicherheitsnetz.
 
 Tests: `backend/tests/Unit/Quality*Test.php`, `MatchPlanPairingQualityTest.php` (SQLite im Speicher).
 
@@ -81,8 +90,10 @@ Tests: `backend/tests/Unit/Quality*Test.php`, `MatchPlanPairingQualityTest.php` 
 ## Offen
 
 - Prüfung von Challenge, Einzelbewertung und Finale in der Oberfläche.
-- Für Q5 und die Finale-Werte Q4 und Q6 fehlen automatische Tests. Der Fall „Massentest-Zeile
+- Für die Finale-Werte Q4 und Q6 fehlen automatische Tests (Q5: `MatchPlanPairingQualityTest`,
+  `QualityPauseSpreadTest`). Der Fall „Massentest-Zeile
   wird gelöscht“ wurde nicht nachgestellt, nur nach dem Code behoben.
-- Langfristziel: alle Matchpläne liegen fertig in der DB, der Adminbereich erzeugt sie mit
-  bestmöglicher Qualität.
+- Langfristziel „alle Matchpläne fertig in der DB, mit bestmöglicher Qualität“: für Future erreicht,
+  für Challenge offen.
+- Vergleichsbasis Future: Massentest-Läufe 462 („Vor Auto“) und 463 („Erste mal mit Auto“), Dev-DB.
 - Jira (Stand beim Lesen): FLOW-681, 688, 1496, 1406, 697.
