@@ -691,16 +691,18 @@ class ChallengeGenerator implements ChallengeShapedLead
 
 
     /** After RG3: results pause, then Core walks the Nachmittag list. */
-    public function beginAfternoon(): void
+    public function beginAfternoon(bool $skipResults = false): void
     {
         $this->rTime->set($this->cTime->current());
-        $this->rTime->addMinutes($this->pp('r_duration_results'));
+        if (! $skipResults) {
+            $this->rTime->addMinutes($this->pp('r_duration_results'));
+        }
     }
 
-    public function insertFinalRound(int $teamCount): void
+    public function insertFinalRound(int $teamCount, bool $skipResults = false): void
     {
         $this->robotGame->insertFinalRound($teamCount, true);
-        if ($teamCount !== 2) {
+        if ($teamCount !== 2 && ! $skipResults) {
             $this->rTime->addMinutes($this->pp('r_duration_results'));
         }
     }
@@ -724,9 +726,11 @@ class ChallengeGenerator implements ChallengeShapedLead
     }
 
     /** Ready-for-awards pause; ceremony clock follows robot game, then judging if later. */
-    public function endAfternoon(): void
+    public function endAfternoon(bool $skipReady = false): void
     {
-        $this->rTime->addMinutes($this->pp('c_ready_awards'));
+        if (! $skipReady) {
+            $this->rTime->addMinutes($this->pp('c_ready_awards'));
+        }
         $this->cTime->set($this->rTime->current());
 
         if ($this->jTime->current()->getTimestamp() > $this->cTime->current()->getTimestamp()) {

@@ -5,10 +5,13 @@ namespace App\Support;
 use App\Enums\FirstProgram;
 
 /**
- * Maps extra_block.first_program to m_activity_type_detail.code for free vs slot materialization.
+ * Maps extra_block.first_program to m_activity_type_detail.code for free, slot and afternoon blocks.
  */
 final class ExtraBlockActivityTypeCode
 {
+    /** Row of the planner's own block in the Nachmittag list, whatever program the block has. */
+    public const AFTERNOON_PLACEHOLDER = 'g_afternoon_block';
+
     /** @return list<string> */
     public static function allFreeCodes(): array
     {
@@ -39,6 +42,16 @@ final class ExtraBlockActivityTypeCode
             FirstProgram::FUTURE_8->value => 'f8_free_block',
             FirstProgram::JOINT->value => 'g_free_block',
             default => 'g_free_block',
+        };
+    }
+
+    /** Not a free code: lite generation deletes and rewrites those without rebuilding the stage. */
+    public static function forAfternoon(int $firstProgram): string
+    {
+        return match ($firstProgram) {
+            FirstProgram::CHALLENGE->value => 'c_afternoon_block',
+            FirstProgram::FUTURE_8->value => 'f8_afternoon_block',
+            default => self::AFTERNOON_PLACEHOLDER,
         };
     }
 

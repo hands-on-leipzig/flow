@@ -376,7 +376,7 @@ class Future8Generator implements ChallengeShapedLead
      * Shared-stage Nachmittag: judging block k with catalog game round k−1 (1:1 + transfer).
      * Morning already wrote judging blocks 1–4 (TR+RG1–3).
      */
-    public function emitSharedAfternoonGameRound(int $gameRound): void
+    public function emitSharedAfternoonGameRound(int $gameRound, bool $skipBreak = false): void
     {
         $block = $gameRound + 1;
         if ($this->sharedAfternoonJudgingEarliest === null) {
@@ -389,7 +389,7 @@ class Future8Generator implements ChallengeShapedLead
             $this->sharedAfternoonJudgingEarliest,
             $this->sharedAfternoonJudgingOffset
         );
-        $this->writeGameRound($gameRound, true);
+        $this->writeGameRound($gameRound, ! $skipBreak);
     }
 
     /** After shared-stage morning: next jury block waits for last written games + transfer, not end of judging 4. */
@@ -524,10 +524,12 @@ class Future8Generator implements ChallengeShapedLead
         }
     }
 
-    public function beginAfternoon(): void
+    public function beginAfternoon(bool $skipResults = false): void
     {
         $this->rTime->set($this->cTime->current());
-        $this->rTime->addMinutes($this->pp('f8_r_duration_results'));
+        if (! $skipResults) {
+            $this->rTime->addMinutes($this->pp('f8_r_duration_results'));
+        }
     }
 
     public function presentations(bool $skipReadyBefore = false, bool $skipReadyAfter = false): void
@@ -548,9 +550,11 @@ class Future8Generator implements ChallengeShapedLead
         }
     }
 
-    public function endAfternoon(): void
+    public function endAfternoon(bool $skipReady = false): void
     {
-        $this->rTime->addMinutes($this->pp('f8_ready_awards'));
+        if (! $skipReady) {
+            $this->rTime->addMinutes($this->pp('f8_ready_awards'));
+        }
         $this->cTime->set($this->rTime->current());
 
         if ($this->jTime->current()->getTimestamp() > $this->cTime->current()->getTimestamp()) {

@@ -5,8 +5,11 @@ namespace App\Services;
 use App\Core\MatchPlanCatalogLoader;
 use App\Enums\FirstProgram;
 use App\Models\AfternoonBlockOrder;
+use App\Models\ExtraBlock;
 use App\Models\Plan;
+use App\Support\ExtraBlockActivityTypeCode;
 use App\Support\PlanParameter;
+use App\Support\ProgramPresence;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -63,6 +66,11 @@ class AfternoonBlockOrderService
                 return $block;
             });
 
+        $ownBlock = $this->ownBlock($planId, $eventLevel);
+        if ($ownBlock !== null) {
+            $blocks->push($ownBlock);
+        }
+
         $maxRound = $this->futureCatalogMaxRound($planId);
 
         return $blocks->filter(function ($block) use ($maxRound) {
@@ -76,6 +84,44 @@ class AfternoonBlockOrderService
 
             return true;
         })->values();
+    }
+
+    /**
+     * List row of the planner's own block, carrying the program chosen on the block.
+     * Not at the finale, and not without a Challenge-shaped program (Explore alone has no Nachmittag).
+     */
+    private function ownBlock(int $planId, int $eventLevel): ?object
+    {
+        $hasAfternoon = array_intersect(
+            ProgramPresence::attachedProgramIdsForPlan($planId),
+            array_keys(ProgramPresence::CHALLENGE_SHAPED),
+        ) !== [];
+        if ($eventLevel === 3 || ! $hasAfternoon) {
+            return null;
+        }
+
+        $row = DB::table('m_activity_type_detail')
+            ->where('code', ExtraBlockActivityTypeCode::AFTERNOON_PLACEHOLDER)
+            ->first(['id', 'code', 'name', 'name_preview', 'afternoon_default']);
+        if ($row === null) {
+            return null;
+        }
+
+        $program = (int) ExtraBlock::query()
+            ->where('plan', $planId)
+            ->where('type', 'afternoon')
+            ->value('first_program');
+
+        $row->id = (int) $row->id;
+        $row->afternoon_chain = 0;
+        $row->afternoon_default = $row->afternoon_default !== null ? (int) $row->afternoon_default : null;
+        $row->afternoon_parameter = null;
+        $row->first_program = $program > 0 ? $program : null;
+        $row->program = $program > 0
+            ? DB::table('m_first_program')->where('id', $program)->value('name')
+            : null;
+
+        return $row;
     }
 
     /**

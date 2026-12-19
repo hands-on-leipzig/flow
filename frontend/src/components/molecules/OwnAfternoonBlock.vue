@@ -1,0 +1,195 @@
+<script setup lang="ts">
+import {computed} from 'vue'
+import CommitInput from '@/components/atoms/CommitInput.vue'
+import ExtraBlockProgramPicker from '@/components/atoms/ExtraBlockProgramPicker.vue'
+import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
+import IconDraggable from '@/components/icons/IconDraggable.vue'
+import type {OwnAfternoonBlock} from '@/types/extraBlock'
+import type {EventProgramRef} from '@/utils/eventPrograms'
+import {onDurationKeydown, SLOT_DURATION_MAX, SLOT_DURATION_MIN, SLOT_DURATION_STEP} from '@/utils/extraBlockDuration'
+
+const props = withDefaults(defineProps<{
+  block: OwnAfternoonBlock
+  programs: EventProgramRef[]
+  sortable?: boolean
+  /** Separate rooms: a joint block belongs to neither list. */
+  resting?: boolean
+}>(), {
+  sortable: true,
+  resting: false,
+})
+
+const emit = defineEmits<{
+  change: [patch: Partial<OwnAfternoonBlock>]
+}>()
+
+type MinutesField = 'buffer_before' | 'duration' | 'buffer_after'
+
+const minuteFields: {key: MinutesField; label: string; min: number}[] = [
+  {key: 'buffer_before', label: 'Pause davor', min: 0},
+  {key: 'duration', label: 'Dauer', min: SLOT_DURATION_MIN},
+  {key: 'buffer_after', label: 'Pause danach', min: 0},
+]
+
+const title = computed(() => props.block.name?.trim() || 'Eigener Block')
+
+function commitMinutes(field: MinutesField, min: number, el: HTMLInputElement) {
+  const steps = Math.round((Number(el.value) || 0) / SLOT_DURATION_STEP) * SLOT_DURATION_STEP
+  const value = Math.min(SLOT_DURATION_MAX, Math.max(min, steps))
+  el.value = String(value)
+  if (value !== props.block[field]) emit('change', {[field]: value})
+}
+
+function commitText(field: 'name' | 'description' | 'link', raw: string) {
+  const value = raw.trim() || null
+  if (value !== props.block[field]) emit('change', {[field]: value})
+}
+</script>
+
+<template>
+  <div class="own-block">
+    <div class="own-block__header">
+      <span v-if="sortable" class="drag-handle own-block__handle" aria-label="Reihenfolge ändern">
+        <IconDraggable/>
+      </span>
+      <CommitInput
+          v-if="block.active"
+          :model-value="block.name ?? ''"
+          type="text"
+          maxlength="255"
+          placeholder="Eigener Block"
+          aria-label="Titel"
+          input-class="glass-input glass-input--sm liquid-surface-control own-block__title"
+          @commit="commitText('name', $event)"
+      />
+      <span v-else class="own-block__label">{{ title }}</span>
+      <ToggleSwitch
+          :model-value="block.active"
+          :aria-label="`${title} ein- oder ausschalten`"
+          @update:model-value="emit('change', {active: $event})"
+      />
+    </div>
+
+    <template v-if="block.active">
+      <p v-if="resting" class="glass-alert-warning own-block__hint">
+        Bei getrennten Räumen gehört der Block zu einem Programm. Bitte Programm wählen, bis dahin steht er nicht im Plan.
+      </p>
+
+      <div class="own-block__times">
+        <label v-for="field in minuteFields" :key="field.key" class="own-block__minutes">
+          <span>{{ field.label }}</span>
+          <input
+              :value="block[field.key]"
+              class="glass-input glass-input--sm liquid-surface-control"
+              type="number"
+              :min="field.min"
+              :max="SLOT_DURATION_MAX"
+              :step="SLOT_DURATION_STEP"
+              inputmode="none"
+              @keydown="onDurationKeydown"
+              @paste.prevent
+              @change="commitMinutes(field.key, field.min, $event.target as HTMLInputElement)"
+          />
+        </label>
+        <ExtraBlockProgramPicker
+            class="own-block__program"
+            :model-value="block.first_program"
+            :programs="programs"
+            :public-time="block.public_time"
+            show-public-time
+            match-input-height
+            @update:model-value="emit('change', {first_program: $event})"
+            @update:public-time="emit('change', {public_time: $event})"
+        />
+      </div>
+
+      <CommitInput
+          :model-value="block.description ?? ''"
+          type="text"
+          placeholder="Beschreibung"
+          aria-label="Beschreibung"
+          input-class="glass-input glass-input--sm liquid-surface-control w-full min-w-0"
+          @commit="commitText('description', $event)"
+      />
+      <CommitInput
+          :model-value="block.link ?? ''"
+          type="url"
+          maxlength="255"
+          placeholder="https://example.com"
+          aria-label="Link"
+          input-class="glass-input glass-input--sm liquid-surface-control w-full min-w-0"
+          @commit="commitText('link', $event)"
+      />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.own-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.own-block__header {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.own-block__handle {
+  display: inline-flex;
+  color: var(--color-text-muted);
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.own-block__handle :deep(svg) {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.own-block__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  line-height: 1.3;
+}
+
+.own-block__header :deep(.own-block__title) {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.own-block__hint {
+  margin: 0;
+}
+
+.own-block__times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+
+.own-block__minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.own-block__minutes .glass-input {
+  width: 4.5rem;
+}
+
+.own-block__program {
+  margin-left: auto;
+}
+</style>

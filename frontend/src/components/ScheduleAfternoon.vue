@@ -3,10 +3,12 @@ import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import draggable from 'vuedraggable'
 import IconDraggable from '@/components/icons/IconDraggable.vue'
+import OwnAfternoonBlockCard from '@/components/molecules/OwnAfternoonBlock.vue'
 import ParameterField from '@/components/molecules/ParameterField.vue'
 import {useScheduleWorkspace} from '@/composables/useScheduleWorkspace'
 import type {Parameter} from '@/models/Parameter'
-import {programDisplayName} from '@/utils/eventPrograms'
+import type {OwnAfternoonBlock} from '@/types/extraBlock'
+import {programDisplayName, programId} from '@/utils/eventPrograms'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import ProgramSection from '@/components/atoms/ProgramSection.vue'
 
@@ -14,6 +16,9 @@ defineOptions({ name: 'ScheduleAfternoon' })
 
 const CHALLENGE_FP = 3
 const FUTURE_8_FP = 8
+const OWN_BLOCK_CODE = 'g_afternoon_block'
+/** Text changes show up without a new plan; these need one. */
+const OWN_BLOCK_PLAN_FIELDS = ['active', 'first_program', 'buffer_before', 'duration', 'buffer_after', 'public_time'] as const
 const MORNING_ROUNDS_ANCHOR = 'Testrunde und Runden 1 bis 3'
 
 type AfternoonBlock = {
@@ -36,10 +41,27 @@ const {
   handleParamUpdate,
   scheduleBlockTrigger,
   previewReload,
+  attachedPrograms,
 } = useScheduleWorkspace()
 const blocks = ref<AfternoonBlock[]>([])
 const lastSavedIds = ref<number[]>([])
 const loading = ref(false)
+const ownBlock = ref<OwnAfternoonBlock | null>(null)
+let ownBlockEdits = 0
+
+function isOwnBlock(block: AfternoonBlock): boolean {
+  return block.code === OWN_BLOCK_CODE
+}
+
+const ownBlockPrograms = computed(() =>
+  attachedPrograms.value.filter((p) => [CHALLENGE_FP, FUTURE_8_FP].includes(programId(p))),
+)
+
+/** Separate rooms: neither list holds a block without a program. */
+const restingOwnBlock = computed(() =>
+  splitLists.value
+    && blocks.value.some((b) => isOwnBlock(b) && ![CHALLENGE_FP, FUTURE_8_FP].includes(Number(b.first_program))),
+)
 
 function asBool(value: unknown): boolean {
   return value === 1 || value === true || value === '1'
@@ -54,7 +76,7 @@ const separateRooms = computed(() => {
 const splitLists = computed(() => {
   if (!separateRooms.value) return false
   const programs = new Set(
-      blocks.value.map((b) => Number(b.first_program)).filter((id) => id > 0)
+      blocks.value.filter((b) => !isOwnBlock(b)).map((b) => Number(b.first_program)).filter((id) => id > 0)
   )
   return programs.has(CHALLENGE_FP) && programs.has(FUTURE_8_FP)
 })
@@ -143,6 +165,7 @@ function embeddedParams(block: AfternoonBlock): Parameter[] {
 }
 
 function isOff(block: AfternoonBlock): boolean {
+  if (isOwnBlock(block)) return !ownBlock.value?.active
   const param = embeddedParam(block)
   if (!param) return false
   if (param.type === 'boolean') {
@@ -213,13 +236,20 @@ async function loadBlocks() {
   const planId = selectedPlanId.value
   if (!planId) {
     blocks.value = []
+    ownBlock.value = null
     lastSavedIds.value = []
     return
   }
   loading.value = true
+  const edits = ownBlockEdits
   try {
-    const response = await axios.get(`/plans/${planId}/afternoon/blocks`)
+    const [response, own] = await Promise.all([
+      axios.get(`/plans/${planId}/afternoon/blocks`),
+      axios.get(`/plans/${planId}/afternoon/own-block`),
+    ])
     blocks.value = response.data.blocks || []
+    // An edit made while loading is newer than this answer.
+    if (edits === ownBlockEdits) ownBlock.value = own.data.block
     lastSavedIds.value = orderedIdsForSave()
   } catch (error) {
     console.error('Failed to fetch afternoon blocks:', error)
@@ -248,6 +278,44 @@ async function saveOrder() {
   }
 }
 
+let ownBlockSave = Promise.resolve()
+
+function changeOwnBlock(patch: Partial<OwnAfternoonBlock>) {
+  const planId = selectedPlanId.value
+  if (!planId || !ownBlock.value) return
+  const next = {...ownBlock.value, ...patch}
+  ownBlock.value = next
+  ownBlockEdits += 1
+
+  // One after the other, so an older save can never land on top of a newer one.
+  ownBlockSave = ownBlockSave.then(async () => {
+    try {
+      await axios.put(`/plans/${planId}/afternoon/own-block`, next)
+    } catch (error) {
+      console.error('Failed to save own afternoon block:', error)
+      if (selectedPlanId.value === planId) await loadBlocks()
+      return
+    }
+    if (selectedPlanId.value !== planId) return
+
+    if (OWN_BLOCK_PLAN_FIELDS.some((field) => field in patch)) {
+      scheduleBlockTrigger('afternoon_own', JSON.stringify(OWN_BLOCK_PLAN_FIELDS.map((field) => next[field])))
+    } else {
+      previewReload.value += 1
+    }
+    if ('first_program' in patch) {
+      // The program decides which list the block is in.
+      const row = blocks.value.find(isOwnBlock)
+      const program = ownBlockPrograms.value.find((p) => programId(p) === next.first_program)
+      if (row) {
+        row.first_program = next.first_program || null
+        row.program = program?.name ?? null
+        lastSavedIds.value = orderedIdsForSave()
+      }
+    }
+  })
+}
+
 watch(selectedPlanId, loadBlocks, {immediate: true})
 
 watch(
@@ -259,7 +327,8 @@ watch(
   ],
   () => {
     if (selectedPlanId.value) {
-      loadBlocks()
+      // Not before a running save, or the old values would come back.
+      void ownBlockSave.then(loadBlocks)
     }
   },
 )
@@ -273,6 +342,20 @@ function paramValueByName(name: string): unknown {
   <div class="schedule-afternoon flex flex-col pb-2">
     <!-- Policy C: vertical stack of program tiles (same rhythm as Ablauf → Allgemein) -->
     <template v-if="splitLists">
+      <div
+          v-if="restingOwnBlock && ownBlock"
+          class="afternoon-block glass-card liquid-surface-inner"
+          :class="{ 'afternoon-block--off': !ownBlock.active }"
+      >
+        <OwnAfternoonBlockCard
+            :block="ownBlock"
+            :programs="ownBlockPrograms"
+            :sortable="false"
+            resting
+            @change="changeOwnBlock"
+        />
+      </div>
+
       <ProgramSection program="challenge" :short-name="challengeLabel">
         <div class="afternoon-tile flex flex-col">
           <section class="afternoon-anchor glass-stack-card glass-stack-card--dashed">
@@ -295,7 +378,13 @@ function paramValueByName(name: string): unknown {
                   class="afternoon-block glass-card liquid-surface-inner"
                   :class="{ 'afternoon-block--off': isOff(element) }"
               >
-                <div class="afternoon-block__header">
+                <OwnAfternoonBlockCard
+                    v-if="isOwnBlock(element) && ownBlock"
+                    :block="ownBlock"
+                    :programs="ownBlockPrograms"
+                    @change="changeOwnBlock"
+                />
+                <div v-else class="afternoon-block__header">
                   <span class="drag-handle" aria-label="Reihenfolge ändern">
                     <IconDraggable/>
                   </span>
@@ -345,7 +434,13 @@ function paramValueByName(name: string): unknown {
                   class="afternoon-block glass-card liquid-surface-inner"
                   :class="{ 'afternoon-block--off': isOff(element) }"
               >
-                <div class="afternoon-block__header">
+                <OwnAfternoonBlockCard
+                    v-if="isOwnBlock(element) && ownBlock"
+                    :block="ownBlock"
+                    :programs="ownBlockPrograms"
+                    @change="changeOwnBlock"
+                />
+                <div v-else class="afternoon-block__header">
                   <span class="drag-handle" aria-label="Reihenfolge ändern">
                     <IconDraggable/>
                   </span>
@@ -397,7 +492,13 @@ function paramValueByName(name: string): unknown {
               class="afternoon-block glass-card liquid-surface-inner"
               :class="{ 'afternoon-block--off': isOff(element) }"
           >
-            <div class="afternoon-block__header">
+            <OwnAfternoonBlockCard
+                v-if="isOwnBlock(element) && ownBlock"
+                :block="ownBlock"
+                :programs="ownBlockPrograms"
+                @change="changeOwnBlock"
+            />
+            <div v-else class="afternoon-block__header">
               <span class="drag-handle" aria-label="Reihenfolge ändern">
                 <IconDraggable/>
               </span>

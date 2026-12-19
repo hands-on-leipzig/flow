@@ -27,10 +27,14 @@ class ExtraBlock extends Model
         'active',
         'type',
         'public_time',
+        'buffer_before',
+        'buffer_after',
     ];
 
     protected $casts = [
         'duration' => 'integer',
+        'buffer_before' => 'integer',
+        'buffer_after' => 'integer',
         'start' => 'datetime',
         'end' => 'datetime',
         'active' => 'boolean',
