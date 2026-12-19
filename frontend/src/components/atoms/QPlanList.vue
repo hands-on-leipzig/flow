@@ -477,14 +477,14 @@ async function startRerun() {
 
           <!-- Q3: Teams -->
           <div class="flex items-center gap-1">
-            <span>{{ ampelfarbeQ3(qplan.q3_1_count, qplan.q3_2_count) }}</span>
+            <span>{{ ampelfarbeQ3(qplan.q3_ok_count, qplan.q3_2_count, qplan.c_teams) }}</span>
             <span class="text-xs">{{ formatDistribution(qplan.q3_1_count, qplan.q3_2_count, qplan.q3_3_count, qplan.q3_score_avg) }}</span>
           </div>
 
           <div class="flex items-center gap-2">
             <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Idle(qplan.q5_idle_avg, qplan.c_teams) }"></div>
             <span class="flex items-center gap-1">{{ qplan.q5_idle_avg != null ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
-            <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Stddev(qplan.q5_idle_stddev) }"></div>
+            <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Stddev(qplan.q5_idle_stddev, qplan.c_teams) }"></div>
             <span class="flex items-center gap-1">{{ qplan.q5_idle_stddev != null ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
           </div>
         </div>

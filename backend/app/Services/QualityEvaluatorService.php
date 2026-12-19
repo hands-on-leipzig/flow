@@ -892,18 +892,26 @@ class QualityEvaluatorService
         return $this->getParameterValueForPlan($qPlanId, $map->transfer());
     }
 
-    /** @return \Illuminate\Support\Collection<int, object> */
-    private function matchesForQPlan(int $qPlanId, array $rounds)
+    /** @return list<array<string, int>> match rows as MatchPlanPairingQuality expects them */
+    private function matchRowsForQPlan(int $qPlanId): array
     {
         $row = $this->qPlanRow($qPlanId);
 
         return DB::table('match')
             ->where('plan', $row->plan)
             ->where('first_program', $row->first_program)
-            ->whereIn('round', $rounds)
             ->orderBy('round')
             ->orderBy('match_no')
-            ->get();
+            ->get()
+            ->map(static fn ($m) => [
+                'round' => (int) $m->round,
+                'match_no' => (int) $m->match_no,
+                'table_1' => (int) $m->table_1,
+                'table_2' => (int) $m->table_2,
+                'table_1_team' => (int) $m->table_1_team,
+                'table_2_team' => (int) $m->table_2_team,
+            ])
+            ->all();
     }
 
     private function getParameterValueForPlan(int $qPlanId, string $name): int
@@ -1120,27 +1128,11 @@ class QualityEvaluatorService
      */
     private function pairingQualityForQPlan(int $qPlanId): array
     {
-        $row = $this->qPlanRow($qPlanId);
-        $teams = $this->teamsForQPlan($qPlanId);
-        $tables = $this->tablesForQPlan($qPlanId);
-
-        $matches = DB::table('match')
-            ->where('plan', $row->plan)
-            ->where('first_program', $row->first_program)
-            ->orderBy('round')
-            ->orderBy('match_no')
-            ->get()
-            ->map(static fn ($m) => [
-                'round' => (int) $m->round,
-                'match_no' => (int) $m->match_no,
-                'table_1' => (int) $m->table_1,
-                'table_2' => (int) $m->table_2,
-                'table_1_team' => (int) $m->table_1_team,
-                'table_2_team' => (int) $m->table_2_team,
-            ])
-            ->all();
-
-        return app(MatchPlanPairingQuality::class)->evaluate($matches, $teams, $tables);
+        return app(MatchPlanPairingQuality::class)->evaluate(
+            $this->matchRowsForQPlan($qPlanId),
+            $this->teamsForQPlan($qPlanId),
+            $this->tablesForQPlan($qPlanId),
+        );
     }
 
     /**
@@ -1284,67 +1276,32 @@ class QualityEvaluatorService
     }
 
     /**
-     * Evaluate Q5: Count idle matches between rounds.
+     * Evaluate Q5: pauses between own matches (rule: MatchPlanPairingQuality::pauses).
      */
     private function calculateQ5(int $qPlanId): void
     {
-        $rounds = $this->q5Rounds($qPlanId);
-        $matches = $this->matchesForQPlan($qPlanId, $rounds);
-        $gapCount = max(1, count($rounds) - 1);
-        $teams = QPlanTeam::where('q_plan', $qPlanId)->pluck('team');
-        $teamIdleCounts = [];
+        $pauses = app(MatchPlanPairingQuality::class)->pauses(
+            $this->matchRowsForQPlan($qPlanId),
+            $this->teamsForQPlan($qPlanId),
+            $this->q5Rounds($qPlanId),
+        );
 
-        foreach ($teams as $team) {
-            $idle = 0;
-            $played = 0;
-            $gaps = [];
-
-            foreach ($matches as $match) {
-                $isPlaying = ((int) $match->table_1_team === $team || (int) $match->table_2_team === $team);
-
-                if ($isPlaying) {
-                    if ($played > 0) {
-                        $gaps[] = $idle;
-                    }
-                    $played++;
-                    $idle = 0;
-                } else {
-                    $idle++;
-                }
-            }
-
-            $avgIdle = array_sum($gaps) / $gapCount;
-            $teamIdleCounts[] = $avgIdle;
-
-            // Only the first three gaps have columns; the average covers all of them.
+        foreach ($pauses['teams'] as $team => $entry) {
+            // Only the first three pauses have columns; average and spread cover all of them.
             QPlanTeam::where('q_plan', $qPlanId)
                 ->where('team', $team)
                 ->update([
-                    'q5_idle_0_1' => $gaps[0] ?? 0,
-                    'q5_idle_1_2' => $gaps[1] ?? 0,
-                    'q5_idle_2_3' => $gaps[2] ?? 0,
-                    'q5_idle_avg' => $avgIdle,
+                    'q5_idle_0_1' => $entry['gaps'][0] ?? 0,
+                    'q5_idle_1_2' => $entry['gaps'][1] ?? 0,
+                    'q5_idle_2_3' => $entry['gaps'][2] ?? 0,
+                    'q5_idle_avg' => $entry['avg'],
                 ]);
         }
 
-        $values = array_values($teamIdleCounts);
-        if ($values === []) {
-            QPlan::where('id', $qPlanId)->update([
-                'q5_idle_avg' => 0,
-                'q5_idle_stddev' => 0,
-            ]);
-
-            return;
-        }
-
-        $mean = array_sum($values) / count($values);
-        $variance = array_sum(array_map(fn ($v) => pow($v - $mean, 2), $values)) / count($values);
-        $stdDev = sqrt($variance);
-
         QPlan::where('id', $qPlanId)
             ->update([
-                'q5_idle_avg' => $mean,
-                'q5_idle_stddev' => $stdDev,
+                'q5_idle_avg' => $pauses['avg'],
+                'q5_idle_stddev' => $pauses['stddev'],
             ]);
     }
 
