@@ -28,6 +28,8 @@ final class GeneratorSchema
             }
         }
 
+        self::addOwnAfternoonRows();
+
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
         self::table('event_program', ['event', 'first_program']);
         self::table('plan', ['event', 'name', 'generator_status', 'last_change']);
@@ -78,6 +80,27 @@ final class GeneratorSchema
             ->get(['d.code', 'a.start', 'a.end', 'a.jury_lane', 'a.jury_team', 'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team'])
             ->map(fn ($row) => implode(' ', (array) $row))
             ->all();
+    }
+
+    /** The rows of the planner's own block, for as long as the export in the repo lacks them. */
+    private static function addOwnAfternoonRows(): void
+    {
+        foreach (['g', 'c', 'f8'] as $prefix) {
+            $code = "{$prefix}_afternoon_block";
+            if (DB::table('m_activity_type_detail')->where('code', $code)->exists()) {
+                continue;
+            }
+            $row = (array) DB::table('m_activity_type_detail')->where('code', "{$prefix}_free_block")->first();
+            unset($row['id']);
+            DB::table('m_activity_type_detail')->insert([
+                ...$row,
+                'code' => $code,
+                'name' => 'Eigener Block',
+                'presence' => 'punctual',
+                'afternoon_chain' => $prefix === 'g' ? 0 : null,
+                'afternoon_default' => $prefix === 'g' ? 10 : null,
+            ]);
+        }
     }
 
     /** @param  list<string>  $columns */
