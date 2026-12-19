@@ -11,12 +11,10 @@ import {onDurationKeydown, SLOT_DURATION_MAX, SLOT_DURATION_MIN, SLOT_DURATION_S
 const props = withDefaults(defineProps<{
   block: OwnAfternoonBlock
   programs: EventProgramRef[]
-  sortable?: boolean
-  /** Separate rooms: a joint block belongs to neither list. */
-  resting?: boolean
+  /** Separate rooms: the list the block is in already is its program. */
+  programFixed?: boolean
 }>(), {
-  sortable: true,
-  resting: false,
+  programFixed: false,
 })
 
 const emit = defineEmits<{
@@ -49,7 +47,7 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
 <template>
   <div class="own-block">
     <div class="own-block__header">
-      <span v-if="sortable" class="drag-handle own-block__handle" aria-label="Reihenfolge ändern">
+      <span class="drag-handle own-block__handle" aria-label="Reihenfolge ändern">
         <IconDraggable/>
       </span>
       <CommitInput
@@ -71,10 +69,6 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
     </div>
 
     <template v-if="block.active">
-      <p v-if="resting" class="glass-alert-warning own-block__hint">
-        Bei getrennten Räumen gehört der Block zu einem Programm. Bitte Programm wählen, bis dahin steht er nicht im Plan.
-      </p>
-
       <div class="own-block__times">
         <label v-for="field in minuteFields" :key="field.key" class="own-block__minutes" :title="field.title">
           <span>{{ field.label }}</span>
@@ -92,7 +86,19 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
               @change="commitMinutes(field.key, field.min, $event.target as HTMLInputElement)"
           />
         </label>
+        <label v-if="programFixed" class="own-block__minutes" title="wichtige Zeit">
+          <span>Wichtig</span>
+          <span class="own-block__check">
+            <input
+                type="checkbox"
+                aria-label="wichtige Zeit"
+                :checked="block.public_time"
+                @change="emit('change', {public_time: ($event.target as HTMLInputElement).checked})"
+            />
+          </span>
+        </label>
         <ExtraBlockProgramPicker
+            v-else
             class="own-block__program"
             :model-value="block.first_program"
             :programs="programs"
@@ -167,14 +173,10 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
   font-weight: 600;
 }
 
-.own-block__hint {
-  margin: 0;
-}
-
 .own-block__times {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 5rem)) auto;
-  align-items: end;
+  align-items: stretch;
   gap: 0.5rem;
 }
 
@@ -194,7 +196,16 @@ function commitText(field: 'name' | 'description' | 'link', raw: string) {
   padding-inline: 0.5rem;
 }
 
+/* As high as the number fields, so the checkbox sits on their middle line. */
+.own-block__check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
 .own-block__program {
   justify-self: start;
+  align-self: end;
 }
 </style>

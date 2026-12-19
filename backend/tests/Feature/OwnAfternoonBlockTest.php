@@ -31,6 +31,7 @@ class OwnAfternoonBlockTest extends TestCase
 
         GeneratorSchema::create();
         (require database_path('migrations/2026_12_19_120000_add_afternoon_block.php'))->up();
+        (require database_path('migrations/2026_12_19_130000_add_separate_rooms_to_extra_block.php'))->up();
     }
 
     /** @return array<string, array{list<int>, array<string, int>}> */
@@ -67,9 +68,9 @@ class OwnAfternoonBlockTest extends TestCase
         $ownCode = $separate ? 'c_afternoon_block' : 'g_afternoon_block';
 
         foreach ([[0, 0], [10, 15]] as [$before, $after]) {
-            $this->block($plan, ['first_program' => $program, 'buffer_before' => $before, 'duration' => 20, 'buffer_after' => $after]);
+            $this->block($plan, ['separate_rooms' => $separate, 'first_program' => $program, 'buffer_before' => $before, 'duration' => 20, 'buffer_after' => $after]);
             $ids = app(AfternoonBlockOrderService::class)->resolvedBlocks($plan)->pluck('id');
-            $own = $this->placeholderId();
+            $own = $this->rowId($ownCode);
             $others = $ids->reject(fn ($id) => $id === $own)->values()->all();
 
             for ($position = 0; $position <= count($others); $position++) {
@@ -109,13 +110,49 @@ class OwnAfternoonBlockTest extends TestCase
         $this->assertSame($own->end, $this->activity($plan, 'c_awards')->start);
     }
 
-    public function test_joint_block_rests_in_separate_rooms(): void
+    public function test_shared_block_rests_in_separate_rooms_whatever_its_program(): void
     {
         $plan = GeneratorSchema::plan(...self::setups()['both C']);
         $without = $this->generate($plan);
-        $this->block($plan, ['first_program' => self::JOINT]);
+
+        foreach ([self::JOINT, self::C, self::F8] as $program) {
+            $this->block($plan, ['first_program' => $program]);
+            $this->assertSame($without, $this->generate($plan));
+        }
+    }
+
+    public function test_separate_blocks_rest_on_the_shared_stage(): void
+    {
+        $plan = GeneratorSchema::plan(...self::setups()['both B']);
+        $without = $this->generate($plan);
+        $this->block($plan, ['separate_rooms' => true, 'first_program' => self::C]);
+        $this->block($plan, ['separate_rooms' => true, 'first_program' => self::F8]);
 
         $this->assertSame($without, $this->generate($plan));
+    }
+
+    public function test_separate_rooms_take_one_block_per_program_without_moving_the_other(): void
+    {
+        $plan = GeneratorSchema::plan(...self::setups()['both C']);
+        $codes = app(AfternoonBlockOrderService::class)->resolvedBlocks($plan)->pluck('first_program', 'code');
+        $this->assertSame(self::C, $codes['c_afternoon_block']);
+        $this->assertSame(self::F8, $codes['f8_afternoon_block']);
+        $this->assertArrayNotHasKey('g_afternoon_block', $codes);
+
+        $this->generate($plan);
+        $f8Stage = $this->stage($plan, self::F8)->map(fn ($row) => [$row->code, $row->start, $row->end]);
+
+        $this->block($plan, ['separate_rooms' => true, 'first_program' => self::C, 'duration' => 30]);
+        $this->generate($plan);
+        $this->assertEquals($f8Stage, $this->stage($plan, self::F8)->map(fn ($row) => [$row->code, $row->start, $row->end]));
+
+        $this->block($plan, ['separate_rooms' => true, 'first_program' => self::F8, 'duration' => 45]);
+        $this->generate($plan);
+        $challenge = $this->activity($plan, 'c_afternoon_block');
+        $future = $this->activity($plan, 'f8_afternoon_block');
+        $this->assertSame(30, $this->minutes($challenge->start, $challenge->end));
+        $this->assertSame(45, $this->minutes($future->start, $future->end));
+        $this->assertNotSame($challenge->extra_block, $future->extra_block);
     }
 
     public function test_block_of_a_program_that_is_off_stays_out(): void
@@ -146,27 +183,44 @@ class OwnAfternoonBlockTest extends TestCase
         $this->assertCount(0, $codes(GeneratorSchema::plan([FirstProgram::EXPLORE->value], [])));
     }
 
-    public function test_api_keeps_one_block_per_plan_and_allows_zero_pauses(): void
+    public function test_api_keeps_one_block_per_row_and_allows_zero_pauses(): void
     {
         $this->withoutMiddleware();
         $plan = GeneratorSchema::plan([self::C], []);
-        $url = "/api/plans/{$plan}/afternoon/own-block";
+        $url = "/api/plans/{$plan}/afternoon/own-blocks";
 
-        $this->getJson($url)->assertOk()->assertJsonPath('block.active', false)->assertJsonPath('block.buffer_before', 5);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('blocks.g_afternoon_block.active', false)
+            ->assertJsonPath('blocks.g_afternoon_block.buffer_before', 5)
+            ->assertJsonPath('blocks.f8_afternoon_block.first_program', self::F8);
 
         $data = [
             'active' => true, 'name' => 'Sponsoren', 'first_program' => self::JOINT,
             'buffer_before' => 0, 'duration' => 10, 'buffer_after' => 0, 'public_time' => true,
         ];
-        $this->putJson($url, $data)->assertOk();
-        $this->putJson($url, ['active' => false] + $data)->assertOk()
+        $shared = "{$url}/g_afternoon_block";
+        $this->putJson($shared, $data)->assertOk();
+        $this->putJson($shared, ['active' => false, 'first_program' => self::C] + $data)->assertOk()
             ->assertJsonPath('block.active', false)
             ->assertJsonPath('block.name', 'Sponsoren')
             ->assertJsonPath('block.buffer_after', 0);
-        $this->assertSame(1, ExtraBlock::where('plan', $plan)->where('type', 'afternoon')->count());
+        $this->assertSame(1, ExtraBlock::where('plan', $plan)->count());
 
-        $this->putJson($url, ['buffer_before' => -5] + $data)->assertUnprocessable();
-        $this->putJson($url, ['duration' => 0] + $data)->assertUnprocessable();
+        // Same program as the shared one, still a block of its own; the row decides the program.
+        foreach (['Challenge', 'Challenge neu'] as $name) {
+            $this->putJson("{$url}/c_afternoon_block", ['name' => $name, 'first_program' => self::F8] + $data)->assertOk()
+                ->assertJsonPath('block.first_program', self::C);
+        }
+        $this->putJson("{$url}/f8_afternoon_block", ['name' => 'Future'] + $data)->assertOk();
+        $this->assertSame(3, ExtraBlock::where('plan', $plan)->count());
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('blocks.g_afternoon_block.name', 'Sponsoren')
+            ->assertJsonPath('blocks.c_afternoon_block.name', 'Challenge neu')
+            ->assertJsonPath('blocks.f8_afternoon_block.name', 'Future');
+
+        $this->putJson($shared, ['buffer_before' => -5] + $data)->assertUnprocessable();
+        $this->putJson($shared, ['duration' => 0] + $data)->assertUnprocessable();
+        $this->putJson("{$url}/c_presentations", $data)->assertNotFound();
     }
 
     /** @return list<string> */
@@ -184,15 +238,19 @@ class OwnAfternoonBlockTest extends TestCase
     /** @param  array<string, mixed>  $data */
     private function block(int $plan, array $data): void
     {
-        ExtraBlock::updateOrCreate(['plan' => $plan, 'type' => 'afternoon'], $data + [
+        $key = ['plan' => $plan, 'type' => 'afternoon', 'separate_rooms' => $data['separate_rooms'] ?? false];
+        if ($key['separate_rooms']) {
+            $key['first_program'] = $data['first_program'];
+        }
+        ExtraBlock::updateOrCreate($key, $data + [
             'active' => true, 'first_program' => self::JOINT, 'name' => 'Sponsoren',
             'buffer_before' => 5, 'duration' => 5, 'buffer_after' => 5,
         ]);
     }
 
-    private function placeholderId(): int
+    private function rowId(string $code): int
     {
-        return (int) DB::table('m_activity_type_detail')->where('code', 'g_afternoon_block')->value('id');
+        return (int) DB::table('m_activity_type_detail')->where('code', $code)->value('id');
     }
 
     /** Stage groups from the last morning round on, robot checks included. */

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ExtraBlock;
 use App\Models\Plan;
 use App\Services\AfternoonBlockOrderService;
+use App\Support\ExtraBlockActivityTypeCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,19 +40,35 @@ class AfternoonController extends Controller
         return response()->json(['blocks' => $blocks->values()]);
     }
 
-    /** The plan's own Nachmittag block, or the defaults when none was saved yet. */
-    public function ownBlock(int $planId): JsonResponse
+    /**
+     * The plan's own Nachmittag blocks by list row code, defaults where none was saved yet.
+     * All of them, so switching between shared stage and separate rooms keeps the entries.
+     */
+    public function ownBlocks(int $planId): JsonResponse
     {
         Plan::findOrFail($planId);
 
-        $block = ExtraBlock::query()->where('plan', $planId)->where('type', 'afternoon')->first();
+        $saved = ExtraBlock::query()
+            ->where('plan', $planId)
+            ->where('type', 'afternoon')
+            ->get()
+            ->keyBy(fn (ExtraBlock $block) => $block->separate_rooms
+                ? ExtraBlockActivityTypeCode::forAfternoon((int) $block->first_program)
+                : ExtraBlockActivityTypeCode::AFTERNOON_SHARED);
 
-        return response()->json(['block' => $this->present($block)]);
+        $blocks = [];
+        foreach (ExtraBlockActivityTypeCode::allAfternoonCodes() as $code) {
+            $blocks[$code] = $this->present($saved->get($code), $code);
+        }
+
+        return response()->json(['blocks' => $blocks]);
     }
 
     /** Saves only. The client starts the full generation, as it does after a new order. */
-    public function updateOwnBlock(Request $request, int $planId): JsonResponse
+    public function updateOwnBlock(Request $request, int $planId, string $code): JsonResponse
     {
+        abort_unless(in_array($code, ExtraBlockActivityTypeCode::allAfternoonCodes(), true), 404);
+
         $data = $request->validate([
             'active' => 'required|boolean',
             'name' => 'nullable|string|max:255',
@@ -68,25 +85,35 @@ class AfternoonController extends Controller
             'public_time' => 'required|boolean',
         ]);
 
-        $block = DB::transaction(function () use ($planId, $data) {
-            // Plan row lock: there is at most one own block per plan.
+        $key = ['plan' => $planId, 'type' => 'afternoon', 'separate_rooms' => false];
+        $fixedProgram = ExtraBlockActivityTypeCode::AFTERNOON_SEPARATE[$code] ?? null;
+        if ($fixedProgram !== null) {
+            // With separate rooms the list row is the program.
+            $key['separate_rooms'] = true;
+            $key['first_program'] = $data['first_program'] = $fixedProgram;
+        }
+
+        $block = DB::transaction(function () use ($planId, $key, $data) {
+            // Plan row lock: there is at most one own block per list row.
             Plan::query()->lockForUpdate()->findOrFail($planId);
 
-            return ExtraBlock::updateOrCreate(['plan' => $planId, 'type' => 'afternoon'], $data);
+            return ExtraBlock::updateOrCreate($key, $data);
         });
 
-        return response()->json(['block' => $this->present($block)]);
+        return response()->json(['block' => $this->present($block, $code)]);
     }
 
     /** @return array<string, mixed> */
-    private function present(?ExtraBlock $block): array
+    private function present(?ExtraBlock $block, string $code): array
     {
         return [
             'active' => (bool) ($block->active ?? false),
             'name' => $block->name ?? null,
             'description' => $block->description ?? null,
             'link' => $block->link ?? null,
-            'first_program' => (int) ($block->first_program ?? FirstProgram::JOINT->value),
+            'first_program' => (int) ($block->first_program
+                ?? ExtraBlockActivityTypeCode::AFTERNOON_SEPARATE[$code]
+                ?? FirstProgram::JOINT->value),
             'buffer_before' => (int) ($block->buffer_before ?? 5),
             'duration' => (int) ($block->duration ?? 5),
             'buffer_after' => (int) ($block->buffer_after ?? 5),

@@ -9,8 +9,14 @@ use App\Enums\FirstProgram;
  */
 final class ExtraBlockActivityTypeCode
 {
-    /** Row of the planner's own block in the Nachmittag list, whatever program the block has. */
-    public const AFTERNOON_PLACEHOLDER = 'g_afternoon_block';
+    /** List row of the planner's own block on the shared stage, whatever program the block has. */
+    public const AFTERNOON_SHARED = 'g_afternoon_block';
+
+    /** List rows with separate rooms: one own block per program. */
+    public const AFTERNOON_SEPARATE = [
+        'c_afternoon_block' => FirstProgram::CHALLENGE->value,
+        'f8_afternoon_block' => FirstProgram::FUTURE_8->value,
+    ];
 
     /** @return list<string> */
     public static function allFreeCodes(): array
@@ -51,8 +57,14 @@ final class ExtraBlockActivityTypeCode
         return match ($firstProgram) {
             FirstProgram::CHALLENGE->value => 'c_afternoon_block',
             FirstProgram::FUTURE_8->value => 'f8_afternoon_block',
-            default => self::AFTERNOON_PLACEHOLDER,
+            default => self::AFTERNOON_SHARED,
         };
+    }
+
+    /** @return list<string> */
+    public static function allAfternoonCodes(): array
+    {
+        return [self::AFTERNOON_SHARED, ...array_keys(self::AFTERNOON_SEPARATE)];
     }
 
     public static function forSlot(int $firstProgram): string

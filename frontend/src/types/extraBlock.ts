@@ -24,7 +24,7 @@ export type SlotExtraBlock = ExtraBlockBase & {
   duration: number
 }
 
-/** The one block per plan inside the Nachmittag list; its pauses replace the generator's. */
+/** Own block inside the Nachmittag list; its pauses replace the generator's. */
 export type OwnAfternoonBlock = {
   active: boolean
   name: string | null

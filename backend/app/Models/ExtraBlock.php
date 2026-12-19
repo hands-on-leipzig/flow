@@ -29,6 +29,7 @@ class ExtraBlock extends Model
         'public_time',
         'buffer_before',
         'buffer_after',
+        'separate_rooms',
     ];
 
     protected $casts = [
@@ -39,6 +40,7 @@ class ExtraBlock extends Model
         'end' => 'datetime',
         'active' => 'boolean',
         'public_time' => 'boolean',
+        'separate_rooms' => 'boolean',
     ];
 
     public function plan()

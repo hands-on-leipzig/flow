@@ -33,8 +33,12 @@ class PlanGeneratorCore
 
     private TimeCursor $eTime;
 
-    /** The planner's own Nachmittag block when it is switched on. */
-    private ?ExtraBlock $afternoonBlock = null;
+    /**
+     * The planner's own Nachmittag blocks that are switched on, by list row code.
+     *
+     * @var array<string, ExtraBlock>
+     */
+    private array $ownAfternoonBlocks = [];
 
     use UsesPlanParameter;
 
@@ -490,11 +494,7 @@ class PlanGeneratorCore
         ]);
 
         try {
-            $this->afternoonBlock = ExtraBlock::query()
-                ->where('plan', (int) $this->pp('g_plan'))
-                ->where('type', 'afternoon')
-                ->where('active', true)
-                ->first();
+            $this->loadOwnAfternoonBlocks();
 
             if ($this->isPolicyC()) {
                 $this->afternoonPolicyC();
@@ -577,10 +577,27 @@ class PlanGeneratorCore
         }
     }
 
+    /** One block on the shared stage, or one per program with separate rooms. The others rest. */
+    private function loadOwnAfternoonBlocks(): void
+    {
+        $separate = $this->isPolicyC();
+
+        $this->ownAfternoonBlocks = ExtraBlock::query()
+            ->where('plan', (int) $this->pp('g_plan'))
+            ->where('type', 'afternoon')
+            ->where('separate_rooms', $separate)
+            ->where('active', true)
+            ->get()
+            ->keyBy(fn (ExtraBlock $block) => $separate
+                ? ExtraBlockActivityTypeCode::forAfternoon((int) $block->first_program)
+                : ExtraBlockActivityTypeCode::AFTERNOON_SHARED)
+            ->all();
+    }
+
     /** The planner's own block replaces the generator pause on both of its sides. */
     private static function bringsOwnPauses(?string $code): bool
     {
-        return $code === ExtraBlockActivityTypeCode::AFTERNOON_PLACEHOLDER;
+        return in_array($code, ExtraBlockActivityTypeCode::allAfternoonCodes(), true);
     }
 
     /** Adjacent C and F8 research on the shared stage: no ready-pause between them. */
@@ -606,15 +623,16 @@ class PlanGeneratorCore
             'r_final_2' => $this->challenge?->insertFinalRound(2, $skipPauseAfter),
             'f8_round_4' => $this->emitFutureCatalogAfternoonRound(4, $skipPauseAfter),
             'f8_round_5' => $this->emitFutureCatalogAfternoonRound(5, $skipPauseAfter),
-            ExtraBlockActivityTypeCode::AFTERNOON_PLACEHOLDER => $this->emitOwnAfternoonBlock(),
+            ExtraBlockActivityTypeCode::AFTERNOON_SHARED,
+            'c_afternoon_block',
+            'f8_afternoon_block' => $this->emitOwnAfternoonBlock($this->ownAfternoonBlocks[$block->code]),
             default => null,
         };
     }
 
     /** Pause before, block, pause after. All three come from the block itself. */
-    private function emitOwnAfternoonBlock(): void
+    private function emitOwnAfternoonBlock(ExtraBlock $block): void
     {
-        $block = $this->afternoonBlock;
         $program = (int) ($block->first_program ?? FirstProgram::JOINT->value);
         $generator = match ($program) {
             FirstProgram::CHALLENGE->value => $this->challenge,
@@ -766,8 +784,8 @@ class PlanGeneratorCore
             return $this->isSharedStageAB();
         }
 
-        if ($code === ExtraBlockActivityTypeCode::AFTERNOON_PLACEHOLDER) {
-            return $this->ownAfternoonBlockIsOn();
+        if (self::bringsOwnPauses($code)) {
+            return $this->ownAfternoonBlockIsOn($this->ownAfternoonBlocks[$code] ?? null);
         }
 
         if ($block->afternoon_parameter === null) {
@@ -784,13 +802,13 @@ class PlanGeneratorCore
     }
 
     /** A block of a program that does not run today stays out of the plan. */
-    private function ownAfternoonBlockIsOn(): bool
+    private function ownAfternoonBlockIsOn(?ExtraBlock $block): bool
     {
-        if ($this->afternoonBlock === null) {
+        if ($block === null) {
             return false;
         }
 
-        return match ((int) ($this->afternoonBlock->first_program ?? FirstProgram::JOINT->value)) {
+        return match ((int) ($block->first_program ?? FirstProgram::JOINT->value)) {
             FirstProgram::JOINT->value => true,
             FirstProgram::CHALLENGE->value => $this->challenge !== null,
             FirstProgram::FUTURE_8->value => $this->future !== null,
