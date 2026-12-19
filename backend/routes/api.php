@@ -562,6 +562,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::put('/', [MatchPlanCatalogController::class, 'save']);
         Route::delete('/', [MatchPlanCatalogController::class, 'destroy']);
         Route::post('/quality', [MatchPlanCatalogController::class, 'quality']);
+        Route::post('/propose', [MatchPlanCatalogController::class, 'propose']);
     });
 
     Route::get('/seasons', function () {

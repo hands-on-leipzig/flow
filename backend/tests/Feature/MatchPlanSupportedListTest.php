@@ -26,6 +26,7 @@ class MatchPlanSupportedListTest extends TestCase
         Schema::create('m_first_program', function (Blueprint $table) {
             $table->id();
             $table->string('name');
+            $table->unsignedInteger('max_match_rounds')->nullable();
         });
         Schema::create('m_supported_plan', function (Blueprint $table) {
             $table->id();
@@ -40,7 +41,10 @@ class MatchPlanSupportedListTest extends TestCase
             }
         });
 
-        DB::table('m_first_program')->insert([['id' => 3, 'name' => 'CHALLENGE'], ['id' => 8, 'name' => 'FUTURE_8']]);
+        DB::table('m_first_program')->insert([
+            ['id' => 3, 'name' => 'CHALLENGE', 'max_match_rounds' => 3],
+            ['id' => 8, 'name' => 'FUTURE_8', 'max_match_rounds' => 5],
+        ]);
         DB::table('m_supported_plan')->insert([
             ['first_program' => 8, 'teams' => 4, 'lanes' => 1, 'tables' => 2],
             ['first_program' => 8, 'teams' => 3, 'lanes' => 1, 'tables' => 2],
@@ -99,11 +103,42 @@ class MatchPlanSupportedListTest extends TestCase
             ];
         }
 
-        $this->postJson('/api/admin/match-plans/quality', ['teams' => 4, 'tables' => 2, 'matches' => $matches])
+        $this->postJson('/api/admin/match-plans/quality', ['teams' => 4, 'lanes' => 1, 'tables' => 2, 'matches' => $matches])
             ->assertOk()
             ->assertJsonPath('pauses.teams.1.gaps', [2])
             ->assertJsonPath('pauses.teams.3.gaps', [0])
-            ->assertJsonPath('pauses.stddev', 1);
+            ->assertJsonPath('pauses.stddev', 1)
+            ->assertJsonPath('violations.0', '2 Runden inklusive Testrunde statt 4.');
+    }
+
+    public function test_proposal_is_calculated_but_not_stored(): void
+    {
+        $this->actingAsUser(admin: true);
+        DB::table('m_supported_plan')->insert(['first_program' => 8, 'teams' => 2, 'lanes' => 1, 'tables' => 2]);
+        $before = DB::table('m_match')->count();
+
+        $this->postJson('/api/admin/match-plans/propose', $this->combination(teams: 2))
+            ->assertOk()
+            ->assertJsonCount(4, 'matches')
+            ->assertJsonPath('violations', [])
+            ->assertJsonPath('better', true) // no stored plan yet
+            ->assertJsonPath('quality.q3_ok_count', 2);
+
+        $this->assertSame($before, DB::table('m_match')->count());
+    }
+
+    public function test_proposal_only_for_supported_combinations_that_fit_the_rules(): void
+    {
+        $this->actingAsUser(admin: true);
+        $this->postJson('/api/admin/match-plans/propose', $this->combination(teams: 6))->assertStatus(422);
+        $this->postJson('/api/admin/match-plans/propose', ['first_program' => 3] + $this->combination(teams: 4))->assertStatus(422);
+
+        DB::table('m_supported_plan')->insert(['first_program' => 8, 'teams' => 7, 'lanes' => 1, 'tables' => 2]);
+        $problem = 'Braucht 7 Runden inklusive Testrunde, erlaubt sind 6.';
+        $this->postJson('/api/admin/match-plans/propose', $this->combination(teams: 7))
+            ->assertStatus(422)
+            ->assertJsonPath('error', $problem);
+        $this->getJson('/api/admin/match-plans/supported?first_program=8')->assertJsonPath('plans.2.problem', $problem);
     }
 
     public function test_requires_admin(): void
@@ -111,6 +146,13 @@ class MatchPlanSupportedListTest extends TestCase
         $this->actingAsUser(admin: false);
 
         $this->getJson('/api/admin/match-plans/supported?first_program=8')->assertForbidden();
+        $this->postJson('/api/admin/match-plans/propose', $this->combination(teams: 4))->assertForbidden();
+    }
+
+    /** @return array<string, int> */
+    private function combination(int $teams): array
+    {
+        return ['first_program' => 8, 'teams' => $teams, 'lanes' => 1, 'tables' => 2];
     }
 
     private function actingAsUser(bool $admin): void

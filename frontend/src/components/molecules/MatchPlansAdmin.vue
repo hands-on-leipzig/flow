@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
+import MatchPlanList from '@/components/molecules/MatchPlanList.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useQualityMetrics} from '@/composables/useQualityMetrics'
 import {FIRST_PROGRAM_FUTURE_8, tableFieldPlural} from '@/utils/tableFieldLabels'
@@ -13,7 +14,7 @@ defineOptions({name: 'MatchPlansAdmin'})
 /** Programs offered in the filter; Challenge does not read its plans from m_match yet. */
 const FILTER_PROGRAM_IDS = [FIRST_PROGRAM_FUTURE_8]
 
-const {ampelfarbeQ1Q4, ampelfarbeQ2, ampelfarbeQ3, farbeQ5Stddev} = useQualityMetrics()
+const {farbeQ5Stddev} = useQualityMetrics()
 
 const programs = ref([])
 /** Rows of m_supported_plan for the filtered program, with the quality of their stored plan. */
@@ -33,6 +34,16 @@ const dirty = ref(false)
 const comment = ref('')
 const saveCommentDraft = ref('')
 const showSaveCommentModal = ref(false)
+/** Judging windows of the selected combination, from MatchPlanRules in the backend. */
+const juryWindows = ref(null)
+/** Calculated, unsaved plans by "teams-lanes-tables". */
+const proposals = ref({})
+/** The editor shows a proposal nobody has edited yet; it is not lost when switching rows. */
+const proposalOpen = ref(false)
+const proposing = ref(false)
+/** {current, total} while all plans are being calculated. */
+const progress = ref(null)
+let cancelCalculation = null
 
 const selectedProgram = computed(() =>
   programs.value.find((p) => p.id === firstProgram.value) ?? null,
@@ -74,20 +85,29 @@ const canAddRound = computed(() => {
 
 const canRemoveRound = computed(() => scoringRounds.value.length > 1)
 
-const existsInDb = computed(() =>
-  supportedPlans.value.some((row) => isSelected(row) && row.quality !== null),
-)
-
 const selectablePrograms = computed(() =>
   programs.value.filter((program) => FILTER_PROGRAM_IDS.includes(Number(program.id))),
 )
 
-function isSelected(row) {
-  return planSelected.value
-    && row.teams === teams.value
-    && row.lanes === lanes.value
-    && row.tables === tables.value
+function planKey(row) {
+  return `${row.teams}-${row.lanes}-${row.tables}`
 }
+
+const selectedKey = computed(() =>
+  planSelected.value ? `${teams.value}-${lanes.value}-${tables.value}` : null,
+)
+
+const selectedRow = computed(() =>
+  supportedPlans.value.find((row) => planKey(row) === selectedKey.value) ?? null,
+)
+
+const existsInDb = computed(() => Boolean(selectedRow.value?.quality))
+
+/** Teams in the last judging round if it is not full and has its own window, else 0. */
+const partialJuryTeams = computed(() => {
+  const rest = lanes.value ? teams.value % lanes.value : 0
+  return rest === juryWindows.value?.last ? 0 : rest
+})
 
 function emptyMatch(round, matchNo, pair = [1, 2]) {
   return {
@@ -154,45 +174,17 @@ function duplicateTeamsInRound(round) {
   return dups
 }
 
-/** Judging block 1 = TR (match round 0); each block judges `lanes` teams in order. */
-const juryTeamsByBlock = computed(() => {
-  const laneCount = Math.max(1, Number(lanes.value) || 1)
-  const teamCount = Math.max(0, Number(teams.value) || 0)
-  const blocks = teamCount > 0 ? Math.ceil(teamCount / laneCount) : 0
-  /** @type {Map<number, Set<number>>} */
-  const map = new Map()
-  for (let block = 1; block <= blocks; block++) {
-    const set = new Set()
-    const start = (block - 1) * laneCount + 1
-    const end = Math.min(block * laneCount, teamCount)
-    for (let t = start; t <= end; t++) set.add(t)
-    map.set(block, set)
-  }
-  return map
-})
-
 function teamClass(round, matchNo, team) {
   const n = Number(team)
   if (!Number.isFinite(n) || n <= 0) return ''
   const classes = []
   if (duplicateTeamsInRound(round).has(n)) classes.push('team-num--dup')
 
+  const window = juryWindows.value?.rounds[round]
   const no = Number(matchNo)
-  const roundMatches = matchesForRound(round)
-  const lastNo = roundMatches.length
-    ? Math.max(...roundMatches.map((m) => Number(m.match_no)))
-    : 0
-  const laneCount = Math.max(1, Number(lanes.value) || 1)
-  const yellowCount = laneCount >= 3 ? 2 : 1
-  const blueCount = laneCount === 1 ? 1 : 2
-  const block = Number(round) + 1
-
-  const inLastMatches = lastNo > 0 && no > lastNo - yellowCount && no <= lastNo
-  const inFirstMatches = no >= 1 && no <= blueCount
-
-  if (inLastMatches && juryTeamsByBlock.value.get(block)?.has(n)) {
+  if (window?.now.includes(n) && no >= window.now_from) {
     classes.push('team-num--jury-now')
-  } else if (inFirstMatches && juryTeamsByBlock.value.get(block + 1)?.has(n)) {
+  } else if (window?.next.includes(n) && no <= window.next_to) {
     classes.push('team-num--jury-next')
   }
   return classes.join(' ')
@@ -212,6 +204,8 @@ async function onProgramSelect(event) {
   planSelected.value = false
   dirty.value = false
   supportedPlans.value = []
+  proposals.value = {}
+  proposalOpen.value = false
   try {
     await loadSupportedPlans()
   } catch (e) {
@@ -395,7 +389,8 @@ async function loadSupportedPlans() {
   supportedPlans.value = data.plans ?? []
 }
 
-async function selectPlan(row) {
+/** Open the stored plan of a row, or its proposal. */
+async function openPlan(row, proposal = null) {
   if (loading.value || !confirmDiscard()) return
   loading.value = true
   try {
@@ -410,9 +405,11 @@ async function selectPlan(row) {
     teams.value = row.teams
     lanes.value = row.lanes
     tables.value = row.tables
-    comment.value = data.comment ?? ''
-    matches.value = data.exists
-      ? data.matches.map((m) => ({
+    juryWindows.value = data.jury_windows
+    comment.value = proposal ? proposalComment() : (data.comment ?? '')
+    const rows = proposal?.matches ?? (data.exists ? data.matches : null)
+    matches.value = rows
+      ? rows.map((m) => ({
           round: Number(m.round),
           match_no: Number(m.match_no),
           table_1: Number(m.table_1),
@@ -422,6 +419,7 @@ async function selectPlan(row) {
         }))
       : buildEmptyPlan()
     planSelected.value = true
+    proposalOpen.value = proposal !== null
     dirty.value = false
     quality.value = null
     void refreshQuality()
@@ -429,6 +427,106 @@ async function selectPlan(row) {
     showGlassToast(e?.response?.data?.error || 'Laden fehlgeschlagen', 'error')
   } finally {
     loading.value = false
+  }
+}
+
+function proposalComment() {
+  return `Automatisch erzeugt, ${new Date().toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'})}`
+}
+
+function keyParams(row) {
+  return {first_program: firstProgram.value, teams: row.teams, lanes: row.lanes, tables: row.tables}
+}
+
+async function fetchProposal(row, signal) {
+  const {data} = await axios.post('/admin/match-plans/propose', keyParams(row), {signal})
+  proposals.value = {...proposals.value, [planKey(row)]: data}
+  return data
+}
+
+function dropProposal(key) {
+  const rest = {...proposals.value}
+  delete rest[key]
+  proposals.value = rest
+}
+
+async function proposeSelected() {
+  const row = selectedRow.value
+  if (!row || !confirmDiscard()) return
+  dirty.value = false
+  proposing.value = true
+  try {
+    const proposal = await fetchProposal(row)
+    // The user may have moved on to another row; the proposal stays in the list.
+    if (selectedKey.value !== planKey(row)) return
+    await openPlan(row, proposal)
+    showGlassToast(
+      proposal.better ? 'Vorschlag geladen, noch nicht gespeichert' : 'Vorschlag geladen, aber nicht besser als der gespeicherte Plan',
+      proposal.better ? 'success' : 'info',
+    )
+  } catch (e) {
+    showGlassToast(e?.response?.data?.error || 'Vorschlag konnte nicht berechnet werden', 'error')
+  } finally {
+    proposing.value = false
+  }
+}
+
+async function calculateAll() {
+  const rows = supportedPlans.value.filter((row) => !row.problem)
+  const controller = new AbortController()
+  cancelCalculation = () => controller.abort()
+  try {
+    for (const [index, row] of rows.entries()) {
+      progress.value = {current: index + 1, total: rows.length}
+      await fetchProposal(row, controller.signal)
+    }
+    showGlassToast(`${rows.length} Vorschläge berechnet, noch nicht gespeichert`, 'success')
+  } catch (e) {
+    if (!axios.isCancel(e)) {
+      showGlassToast(e?.response?.data?.error || 'Berechnung abgebrochen', 'error')
+    }
+  } finally {
+    progress.value = null
+    cancelCalculation = null
+  }
+}
+
+async function adoptBetter() {
+  const rows = supportedPlans.value.filter((row) => proposals.value[planKey(row)]?.better)
+  const replaced = rows.filter((row) => row.quality).length
+  if (!confirmDiscard()) return
+  const ok = window.confirm(
+    `${rows.length} Vorschläge in der DB speichern? Davon überschreiben ${replaced} einen vorhandenen Plan.`,
+  )
+  if (!ok) return
+  saving.value = true
+  let saved = 0
+  try {
+    for (const row of rows) {
+      const key = planKey(row)
+      await axios.put('/admin/match-plans', {
+        ...keyParams(row),
+        comment: proposalComment(),
+        matches: proposals.value[key].matches,
+      })
+      dropProposal(key)
+      saved++
+    }
+    showGlassToast(`${saved} Vorschläge gespeichert`, 'success')
+  } catch (e) {
+    showGlassToast(
+      `${saved} von ${rows.length} gespeichert. ${e?.response?.data?.error || 'Speichern fehlgeschlagen'}`,
+      'error',
+    )
+  } finally {
+    saving.value = false
+  }
+  try {
+    await loadSupportedPlans()
+    dirty.value = false
+    if (selectedRow.value) await openPlan(selectedRow.value)
+  } catch {
+    showGlassToast('Liste konnte nicht geladen werden', 'error')
   }
 }
 
@@ -462,6 +560,8 @@ async function confirmSaveComment() {
     })
     comment.value = data.comment ?? comment.value
     dirty.value = false
+    proposalOpen.value = false
+    dropProposal(selectedKey.value)
     await loadSupportedPlans()
     showGlassToast(`Gespeichert (${data.matches?.length ?? 0} Zeilen)`, 'success')
   } catch (e) {
@@ -487,6 +587,8 @@ async function deleteFromDb() {
       },
     })
     comment.value = ''
+    dropProposal(selectedKey.value)
+    proposalOpen.value = false
     await loadSupportedPlans()
     showGlassToast('Plan gelöscht', 'success')
   } catch (e) {
@@ -501,6 +603,7 @@ async function refreshQuality() {
     try {
       const {data} = await axios.post('/admin/match-plans/quality', {
         teams: teams.value,
+        lanes: lanes.value,
         tables: tables.value,
         matches: matches.value,
       })
@@ -532,60 +635,23 @@ onMounted(async () => {
 <template>
   <div class="match-plans-admin">
     <!-- Left: supported combinations -->
-    <aside class="match-plans-list glass-card liquid-surface-inner !p-3">
-      <select
-        class="glass-input w-full !text-sm"
-        aria-label="Programm"
-        :value="firstProgram"
-        @change="onProgramSelect"
-      >
-        <option v-for="p in selectablePrograms" :key="p.id" :value="p.id">
-          {{ p.display_name || p.name }}
-        </option>
-      </select>
-
-      <table class="table-auto w-full text-sm border-collapse mt-3">
-        <thead class="text-[var(--color-text-muted)]">
-          <tr>
-            <th class="px-1 py-1 text-right">Teams</th>
-            <th class="px-1 py-1 text-right">Lanes</th>
-            <th class="px-1 py-1 text-right">{{ tablesWord }}</th>
-            <th class="px-1 py-1 text-left" title="Q4: Teams mit gleicher Matte in Testrunde und Runde 1">TR</th>
-            <th class="px-1 py-1 text-left" :title="`Q2: Teams am Ziel bei verschiedenen ${tablesWord}`">Ta</th>
-            <th class="px-1 py-1 text-left" title="Q3: Teams am Ziel bei verschiedenen Gegnern">Te</th>
-            <th class="px-1 py-1 text-left" title="Q5: Streuung aller Pausen, in Matches">Pausen</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in supportedPlans"
-            :key="`${row.teams}-${row.lanes}-${row.tables}`"
-            class="match-plans-list__row"
-            :class="{'match-plans-list__row--selected': isSelected(row)}"
-            tabindex="0"
-            :aria-selected="isSelected(row)"
-            @click="selectPlan(row)"
-            @keydown.enter="selectPlan(row)"
-          >
-            <td class="px-1 py-1 text-right">{{ row.teams }}</td>
-            <td class="px-1 py-1 text-right">{{ row.lanes }}</td>
-            <td class="px-1 py-1 text-right">{{ row.tables }}</td>
-            <template v-if="row.quality">
-              <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ1Q4(row.quality.q4_ok_count, row.teams) }} {{ row.quality.q4_ok_count }}</td>
-              <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ2(row.quality.q2_ok_count, row.quality.q2_1_count, row.teams) }} {{ row.quality.q2_ok_count }}</td>
-              <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ3(row.quality.q3_ok_count, row.quality.q3_2_count, row.teams) }} {{ row.quality.q3_ok_count }}</td>
-              <td class="px-1 py-1 whitespace-nowrap">
-                <span class="match-plans-list__color" :style="{backgroundColor: farbeQ5Stddev(row.quality.q5_idle_stddev, row.teams)}" />
-                {{ row.quality.q5_idle_stddev.toFixed(2) }}
-              </td>
-            </template>
-            <template v-else>
-              <td v-for="n in 4" :key="n" class="px-1 py-1 text-[var(--color-text-subtle)]">–</td>
-            </template>
-          </tr>
-        </tbody>
-      </table>
-    </aside>
+    <MatchPlanList
+      :programs="selectablePrograms"
+      :first-program="firstProgram"
+      :tables-word="tablesWord"
+      :plans="supportedPlans"
+      :proposals="proposals"
+      :selected-key="selectedKey"
+      :proposal-open="proposalOpen"
+      :progress="progress"
+      :busy="proposing || saving"
+      @change-program="onProgramSelect"
+      @select="openPlan($event)"
+      @select-proposal="openPlan($event, proposals[planKey($event)])"
+      @calculate-all="calculateAll"
+      @cancel="cancelCalculation?.()"
+      @adopt-better="adoptBetter"
+    />
 
     <div v-if="!planSelected" class="text-sm text-[var(--color-text-muted)]">
       Links eine Zeile anklicken, um den Matchplan zu laden.
@@ -600,6 +666,15 @@ onMounted(async () => {
           {{ teams }} Teams · {{ lanes }} {{ lanes === 1 ? 'Lane' : 'Lanes' }} · {{ tables }} {{ tablesWord }}
         </div>
         <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="glass-btn-secondary !px-3 !py-1.5 !text-sm"
+            :disabled="proposing || saving || progress !== null || Boolean(selectedRow?.problem)"
+            :title="selectedRow?.problem || 'Berechnet einen Plan, etwa 10 Sekunden. Gespeichert wird nichts.'"
+            @click="proposeSelected"
+          >
+            {{ proposing ? 'Berechne…' : 'Vorschlag erzeugen' }}
+          </button>
           <button type="button" class="glass-btn-accent !px-3 !py-1.5 !text-sm" :disabled="saving" @click="saveToDb">
             In DB speichern
           </button>
@@ -611,6 +686,7 @@ onMounted(async () => {
       <p v-if="!existsInDb" class="text-sm text-amber-700">
         Für diese Kombination gibt es noch keinen eigenen Plan.
       </p>
+      <p v-if="proposalOpen" class="text-sm font-semibold">Vorschlag, noch nicht gespeichert</p>
       <p v-if="dirty" class="text-sm text-[var(--color-text-muted)]">Ungespeicherte Änderungen</p>
       <div v-if="comment" class="text-sm">
         <span class="font-semibold text-[var(--color-text-muted)]">Kommentar:</span>
@@ -639,36 +715,19 @@ onMounted(async () => {
         </div>
       </div>
       <div class="match-jury-legend text-sm">
-        <template v-if="Number(lanes) === 1">
-          <div class="match-jury-legend__row">
-            <span class="match-jury-swatch match-jury-swatch--now" aria-hidden="true"></span>
-            <span>Das Team bei der Jury in <strong>dieser</strong> Runde, ist im <strong>letzten Match</strong> der Runde</span>
-          </div>
-          <div class="match-jury-legend__row">
-            <span class="match-jury-swatch match-jury-swatch--next" aria-hidden="true"></span>
-            <span>Das Team, bei der Jury in der <strong>nächsten</strong> Runde, ist im <strong>ersten Match</strong> der Runde</span>
-          </div>
-        </template>
-        <template v-else-if="Number(lanes) === 2">
-          <div class="match-jury-legend__row">
-            <span class="match-jury-swatch match-jury-swatch--now" aria-hidden="true"></span>
-            <span>Teams bei der Jury in <strong>dieser</strong> Runde, sind im <strong>letzten Match</strong> der Runde</span>
-          </div>
-          <div class="match-jury-legend__row">
-            <span class="match-jury-swatch match-jury-swatch--next" aria-hidden="true"></span>
-            <span>Teams, bei der Jury in der <strong>nächsten</strong> Runde, sind in den <strong>ersten zwei Matches</strong> der Runde</span>
-          </div>
-        </template>
-        <template v-else>
-          <div class="match-jury-legend__row">
-            <span class="match-jury-swatch match-jury-swatch--now" aria-hidden="true"></span>
-            <span>Teams bei der Jury in <strong>dieser</strong> Runde, sind in den <strong>letzten zwei Matches</strong> der Runde</span>
-          </div>
-          <div class="match-jury-legend__row">
-            <span class="match-jury-swatch match-jury-swatch--next" aria-hidden="true"></span>
-            <span>Teams, bei der Jury in der <strong>nächsten</strong> Runde, sind in den <strong>ersten zwei Matches</strong> der Runde</span>
-          </div>
-        </template>
+        <div class="match-jury-legend__row">
+          <span class="match-jury-swatch match-jury-swatch--now" aria-hidden="true"></span>
+          <span>
+            Bei der Jury in <strong>dieser</strong> Runde: spielt {{ juryWindows?.last === 1 ? 'im letzten Match' : `in den letzten ${juryWindows?.last} Matches` }}
+            <template v-if="partialJuryTeams">
+              (letzte Juryrunde mit {{ partialJuryTeams }} {{ partialJuryTeams === 1 ? 'Team: letztes Match' : `Teams: letzte ${partialJuryTeams} Matches` }})
+            </template>
+          </span>
+        </div>
+        <div class="match-jury-legend__row">
+          <span class="match-jury-swatch match-jury-swatch--next" aria-hidden="true"></span>
+          <span>Bei der Jury in der <strong>nächsten</strong> Runde: spielt {{ juryWindows?.first === 1 ? 'im ersten Match' : `in den ersten ${juryWindows?.first} Matches` }}</span>
+        </div>
       </div>
 
       <div class="flex flex-row gap-4 overflow-x-auto pb-2">
@@ -788,9 +847,16 @@ onMounted(async () => {
         <div class="font-semibold text-[var(--color-text-muted)]">Planqualität</div>
         <div v-if="quality?.pauses" title="Pausen in Matches zwischen zwei eigenen Matches, inklusive Testrunde">
           Pausen: Streuung
-          <span class="match-plans-list__color" :style="{backgroundColor: farbeQ5Stddev(quality.pauses.stddev, teams)}" />
+          <span class="pause-color" :style="{backgroundColor: farbeQ5Stddev(quality.pauses.stddev, teams)}" />
           {{ quality.pauses.stddev.toFixed(2) }} · Mittelwert {{ quality.pauses.avg.toFixed(2) }}
         </div>
+      </div>
+
+      <div v-if="quality?.violations?.length" class="text-sm text-amber-700">
+        <div class="font-semibold">⚠️ Verletzte Regeln</div>
+        <ul class="list-disc pl-5">
+          <li v-for="text in quality.violations" :key="text">{{ text }}</li>
+        </ul>
       </div>
 
       <div
@@ -931,21 +997,7 @@ onMounted(async () => {
   align-items: start;
 }
 
-.match-plans-list__row {
-  border-top: 1px solid var(--color-border);
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-
-.match-plans-list__row:hover {
-  background: var(--color-bg-hover);
-}
-
-.match-plans-list__row--selected {
-  background: color-mix(in srgb, var(--color-accent, #3b82f6) 18%, transparent);
-}
-
-.match-plans-list__color {
+.pause-color {
   display: inline-block;
   width: 0.75rem;
   height: 0.75rem;
