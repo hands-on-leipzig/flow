@@ -46,6 +46,7 @@ Do not merge the two generator classes until Challenge is locked and F8+ alone i
 ## Shipped — do not redo
 
 - Extra-block insert-point content gone; pauses stay `addMinutes`.
+- Nachmittag pauses (FLOW-1649): `AfternoonPauses` alone decides the pause per transition; the larger candidate wins, nothing is added up. Activities move the clock by their own duration only. Judging and Explore may still push a start later.
 - Own Nachmittag block (FLOW-1346): one `extra_block` of type `afternoon` on the shared stage, or one per program with separate rooms (`separate_rooms`; the unused ones rest), placed by the Nachmittag list, not by insert points. Its before/after pauses replace the generator pauses next to it. No expert parameters, not at the finale.
 - Open program combinations via `ProgramPresence` (not hard-coded E+C).
 - Phase 1 structural cleanup: ceremony recipes in Core; per-program clocks; named pieces in `main()`; match list vs write to `rTime`; Explore called as a sequence (`setMode` gone).

@@ -515,20 +515,17 @@ class PlanGeneratorCore
                 $toEmit[] = ['index' => $index, 'block' => $block];
             }
 
-            $codes = array_map(fn (array $item) => (string) $item['block']->code, $toEmit);
-            $this->beginAfternoonForPrograms(self::bringsOwnPauses($codes[0] ?? null));
+            $pauses = new AfternoonPauses($this->params);
+            $previous = $this->lastMorningRoundCode($this->lead);
+            $this->beginAfternoonForPrograms();
 
-            foreach ($toEmit as $i => $item) {
-                $code = $codes[$i];
-                $prevCode = $codes[$i - 1] ?? null;
-                $nextCode = $codes[$i + 1] ?? null;
+            foreach ($toEmit as $item) {
+                $code = (string) $item['block']->code;
+                $this->lead->rTime()->addMinutes($pauses->between($previous, $code));
+                $previous = $code;
 
                 $this->syncSharedAfternoonClock();
-                $this->emitAfternoonBlock(
-                    $item['block'],
-                    self::researchPresentationsAreAdjacent($prevCode, $code) || self::bringsOwnPauses($prevCode),
-                    self::researchPresentationsAreAdjacent($code, $nextCode) || self::bringsOwnPauses($nextCode),
-                );
+                $this->emitAfternoonBlock($item['block']);
                 if ($item['index'] === $lastFutureCatalogRoundIndex) {
                     $this->insertFutureDeliberationsAfterLastCatalogRound();
                 }
@@ -536,7 +533,7 @@ class PlanGeneratorCore
                 $this->syncSharedAfternoonClock();
             }
 
-            $this->endAfternoonForPrograms(self::bringsOwnPauses($codes[count($codes) - 1] ?? null));
+            $this->endAfternoonForPrograms($pauses->beforeAwards($previous));
         } catch (\Throwable $e) {
             Log::error('PlanGeneratorCore: Error in afternoon', [
                 'error' => $e->getMessage(),
@@ -554,6 +551,7 @@ class PlanGeneratorCore
     {
         $blocks = app(AfternoonBlockOrderService::class)
             ->resolvedBlocks((int) $this->pp('g_plan'));
+        $pauses = new AfternoonPauses($this->params);
 
         foreach ([
             FirstProgram::CHALLENGE->value => $this->challenge,
@@ -563,18 +561,23 @@ class PlanGeneratorCore
                 ->filter(fn ($block) => (int) ($block->first_program ?? 0) === $programId
                     && $this->afternoonBlockShouldEmit($block))
                 ->values();
-            $codes = $toEmit->map(fn ($block) => (string) $block->code)->all();
 
-            $generator->beginAfternoon(self::bringsOwnPauses($codes[0] ?? null));
-            foreach ($toEmit as $i => $block) {
-                $this->emitAfternoonBlock(
-                    $block,
-                    self::bringsOwnPauses($codes[$i - 1] ?? null),
-                    self::bringsOwnPauses($codes[$i + 1] ?? null),
-                );
+            $previous = $this->lastMorningRoundCode($generator);
+            $generator->beginAfternoon();
+            foreach ($toEmit as $block) {
+                $code = (string) $block->code;
+                $generator->rTime()->addMinutes($pauses->between($previous, $code));
+                $previous = $code;
+                $this->emitAfternoonBlock($block);
             }
-            $generator->endAfternoon(self::bringsOwnPauses($codes[count($codes) - 1] ?? null));
+            $generator->endAfternoon($pauses->beforeAwards($previous));
         }
+    }
+
+    /** What the stage comes from when the Nachmittag starts: games of this program. */
+    private function lastMorningRoundCode(ChallengeShapedLead $generator): string
+    {
+        return $generator === $this->future ? 'f8_round_3' : 'r_round_3';
     }
 
     /** One block on the shared stage, or one per program with separate rooms. The others rest. */
@@ -594,35 +597,17 @@ class PlanGeneratorCore
             ->all();
     }
 
-    /** The planner's own block replaces the generator pause on both of its sides. */
-    private static function bringsOwnPauses(?string $code): bool
-    {
-        return in_array($code, ExtraBlockActivityTypeCode::allAfternoonCodes(), true);
-    }
-
-    /** Adjacent C and F8 research on the shared stage: no ready-pause between them. */
-    public static function researchPresentationsAreAdjacent(?string $leftCode, ?string $rightCode): bool
-    {
-        $research = ['c_presentations', 'f8_presentations'];
-
-        return $leftCode !== null
-            && $rightCode !== null
-            && $leftCode !== $rightCode
-            && in_array($leftCode, $research, true)
-            && in_array($rightCode, $research, true);
-    }
-
-    private function emitAfternoonBlock(object $block, bool $skipPauseBefore = false, bool $skipPauseAfter = false): void
+    private function emitAfternoonBlock(object $block): void
     {
         match ((string) $block->code) {
-            'c_presentations' => $this->challenge?->presentations($skipPauseBefore, $skipPauseAfter),
-            'f8_presentations' => $this->future?->presentations($skipPauseBefore, $skipPauseAfter),
-            'r_final_16' => $this->challenge?->insertFinalRound(16, $skipPauseAfter),
-            'r_final_8' => $this->challenge?->insertFinalRound(8, $skipPauseAfter),
-            'r_final_4' => $this->challenge?->insertFinalRound(4, $skipPauseAfter),
-            'r_final_2' => $this->challenge?->insertFinalRound(2, $skipPauseAfter),
-            'f8_round_4' => $this->emitFutureCatalogAfternoonRound(4, $skipPauseAfter),
-            'f8_round_5' => $this->emitFutureCatalogAfternoonRound(5, $skipPauseAfter),
+            'c_presentations' => $this->challenge?->presentations(),
+            'f8_presentations' => $this->future?->presentations(),
+            'r_final_16' => $this->challenge?->insertFinalRound(16),
+            'r_final_8' => $this->challenge?->insertFinalRound(8),
+            'r_final_4' => $this->challenge?->insertFinalRound(4),
+            'r_final_2' => $this->challenge?->insertFinalRound(2),
+            'f8_round_4' => $this->emitFutureCatalogAfternoonRound(4),
+            'f8_round_5' => $this->emitFutureCatalogAfternoonRound(5),
             ExtraBlockActivityTypeCode::AFTERNOON_SHARED,
             'c_afternoon_block',
             'f8_afternoon_block' => $this->emitOwnAfternoonBlock($this->ownAfternoonBlocks[$block->code]),
@@ -651,17 +636,17 @@ class PlanGeneratorCore
         $rTime->addMinutes((int) $block->duration + (int) $block->buffer_after);
     }
 
-    private function beginAfternoonForPrograms(bool $skipResults): void
+    private function beginAfternoonForPrograms(): void
     {
         if ($this->challenge !== null && $this->future !== null) {
             $this->syncSharedCeremonyClock();
 
             $start = $this->challenge->cTime()->current();
-            $this->challenge->beginAfternoon($skipResults);
+            $this->challenge->beginAfternoon();
             $chEnd = $this->challenge->rTime()->current();
 
             $this->future->cTime()->set($start);
-            $this->future->beginAfternoon($skipResults);
+            $this->future->beginAfternoon();
             $f8End = $this->future->rTime()->current();
 
             $end = $chEnd > $f8End ? $chEnd : $f8End;
@@ -671,20 +656,20 @@ class PlanGeneratorCore
             return;
         }
 
-        $this->lead->beginAfternoon($skipResults);
+        $this->lead->beginAfternoon();
     }
 
-    private function endAfternoonForPrograms(bool $skipReady): void
+    private function endAfternoonForPrograms(int $pause): void
     {
         if ($this->challenge !== null && $this->future !== null) {
             $this->syncSharedAfternoonClock();
             $start = $this->challenge->rTime()->current();
 
-            $this->challenge->endAfternoon($skipReady);
+            $this->challenge->endAfternoon($pause);
             $chC = $this->challenge->cTime()->current();
 
             $this->future->rTime()->set($start);
-            $this->future->endAfternoon($skipReady);
+            $this->future->endAfternoon($pause);
             $f8C = $this->future->cTime()->current();
 
             $later = $chC > $f8C ? $chC : $f8C;
@@ -696,7 +681,7 @@ class PlanGeneratorCore
             return;
         }
 
-        $this->lead->endAfternoon($skipReady);
+        $this->lead->endAfternoon($pause);
     }
 
     /** Shared stage clock for Nachmittag blocks (both programs' rTime). */
@@ -729,13 +714,13 @@ class PlanGeneratorCore
         $this->future->cTime()->set($later);
     }
 
-    private function emitFutureCatalogAfternoonRound(int $gameRound, bool $skipBreak): void
+    private function emitFutureCatalogAfternoonRound(int $gameRound): void
     {
         if (! $this->isSharedStageAB() || $this->future === null) {
             return;
         }
 
-        $this->future->emitSharedAfternoonGameRound($gameRound, $skipBreak);
+        $this->future->emitSharedAfternoonGameRound($gameRound);
     }
 
     /**
@@ -784,7 +769,7 @@ class PlanGeneratorCore
             return $this->isSharedStageAB();
         }
 
-        if (self::bringsOwnPauses($code)) {
+        if (in_array($code, ExtraBlockActivityTypeCode::allAfternoonCodes(), true)) {
             return $this->ownAfternoonBlockIsOn($this->ownAfternoonBlocks[$code] ?? null);
         }
 
