@@ -87,6 +87,9 @@ class ExtraBlockController extends Controller
             if ($existing && $existing->type === 'slot') {
                 abort(422, 'Slot blocks must be updated via PUT /plans/{plan}/extra-blocks/slot/{id}');
             }
+            if ($existing && $existing->type === 'afternoon') {
+                abort(422, 'The afternoon block must be updated via PUT /plans/{plan}/afternoon/own-block');
+            }
         }
 
         $validated['plan'] = $planId;
@@ -155,6 +158,10 @@ class ExtraBlockController extends Controller
     {
         $block = ExtraBlock::findOrFail($id);
         $planId = $block->plan;
+
+        if ($block->type === 'afternoon') {
+            abort(422, 'The afternoon block is switched off, not deleted');
+        }
 
         $this->extraBlockCleanup->beforeDelete($block);
         $block->delete();

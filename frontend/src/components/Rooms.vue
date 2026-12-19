@@ -1,5 +1,5 @@
 <script setup>
-import {ref, onMounted, computed, nextTick, watch} from 'vue'
+import {ref, onMounted, onUnmounted, computed, nextTick, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {usePlanCacheStore} from '@/stores/planCache'
@@ -7,6 +7,7 @@ import draggable from 'vuedraggable'
 import PageTabs from '@hands-on/glass/page-tabs'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import {eventPrograms, programDisplayName, programMatchesSlug, programSlug, programNameForId} from '@/utils/eventPrograms'
+import {subscribePlanPreviewReload} from '@/utils/planPreviewSync'
 import {getProgramTheme} from '@/utils/programTheme'
 import LoaderFlow from "@/components/atoms/LoaderFlow.vue";
 import IconDangerButton from "@/components/atoms/IconDangerButton.vue";
@@ -88,12 +89,10 @@ const getPeopleCount = (team) => {
 
 // --- Loading state ---
 const loading = ref(true)
+const loadedPlanId = ref(null)
 
-// --- Lifecycle ---
-onMounted(async () => {
-  loading.value = true
-  if (!eventStore.selectedEvent) await eventStore.fetchSelectedEvent()
-
+/** Rooms, activities and teams with their assignments. False when the event has no plan. */
+const loadRoomData = async () => {
   // Räume laden
   const {data: roomsData} = await axios.get(`/events/${eventId.value}/rooms`)
   rooms.value = Array.isArray(roomsData) ? roomsData : (roomsData?.rooms ?? [])
@@ -104,9 +103,9 @@ onMounted(async () => {
     if (import.meta.env.DEV) {
       console.debug('Kein Plan für Event gefunden')
     }
-    loading.value = false
-    return
+    return false
   }
+  loadedPlanId.value = planData.id
 
   // --- Aktivitäten (room-types) laden ---
   const {data: roomTypeGroups} = await axios.get(`/room-types/${planData.id}`)
@@ -281,32 +280,64 @@ onMounted(async () => {
   //   teams: Object.keys(result).filter(k => k.startsWith('team-')).length
   // })
 
-  const fetchPeopleData = async () => {
-    const promises = []
-    for (const program of eventPrograms(event.value)) {
-      if (!program.draht_id) continue
-      promises.push(
-          axios.get(`/draht/people/${program.draht_id}`)
-              .then(res => {
-                if (res.data) {
-                  const {total_players, total_coaches, ...teamsData} = res.data
-                  Object.assign(peopleData.value, teamsData)
-                }
-              })
-              .catch(err => {
-                if (import.meta.env.DEV) {
-                  console.error('Failed to fetch people data', err)
-                }
-              })
-      )
-    }
-    await Promise.all(promises)
+  return true
+}
+
+const fetchPeopleData = async () => {
+  const promises = []
+  for (const program of eventPrograms(event.value)) {
+    if (!program.draht_id) continue
+    promises.push(
+        axios.get(`/draht/people/${program.draht_id}`)
+            .then(res => {
+              if (res.data) {
+                const {total_players, total_coaches, ...teamsData} = res.data
+                Object.assign(peopleData.value, teamsData)
+              }
+            })
+            .catch(err => {
+              if (import.meta.env.DEV) {
+                console.error('Failed to fetch people data', err)
+              }
+            })
+    )
   }
+  await Promise.all(promises)
+}
 
-  await fetchPeopleData()
-
+// --- Lifecycle ---
+onMounted(async () => {
+  loading.value = true
+  if (!eventStore.selectedEvent) await eventStore.fetchSelectedEvent()
+  if (await loadRoomData()) await fetchPeopleData()
   loading.value = false
 })
+
+// keep-alive: a generator run changes which activities and extra blocks need a room.
+// One run can send the signal more than once, so signals during a reload share the next one.
+let reloading = false
+let reloadAgain = false
+
+const reloadAfterGeneration = async () => {
+  if (reloading) {
+    reloadAgain = true
+    return
+  }
+  reloading = true
+  try {
+    do {
+      reloadAgain = false
+      await loadRoomData()
+    } while (reloadAgain)
+  } catch (err) {
+    if (import.meta.env.DEV) console.error('Räume nach Generierung nicht neu geladen:', err)
+  } finally {
+    reloading = false
+  }
+}
+
+const stopPlanReload = subscribePlanPreviewReload(() => loadedPlanId.value, reloadAfterGeneration)
+onUnmounted(stopPlanReload)
 
 // --- Raum bearbeiten ---
 const updateRoom = async (room) => {

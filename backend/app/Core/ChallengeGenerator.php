@@ -690,27 +690,19 @@ class ChallengeGenerator implements ChallengeShapedLead
     }
 
 
-    /** After RG3: results pause, then Core walks the Nachmittag list. */
+    /** The stage starts from the ceremony clock; then Core walks the Nachmittag list. */
     public function beginAfternoon(): void
     {
         $this->rTime->set($this->cTime->current());
-        $this->rTime->addMinutes($this->pp('r_duration_results'));
     }
 
     public function insertFinalRound(int $teamCount): void
     {
-        $this->robotGame->insertFinalRound($teamCount, true);
-        if ($teamCount !== 2) {
-            $this->rTime->addMinutes($this->pp('r_duration_results'));
-        }
+        $this->robotGame->insertFinalRound($teamCount);
     }
 
-    public function presentations(bool $skipReadyBefore = false, bool $skipReadyAfter = false): void
+    public function presentations(): void
     {
-        if (! $skipReadyBefore) {
-            $this->rTime->addMinutes($this->pp('c_ready_presentations'));
-        }
-
         $duration = $this->pp('c_presentations') * $this->pp('c_duration_presentation') + 5;
 
         $this->writer->withGroup('c_presentations', function () use ($duration) {
@@ -718,15 +710,12 @@ class ChallengeGenerator implements ChallengeShapedLead
         });
 
         $this->rTime->addMinutes($duration);
-        if (! $skipReadyAfter) {
-            $this->rTime->addMinutes($this->pp('c_ready_presentations'));
-        }
     }
 
-    /** Ready-for-awards pause; ceremony clock follows robot game, then judging if later. */
-    public function endAfternoon(): void
+    /** Pause before the awards; ceremony clock follows robot game, then judging if later. */
+    public function endAfternoon(int $pause): void
     {
-        $this->rTime->addMinutes($this->pp('c_ready_awards'));
+        $this->rTime->addMinutes($pause);
         $this->cTime->set($this->rTime->current());
 
         if ($this->jTime->current()->getTimestamp() > $this->cTime->current()->getTimestamp()) {

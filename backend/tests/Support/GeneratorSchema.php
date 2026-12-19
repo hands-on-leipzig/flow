@@ -1,0 +1,116 @@
+<?php
+
+namespace Tests\Support;
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/** In-memory database with the exported m_ tables, enough to run PlanGeneratorCore::generate. */
+final class GeneratorSchema
+{
+    public static function create(): void
+    {
+        Schema::dropAllTables();
+
+        $export = json_decode(file_get_contents(database_path('exports/main-tables-latest.json')), true);
+        foreach ($export as $name => $rows) {
+            if (! str_starts_with($name, 'm_') || $rows === []) {
+                continue;
+            }
+            Schema::create($name, function (Blueprint $table) use ($rows) {
+                foreach (array_keys($rows[0]) as $column) {
+                    $column === 'id' ? $table->id() : $table->string($column)->nullable();
+                }
+            });
+            foreach (array_chunk($rows, 50) as $chunk) {
+                DB::table($name)->insert($chunk);
+            }
+        }
+
+        self::addOwnAfternoonRows();
+
+        self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
+        self::table('event_program', ['event', 'first_program']);
+        self::table('plan', ['event', 'name', 'generator_status', 'last_change']);
+        self::table('plan_param_value', ['plan', 'parameter', 'set_value']);
+        self::table('match', ['plan', 'first_program', 'round', 'match_no', 'table_1', 'table_2', 'table_1_team', 'table_2_team']);
+        self::table('extra_block', [
+            'plan', 'first_program', 'name', 'description', 'link', 'duration', 'start', 'end', 'room', 'active', 'type', 'public_time',
+        ]);
+        self::table('slot_block_team', ['extra_block', 'first_program', 'team_number_plan', 'start']);
+        self::table('afternoon_block_order', ['plan', 'activity_type_detail', 'sequence']);
+        self::table('activity_group', ['plan', 'activity_type_detail', 'explore_group']);
+        self::table('activity', [
+            'activity_group', 'activity_type_detail', 'start', 'end', 'room_type', 'jury_lane', 'jury_team',
+            'table_1', 'table_1_team', 'table_2', 'table_2_team', 'extra_block', 'explore_group', 'slot_team', 'public_time',
+        ]);
+    }
+
+    /**
+     * @param  list<int>  $programs
+     * @param  array<string, int|string>  $params
+     */
+    public static function plan(array $programs, array $params, int $level = 1): int
+    {
+        $event = DB::table('event')->insertGetId(['date' => '2027-01-16', 'level' => $level, 'days' => $level === 3 ? 2 : 1]);
+        foreach ($programs as $program) {
+            DB::table('event_program')->insert(['event' => $event, 'first_program' => $program]);
+        }
+        $plan = DB::table('plan')->insertGetId(['event' => $event]);
+        foreach ($params as $name => $value) {
+            DB::table('plan_param_value')->insert([
+                'plan' => $plan,
+                'parameter' => DB::table('m_parameter')->where('name', $name)->value('id'),
+                'set_value' => $value,
+            ]);
+        }
+
+        return $plan;
+    }
+
+    /** @return list<string> "code start-end ..." for every activity, in time order. */
+    public static function dump(int $plan): array
+    {
+        return DB::table('activity as a')
+            ->join('activity_group as g', 'g.id', '=', 'a.activity_group')
+            ->join('m_activity_type_detail as d', 'd.id', '=', 'a.activity_type_detail')
+            ->where('g.plan', $plan)
+            ->orderBy('a.start')->orderBy('a.id')
+            ->get(['d.code', 'a.start', 'a.end', 'a.jury_lane', 'a.jury_team', 'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team'])
+            ->map(fn ($row) => implode(' ', (array) $row))
+            ->all();
+    }
+
+    /** The rows of the planner's own block, for as long as the export in the repo lacks them. */
+    private static function addOwnAfternoonRows(): void
+    {
+        foreach (['g', 'c', 'f8'] as $prefix) {
+            $code = "{$prefix}_afternoon_block";
+            if (DB::table('m_activity_type_detail')->where('code', $code)->exists()) {
+                continue;
+            }
+            $row = (array) DB::table('m_activity_type_detail')->where('code', "{$prefix}_free_block")->first();
+            unset($row['id']);
+            DB::table('m_activity_type_detail')->insert([
+                ...$row,
+                'code' => $code,
+                'name' => 'Eigener Block',
+                'presence' => 'punctual',
+                'afternoon_chain' => $prefix === 'g' ? 0 : null,
+                'afternoon_default' => $prefix === 'g' ? 10 : null,
+            ]);
+        }
+    }
+
+    /** @param  list<string>  $columns */
+    private static function table(string $name, array $columns): void
+    {
+        Schema::create($name, function (Blueprint $table) use ($columns) {
+            $table->id();
+            foreach ($columns as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+    }
+}

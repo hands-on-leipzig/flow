@@ -4,8 +4,10 @@ namespace App\Core;
 
 use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
+use App\Models\ExtraBlock;
 use App\Services\AfternoonBlockOrderService;
 use App\Support\CeremonyPrefix;
+use App\Support\ExtraBlockActivityTypeCode;
 use App\Support\IntegratedExploreState;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
@@ -30,6 +32,13 @@ class PlanGeneratorCore
     private IntegratedExploreState $integratedExplore;
 
     private TimeCursor $eTime;
+
+    /**
+     * The planner's own Nachmittag blocks that are switched on, by list row code.
+     *
+     * @var array<string, ExtraBlock>
+     */
+    private array $ownAfternoonBlocks = [];
 
     use UsesPlanParameter;
 
@@ -485,13 +494,13 @@ class PlanGeneratorCore
         ]);
 
         try {
+            $this->loadOwnAfternoonBlocks();
+
             if ($this->isPolicyC()) {
                 $this->afternoonPolicyC();
 
                 return;
             }
-
-            $this->beginAfternoonForPrograms();
 
             $blocks = app(AfternoonBlockOrderService::class)
                 ->resolvedBlocks((int) $this->pp('g_plan'));
@@ -506,17 +515,17 @@ class PlanGeneratorCore
                 $toEmit[] = ['index' => $index, 'block' => $block];
             }
 
-            foreach ($toEmit as $i => $item) {
+            $pauses = new AfternoonPauses($this->params);
+            $previous = $this->lastMorningRoundCode($this->lead);
+            $this->beginAfternoonForPrograms();
+
+            foreach ($toEmit as $item) {
                 $code = (string) $item['block']->code;
-                $prevCode = $i > 0 ? (string) $toEmit[$i - 1]['block']->code : null;
-                $nextCode = isset($toEmit[$i + 1]) ? (string) $toEmit[$i + 1]['block']->code : null;
+                $this->lead->rTime()->addMinutes($pauses->between($previous, $code));
+                $previous = $code;
 
                 $this->syncSharedAfternoonClock();
-                $this->emitAfternoonBlock(
-                    $item['block'],
-                    self::researchPresentationsAreAdjacent($prevCode, $code),
-                    self::researchPresentationsAreAdjacent($code, $nextCode),
-                );
+                $this->emitAfternoonBlock($item['block']);
                 if ($item['index'] === $lastFutureCatalogRoundIndex) {
                     $this->insertFutureDeliberationsAfterLastCatalogRound();
                 }
@@ -524,7 +533,7 @@ class PlanGeneratorCore
                 $this->syncSharedAfternoonClock();
             }
 
-            $this->endAfternoonForPrograms();
+            $this->endAfternoonForPrograms($pauses->beforeAwards($previous));
         } catch (\Throwable $e) {
             Log::error('PlanGeneratorCore: Error in afternoon', [
                 'error' => $e->getMessage(),
@@ -542,57 +551,89 @@ class PlanGeneratorCore
     {
         $blocks = app(AfternoonBlockOrderService::class)
             ->resolvedBlocks((int) $this->pp('g_plan'));
+        $pauses = new AfternoonPauses($this->params);
 
-        $this->challenge->beginAfternoon();
-        foreach ($blocks as $block) {
-            if ((int) ($block->first_program ?? 0) !== FirstProgram::CHALLENGE->value) {
-                continue;
-            }
-            if (! $this->afternoonBlockShouldEmit($block)) {
-                continue;
-            }
-            $this->emitAfternoonBlock($block);
-        }
-        $this->challenge->endAfternoon();
+        foreach ([
+            FirstProgram::CHALLENGE->value => $this->challenge,
+            FirstProgram::FUTURE_8->value => $this->future,
+        ] as $programId => $generator) {
+            $toEmit = $blocks
+                ->filter(fn ($block) => (int) ($block->first_program ?? 0) === $programId
+                    && $this->afternoonBlockShouldEmit($block))
+                ->values();
 
-        $this->future->beginAfternoon();
-        foreach ($blocks as $block) {
-            if ((int) ($block->first_program ?? 0) !== FirstProgram::FUTURE_8->value) {
-                continue;
+            $previous = $this->lastMorningRoundCode($generator);
+            $generator->beginAfternoon();
+            foreach ($toEmit as $block) {
+                $code = (string) $block->code;
+                $generator->rTime()->addMinutes($pauses->between($previous, $code));
+                $previous = $code;
+                $this->emitAfternoonBlock($block);
             }
-            if (! $this->afternoonBlockShouldEmit($block)) {
-                continue;
-            }
-            $this->emitAfternoonBlock($block);
+            $generator->endAfternoon($pauses->beforeAwards($previous));
         }
-        $this->future->endAfternoon();
     }
 
-    /** Adjacent C and F8 research on the shared stage: no ready-pause between them. */
-    public static function researchPresentationsAreAdjacent(?string $leftCode, ?string $rightCode): bool
+    /** What the stage comes from when the Nachmittag starts: games of this program. */
+    private function lastMorningRoundCode(ChallengeShapedLead $generator): string
     {
-        $research = ['c_presentations', 'f8_presentations'];
-
-        return $leftCode !== null
-            && $rightCode !== null
-            && $leftCode !== $rightCode
-            && in_array($leftCode, $research, true)
-            && in_array($rightCode, $research, true);
+        return $generator === $this->future ? 'f8_round_3' : 'r_round_3';
     }
 
-    private function emitAfternoonBlock(object $block, bool $skipReadyBefore = false, bool $skipReadyAfter = false): void
+    /** One block on the shared stage, or one per program with separate rooms. The others rest. */
+    private function loadOwnAfternoonBlocks(): void
+    {
+        $separate = $this->isPolicyC();
+
+        $this->ownAfternoonBlocks = ExtraBlock::query()
+            ->where('plan', (int) $this->pp('g_plan'))
+            ->where('type', 'afternoon')
+            ->where('separate_rooms', $separate)
+            ->where('active', true)
+            ->get()
+            ->keyBy(fn (ExtraBlock $block) => $separate
+                ? ExtraBlockActivityTypeCode::forAfternoon((int) $block->first_program)
+                : ExtraBlockActivityTypeCode::AFTERNOON_SHARED)
+            ->all();
+    }
+
+    private function emitAfternoonBlock(object $block): void
     {
         match ((string) $block->code) {
-            'c_presentations' => $this->challenge?->presentations($skipReadyBefore, $skipReadyAfter),
-            'f8_presentations' => $this->future?->presentations($skipReadyBefore, $skipReadyAfter),
-            'r_final_16' => $this->insertChallengeFinalRound(16),
-            'r_final_8' => $this->insertChallengeFinalRound(8),
-            'r_final_4' => $this->insertChallengeFinalRound(4),
-            'r_final_2' => $this->insertChallengeFinalRound(2),
+            'c_presentations' => $this->challenge?->presentations(),
+            'f8_presentations' => $this->future?->presentations(),
+            'r_final_16' => $this->challenge?->insertFinalRound(16),
+            'r_final_8' => $this->challenge?->insertFinalRound(8),
+            'r_final_4' => $this->challenge?->insertFinalRound(4),
+            'r_final_2' => $this->challenge?->insertFinalRound(2),
             'f8_round_4' => $this->emitFutureCatalogAfternoonRound(4),
             'f8_round_5' => $this->emitFutureCatalogAfternoonRound(5),
+            ExtraBlockActivityTypeCode::AFTERNOON_SHARED,
+            'c_afternoon_block',
+            'f8_afternoon_block' => $this->emitOwnAfternoonBlock($this->ownAfternoonBlocks[$block->code]),
             default => null,
         };
+    }
+
+    /** Pause before, block, pause after. All three come from the block itself. */
+    private function emitOwnAfternoonBlock(ExtraBlock $block): void
+    {
+        $program = (int) ($block->first_program ?? FirstProgram::JOINT->value);
+        $generator = match ($program) {
+            FirstProgram::CHALLENGE->value => $this->challenge,
+            FirstProgram::FUTURE_8->value => $this->future,
+            default => $this->lead,
+        };
+        $rTime = $generator->rTime();
+
+        $rTime->addMinutes((int) $block->buffer_before);
+
+        $code = ExtraBlockActivityTypeCode::forAfternoon($program);
+        $this->writer->withGroup($code, function () use ($block, $code, $rTime) {
+            $this->writer->insertActivity($code, $rTime, (int) $block->duration, extraBlockId: $block->id);
+        });
+
+        $rTime->addMinutes((int) $block->duration + (int) $block->buffer_after);
     }
 
     private function beginAfternoonForPrograms(): void
@@ -618,17 +659,17 @@ class PlanGeneratorCore
         $this->lead->beginAfternoon();
     }
 
-    private function endAfternoonForPrograms(): void
+    private function endAfternoonForPrograms(int $pause): void
     {
         if ($this->challenge !== null && $this->future !== null) {
             $this->syncSharedAfternoonClock();
             $start = $this->challenge->rTime()->current();
 
-            $this->challenge->endAfternoon();
+            $this->challenge->endAfternoon($pause);
             $chC = $this->challenge->cTime()->current();
 
             $this->future->rTime()->set($start);
-            $this->future->endAfternoon();
+            $this->future->endAfternoon($pause);
             $f8C = $this->future->cTime()->current();
 
             $later = $chC > $f8C ? $chC : $f8C;
@@ -640,7 +681,7 @@ class PlanGeneratorCore
             return;
         }
 
-        $this->lead->endAfternoon();
+        $this->lead->endAfternoon($pause);
     }
 
     /** Shared stage clock for Nachmittag blocks (both programs' rTime). */
@@ -671,11 +712,6 @@ class PlanGeneratorCore
         }
         $this->challenge->cTime()->set($later);
         $this->future->cTime()->set($later);
-    }
-
-    private function insertChallengeFinalRound(int $teamCount): void
-    {
-        $this->challenge?->insertFinalRound($teamCount);
     }
 
     private function emitFutureCatalogAfternoonRound(int $gameRound): void
@@ -733,6 +769,10 @@ class PlanGeneratorCore
             return $this->isSharedStageAB();
         }
 
+        if (in_array($code, ExtraBlockActivityTypeCode::allAfternoonCodes(), true)) {
+            return $this->ownAfternoonBlockIsOn($this->ownAfternoonBlocks[$code] ?? null);
+        }
+
         if ($block->afternoon_parameter === null) {
             return true;
         }
@@ -744,5 +784,20 @@ class PlanGeneratorCore
         $value = $this->pp($code);
 
         return $value !== 0 && $value !== '0' && $value !== false && $value !== null;
+    }
+
+    /** A block of a program that does not run today stays out of the plan. */
+    private function ownAfternoonBlockIsOn(?ExtraBlock $block): bool
+    {
+        if ($block === null) {
+            return false;
+        }
+
+        return match ((int) ($block->first_program ?? FirstProgram::JOINT->value)) {
+            FirstProgram::JOINT->value => true,
+            FirstProgram::CHALLENGE->value => $this->challenge !== null,
+            FirstProgram::FUTURE_8->value => $this->future !== null,
+            default => false,
+        };
     }
 }

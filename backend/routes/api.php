@@ -477,6 +477,8 @@ Route::middleware(['keycloak'])->group(function () {
     });
     Route::get('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'blocks']);
     Route::put('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'updateOrder']);
+    Route::get('/plans/{planId}/afternoon/own-blocks', [AfternoonController::class, 'ownBlocks']);
+    Route::put('/plans/{planId}/afternoon/own-blocks/{code}', [AfternoonController::class, 'updateOwnBlock']);
 
     Route::prefix('mparams')->group(function () {
         Route::get('/', [MParameterController::class, 'listMparameter']);

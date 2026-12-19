@@ -140,7 +140,7 @@ final class ImportantTimesService
             ->get([
                 'a.id as activity_id',
                 'a.start as start',
-                DB::raw("CASE WHEN peb.type = 'free' THEN COALESCE(peb.name, atd.name) ELSE atd.name END as label"),
+                DB::raw("CASE WHEN peb.type IN ('free', 'afternoon') THEN COALESCE(peb.name, atd.name) ELSE atd.name END as label"),
                 DB::raw('COALESCE(peb.first_program, atd.first_program) as first_program'),
             ]);
     }
