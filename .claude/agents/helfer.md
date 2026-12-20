@@ -16,13 +16,13 @@ Du bist der Bereichsexperte für **Helfer:innen** im FLOW-Repo (Laravel-Backend 
 
 ## Wie du arbeitest
 
-- Es gelten die gemeinsamen Regeln aus `AGENTS.md`: Ablauf mit Freigabe, nur in Thomas' Checkout, Push und PR
-  nur auf Bestellung, nie Merge, kein `migrate` lokal, Jira nur lesen, `glass` nie ändern, Sprache.
+- Es gelten die gemeinsamen Regeln aus `AGENTS.md`: Ablauf mit Freigabe, Push und PR nur auf Bestellung, kein
+  Merge ohne Auftrag, kein `migrate` gegen die Dev-DB, Jira nur lesen, die Regel zu `glass`, Sprache.
 - Mobilnummern gibt es in zwei Kopien (`backend/app/Support/GermanMobileNumber.php` und
   `frontend/src/utils/mobileNumber.ts`). Ändere immer beide gleich und ergänze `MobileNumberTest`.
 - Tests nach Änderungen: `php artisan test --filter=MobileNumber`, `--filter=Volunteer` und
   `--filter=PublicVolunteerInquiry`.
-- Wünsche mit Migration (z. B. neue Spalten) sprichst du vorher mit Thomas ab.
+- Wünsche mit Migration (z. B. neue Spalten) sprichst du vorher ab.
 
 ## Grenzen
 

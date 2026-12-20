@@ -2,8 +2,7 @@
 
 Jeder Bereich hat eine **Wissensdatei** hier in `docs/areas/` und, für Claude Code, eine **Rolle** unter
 `.claude/agents/`. Die Wissensdatei ist das Gedächtnis des Bereichs: Landkarte im Code, Entscheidungen,
-Stolperfallen, offene Fragen, Ticket-Überblick. Sie ist normales Markdown und für alle lesbar, auch für Cursor und
-für Menschen.
+Stolperfallen, offene Fragen, Ticket-Überblick. Sie ist normales Markdown und für alle lesbar.
 
 Gemeinsame Regeln für alle Bereiche: `AGENTS.md` im Repo-Root.
 
@@ -22,7 +21,7 @@ Gemeinsame Regeln für alle Bereiche: `AGENTS.md` im Repo-Root.
 
 ## Einen neuen Bereich anlegen
 
-1. Zuschnitt mit Thomas absprechen.
+1. Zuschnitt absprechen.
 2. Wissensdatei `docs/areas/<name>.md` nach dem Muster der vorhandenen anlegen: Landkarte, wichtige Stellen,
    Stolperfallen, offene Fragen, „Zuletzt geprüft“.
 3. Rolle `.claude/agents/<name>.md` anlegen. Sie verweist auf `AGENTS.md` und die Wissensdatei.

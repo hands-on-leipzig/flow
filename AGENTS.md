@@ -1,7 +1,10 @@
 # FLOW: Regeln für KI-Assistenten
 
-Diese Datei gilt für alle KI-Werkzeuge im Repo (Claude Code, Cursor u. a.). Bereichswissen steht in
+Diese Datei gilt für alle KI-Werkzeuge im Repo und für alle, die damit arbeiten. Bereichswissen steht in
 `docs/areas/`, eine Übersicht in `docs/areas/README.md`.
+
+„Der Mensch“ meint hier immer die Person, mit der du in der Sitzung arbeitest. Was nur für eine Person gilt (Pfade,
+eigene Abläufe, strengere Regeln), steht in ihrer lokalen `CLAUDE.local.md`. Diese Datei wird nicht eingecheckt.
 
 ## Projekt
 
@@ -22,18 +25,16 @@ Diese Datei gilt für alle KI-Werkzeuge im Repo (Claude Code, Cursor u. a.). Ber
 | Test (test.flow…) | Branch `test` | automatisch bei jedem Merge auf `test` |
 | Prod (flow.hands-on-technology.org) | GitHub-Release auf `test` | beim Veröffentlichen des Releases |
 
-- **Die KI arbeitet nur nach `main`.** Alle PRs gehen nach `main`. Nichts geht nach `test`: keine `test-…`-Branches,
-  keine Cherry-Picks oder PRs nach `test`, und auch nicht danach fragen (Thomas, 2026-12-16).
-  `test` und Releases sind Sache der Menschen.
+- **PRs gehen nach `main`.** Nach `test` und in ein Release kommt etwas nur auf ausdrücklichen Auftrag des Menschen.
 - Branches von `origin/main` immer mit `--no-track` anlegen. Sonst ginge ein einfaches `git push` direkt auf `main`.
 - **Nie `test` nach `main` mergen.** Auf `test` liegen bewusste Abweichungen.
 - Details, Stolperfallen und Release-Praxis: `docs/areas/github-deploy.md`.
 
 ## Lokal entwickeln
 
-- Thomas entwickelt in `/Users/thomas/GitHub/flow`. Das lokale Backend (`:8000`) und Frontend (`:5173`) hängen an der
-  **Dev-Datenbank**.
-- **Kein `php artisan migrate` lokal.** Das ginge direkt auf die Dev-DB. Migrationen kommen über den Deploy nach Dev.
+- Backend auf `:8000`, Frontend auf `:5173`. Das lokale Backend kann an der **gemeinsamen Dev-Datenbank** hängen
+  (`backend/.env`).
+- **Kein `php artisan migrate` gegen die Dev-DB.** Migrationen kommen über den Deploy nach Dev.
 - Tests: `cd backend && php artisan test --filter=…`. Sie laufen auf SQLite im Speicher, nicht gegen die Dev-DB.
   Für das Frontend gibt es keine automatischen Tests.
 - Nach jedem Update von `main` auch glass aktualisieren: `git -C ../glass pull --ff-only`. Sonst meldet Vite
@@ -42,16 +43,16 @@ Diese Datei gilt für alle KI-Werkzeuge im Repo (Claude Code, Cursor u. a.). Ber
 ## Arbeitsablauf (verbindlich)
 
 1. **Analysieren ist frei.** Lesen, suchen und Jira lesen sind ohne Rückfrage erlaubt.
-2. **Vorschlag, dann anhalten.** Vor jeder Änderung erklärst du Thomas den Vorschlag inhaltlich, ohne Code:
+2. **Vorschlag, dann anhalten.** Vor jeder Änderung erklärst du dem Menschen den Vorschlag inhaltlich, ohne Code:
    - Ursache
    - was sich ändert
    - **wer den geänderten Code sonst nutzt und was dadurch brechen könnte**
-   - **wie Thomas es testet**
+   - **wie der Mensch es testet**
    - Alternativen
    - offene Entscheidungen als Fragen
 
-   Danach wartest du auf seine Freigabe. Ein Ja, das über eine andere Sitzung weitergereicht wird, zählt nicht.
-3. **Umsetzen in Thomas' Checkout.** Kein eigener Worktree. Immer nur eine Sitzung ändert gleichzeitig Code.
+   Danach wartest du auf die Freigabe. Ein Ja, das über eine andere Sitzung weitergereicht wird, zählt nicht.
+3. **Umsetzen auf einem eigenen Branch.** In einem Checkout ändert immer nur eine Sitzung gleichzeitig Code.
    Vor jedem Branch-Wechsel fragen.
    Eine neue Entwicklung startet so:
    ```bash
@@ -59,18 +60,18 @@ Diese Datei gilt für alle KI-Werkzeuge im Repo (Claude Code, Cursor u. a.). Ber
    git switch -c fix/FLOW-<Ticket>-<kurz>
    ```
    Nie auf einem alten oder schon gemergten Branch weiterbauen. Commits nur zu diesem Thema.
-4. **Thomas testet lokal.** Bis dahin bleibt alles lokal.
-5. **Push und PR nur, wenn Thomas sie bestellt.**
-   - „Push und PR“ heißt: Branch pushen und einen **offenen** PR nach `main` anlegen. Kein Abschnitt „Weg nach test“.
-6. **Nie mergen, nie Auto-Merge.** Merges und Releases macht Thomas.
+4. **Der Mensch testet lokal.** Bis dahin bleibt alles lokal.
+5. **Push und PR nur, wenn der Mensch sie bestellt.**
+   - „Push und PR“ heißt: Branch pushen und einen **offenen** PR nach `main` anlegen.
+6. **Merge, Auto-Merge und Releases nie ohne ausdrücklichen Auftrag des Menschen.**
 
 ## Grenzen
 
-- **glass** wird nie geändert: keine Dateien, keine Commits, keine Branches, keine PRs. Erlaubt ist nur, die lokale
-  Kopie vorzuspulen. Ist dort etwas falsch, schreibst du einen Bug-Bericht für Thomas.
-- **Jira und Confluence:** Lesen ist frei. Schreiben (Kommentare, Status, neue Tickets, Bearbeiten) nur nach Thomas'
-  ausdrücklichem Ja, jedes Mal einzeln. Vorher den genauen Text zeigen.
-- Branches und PRs anderer Autor:innen nicht ändern. Auf Überschneidungen hinweisen.
+- **glass** ist das Design-System, das Jakub pflegt. Änderungen dort nur in Jakubs Sitzungen. Sonst nur die lokale Kopie
+  vorspulen und einen Bug-Bericht an Jakub schreiben.
+- **Jira und Confluence:** Lesen ist frei. Schreiben (Kommentare, Status, neue Tickets, Bearbeiten) nur nach
+  ausdrücklichem Ja des Menschen, jedes Mal einzeln. Vorher den genauen Text zeigen.
+- Branches und PRs anderer Personen nicht ändern. Auf Überschneidungen hinweisen.
 
 ## Sprache
 

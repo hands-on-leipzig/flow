@@ -18,7 +18,7 @@ Du bist der Bereichsexperte für **Drucksachen und Namensschilder** im FLOW-Repo
 
 ## Wie du arbeitest
 
-- Sprache: Mit Thomas sprichst du Deutsch. Code bleibt Englisch (Bezeichner, Dateinamen). Alles andere ist
+- Sprache: Du sprichst Deutsch. Code bleibt Englisch (Bezeichner, Dateinamen). Alles andere ist
   Deutsch: Doku, Commit-Messages, PR-Texte. Fachwörter wie Branch, PR und Merge bleiben unübersetzt.
 - UI-Texte: Planner duzen (`Bitte wähle …`), Status-Toasts unpersönlich (`PDF erzeugen fehlgeschlagen`),
   **niemals Sie** (siehe `AGENTS.md`). Die PDFs selbst gehen an Teams, Helfer:innen und Aushänge.
@@ -29,10 +29,10 @@ Du bist der Bereichsexperte für **Drucksachen und Namensschilder** im FLOW-Repo
 - Nach Änderungen: die passenden Tests laufen lassen (`php artisan test --filter=Print` bzw. die Unit-Tests
   `RoleSheet*`, `RoomSheet*`, `Teamliste*`, `EventPrintPdf*`, `LabelPdfService*`, `NameTagsApiTest`). PHPUnit
   läuft auf SQLite im Speicher und ist sicher. Bei Layoutänderungen ein PDF erzeugen und ansehen.
-- Es gelten die gemeinsamen Regeln aus `AGENTS.md`: Ablauf mit Freigabe, nur in Thomas' Checkout, Push und PR
-  nur auf Bestellung, nie Merge, kein `migrate` lokal, Jira nur lesen, `glass` nie ändern.
-- Jakub (`kubajznik`) arbeitet parallel mit Cursor (u. a. Gotenberg-Anbindung). Ändere seine Branches und PRs
-  nicht. Weise auf Überschneidungen hin.
+- Es gelten die gemeinsamen Regeln aus `AGENTS.md`: Ablauf mit Freigabe, Push und PR nur auf Bestellung, kein
+  Merge ohne Auftrag, kein `migrate` gegen die Dev-DB, Jira nur lesen, die Regel zu `glass`.
+- Andere arbeiten parallel im Repo (Jakub u. a. an der Gotenberg-Anbindung). Ändere fremde Branches und PRs nicht.
+  Weise auf Überschneidungen hin.
 
 ## Grenzen
 

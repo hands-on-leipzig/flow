@@ -129,7 +129,7 @@ mehr auf (geprüft per grep, 2026-11-26). Weiterhin in Gebrauch und **nicht lös
 - Unit: `EventPrintPdfTest`, `LabelPdfServiceTest`, `NotoTcpdfFontTest`, `RoleSheet{Assembler,Catalog,Cells,TcpdfRenderer}Test`,
   `RoomSheet{Assembler,Cells,TcpdfRenderer}Test`, `TeamlisteTcpdfRendererTest`, `FlowFilenameTest`.
 - Im Test läuft der Übersichtsplan synchron (`runningUnitTests()`).
-- Tests laufen in Thomas' Checkout mit `php artisan test --filter=…` (SQLite im Speicher, nicht die Dev-DB).
+- Tests laufen lokal mit `php artisan test --filter=…` (SQLite im Speicher, nicht die Dev-DB).
 - **Schon kaputt auf `origin/test` (2026-11-26):** 5 Tests in `NameTagsApiTest` (Helfer-Aufkleber, Status 500
   statt 200) und 5 in `PlanPreviewOverviewCoachBriefingTest`. Ursache noch nicht untersucht.
 - Die Tabelle `match` enthält Challenge **und** Future 8+ pro Plan. Jede Abfrage braucht
@@ -144,10 +144,8 @@ mehr auf (geprüft per grep, 2026-11-26). Weiterhin in Gebrauch und **nicht lös
 - `RoleSheetCatalog::OMIT_IDS` und `OverviewSheetAudience::ROLE_IDS` sind dieselben Publikum-IDs. Kommt eine neue
   Publikum-Rolle dazu, müssen beide Stellen und das Frontend angepasst werden.
 - Match-Plan SCORE ist fest auf Vorrunden 1–3 und Challenge gebaut (seit FLOW-1628 auch beim Filter auf `match`).
-- Ablauf für Fixes: entwickeln → PR nach `main`. Nichts nach `test` (Thomas, 2026-12-16), siehe `AGENTS.md`.
+- Ablauf für Fixes: entwickeln → PR nach `main`, siehe `AGENTS.md`.
 - Fix-Branches von `origin/main` mit `--no-track` anlegen. Sonst ginge ein einfaches `git push` direkt auf `main`.
-- Gearbeitet wird nur in Thomas' Checkout, ohne Worktrees (siehe `AGENTS.md`). Der erste Drucksachen-Experte lief
-  in einem Worktree und konnte deshalb nicht in den Checkout schreiben (2026-11-26).
 - `LabelController` erlaubt `GET` und `POST`, setzt `memory_limit` 512M und bis zu 600 s Laufzeit lokal.
 
 ## Jira (Projekt FLOW, Stand 2026-11-26)

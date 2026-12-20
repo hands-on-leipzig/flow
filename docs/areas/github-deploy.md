@@ -5,7 +5,7 @@ Vor jeder Arbeit an GitHub, Branches, PRs, Releases oder Deploys lesen. Aktualis
 etwas nicht mehr stimmt oder eine neue Entscheidung fällt. Sachlich und aktuell halten.
 
 Zuletzt geprüft: 2026-12-16 (Workflows unverändert seit 2026-11-25, Tags bis 2.1.5, PRs bis #849).
-Die verbindlichen Arbeitsregeln stehen in `AGENTS.md`. Diese Datei ergänzt sie um Wissen und Praxis.
+Die gemeinsamen Arbeitsregeln stehen in `AGENTS.md`. Diese Datei ergänzt sie um Wissen und Praxis.
 
 ## Die Landschaft auf einen Blick
 
@@ -97,22 +97,17 @@ Daraus folgende Risiken:
    Titel, z. B. „v2.0.5 Helfer:innen mehrfach zuordnen, Cockpit, DRAHT sync, Fixes“.
    Das Veröffentlichen des Releases deployt nach Produktion.
 
-### Seit 2026-12-16: nichts mehr nach `test` (Thomas)
+### Wege nach `test` und Releases (Praxis seit 2026-11-25)
 
-„Es soll nie etwas nach test.“ Die KI bringt Änderungen nur per PR nach `main`: keine `test-…`-Branches,
-keine Cherry-Picks oder PRs nach `test`, kein Abschnitt „Weg nach test“, nicht danach fragen.
-Der folgende Abschnitt beschreibt die Praxis davor und gilt nicht mehr für die KI.
-
-### 2026-11-25 bis 2026-12-15 (abgelöst)
+Die KI öffnet PRs nach `main`. Nach `test` oder in ein Release geht etwas nur auf ausdrücklichen Auftrag
+(siehe `AGENTS.md`). Einzelne Personen haben strengere Regeln in ihrer `CLAUDE.local.md`.
 
 - Ablauf je Thema: entwickeln → PR nach `main` → Branch `test-<Thema>` von `origin/test` mit `--no-track`,
   Cherry-Pick der Commits → PR nach `test`. Beispiele: #823 → #824 (FLOW-1621), #826 → #827 (FLOW-1628),
   #825 → #828 (Slides von Lucas, Squash-Commit). Jakub macht es inzwischen genauso (#849).
-- **Merges macht Thomas** auf GitHub. `gh pr merge` und Pushes direkt auf `main`/`test` sind per
-  `.claude/settings.json` gesperrt.
 - Release vorbereiten: Release-Entwurf (Draft) mit Tag, Titel und `--target <voller SHA von origin/test>`, damit
   nichts Späteres mitrutscht. Dazu `--generate-notes --notes-start-tag <letzter Tag>`. Ein Entwurf deployt nicht.
-  Thomas veröffentlicht. Beispiel: 2.1.2 „v2.1.2 Mini Fixes“. 2.1.3 bis 2.1.5 hat Jakub veröffentlicht.
+  Veröffentlicht wird von Hand. Beispiel: 2.1.2 „v2.1.2 Mini Fixes“. 2.1.3 bis 2.1.5 hat Jakub veröffentlicht.
 - Vor dem Release prüfen, was seit dem letzten Tag auf `test` liegt: `git log --no-merges <tag>..origin/test`.
 
 ## Hotfix-Ablauf (Praxis bis 2.0.8, seither durch den Ablauf oben ersetzt)
@@ -138,13 +133,13 @@ Der folgende Abschnitt beschreibt die Praxis davor und gilt nicht mehr für die 
 
 - **Thomas Madeya** (`McThoms`): Generator, Planer-UI, Hotfix-Pakete, Main-Data-Exporte.
 - **Jakub Stříbrný** (`kubajznik`): die meisten aktuellen PRs (SCORE, Teams, Zugangsverwaltung). Er macht
-  `main → test` und die Releases 2.1.x. Er arbeitet mit Cursor.
+  `main → test` und die Releases 2.1.x. Er pflegt das Design-System glass. Er arbeitet mit VS Code und Claude Code.
 - Weitere: Lucas Welscher (`cron-job-robot-game`, Slides), Michael Mertens (alter `production`-Branch).
   Sie nutzen KI nur indirekt.
 
 ## Konventionen
 
-- **Sprache (entschieden mit Thomas am 2026-11-25, Zustimmung von Jakub offen):** Code bleibt Englisch
+- **Sprache (Thomas am 2026-11-25, Jakub hat in #851 zugestimmt):** Code bleibt Englisch
   (Bezeichner, Dateinamen). Alles andere ist Deutsch: Commit-Messages, PR-Titel und -Texte,
   Release-Titel, KI-Dateien. Fachwörter wie Branch, PR, Merge und Release bleiben unübersetzt.
 - Commit-Messages bisher: Thomas schrieb englische Sätze im Imperativ mit Punkt, Jakub schreibt deutsche
@@ -184,7 +179,6 @@ Der folgende Abschnitt beschreibt die Praxis davor und gilt nicht mehr für die 
 - Sollen der Branch `production` und die geschlossenen `main-data-update-*`-Branches gelöscht werden?
 - Wollen wir einen PR-Check-Workflow (Tests, Build), damit Probleme vor dem Merge sichtbar werden?
 - Soll das Environment `production` eine Freigabe verlangen?
-- Trägt Jakub die Sprachregel mit (Code Englisch, alles andere Deutsch)?
 - Fehlt der Branch-Schutz wirklich, oder ist er für dieses Token nur unsichtbar?
 - Arbeitet Jakub lokal auch gegen die Dev-DB? Dann sieht jeder die halbfertigen DB-Stände des anderen.
 
