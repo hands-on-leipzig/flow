@@ -63,6 +63,7 @@ class ParameterController extends Controller
                 'teams' => $option->teams,
                 'lanes' => $option->lanes,
                 'tables' => $option->tables,
+                'game_rounds' => $option->game_rounds,
                 'note' => $option->note,
                 'alert_level' => $option->alert_level ?? 0,
                 'recommended' => $option->alert_level === 1, // alert_level 1 = recommended

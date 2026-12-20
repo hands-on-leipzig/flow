@@ -6,6 +6,7 @@ export type SupportedPlanRow = {
   teams?: number | null
   lanes?: number | null
   tables?: number | null
+  game_rounds?: number | null
   note?: string | null
   alert_level?: number | null
 }
@@ -42,8 +43,28 @@ const triggerRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
 
+type MergedRow = SupportedPlanRow & { rounds: Set<number> }
+
+/** Rows that differ only in their game rounds share a line; a recommendation keeps its own. */
+const mergedPlans = computed<MergedRow[]>(() => {
+  const merged = new Map<string, MergedRow>()
+  for (const row of props.plans) {
+    const key = [row.teams, row.lanes, row.tables, Number(row.alert_level || 0)].join('|')
+    const line = merged.get(key) ?? {...row, rounds: new Set<number>()}
+    if (row.game_rounds != null) line.rounds.add(Number(row.game_rounds))
+    merged.set(key, line)
+  }
+  return [...merged.values()]
+})
+
+const roundColumns = computed(() =>
+  props.program === 'future8'
+    ? [...new Set(mergedPlans.value.flatMap((row) => [...row.rounds]))].sort((a, b) => a - b)
+    : []
+)
+
 const sortedPlans = computed(() => {
-  return [...props.plans].sort((a, b) => {
+  return [...mergedPlans.value].sort((a, b) => {
     const teams = Number(a.teams || 0) - Number(b.teams || 0)
     if (teams !== 0) return teams
     const lanes = Number(a.lanes || 0) - Number(b.lanes || 0)
@@ -197,6 +218,13 @@ onBeforeUnmount(() => {
                 >
                   {{ fieldsGroupLabel }}
                 </th>
+                <th
+                    v-if="roundColumns.length"
+                    :colspan="roundColumns.length"
+                    class="supported-plans__group-head"
+                >
+                  Spielrunden
+                </th>
               </tr>
               <tr>
                 <th
@@ -209,6 +237,13 @@ onBeforeUnmount(() => {
                 <th
                     v-for="n in fieldColumns"
                     :key="'field_h_' + n"
+                    class="supported-plans__num-head"
+                >
+                  {{ n }}
+                </th>
+                <th
+                    v-for="n in roundColumns"
+                    :key="'round_h_' + n"
                     class="supported-plans__num-head"
                 >
                   {{ n }}
@@ -240,6 +275,17 @@ onBeforeUnmount(() => {
                 >
                   <i
                       v-if="hasFields(row, n)"
+                      class="bi bi-check-lg"
+                      aria-label="ja"
+                  />
+                </td>
+                <td
+                    v-for="n in roundColumns"
+                    :key="'round_' + idx + '_' + n"
+                    class="supported-plans__mark"
+                >
+                  <i
+                      v-if="row.rounds.has(n)"
                       class="bi bi-check-lg"
                       aria-label="ja"
                   />

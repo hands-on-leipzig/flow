@@ -12,6 +12,11 @@ const props = defineProps<{
   onUpdate: (value: number) => void
 }>()
 
+const emit = defineEmits<{
+  (e: 'drag-start'): void
+  (e: 'drag-end'): void
+}>()
+
 const trackRef = ref<HTMLElement | null>(null)
 const dragging = ref(false)
 
@@ -76,6 +81,7 @@ function onPointerDown(event: PointerEvent) {
   if (event.button !== 0) return
   event.preventDefault()
   dragging.value = true
+  emit('drag-start')
   ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
   commit(valueFromClientX(event.clientX))
 }
@@ -86,6 +92,7 @@ function onPointerMove(event: PointerEvent) {
 }
 
 function onPointerUp() {
+  if (dragging.value) emit('drag-end')
   dragging.value = false
 }
 
@@ -93,6 +100,7 @@ function onTrackPointerDown(event: PointerEvent) {
   if (event.button !== 0) return
   event.preventDefault()
   dragging.value = true
+  emit('drag-start')
   ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
   commit(valueFromClientX(event.clientX))
 }

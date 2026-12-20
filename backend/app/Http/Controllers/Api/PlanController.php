@@ -151,11 +151,13 @@ class PlanController extends Controller
         $f8_mode = 0;
         $f8_lanes = 0;
         $f8_fields = 0;
+        $f8_rounds = null;
         if ($f8_teams > 0) {
             $f8_mode = 1;
             $f8Plan = MSupportedPlan::bestFor(FirstProgram::FUTURE_8->value, $f8_teams);
             $f8_lanes = (int) ($f8Plan->lanes ?? 0);
             $f8_fields = (int) ($f8Plan->tables ?? 0);
+            $f8_rounds = $f8Plan?->game_rounds;
         }
 
         $hasExplore = $event && ProgramCatalog::hasExplore($event);
@@ -211,6 +213,9 @@ class PlanController extends Controller
             $this->setPlanParamByName($newId, 'f8_teams', $f8_teams);
             $this->setPlanParamByName($newId, 'f8_lanes', $f8_lanes);
             $this->setPlanParamByName($newId, 'f8_fields', $f8_fields);
+            if ($f8_rounds !== null) {
+                $this->setPlanParamByName($newId, 'f8_r_rounds', $f8_rounds);
+            }
         }
 
         app(AfternoonBlockOrderService::class)->writeDefaultOrder($newId);

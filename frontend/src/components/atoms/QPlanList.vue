@@ -367,7 +367,7 @@ async function startRerun() {
         <div>Teams</div>
         <div>Spuren</div>
         <div>{{ tablesHeader }}</div>
-        <div>Runden</div>
+        <div>{{ isFuture8 ? 'Runden Jury / Spiel' : 'Runden' }}</div>
         <div>RG asym</div>
         <div>{{ isFuture8 ? 'Allianz-Gespräch' : 'Robot check' }}</div>
         <div>Dauer</div>
@@ -449,7 +449,7 @@ async function startRerun() {
           <div>{{ qplan.c_teams }}</div>
           <div>{{ qplan.j_lanes }}</div>
           <div>{{ qplan.r_tables }}</div>
-          <div>{{ qplan.j_rounds }}</div>
+          <div>{{ qplan.j_rounds }}<template v-if="qplan.game_rounds"> / {{ qplan.game_rounds }}</template></div>
           <div>{{ qplan.r_asym ? 'Ja' : 'Nein' }}</div>
           <div>{{ checkOptionLabel(runFirstProgram, !!qplan.r_robot_check) }}</div>
           
