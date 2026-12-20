@@ -4,6 +4,7 @@ namespace App\Core;
 
 use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
+use App\Support\FutureRounds;
 use App\Support\IntegratedExploreState;
 use App\Support\MatchPlanSpec;
 use App\Support\PlanParameter;
@@ -47,11 +48,9 @@ class Future8Generator implements ChallengeShapedLead
         $this->rTime = new TimeCursor(clone $baseDate);
 
         $teams = $params->get('f8_teams');
-        $lanes = $params->get('f8_lanes');
         $fields = $params->get('f8_fields');
 
-        $jRounds = max(4, (int) ceil($teams / max(1, $lanes)));
-        $params->add('f8_j_rounds', $jRounds, 'integer');
+        $params->add('f8_j_rounds', FutureRounds::fromParams($params) + 1, 'integer');
 
         $matchesPerRound = (int) ceil($teams / 2);
         $params->add('f8_r_matches_per_round', $matchesPerRound, 'integer');
@@ -248,6 +247,7 @@ class Future8Generator implements ChallengeShapedLead
             $spec->teams,
             $spec->lanes,
             $spec->tables,
+            $spec->gameRounds,
         );
         $this->params->add('f8_j_rounds', $matchPlan->judgingRoundCount(), 'integer');
         $this->robotGame = new RobotGameGenerator(
@@ -292,11 +292,7 @@ class Future8Generator implements ChallengeShapedLead
      */
     public static function catalogGameRoundForJudgingBlock(int $cBlock, int $judgingRounds): ?int
     {
-        if ($cBlock < 1 || $cBlock > $judgingRounds) {
-            return null;
-        }
-
-        return $cBlock - 1;
+        return FutureRounds::coupling($judgingRounds, $judgingRounds - 1)[$cBlock] ?? null;
     }
 
     public function gameRoundForJudgingBlock(int $cBlock): ?int

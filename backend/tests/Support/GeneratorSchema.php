@@ -28,6 +28,12 @@ final class GeneratorSchema
             }
         }
 
+        // For as long as the export in the repo lacks the column.
+        foreach (['m_match', 'm_supported_plan'] as $name) {
+            if (! Schema::hasColumn($name, 'game_rounds')) {
+                Schema::table($name, fn (Blueprint $table) => $table->string('game_rounds')->nullable());
+            }
+        }
         self::addOwnAfternoonRows();
 
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);

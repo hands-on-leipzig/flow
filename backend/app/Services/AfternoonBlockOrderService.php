@@ -8,6 +8,7 @@ use App\Models\AfternoonBlockOrder;
 use App\Models\ExtraBlock;
 use App\Models\Plan;
 use App\Support\ExtraBlockActivityTypeCode;
+use App\Support\FutureRounds;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
 use Illuminate\Support\Collection;
@@ -163,6 +164,7 @@ class AfternoonBlockOrderService
                 $teams,
                 $lanes,
                 $tables,
+                FutureRounds::fromParams($params),
             );
         } catch (\Throwable) {
             return null;

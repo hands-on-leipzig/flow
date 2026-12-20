@@ -14,6 +14,7 @@ class MSupportedPlan extends Model
         'teams',
         'lanes',
         'tables',
+        'game_rounds',
         'calibration',
         'note',
         'alert_level',

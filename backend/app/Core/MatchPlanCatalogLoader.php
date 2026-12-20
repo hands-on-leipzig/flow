@@ -13,31 +13,32 @@ use RuntimeException;
  * Match list from catalog m_match.
  *
  * Future 8+: catalog is SoT for pairings; prepareMain sets f8_j_rounds from max(round)+1 after load.
+ * Game rounds (without the test round) are part of the key.
  * Without an own plan it uses the one for teams + 1 (the extra team becomes the volunteer slot).
  * Challenge: only with an own plan, see has(); else and in the finale MatchPlanBuilder.
  */
 class MatchPlanCatalogLoader
 {
     /** Whether m_match holds a plan for exactly this combination. */
-    public function has(FirstProgram $program, int $teams, int $lanes, int $tables): bool
+    public function has(FirstProgram $program, int $teams, int $lanes, int $tables, int $gameRounds): bool
     {
-        return $this->maxRoundForKey($program->value, $teams, $lanes, $tables) !== null;
+        return $this->maxRoundForKey($program->value, $teams, $lanes, $tables, $gameRounds) !== null;
     }
 
-    public function load(FirstProgram $program, int $planId, int $teams, int $lanes, int $tables): MatchPlan
+    public function load(FirstProgram $program, int $planId, int $teams, int $lanes, int $tables, int $gameRounds): MatchPlan
     {
-        $rows = $this->rowsForKey($program->value, $teams, $lanes, $tables);
+        $rows = $this->rowsForKey($program->value, $teams, $lanes, $tables, $gameRounds);
         $remapVolunteer = false;
 
         $isFuture = $program === FirstProgram::FUTURE_8;
         if ($rows === [] && $isFuture) {
-            $rows = $this->rowsForKey($program->value, $teams + 1, $lanes, $tables);
+            $rows = $this->rowsForKey($program->value, $teams + 1, $lanes, $tables, $gameRounds);
             $remapVolunteer = $rows !== [];
         }
 
         if ($rows === []) {
             throw new RuntimeException(
-                'Kein '.($isFuture ? 'Future 8+' : 'Challenge')." Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, ".TableFieldLabels::plural($program->value)."={$tables}"
+                'Kein '.($isFuture ? 'Future 8+' : 'Challenge')." Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, ".TableFieldLabels::plural($program->value)."={$tables}, Spielrunden={$gameRounds}"
                 .($isFuture ? ' (auch nicht Teams+1='.($teams + 1).').' : '.')
             );
         }
@@ -73,48 +74,33 @@ class MatchPlanCatalogLoader
 
     /**
      * Catalog max(round) for Nachmittag (no live match write).
-     * Same key as load: exact teams/lanes/tables, else teams+1.
+     * Same key as load: exact teams/lanes/tables/game rounds, else teams+1.
      */
-    public function peekMaxRound(FirstProgram $program, int $teams, int $lanes, int $tables): ?int
+    public function peekMaxRound(FirstProgram $program, int $teams, int $lanes, int $tables, int $gameRounds): ?int
     {
         if ($program !== FirstProgram::FUTURE_8) {
             return null;
         }
 
-        $max = $this->maxRoundForKey($program->value, $teams, $lanes, $tables);
+        $max = $this->maxRoundForKey($program->value, $teams, $lanes, $tables, $gameRounds);
         if ($max === null) {
-            $max = $this->maxRoundForKey($program->value, $teams + 1, $lanes, $tables);
+            $max = $this->maxRoundForKey($program->value, $teams + 1, $lanes, $tables, $gameRounds);
         }
 
         return $max;
     }
 
-    private function maxRoundForKey(int $programId, int $teams, int $lanes, int $tables): ?int
+    private function maxRoundForKey(int $programId, int $teams, int $lanes, int $tables, int $gameRounds): ?int
     {
-        $max = MMatch::query()
-            ->where('first_program', $programId)
-            ->where('teams', $teams)
-            ->where('lanes', $lanes)
-            ->where('tables', $tables)
-            ->max('round');
-
-        return $max === null ? null : (int) $max;
+        return MMatch::storedPlan($programId, $teams, $lanes, $tables, $gameRounds)->max('round');
     }
 
     /**
      * @return list<object>
      */
-    private function rowsForKey(int $programId, int $teams, int $lanes, int $tables): array
+    private function rowsForKey(int $programId, int $teams, int $lanes, int $tables, int $gameRounds): array
     {
-        return MMatch::query()
-            ->where('first_program', $programId)
-            ->where('teams', $teams)
-            ->where('lanes', $lanes)
-            ->where('tables', $tables)
-            ->orderBy('round')
-            ->orderBy('match_no')
-            ->get()
-            ->all();
+        return MMatch::storedPlan($programId, $teams, $lanes, $tables, $gameRounds)->all();
     }
 
     /**

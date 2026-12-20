@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -18,6 +20,7 @@ class MMatch extends Model
         'teams',
         'lanes',
         'tables',
+        'game_rounds',
         'comment',
         'round',
         'match_no',
@@ -32,6 +35,7 @@ class MMatch extends Model
         'teams' => 'integer',
         'lanes' => 'integer',
         'tables' => 'integer',
+        'game_rounds' => 'integer',
         'round' => 'integer',
         'match_no' => 'integer',
         'table_1' => 'integer',
@@ -39,4 +43,32 @@ class MMatch extends Model
         'table_1_team' => 'integer',
         'table_2_team' => 'integer',
     ];
+
+    /**
+     * The match plan stored for one combination, in playing order.
+     * Rows without game_rounds are the only plan of their combination (column not filled yet).
+     *
+     * @return Collection<int, self>
+     */
+    public static function storedPlan(int $program, int $teams, int $lanes, int $tables, int $gameRounds): Collection
+    {
+        $rows = static::query()
+            ->forCombination($program, $teams, $lanes, $tables, $gameRounds)
+            ->orderBy('round')
+            ->orderBy('match_no')
+            ->get();
+        $exact = $rows->whereNotNull('game_rounds');
+
+        return ($exact->isNotEmpty() ? $exact : $rows)->values();
+    }
+
+    public function scopeForCombination(Builder $query, int $program, int $teams, int $lanes, int $tables, int $gameRounds): void
+    {
+        $query
+            ->where('first_program', $program)
+            ->where('teams', $teams)
+            ->where('lanes', $lanes)
+            ->where('tables', $tables)
+            ->where(fn (Builder $query) => $query->where('game_rounds', $gameRounds)->orWhereNull('game_rounds'));
+    }
 }

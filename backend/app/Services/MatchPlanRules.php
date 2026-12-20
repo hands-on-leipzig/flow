@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\FirstProgram;
+use App\Support\FutureRounds;
 
 /**
  * Hard rules a stored match plan must meet, derived from the generators:
@@ -19,8 +20,6 @@ use App\Enums\FirstProgram;
  */
 class MatchPlanRules
 {
-    private const MIN_ROUNDS = 4;
-
     private const MAX_CHALLENGE_JUDGING_ROUNDS = 6;
 
     /** Rounds including the test round. */
@@ -32,12 +31,12 @@ class MatchPlanRules
     /** @return list<int> judging round that runs in parallel, per match round */
     private function judgingRoundPerRound(FirstProgram $program, int $teams, int $lanes): array
     {
-        $judgingRounds = max(self::MIN_ROUNDS, (int) ceil($teams / $lanes));
         if ($program === FirstProgram::CHALLENGE) {
-            return $judgingRounds === 4 ? [1, 2, 3, 4] : [1, 3, 4, 5];
+            return (int) ceil($teams / $lanes) <= 4 ? [1, 2, 3, 4] : [1, 3, 4, 5];
         }
+        $gameRounds = FutureRounds::gameRounds($teams, $lanes);
 
-        return range(1, $judgingRounds);
+        return array_flip(FutureRounds::coupling($gameRounds + 1, $gameRounds));
     }
 
     public function matchesPerRound(int $teams): int

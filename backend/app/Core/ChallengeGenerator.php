@@ -291,9 +291,9 @@ class ChallengeGenerator implements ChallengeShapedLead
         $spec = MatchPlanSpec::for(FirstProgram::CHALLENGE, $this->params);
         $loader = new MatchPlanCatalogLoader;
         $this->catalogMatchPlan = ! $spec->finale
-            && $loader->has($spec->program, $spec->teams, $spec->lanes, $spec->tables);
+            && $loader->has($spec->program, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds);
         $matchPlan = $this->catalogMatchPlan
-            ? $loader->load($spec->program, $spec->planId, $spec->teams, $spec->lanes, $spec->tables)
+            ? $loader->load($spec->program, $spec->planId, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds)
             : (new MatchPlanBuilder)->build($spec);
         $this->robotGame = new RobotGameGenerator(
             $this->writer,

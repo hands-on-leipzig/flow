@@ -33,12 +33,15 @@ class MatchPlanSupportedListTest extends TestCase
             foreach (['first_program', 'teams', 'lanes', 'tables'] as $column) {
                 $table->unsignedInteger($column);
             }
+            $table->unsignedInteger('game_rounds')->nullable();
         });
         Schema::create('m_match', function (Blueprint $table) {
             $table->id();
             foreach (['first_program', 'teams', 'lanes', 'tables', 'round', 'match_no', 'table_1', 'table_2', 'table_1_team', 'table_2_team'] as $column) {
                 $table->unsignedInteger($column);
             }
+            $table->unsignedInteger('game_rounds')->nullable();
+            $table->text('comment')->nullable();
         });
 
         DB::table('m_first_program')->insert([
@@ -161,6 +164,38 @@ class MatchPlanSupportedListTest extends TestCase
             ->assertOk()
             ->assertJsonPath('jury_windows.rounds.1.now', [3])
             ->assertJsonPath('jury_windows.rounds.3.now', [5]);
+    }
+
+    public function test_two_numbers_of_game_rounds_for_one_combination_stay_apart(): void
+    {
+        $this->actingAsUser(admin: true);
+        DB::table('m_supported_plan')->where('first_program', 8)->where('teams', 4)->update(['game_rounds' => 3]);
+        DB::table('m_supported_plan')->insert($this->combination(teams: 4) + ['game_rounds' => 5]);
+        DB::table('m_match')->update(['game_rounds' => 3]);
+
+        $matches = [];
+        foreach ([0, 1] as $round) {
+            foreach ([[1, 2], [3, 4]] as $index => [$team1, $team2]) {
+                $matches[] = [
+                    'round' => $round, 'match_no' => $index + 1, 'table_1' => 1, 'table_2' => 2,
+                    'table_1_team' => $team1, 'table_2_team' => $team2,
+                ];
+            }
+        }
+        $key = $this->combination(teams: 4);
+        $this->putJson('/api/admin/match-plans', $key + ['game_rounds' => 5, 'matches' => $matches])
+            ->assertOk()->assertJsonCount(4, 'matches');
+
+        $this->getJson('/api/admin/match-plans?'.http_build_query($key))->assertJsonCount(6, 'matches')->assertJsonPath('game_rounds', 3);
+        $this->getJson('/api/admin/match-plans?'.http_build_query($key + ['game_rounds' => 5]))->assertJsonCount(4, 'matches');
+        $this->getJson('/api/admin/match-plans/supported?first_program=8')
+            ->assertJsonCount(3, 'plans')
+            ->assertJsonPath('plans.1.game_rounds', 3)
+            ->assertJsonPath('plans.2.game_rounds', 5)
+            ->assertJsonPath('plans.2.quality.q4_ok_count', 4);
+
+        $this->deleteJson('/api/admin/match-plans', $key + ['game_rounds' => 5])->assertJsonPath('deleted', 4);
+        $this->assertSame(6, DB::table('m_match')->count());
     }
 
     public function test_requires_admin(): void

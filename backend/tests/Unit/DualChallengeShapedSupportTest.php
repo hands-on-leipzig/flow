@@ -71,6 +71,7 @@ class DualChallengeShapedSupportTest extends TestCase
             $table->unsignedInteger('teams');
             $table->unsignedInteger('lanes');
             $table->unsignedInteger('tables')->nullable();
+            $table->unsignedInteger('game_rounds')->nullable();
         });
 
         DB::table('m_first_program')->insert([
