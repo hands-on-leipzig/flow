@@ -40,6 +40,12 @@ final class FutureRounds
         return $gameRounds > self::MIN_GAME_ROUNDS ? 2 : 1;
     }
 
+    /** Whether coupling() knows this pair. */
+    public static function fit(int $judgingRounds, int $gameRounds): bool
+    {
+        return $judgingRounds - $gameRounds <= 1 && $judgingRounds - $gameRounds >= -3;
+    }
+
     /**
      * Game round that each judging round runs alongside. The difference decides:
      * +1 all game rounds; 0 the last one is free of judging; -1 the test round as well;

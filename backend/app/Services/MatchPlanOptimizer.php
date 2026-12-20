@@ -82,10 +82,10 @@ class MatchPlanOptimizer
     /**
      * @return list<array{round: int, match_no: int, table_1: int, table_2: int, table_1_team: int, table_2_team: int}>
      */
-    public function optimize(FirstProgram $program, int $teams, int $lanes, int $tables, float $seconds = 10.0, ?int $seed = null): array
+    public function optimize(FirstProgram $program, int $teams, int $lanes, int $tables, float $seconds = 10.0, ?int $seed = null, ?int $gameRounds = null): array
     {
         mt_srand($seed ?? random_int(0, PHP_INT_MAX >> 32));
-        $this->prepare($program, $teams, $lanes, $tables);
+        $this->prepare($program, $teams, $lanes, $tables, $gameRounds);
 
         $start = microtime(true);
         $goal = $this->bestPossiblePhase1();
@@ -114,7 +114,7 @@ class MatchPlanOptimizer
      * @param  list<array<string, mixed>>  $matches
      * @return array{0: int, 1: int, 2: int, 3: int, 4: float}
      */
-    public function rank(FirstProgram $program, array $matches, int $teams, int $lanes, int $tables): array
+    public function rank(FirstProgram $program, array $matches, int $teams, int $lanes, int $tables, ?int $gameRounds = null): array
     {
         $pairing = $this->pairingQuality->evaluate($matches, $teams, $tables);
         $missing = [$teams - $pairing['q3_ok_count'], $teams - $pairing['q2_ok_count']];
@@ -123,22 +123,22 @@ class MatchPlanOptimizer
         }
 
         return [
-            count($this->rules->violations($program, $matches, $teams, $lanes, $tables)),
+            count($this->rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds)),
             ...$missing,
             $teams - $pairing['q4_ok_count'],
             round($this->pairingQuality->pauses($matches, $teams)['stddev'], 2),
         ];
     }
 
-    private function prepare(FirstProgram $program, int $teams, int $lanes, int $tables): void
+    private function prepare(FirstProgram $program, int $teams, int $lanes, int $tables, ?int $gameRounds): void
     {
         $this->teams = $teams;
         $this->fourTables = $tables === 4;
-        $this->rounds = $this->rules->rounds($program, $teams, $lanes);
+        $this->rounds = $this->rules->rounds($program, $teams, $lanes, $gameRounds);
         $this->perRound = $this->rules->matchesPerRound($teams);
         $this->targetOpponents = min($this->rounds - 1, $teams - 1);
         $this->targetTables = min($tables, $this->rounds - 1);
-        $this->volunteerRange = $this->rules->volunteerRange($program, $teams, $lanes);
+        $this->volunteerRange = $this->rules->volunteerRange($program, $teams, $lanes, $gameRounds);
         $this->needsMatchBetweenRounds = $this->rules->needsMatchBetweenRounds($program, $teams);
         $this->notLastInTestRound = array_fill_keys($this->rules->notLastInTestRound($program, $teams, $lanes), true);
         $this->notFirstInRound1 = array_fill_keys($this->rules->notFirstInRound1($program, $teams, $lanes), true);
@@ -146,7 +146,7 @@ class MatchPlanOptimizer
         // where opponents come first, one opponent outweighs two tables.
         [$this->weightOpponent, $this->weightTable] = $program === FirstProgram::CHALLENGE ? [7, 30] : [14, 6];
 
-        $windows = $this->rules->juryWindows($program, $teams, $lanes)['rounds'];
+        $windows = $this->rules->juryWindows($program, $teams, $lanes, $gameRounds)['rounds'];
         $this->baseTable = [];
         $this->window = [];
         for ($round = 0; $round < $this->rounds; $round++) {

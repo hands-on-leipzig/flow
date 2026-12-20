@@ -26,6 +26,8 @@ const planSelected = ref(false)
 const teams = ref(0)
 const lanes = ref(0)
 const tables = ref(2)
+/** Without the test round. */
+const gameRounds = ref(3)
 /** @type {import('vue').Ref<MatchRow[]>} */
 const matches = ref([])
 const loading = ref(false)
@@ -37,7 +39,7 @@ const saveCommentDraft = ref('')
 const showSaveCommentModal = ref(false)
 /** Judging windows of the selected combination, from MatchPlanRules in the backend. */
 const juryWindows = ref(null)
-/** Calculated, unsaved plans by "teams-lanes-tables". */
+/** Calculated, unsaved plans by "teams-lanes-tables-rounds". */
 const proposals = ref({})
 /** The editor shows a proposal nobody has edited yet; it is not lost when switching rows. */
 const proposalOpen = ref(false)
@@ -95,11 +97,11 @@ const selectablePrograms = computed(() =>
 )
 
 function planKey(row) {
-  return `${row.teams}-${row.lanes}-${row.tables}`
+  return `${row.teams}-${row.lanes}-${row.tables}-${row.game_rounds}`
 }
 
 const selectedKey = computed(() =>
-  planSelected.value ? `${teams.value}-${lanes.value}-${tables.value}` : null,
+  planSelected.value ? `${teams.value}-${lanes.value}-${tables.value}-${gameRounds.value}` : null,
 )
 
 const selectedRow = computed(() =>
@@ -126,11 +128,11 @@ function emptyMatch(round, matchNo, pair = [1, 2]) {
   }
 }
 
-function buildEmptyPlan(roundList = [0, 1]) {
+function buildEmptyPlan() {
   /** @type {MatchRow[]} */
   const rows = []
   const per = matchesPerRound.value
-  for (const round of roundList) {
+  for (let round = 0; round <= gameRounds.value; round++) {
     for (let i = 1; i <= per; i++) {
       // Start every slot on pair 1–2; user moves to 3–4 when needed.
       rows.push(emptyMatch(round, i, [1, 2]))
@@ -402,16 +404,12 @@ async function openPlan(row, proposal = null) {
   loading.value = true
   try {
     const {data} = await axios.get('/admin/match-plans', {
-      params: {
-        first_program: firstProgram.value,
-        teams: row.teams,
-        lanes: row.lanes,
-        tables: row.tables,
-      },
+      params: keyParams(row),
     })
     teams.value = row.teams
     lanes.value = row.lanes
     tables.value = row.tables
+    gameRounds.value = row.game_rounds
     juryWindows.value = data.jury_windows
     comment.value = proposal ? proposalComment() : (data.comment ?? '')
     const rows = proposal?.matches ?? (data.exists ? data.matches : null)
@@ -442,7 +440,13 @@ function proposalComment() {
 }
 
 function keyParams(row) {
-  return {first_program: firstProgram.value, teams: row.teams, lanes: row.lanes, tables: row.tables}
+  return {
+    first_program: firstProgram.value,
+    teams: row.teams,
+    lanes: row.lanes,
+    tables: row.tables,
+    game_rounds: row.game_rounds,
+  }
 }
 
 async function fetchProposal(row, signal, attempt = 1) {
@@ -573,7 +577,7 @@ async function adoptBetter() {
 async function saveToDb() {
   if (existsInDb.value) {
     const ok = window.confirm(
-      `Plan für Programm ${firstProgram.value}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value} existiert bereits und wird überschrieben. Fortfahren?`,
+      `Plan für Programm ${firstProgram.value}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value}, ${gameRounds.value} Spielrunden existiert bereits und wird überschrieben. Fortfahren?`,
     )
     if (!ok) return
   }
@@ -595,6 +599,7 @@ async function confirmSaveComment() {
       teams: teams.value,
       lanes: lanes.value,
       tables: tables.value,
+      game_rounds: gameRounds.value,
       comment: comment.value,
       matches: matches.value,
     })
@@ -624,6 +629,7 @@ async function deleteFromDb() {
         teams: teams.value,
         lanes: lanes.value,
         tables: tables.value,
+        game_rounds: gameRounds.value,
       },
     })
     comment.value = ''
@@ -646,6 +652,7 @@ async function refreshQuality() {
         teams: teams.value,
         lanes: lanes.value,
         tables: tables.value,
+        game_rounds: gameRounds.value,
         matches: matches.value,
       })
       quality.value = data
@@ -706,7 +713,7 @@ onMounted(async () => {
     <section class="glass-card liquid-surface-inner !p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="font-semibold">
-          {{ teams }} Teams · {{ lanes }} {{ lanes === 1 ? 'Lane' : 'Lanes' }} · {{ tables }} {{ tablesWord }}
+          {{ teams }} Teams · {{ lanes }} {{ lanes === 1 ? 'Lane' : 'Lanes' }} · {{ tables }} {{ tablesWord }} · {{ gameRounds }} Spielrunden
         </div>
         <div class="flex flex-wrap gap-2">
           <button

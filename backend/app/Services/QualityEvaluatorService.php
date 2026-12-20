@@ -67,6 +67,7 @@ class QualityEvaluatorService
             ->orderBy('teams')
             ->orderBy('lanes')
             ->orderBy('tables')
+            ->orderBy('game_rounds')
             ->get();
 
         foreach ($supportedPlans as $plan) {
@@ -79,6 +80,9 @@ class QualityEvaluatorService
                 continue;
             }
             $tables = (int) ($plan->tables ?? 0);
+            $gameRounds = $paramMap->program === FirstProgram::FUTURE_8
+                ? ' S'.FutureRounds::gameRounds((int) $plan->teams, (int) $plan->lanes, $plan->game_rounds)
+                : '';
 
             $robotCheckOptions = $paramMap->supportsRobotCheck()
                 ? ($selection['robot_check'] ?? ['off', 'on'])
@@ -94,7 +98,7 @@ class QualityEvaluatorService
                 }
 
                 $newPlan = Plan::create([
-                    'name' => "{$plan->teams}-{$plan->lanes}-{$tables} ({$rounds}){$suffix}",
+                    'name' => "{$plan->teams}-{$plan->lanes}-{$tables} ({$rounds}){$gameRounds}{$suffix}",
                     'event' => $eventId,
                     'created' => Carbon::now(),
                     'last_change' => Carbon::now(),
@@ -356,8 +360,7 @@ class QualityEvaluatorService
     }
 
     /**
-     * Challenge: ceil(teams/lanes). Future: catalog max(round)+1 (same as generate).
-     * Null = skip (Future has no m_match key).
+     * Null = skip: Future has no match plan for this combination.
      */
     private function judgingRoundsForSupportedPlan(MSupportedPlan $plan): ?int
     {
@@ -378,29 +381,12 @@ class QualityEvaluatorService
                 FutureRounds::gameRounds($teams, $lanes, $plan->game_rounds),
             );
 
-            return $maxRound === null ? null : $maxRound + 1;
-        }
-
-        return (int) ceil($teams / $lanes);
-    }
-
-    /**
-     * Challenge: ceil(teams/lanes). Future: jury and game rounds are 1:1, so the plan's match list counts.
-     */
-    private function juryRoundsForPlan(int $planId, int $firstProgram, int $teams, int $lanes): int
-    {
-        if ($firstProgram === FirstProgram::FUTURE_8->value) {
-            $maxRound = DB::table('match')
-                ->where('plan', $planId)
-                ->where('first_program', $firstProgram)
-                ->max('round');
-
-            if ($maxRound !== null) {
-                return (int) $maxRound + 1;
+            if ($maxRound === null) {
+                return null;
             }
         }
 
-        return (int) ceil(max(1, $teams) / max(1, $lanes));
+        return (int) ceil($teams / $lanes);
     }
 
     /**
@@ -681,7 +667,7 @@ class QualityEvaluatorService
         $teams = (int) $pp->get($map->teams(), 0);
         $tables = (int) $pp->get($map->tables(), 0);
         $lanes = (int) $pp->get($map->lanes(), 0);
-        $juryRounds = $this->juryRoundsForPlan($planId, $firstProgram, $teams, $lanes);
+        $juryRounds = (int) ceil(max(1, $teams) / max(1, $lanes));
         $robotCheck = $map->supportsRobotCheck()
             ? (bool) $pp->get($map->robotCheck(), 0)
             : false;

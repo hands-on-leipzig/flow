@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { programLogoSrc, programLogoAlt } from '@/utils/images'
 import { getProgramTheme } from '@/utils/programTheme'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
-import { checkOptionLabel, juryRoundOptions } from '@/utils/qualityRounds'
+import { checkOptionLabel, JURY_ROUND_OPTIONS } from '@/utils/qualityRounds'
 
 const FIRST_PROGRAM = {
   CHALLENGE: 3,
@@ -48,7 +48,6 @@ const emit = defineEmits([
 const isFuture8 = computed(() => props.firstProgram === FIRST_PROGRAM.FUTURE_8)
 const tablesLabel = computed(() => tableFieldPlural(Number(props.firstProgram || FIRST_PROGRAM.CHALLENGE)))
 
-const roundOptions = computed(() => juryRoundOptions(Number(props.firstProgram)))
 
 function themeFor(key) {
   return getProgramTheme(key)
@@ -167,7 +166,7 @@ function selectProgram(id) {
         <label class="qrun-config__label">Jury-Runden</label>
         <div class="qrun-config__checks">
           <label
-            v-for="round in roundOptions"
+            v-for="round in JURY_ROUND_OPTIONS"
             :key="'round_' + round"
             class="qrun-config__check"
           >

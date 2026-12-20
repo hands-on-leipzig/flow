@@ -5,7 +5,7 @@ import QRunConfigForm from '@/components/atoms/QRunConfigForm.vue'
 import QRunList from '@/components/atoms/QRunList.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { usePlanCacheStore } from '@/stores/planCache'
-import { juryRoundOptions } from '@/utils/qualityRounds'
+import { JURY_ROUND_OPTIONS } from '@/utils/qualityRounds'
 
 /** Challenge = 3, Future 8+ = 8 */
 const FIRST_PROGRAM = {
@@ -110,7 +110,7 @@ onMounted(async () => {
 })
 
 const selectedJuryRounds = computed(() =>
-  juryRoundOptions(firstProgram.value).filter((round) => juryRounds.value[`rounds_${round}`]),
+  JURY_ROUND_OPTIONS.filter((round) => juryRounds.value[`rounds_${round}`]),
 )
 
 const isValid = computed(() => {

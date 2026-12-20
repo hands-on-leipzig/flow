@@ -96,10 +96,10 @@ class MatchPlanCatalogController extends Controller
                     'lanes' => $lanes,
                     'tables' => $tables,
                     'game_rounds' => $gameRounds,
-                    'problem' => $this->rules->problem($program, $teams, $lanes, $maxRounds),
+                    'problem' => $this->rules->problem($program, $teams, $lanes, $maxRounds, $gameRounds),
                     'violations' => $matches === null
                         ? []
-                        : $this->rules->violations($program, $matches, $teams, $lanes, $tables),
+                        : $this->rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds),
                     'quality' => $matches === null ? null : $this->qualitySummary($matches, $teams, $tables),
                 ];
             });
@@ -138,22 +138,22 @@ class MatchPlanCatalogController extends Controller
         if (! $supported) {
             return response()->json(['error' => 'Diese Kombination steht nicht in m_supported_plan.'], 422);
         }
-        $problem = $this->rules->problem($program, $teams, $lanes, (int) $this->maxMatchRounds($combination['first_program']));
+        $problem = $this->rules->problem($program, $teams, $lanes, (int) $this->maxMatchRounds($combination['first_program']), $gameRounds);
         if ($problem !== null) {
             return response()->json(['error' => $problem], 422);
         }
 
         set_time_limit((int) self::PROPOSAL_SECONDS + 30);
-        $matches = $this->optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS);
+        $matches = $this->optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS, gameRounds: $gameRounds);
 
         $stored = MMatch::storedPlan($program->value, $teams, $lanes, $tables, $gameRounds)->toArray();
         $better = $stored === []
-            || $this->optimizer->rank($program, $matches, $teams, $lanes, $tables) < $this->optimizer->rank($program, $stored, $teams, $lanes, $tables);
+            || $this->optimizer->rank($program, $matches, $teams, $lanes, $tables, $gameRounds) < $this->optimizer->rank($program, $stored, $teams, $lanes, $tables, $gameRounds);
 
         return response()->json([
             'matches' => $matches,
             'quality' => $this->qualitySummary($matches, $teams, $tables),
-            'violations' => $this->rules->violations($program, $matches, $teams, $lanes, $tables),
+            'violations' => $this->rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds),
             'better' => $better,
         ]);
     }
@@ -193,7 +193,7 @@ class MatchPlanCatalogController extends Controller
             'game_rounds' => $gameRounds,
             'comment' => $comment,
             'max_match_rounds' => $maxRounds,
-            'jury_windows' => $this->rules->juryWindows(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes']),
+            'jury_windows' => $this->rules->juryWindows(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes'], $gameRounds),
             'matches' => $matches,
         ]);
     }
@@ -311,6 +311,7 @@ class MatchPlanCatalogController extends Controller
             'teams' => 'required|integer|min:2',
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
+            'game_rounds' => self::GAME_ROUNDS_RULE,
             'matches' => 'required|array',
             'matches.*.round' => 'required|integer|min:0',
             'matches.*.match_no' => 'required|integer|min:1',
@@ -333,6 +334,7 @@ class MatchPlanCatalogController extends Controller
             (int) $data['teams'],
             (int) $data['lanes'],
             (int) $data['tables'],
+            isset($data['game_rounds']) ? (int) $data['game_rounds'] : null,
         );
 
         return response()->json($result);

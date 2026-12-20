@@ -38,8 +38,16 @@ class QualityMassTestJuryRoundsTest extends TestCase
         });
     }
 
-    public function test_future_two_teams_uses_catalog_judging_count_not_ceil(): void
+    public function test_future_needs_a_match_plan_and_counts_its_judging_rounds(): void
     {
+        $row = new MSupportedPlan([
+            'first_program' => FirstProgram::FUTURE_8->value,
+            'teams' => 2,
+            'lanes' => 1,
+            'tables' => 2,
+        ]);
+        $this->assertNull($this->judgingRounds($row));
+
         for ($round = 0; $round <= 3; $round++) {
             DB::table('m_match')->insert([
                 'first_program' => FirstProgram::FUTURE_8->value,
@@ -55,16 +63,9 @@ class QualityMassTestJuryRoundsTest extends TestCase
             ]);
         }
 
-        $row = new MSupportedPlan([
-            'first_program' => FirstProgram::FUTURE_8->value,
-            'teams' => 2,
-            'lanes' => 1,
-            'tables' => 2,
-        ]);
-
-        $this->assertSame(4, $this->judgingRounds($row));
-        $this->assertTrue($this->planSupported($row, [4]));
-        $this->assertFalse($this->planSupported($row, [3]));
+        $this->assertSame(2, $this->judgingRounds($row));
+        $this->assertTrue($this->planSupported($row, [2]));
+        $this->assertFalse($this->planSupported($row, [4]));
     }
 
     public function test_challenge_still_uses_ceil_teams_over_lanes(): void
