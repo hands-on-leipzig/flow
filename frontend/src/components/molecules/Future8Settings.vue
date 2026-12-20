@@ -61,6 +61,8 @@ const {
   setLanes,
   setTables: setFields,
   setRounds,
+  choosePlan,
+  currentPlan,
   startDrag,
   endDrag,
 } = useRobotGameConfig({
@@ -211,6 +213,45 @@ const teamsPerJuryHint = computed(() => {
       </p>
     </div>
 
+    <div :id="parameterAnchorAttr(paramMapByName['f8_fields'])" class="flex flex-col gap-1.5">
+      <div class="flex items-center gap-1 min-w-0">
+        <span class="glass-settings-label">{{ paramMapByName['f8_fields']?.ui_label }}</span>
+        <InfoPopover :text="paramMapByName['f8_fields']?.ui_description"/>
+      </div>
+      <div class="glass-settings-row">
+        <RadioGroup :model-value="fields" class="flex gap-1.5 flex-wrap" @update:model-value="setFields">
+          <RadioGroupOption
+              v-for="n in fieldChoices"
+              :key="'f8_fields_' + n"
+              v-slot="{ checked, disabled }"
+              :disabled="!allowedFields.includes(n)"
+              :value="n"
+              as="template"
+          >
+            <button
+                :aria-disabled="disabled"
+                :class="[
+                  'venues-view-btn',
+                  checked ? 'is-active' : '',
+                  disabled ? 'opacity-40 cursor-not-allowed' : '',
+                ]"
+                :aria-pressed="checked"
+                type="button"
+            >
+              {{ n }}
+            </button>
+          </RadioGroupOption>
+        </RadioGroup>
+        <SupportedPlansDialog
+            class="ml-auto"
+            program="future8"
+            :plans="programPlans"
+            :current="currentPlan"
+            @choose="choosePlan"
+        />
+      </div>
+    </div>
+
     <div v-if="hasRounds" :id="parameterAnchorAttr(paramMapByName['f8_r_rounds'])" class="flex flex-col gap-1.5">
       <div class="flex items-center gap-1 min-w-0">
         <span class="glass-settings-label">{{ paramMapByName['f8_r_rounds']?.ui_label }}</span>
@@ -241,39 +282,6 @@ const teamsPerJuryHint = computed(() => {
           </RadioGroupOption>
         </RadioGroup>
         <span class="glass-settings-hint">{{ roundsHint }}</span>
-      </div>
-    </div>
-
-    <div :id="parameterAnchorAttr(paramMapByName['f8_fields'])" class="flex flex-col gap-1.5">
-      <div class="flex items-center gap-1 min-w-0">
-        <span class="glass-settings-label">{{ paramMapByName['f8_fields']?.ui_label }}</span>
-        <InfoPopover :text="paramMapByName['f8_fields']?.ui_description"/>
-      </div>
-      <div class="glass-settings-row">
-        <RadioGroup :model-value="fields" class="flex gap-1.5 flex-wrap" @update:model-value="setFields">
-          <RadioGroupOption
-              v-for="n in fieldChoices"
-              :key="'f8_fields_' + n"
-              v-slot="{ checked, disabled }"
-              :disabled="!allowedFields.includes(n)"
-              :value="n"
-              as="template"
-          >
-            <button
-                :aria-disabled="disabled"
-                :class="[
-                  'venues-view-btn',
-                  checked ? 'is-active' : '',
-                  disabled ? 'opacity-40 cursor-not-allowed' : '',
-                ]"
-                :aria-pressed="checked"
-                type="button"
-            >
-              {{ n }}
-            </button>
-          </RadioGroupOption>
-        </RadioGroup>
-        <SupportedPlansDialog class="ml-auto" program="future8" :plans="programPlans"/>
       </div>
     </div>
 

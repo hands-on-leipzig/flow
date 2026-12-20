@@ -47,6 +47,8 @@ const {
   setTeams,
   setLanes,
   setTables,
+  choosePlan,
+  currentPlan,
   startDrag,
   endDrag,
 } = useRobotGameConfig({
@@ -195,7 +197,13 @@ const teamsPerJuryHint = computed(() => {
               </button>
             </RadioGroupOption>
           </RadioGroup>
-          <SupportedPlansDialog class="ml-auto" program="challenge" :plans="programPlans"/>
+          <SupportedPlansDialog
+            class="ml-auto"
+            program="challenge"
+            :plans="programPlans"
+            :current="currentPlan"
+            @choose="choosePlan"
+        />
         </div>
       </div>
 

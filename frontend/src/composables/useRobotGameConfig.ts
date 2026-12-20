@@ -82,6 +82,22 @@ export function useRobotGameConfig({programId, names, params, supported, update}
     apply({...config.value, rounds: count})
   }
 
+  /** A row of the list of supported plans, for the current number of teams. */
+  function choosePlan(row: Partial<SupportedConfig>) {
+    apply({
+      lanes: Number(row.lanes),
+      tables: Number(row.tables),
+      rounds: names.rounds ? Number(row.game_rounds ?? rounds.value) : null,
+    })
+  }
+
+  const currentPlan = computed(() => ({
+    teams: teams.value,
+    lanes: lanes.value,
+    tables: tables.value,
+    game_rounds: rounds.value,
+  }))
+
   // Plans saved before the list changed, and values missing after a program was switched on.
   watch(
     [rows, config],
@@ -108,6 +124,8 @@ export function useRobotGameConfig({programId, names, params, supported, update}
     setLanes,
     setTables,
     setRounds,
+    choosePlan,
+    currentPlan,
     startDrag: () => { dragStart = {...config.value} },
     endDrag: () => { dragStart = null },
   }
