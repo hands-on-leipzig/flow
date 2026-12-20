@@ -2,9 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\FirstProgram;
+
 /**
- * Hard rules a Future 8+ match plan must meet, derived from the generator:
- * judging round k runs in parallel to match round k − 1 (round 0 = test round).
+ * Hard rules a stored match plan must meet, derived from the generators:
+ * - Future 8+: one match round per judging round, judging round k parallel to match round k − 1.
+ * - Challenge: always test round + 3; with 5 or 6 judging rounds, round 2 (and 6) has no matches.
+ * Round 0 is the test round and repeats round 1: same match, same table, any order.
+ * The Challenge finale has its own timing and is not covered.
  *
  * Only source for round count and judging windows; no database access.
  *
@@ -16,10 +21,23 @@ class MatchPlanRules
 {
     private const MIN_ROUNDS = 4;
 
-    /** Rounds including the test round; one per judging round. */
-    public function rounds(int $teams, int $lanes): int
+    private const MAX_CHALLENGE_JUDGING_ROUNDS = 6;
+
+    /** Rounds including the test round. */
+    public function rounds(FirstProgram $program, int $teams, int $lanes): int
     {
-        return max(self::MIN_ROUNDS, (int) ceil($teams / $lanes));
+        return count($this->judgingRoundPerRound($program, $teams, $lanes));
+    }
+
+    /** @return list<int> judging round that runs in parallel, per match round */
+    private function judgingRoundPerRound(FirstProgram $program, int $teams, int $lanes): array
+    {
+        $judgingRounds = max(self::MIN_ROUNDS, (int) ceil($teams / $lanes));
+        if ($program === FirstProgram::CHALLENGE) {
+            return $judgingRounds === 4 ? [1, 2, 3, 4] : [1, 3, 4, 5];
+        }
+
+        return range(1, $judgingRounds);
     }
 
     public function matchesPerRound(int $teams): int
@@ -28,9 +46,13 @@ class MatchPlanRules
     }
 
     /** Why no plan is possible for this combination, or null. */
-    public function problem(int $teams, int $lanes, int $maxScoringRounds): ?string
+    public function problem(FirstProgram $program, int $teams, int $lanes, int $maxScoringRounds): ?string
     {
-        $rounds = $this->rounds($teams, $lanes);
+        $judgingRounds = (int) ceil($teams / $lanes);
+        if ($program === FirstProgram::CHALLENGE && $judgingRounds > self::MAX_CHALLENGE_JUDGING_ROUNDS) {
+            return "Braucht {$judgingRounds} Juryrunden, erlaubt sind ".self::MAX_CHALLENGE_JUDGING_ROUNDS.'.';
+        }
+        $rounds = $this->rounds($program, $teams, $lanes);
 
         return $rounds > $maxScoringRounds + 1
             ? "Braucht {$rounds} Runden inklusive Testrunde, erlaubt sind ".($maxScoringRounds + 1).'.'
@@ -48,21 +70,21 @@ class MatchPlanRules
      *   rounds: array<int, array{now: list<int>, now_from: int, next: list<int>, next_to: int}>
      * }
      */
-    public function juryWindows(int $teams, int $lanes): array
+    public function juryWindows(FirstProgram $program, int $teams, int $lanes): array
     {
         $perRound = $this->matchesPerRound($teams);
         $last = min($perRound, (int) ceil($lanes / 2));
         $first = min($perRound, $lanes === 1 ? 1 : max(2, (int) ceil($lanes / 2)));
 
         $rounds = [];
-        for ($round = 0; $round < $this->rounds($teams, $lanes); $round++) {
-            $now = $this->judgedTeams($teams, $lanes, $round);
+        foreach ($this->judgingRoundPerRound($program, $teams, $lanes) as $round => $judgingRound) {
+            $now = $this->judgedTeams($teams, $lanes, $judgingRound);
             // A judging round that is not full has one team per match.
             $count = count($now) === $lanes ? $last : min($perRound, count($now));
             $rounds[$round] = [
                 'now' => $now,
                 'now_from' => $perRound - $count + 1,
-                'next' => $this->judgedTeams($teams, $lanes, $round + 1),
+                'next' => $this->judgedTeams($teams, $lanes, $judgingRound + 1),
                 'next_to' => $first,
             ];
         }
@@ -71,17 +93,54 @@ class MatchPlanRules
     }
 
     /**
-     * How often a team may meet the volunteer slot (team 0). Spread evenly: at most once,
-     * unless there are more rounds than teams.
+     * Transfer time between two rounds. The Future break between rounds is never shorter than the transfer;
+     * the Challenge break may be, so one match in between is needed. Up to 3 matches per round
+     * judging leaves enough time.
+     */
+    public function needsMatchBetweenRounds(FirstProgram $program, int $teams): bool
+    {
+        return $program === FirstProgram::CHALLENGE && $this->matchesPerRound($teams) > 3;
+    }
+
+    /**
+     * With 5 or 6 Challenge judging rounds, round 3 may start right after the test round.
+     *
+     * @return list<int> teams that must not play the last match of the test round
+     */
+    public function notLastInTestRound(FirstProgram $program, int $teams, int $lanes): array
+    {
+        return $this->skipsJudgingRound2($program, $teams, $lanes) ? $this->judgedTeams($teams, $lanes, 3) : [];
+    }
+
+    /**
+     * With 5 or 6 Challenge judging rounds, round 2 has no matches. On a stage shared with Future,
+     * match round 1 may start right after it.
+     *
+     * @return list<int> teams that must not play the first match of round 1
+     */
+    public function notFirstInRound1(FirstProgram $program, int $teams, int $lanes): array
+    {
+        return $this->skipsJudgingRound2($program, $teams, $lanes) ? $this->judgedTeams($teams, $lanes, 2) : [];
+    }
+
+    private function skipsJudgingRound2(FirstProgram $program, int $teams, int $lanes): bool
+    {
+        return ($this->judgingRoundPerRound($program, $teams, $lanes)[1] ?? 0) === 3
+            && $this->needsMatchBetweenRounds($program, $teams);
+    }
+
+    /**
+     * How often a team may meet the volunteer slot (team 0) in scoring rounds. Spread evenly: at most once,
+     * unless there are more rounds than teams. The test round only repeats round 1 and does not count.
      *
      * @return array{min: int, max: int}
      */
-    public function volunteerRange(int $teams, int $lanes): array
+    public function volunteerRange(FirstProgram $program, int $teams, int $lanes): array
     {
         if ($teams % 2 === 0) {
             return ['min' => 0, 'max' => 0];
         }
-        $rounds = $this->rounds($teams, $lanes);
+        $rounds = $this->rounds($program, $teams, $lanes) - 1;
 
         return ['min' => intdiv($rounds, $teams), 'max' => (int) ceil($rounds / $teams)];
     }
@@ -90,7 +149,7 @@ class MatchPlanRules
      * @param  list<MatchRow>  $matches
      * @return list<string> broken rules in plain German; empty = plan is fine
      */
-    public function violations(array $matches, int $teams, int $lanes, int $tables): array
+    public function violations(FirstProgram $program, array $matches, int $teams, int $lanes, int $tables): array
     {
         $violations = [];
         $byRound = [];
@@ -99,13 +158,17 @@ class MatchPlanRules
         }
         ksort($byRound);
 
-        $rounds = $this->rounds($teams, $lanes);
-        if (array_keys($byRound) !== range(0, $rounds - 1)) {
+        $rounds = $this->rounds($program, $teams, $lanes);
+        $complete = array_keys($byRound) === range(0, $rounds - 1);
+        if (! $complete) {
             $violations[] = count($byRound)." Runden inklusive Testrunde statt {$rounds}.";
         }
 
-        $windows = $this->juryWindows($teams, $lanes)['rounds'];
+        $windows = $this->juryWindows($program, $teams, $lanes)['rounds'];
         $volunteer = array_fill(1, $teams, 0);
+        $placeOf = []; // [table, opponent] per round and team
+        $perRound = $this->matchesPerRound($teams);
+        $lastBefore = [];
 
         foreach ($byRound as $round => $roundMatches) {
             ksort($roundMatches);
@@ -124,13 +187,14 @@ class MatchPlanRules
 
                 $team1 = (int) $match['table_1_team'];
                 $team2 = (int) $match['table_2_team'];
-                foreach ([[$team1, $team2], [$team2, $team1]] as [$team, $opponent]) {
+                foreach ([[$team1, $team2, $pair[0]], [$team2, $team1, $pair[1]]] as [$team, $opponent, $table]) {
                     if (! isset($played[$team])) {
                         continue; // volunteer slot
                     }
                     $played[$team]++;
                     $matchOf[$team] = $matchNo;
-                    if ($opponent === 0) {
+                    $placeOf[$round][$team] = [$table, $opponent];
+                    if ($opponent === 0 && $round > 0) {
                         $volunteer[$team]++;
                     }
                 }
@@ -141,11 +205,34 @@ class MatchPlanRules
             }
             $missing = array_keys($played, 0, true);
             if ($missing !== []) {
+                $complete = false;
                 $violations[] = "{$label}: ".$this->teamList($missing).' ohne Match.';
             }
             $double = array_keys(array_filter($played, static fn ($count) => $count > 1));
             if ($double !== []) {
+                $complete = false;
                 $violations[] = "{$label}: ".$this->teamList($double).' mehrfach eingesetzt.';
+            }
+
+            if ($this->needsMatchBetweenRounds($program, $teams)) {
+                $backToBack = array_intersect($lastBefore, array_keys($matchOf, 1, true));
+                if ($backToBack !== []) {
+                    $violations[] = "{$label}: ".$this->teamList($backToBack).' im ersten Match, direkt nach dem letzten der Runde davor.';
+                }
+                $lastBefore = array_keys($matchOf, $perRound, true);
+            }
+            if ($round === 0) {
+                $tooLate = array_intersect($this->notLastInTestRound($program, $teams, $lanes), array_keys($matchOf, $perRound, true));
+                if ($tooLate !== []) {
+                    $violations[] = "{$label}: ".$this->teamList($tooLate).' darf wegen der Jury nicht im letzten Match spielen.';
+                }
+            }
+
+            if ($round === 1) {
+                $tooEarly = array_intersect($this->notFirstInRound1($program, $teams, $lanes), array_keys($matchOf, 1, true));
+                if ($tooEarly !== []) {
+                    $violations[] = "{$label}: ".$this->teamList($tooEarly).' kommt gerade von der Jury, darf nicht im ersten Match spielen.';
+                }
             }
 
             $window = $windows[$round] ?? null;
@@ -162,9 +249,17 @@ class MatchPlanRules
             }
         }
 
+        $differs = array_filter(
+            range(1, $teams),
+            static fn ($team) => isset($placeOf[0][$team], $placeOf[1][$team]) && $placeOf[0][$team] !== $placeOf[1][$team],
+        );
+        if ($differs !== []) {
+            $violations[] = 'Testrunde: '.$this->teamList($differs).' nicht im selben Match am selben Platz wie in Runde 1.';
+        }
+
         // Only meaningful once every team has its matches; empty slots are 0 as well.
-        if ($teams % 2 === 1 && $violations === []) {
-            ['min' => $min, 'max' => $max] = $this->volunteerRange($teams, $lanes);
+        if ($teams % 2 === 1 && $complete) {
+            ['min' => $min, 'max' => $max] = $this->volunteerRange($program, $teams, $lanes);
             $uneven = array_keys(array_filter($volunteer, static fn ($count) => $count < $min || $count > $max));
             if ($uneven !== []) {
                 $violations[] = 'Matches gegen 0 sind nicht gleichmäßig verteilt ('.$this->teamList($uneven).').';
@@ -175,9 +270,9 @@ class MatchPlanRules
     }
 
     /** @return list<int> */
-    private function judgedTeams(int $teams, int $lanes, int $round): array
+    private function judgedTeams(int $teams, int $lanes, int $judgingRound): array
     {
-        $first = $round * $lanes + 1;
+        $first = ($judgingRound - 1) * $lanes + 1;
 
         return $first > $teams ? [] : range($first, min($teams, $first + $lanes - 1));
     }

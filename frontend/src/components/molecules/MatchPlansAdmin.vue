@@ -1,18 +1,19 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
+import {renewLogin} from '@/keycloak.js'
 import MatchPlanList from '@/components/molecules/MatchPlanList.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useQualityMetrics} from '@/composables/useQualityMetrics'
-import {FIRST_PROGRAM_FUTURE_8, tableFieldPlural} from '@/utils/tableFieldLabels'
+import {FIRST_PROGRAM_CHALLENGE, FIRST_PROGRAM_FUTURE_8, tableFieldPlural} from '@/utils/tableFieldLabels'
 import {formatPlanTeamNo} from '@/utils/planTeamLabel'
 
 defineOptions({name: 'MatchPlansAdmin'})
 
 /** @typedef {{ round: number, match_no: number, table_1: number, table_2: number, table_1_team: number, table_2_team: number }} MatchRow */
 
-/** Programs offered in the filter; Challenge does not read its plans from m_match yet. */
-const FILTER_PROGRAM_IDS = [FIRST_PROGRAM_FUTURE_8]
+/** Programs whose plans are stored in m_match. */
+const FILTER_PROGRAM_IDS = [FIRST_PROGRAM_CHALLENGE, FIRST_PROGRAM_FUTURE_8]
 
 const {farbeQ5Stddev} = useQualityMetrics()
 
@@ -43,6 +44,10 @@ const proposalOpen = ref(false)
 const proposing = ref(false)
 /** {current, total} while all plans are being calculated. */
 const progress = ref(null)
+/** {key, attempt} of the proposal being calculated right now. */
+const running = ref(null)
+/** Rows the last calculation could not finish: {key, error}. */
+const failedRows = ref([])
 let cancelCalculation = null
 
 const selectedProgram = computed(() =>
@@ -105,7 +110,8 @@ const existsInDb = computed(() => Boolean(selectedRow.value?.quality))
 
 /** Teams in the last judging round if it is not full and has its own window, else 0. */
 const partialJuryTeams = computed(() => {
-  const rest = lanes.value ? teams.value % lanes.value : 0
+  const rounds = Object.values(juryWindows.value?.rounds ?? {})
+  const rest = rounds.map((r) => r.now.length).find((count) => count > 0 && count < lanes.value) ?? 0
   return rest === juryWindows.value?.last ? 0 : rest
 })
 
@@ -205,6 +211,7 @@ async function onProgramSelect(event) {
   dirty.value = false
   supportedPlans.value = []
   proposals.value = {}
+  failedRows.value = []
   proposalOpen.value = false
   try {
     await loadSupportedPlans()
@@ -438,9 +445,16 @@ function keyParams(row) {
   return {first_program: firstProgram.value, teams: row.teams, lanes: row.lanes, tables: row.tables}
 }
 
-async function fetchProposal(row, signal) {
-  const {data} = await axios.post('/admin/match-plans/propose', keyParams(row), {signal})
+async function fetchProposal(row, signal, attempt = 1) {
+  running.value = {key: planKey(row), attempt}
+  let data
+  try {
+    ({data} = await axios.post('/admin/match-plans/propose', keyParams(row), {signal}))
+  } finally {
+    running.value = null
+  }
   proposals.value = {...proposals.value, [planKey(row)]: data}
+  failedRows.value = failedRows.value.filter((failed) => failed.key !== planKey(row))
   return data
 }
 
@@ -471,20 +485,46 @@ async function proposeSelected() {
   }
 }
 
+/** One row of the batch, with a second try. Returns the error text or null; throws only on cancel. */
+async function tryProposal(row, signal) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await renewLogin()
+      await fetchProposal(row, signal, attempt)
+      return null
+    } catch (e) {
+      if (axios.isCancel(e)) throw e
+      if (attempt === 2) return e?.response?.data?.error || 'Server nicht erreichbar oder Fehler bei der Berechnung'
+    }
+  }
+}
+
+/** All rows, or after a run with errors only the ones that failed. */
 async function calculateAll() {
-  const rows = supportedPlans.value.filter((row) => !row.problem)
+  const retryKeys = failedRows.value.map((row) => row.key)
+  const rows = supportedPlans.value.filter(
+    (row) => !row.problem && (!retryKeys.length || retryKeys.includes(planKey(row))),
+  )
   const controller = new AbortController()
   cancelCalculation = () => controller.abort()
   try {
     for (const [index, row] of rows.entries()) {
       progress.value = {current: index + 1, total: rows.length}
-      await fetchProposal(row, controller.signal)
+      const error = await tryProposal(row, controller.signal)
+      const key = planKey(row)
+      if (error) {
+        failedRows.value = [...failedRows.value.filter((failed) => failed.key !== key), {key, error}]
+      }
     }
-    showGlassToast(`${rows.length} Vorschläge berechnet, noch nicht gespeichert`, 'success')
+    const failed = failedRows.value.length
+    showGlassToast(
+      failed
+        ? `${failed} von ${rows.length} Vorschlägen konnten nicht berechnet werden`
+        : `${rows.length} Vorschläge berechnet, noch nicht gespeichert`,
+      failed ? 'error' : 'success',
+    )
   } catch (e) {
-    if (!axios.isCancel(e)) {
-      showGlassToast(e?.response?.data?.error || 'Berechnung abgebrochen', 'error')
-    }
+    if (!axios.isCancel(e)) throw e
   } finally {
     progress.value = null
     cancelCalculation = null
@@ -602,6 +642,7 @@ async function refreshQuality() {
   qualityTimer = setTimeout(async () => {
     try {
       const {data} = await axios.post('/admin/match-plans/quality', {
+        first_program: firstProgram.value,
         teams: teams.value,
         lanes: lanes.value,
         tables: tables.value,
@@ -644,6 +685,8 @@ onMounted(async () => {
       :selected-key="selectedKey"
       :proposal-open="proposalOpen"
       :progress="progress"
+      :running="running"
+      :failed-rows="failedRows"
       :busy="proposing || saving"
       @change-program="onProgramSelect"
       @select="openPlan($event)"
@@ -718,7 +761,7 @@ onMounted(async () => {
         <div class="match-jury-legend__row">
           <span class="match-jury-swatch match-jury-swatch--now" aria-hidden="true"></span>
           <span>
-            Bei der Jury in <strong>dieser</strong> Runde: spielt {{ juryWindows?.last === 1 ? 'im letzten Match' : `in den letzten ${juryWindows?.last} Matches` }}
+            Während <strong>dieser</strong> Runde bei der Jury: spielt {{ juryWindows?.last === 1 ? 'im letzten Match' : `in den letzten ${juryWindows?.last} Matches` }}
             <template v-if="partialJuryTeams">
               (letzte Juryrunde mit {{ partialJuryTeams }} {{ partialJuryTeams === 1 ? 'Team: letztes Match' : `Teams: letzte ${partialJuryTeams} Matches` }})
             </template>
@@ -726,7 +769,7 @@ onMounted(async () => {
         </div>
         <div class="match-jury-legend__row">
           <span class="match-jury-swatch match-jury-swatch--next" aria-hidden="true"></span>
-          <span>Bei der Jury in der <strong>nächsten</strong> Runde: spielt {{ juryWindows?.first === 1 ? 'im ersten Match' : `in den ersten ${juryWindows?.first} Matches` }}</span>
+          <span><strong>Nach</strong> dieser Runde bei der Jury: spielt {{ juryWindows?.first === 1 ? 'im ersten Match' : `in den ersten ${juryWindows?.first} Matches` }}</span>
         </div>
       </div>
 
@@ -926,13 +969,14 @@ onMounted(async () => {
                 <td class="px-2 py-1">{{ formatMatchTeam(row.team) }}</td>
                 <td
                   class="text-center"
-                  :class="row.tr_table !== row.r1_table ? 'text-red-600 font-semibold' : ''"
+                  :class="row.q4_ok ? '' : 'text-red-600 font-semibold'"
+                  :title="row.q4_ok ? undefined : 'Nicht dasselbe Match am selben Platz wie in Runde 1'"
                 >{{ formatTeam(row.tr_table) }}</td>
                 <td
                   v-for="r in (quality.scoring_rounds || [])"
                   :key="`td-t-${row.team}-${r}`"
                   class="text-center"
-                  :class="r === 1 && row.tr_table !== row.r1_table ? 'text-red-600 font-semibold' : ''"
+                  :class="r === 1 && !row.q4_ok ? 'text-red-600 font-semibold' : ''"
                 >{{ formatTeam(row[`r${r}_table`]) }}</td>
                 <td class="text-center">
                   <span :class="row.q2_ok ? '' : 'text-amber-700'">{{ row.q2_ok ? '✓' : '⚠️' }}</span>

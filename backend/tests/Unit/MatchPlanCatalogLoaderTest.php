@@ -129,12 +129,20 @@ class MatchPlanCatalogLoaderTest extends TestCase
         $this->assertSame(1, (int) MatchEntry::where('plan', 5)->where('first_program', FirstProgram::FUTURE_8->value)->value('table_1_team'));
     }
 
-    public function test_rejects_challenge_program(): void
+    public function test_challenge_loads_only_the_exact_combination(): void
     {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Challenge stays on MatchPlanBuilder');
+        $this->insertCatalogRow(8, 2, 4, 0, 1, 1, 2, 8, 3, FirstProgram::CHALLENGE);
+        $loader = new MatchPlanCatalogLoader;
 
-        (new MatchPlanCatalogLoader)->load(FirstProgram::CHALLENGE, 1, 8, 2, 4);
+        $this->assertTrue($loader->has(FirstProgram::CHALLENGE, 8, 2, 4));
+        $this->assertFalse($loader->has(FirstProgram::FUTURE_8, 8, 2, 4));
+        $this->assertCount(1, $loader->load(FirstProgram::CHALLENGE, 1, 8, 2, 4)->entries);
+
+        // No fallback to teams + 1 as for Future
+        $this->assertFalse($loader->has(FirstProgram::CHALLENGE, 7, 2, 4));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Kein Challenge Matchplan in m_match für Teams=7');
+        $loader->load(FirstProgram::CHALLENGE, 1, 7, 2, 4);
     }
 
     public function test_judging_round_count_follows_catalog_max_round(): void
@@ -183,9 +191,10 @@ class MatchPlanCatalogLoaderTest extends TestCase
         int $table2,
         int $team1,
         int $team2,
+        FirstProgram $program = FirstProgram::FUTURE_8,
     ): void {
         DB::table('m_match')->insert([
-            'first_program' => FirstProgram::FUTURE_8->value,
+            'first_program' => $program->value,
             'teams' => $teams,
             'lanes' => $lanes,
             'tables' => $tables,

@@ -19,6 +19,9 @@ class ChallengeGenerator implements ChallengeShapedLead
     private TimeCursor $cTime;
     private RobotGameGenerator $robotGame;
 
+    /** Pairings come from m_match instead of MatchPlanBuilder; set in prepareMain(). */
+    private bool $catalogMatchPlan = false;
+
     // Shared state for integrated Explore mode
     private IntegratedExploreState $integratedExplore;
 
@@ -284,9 +287,14 @@ class ChallengeGenerator implements ChallengeShapedLead
     /** Build match list and robot-game writer (shared by solo main and dual coordinator). */
     public function prepareMain(): void
     {
-        $matchPlan = (new MatchPlanBuilder)->build(
-            MatchPlanSpec::for(FirstProgram::CHALLENGE, $this->params)
-        );
+        // Pairings from m_match. Without a stored plan, and in the finale, the builder makes them.
+        $spec = MatchPlanSpec::for(FirstProgram::CHALLENGE, $this->params);
+        $loader = new MatchPlanCatalogLoader;
+        $this->catalogMatchPlan = ! $spec->finale
+            && $loader->has($spec->program, $spec->teams, $spec->lanes, $spec->tables);
+        $matchPlan = $this->catalogMatchPlan
+            ? $loader->load($spec->program, $spec->planId, $spec->teams, $spec->lanes, $spec->tables)
+            : (new MatchPlanBuilder)->build($spec);
         $this->robotGame = new RobotGameGenerator(
             $this->writer,
             $this->params,
@@ -372,7 +380,8 @@ class ChallengeGenerator implements ChallengeShapedLead
             $rMB = $this->pp('r_matches_per_round') - ceil($this->pp('j_lanes') / 2);
         }
 
-        if ($cBlock == 1 && $this->pp('r_asym') && $this->pp('j_rounds') != 4) {
+        // Only the builder puts an empty match into the test round.
+        if (! $this->catalogMatchPlan && $cBlock == 1 && $this->pp('r_asym') && $this->pp('j_rounds') != 4) {
             $rMB++;
         }
 
@@ -381,6 +390,19 @@ class ChallengeGenerator implements ChallengeShapedLead
         }
 
         return (int) $rMB;
+    }
+
+    /**
+     * How many matches at the start of a round can hold the teams who go to the next judging block.
+     * Stored plans may use two matches for two lanes, like Future 8+.
+     */
+    public function earlyMatchesForNextJudging(): int
+    {
+        $lanes = (int) $this->pp('j_lanes');
+
+        return $this->catalogMatchPlan
+            ? Future8Generator::catalogEarlyMatchesForNextJudging($lanes, (int) $this->pp('r_matches_per_round'))
+            : (int) ceil($lanes / 2);
     }
 
     public function writeGameRound(int $round, bool $applyPostRoundBreak = true): void
@@ -436,7 +458,7 @@ class ChallengeGenerator implements ChallengeShapedLead
         // 
         // available for judging = time from start of robot game round to being in front of judges' room
         // Calculate forward from start of the round:
-        // 1 or 2 lanes = 1 match
+        // 1 or 2 lanes = 1 match (stored plan and 2 lanes: 2 matches)
         // 3 or 4 lanes = 2 matches
         // 5 or 6 lanes = 3 matches
 
@@ -500,7 +522,7 @@ class ChallengeGenerator implements ChallengeShapedLead
 
         } else {
 
-            $rMB = ceil($this->pp('j_lanes') / 2);
+            $rMB = $this->earlyMatchesForNextJudging();
 
             // calculate time to END of the match
             if ($this->pp('r_tables') == 2) {

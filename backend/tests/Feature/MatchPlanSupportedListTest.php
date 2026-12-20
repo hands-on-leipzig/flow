@@ -103,7 +103,7 @@ class MatchPlanSupportedListTest extends TestCase
             ];
         }
 
-        $this->postJson('/api/admin/match-plans/quality', ['teams' => 4, 'lanes' => 1, 'tables' => 2, 'matches' => $matches])
+        $this->postJson('/api/admin/match-plans/quality', ['first_program' => 8, 'teams' => 4, 'lanes' => 1, 'tables' => 2, 'matches' => $matches])
             ->assertOk()
             ->assertJsonPath('pauses.teams.1.gaps', [2])
             ->assertJsonPath('pauses.teams.3.gaps', [0])
@@ -131,7 +131,7 @@ class MatchPlanSupportedListTest extends TestCase
     {
         $this->actingAsUser(admin: true);
         $this->postJson('/api/admin/match-plans/propose', $this->combination(teams: 6))->assertStatus(422);
-        $this->postJson('/api/admin/match-plans/propose', ['first_program' => 3] + $this->combination(teams: 4))->assertStatus(422);
+        $this->postJson('/api/admin/match-plans/propose', ['first_program' => 2] + $this->combination(teams: 4))->assertStatus(422);
 
         DB::table('m_supported_plan')->insert(['first_program' => 8, 'teams' => 7, 'lanes' => 1, 'tables' => 2]);
         $problem = 'Braucht 7 Runden inklusive Testrunde, erlaubt sind 6.';
@@ -139,6 +139,28 @@ class MatchPlanSupportedListTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('error', $problem);
         $this->getJson('/api/admin/match-plans/supported?first_program=8')->assertJsonPath('plans.2.problem', $problem);
+    }
+
+    public function test_challenge_has_its_own_rules(): void
+    {
+        $this->actingAsUser(admin: true);
+
+        $this->postJson('/api/admin/match-plans/propose', ['first_program' => 3] + $this->combination(teams: 4))
+            ->assertOk()
+            ->assertJsonCount(8, 'matches') // test round + 3 rounds
+            ->assertJsonPath('violations', [])
+            ->assertJsonPath('better', true);
+
+        // Judging round 2 runs without matches when there are 5
+        DB::table('m_supported_plan')->insert(['first_program' => 3, 'teams' => 5, 'lanes' => 1, 'tables' => 2]);
+        DB::table('m_match')->insert([
+            'first_program' => 3, 'teams' => 5, 'lanes' => 1, 'tables' => 2, 'round' => 1, 'match_no' => 1,
+            'table_1' => 1, 'table_2' => 2, 'table_1_team' => 1, 'table_2_team' => 2,
+        ]);
+        $this->getJson('/api/admin/match-plans?first_program=3&teams=5&lanes=1&tables=2')
+            ->assertOk()
+            ->assertJsonPath('jury_windows.rounds.1.now', [3])
+            ->assertJsonPath('jury_windows.rounds.3.now', [5]);
     }
 
     public function test_requires_admin(): void

@@ -1,6 +1,7 @@
 <script setup>
-import {computed} from 'vue'
+import {computed, onUnmounted, ref, watch} from 'vue'
 import {useQualityMetrics} from '@/composables/useQualityMetrics'
+import {FIRST_PROGRAM_CHALLENGE} from '@/utils/tableFieldLabels'
 
 defineOptions({name: 'MatchPlanList'})
 
@@ -17,6 +18,10 @@ const props = defineProps({
   proposalOpen: {type: Boolean, default: false},
   /** {current, total} while all plans are being calculated. */
   progress: {type: Object, default: null},
+  /** {key, attempt} of the proposal being calculated right now. */
+  running: {type: Object, default: null},
+  /** Rows the last calculation could not finish: {key, error}. */
+  failedRows: {type: Array, default: () => []},
   busy: {type: Boolean, default: false},
 })
 
@@ -24,7 +29,21 @@ const emit = defineEmits(['change-program', 'select', 'select-proposal', 'calcul
 
 const {ampelfarbeQ1Q4, ampelfarbeQ2, ampelfarbeQ3, farbeQ5Stddev} = useQualityMetrics()
 
-/** Stored plan and, if there is one, its proposal directly below. */
+/** Seconds since the running calculation started. */
+const runningSeconds = ref(0)
+let timer = null
+watch(() => props.running, (running) => {
+  clearInterval(timer)
+  runningSeconds.value = 0
+  if (!running) return
+  const startedAt = Date.now()
+  timer = setInterval(() => {
+    runningSeconds.value = Math.floor((Date.now() - startedAt) / 1000)
+  }, 250)
+}, {immediate: true})
+onUnmounted(() => clearInterval(timer))
+
+/** Stored plan and, if there is one, its proposal directly below; while it is being calculated, a status line. */
 const lines = computed(() =>
   props.plans.flatMap((plan) => {
     const key = `${plan.teams}-${plan.lanes}-${plan.tables}`
@@ -36,11 +55,35 @@ const lines = computed(() =>
       quality: plan.quality,
       violations: plan.problem ? [plan.problem] : plan.violations,
     }
+    if (props.running?.key === key) {
+      return [stored, {key, plan, isRunning: true}]
+    }
     return proposal
       ? [stored, {key, plan, isProposal: true, better: proposal.better, quality: proposal.quality, violations: proposal.violations}]
       : [stored]
   }),
 )
+
+/** Tables and opponents in the order that counts for the program. */
+const goalColumns = computed(() => {
+  const tables = {key: 'q2', label: 'Ta', title: `Q2: Teams am Ziel (verschiedene ${props.tablesWord})`}
+  const opponents = {key: 'q3', label: 'Te', title: 'Q3: Teams am Ziel (verschiedene Gegner)'}
+  return props.firstProgram === FIRST_PROGRAM_CHALLENGE ? [tables, opponents] : [opponents, tables]
+})
+
+function goalText(key, line) {
+  const {quality, plan} = line
+  return key === 'q2'
+    ? `${ampelfarbeQ2(quality.q2_ok_count, quality.q2_1_count, plan.teams)} ${quality.q2_ok_count}`
+    : `${ampelfarbeQ3(quality.q3_ok_count, quality.q3_2_count, plan.teams)} ${quality.q3_ok_count}`
+}
+
+/** Rows by reason, so one broken login is not listed once per row. */
+const failuresByError = computed(() => {
+  const groups = {}
+  for (const {key, error} of props.failedRows) (groups[error] ??= []).push(key)
+  return Object.entries(groups)
+})
 
 const betterCount = computed(() => Object.values(props.proposals).filter((proposal) => proposal.better).length)
 
@@ -82,7 +125,7 @@ function select(line) {
           :disabled="busy || !plans.length"
           @click="emit('calculate-all')"
         >
-          Alle berechnen
+          {{ failedRows.length ? `Fehlende berechnen (${failedRows.length})` : 'Alle berechnen' }}
         </button>
         <button
           v-if="Object.keys(proposals).length"
@@ -96,23 +139,31 @@ function select(line) {
       </template>
     </div>
 
+    <p v-for="[error, keys] in failuresByError" :key="error" class="text-sm text-amber-700">
+      Nicht berechnet: {{ keys.join(', ') }} ({{ error }})
+    </p>
+
     <table class="table-auto w-full text-sm border-collapse">
       <thead class="text-[var(--color-text-muted)]">
         <tr>
           <th class="px-1 py-1 text-right">Teams</th>
           <th class="px-1 py-1 text-right">Lanes</th>
           <th class="px-1 py-1 text-right">{{ tablesWord }}</th>
-          <th class="px-1 py-1 text-left" title="Q4: Teams mit gleicher Matte in Testrunde und Runde 1">TR</th>
-          <th class="px-1 py-1 text-left" :title="`Q2: Teams am Ziel bei verschiedenen ${tablesWord}`">Ta</th>
-          <th class="px-1 py-1 text-left" title="Q3: Teams am Ziel bei verschiedenen Gegnern">Te</th>
+          <th class="px-1 py-1 text-left" title="Q4: Teams, deren Testrunde dasselbe Match am selben Platz ist wie Runde 1">TR</th>
+          <th v-for="column in goalColumns" :key="column.key" class="px-1 py-1 text-left" :title="column.title">{{ column.label }}</th>
           <th class="px-1 py-1 text-left" title="Q5: Streuung aller Pausen, in Matches">Pausen</th>
           <th class="px-1 py-1" title="Regelverstöße"></th>
         </tr>
       </thead>
       <tbody>
+        <template v-for="line in lines" :key="`${line.key}${line.isRunning ? '-laeuft' : line.isProposal ? '-neu' : ''}`">
+        <tr v-if="line.isRunning">
+          <td colspan="8" class="px-1 py-1 text-center text-[var(--color-text-muted)] tabular-nums">
+            {{ running.attempt > 1 ? 'Zweiter Versuch' : 'Vorschlag wird berechnet' }} … {{ runningSeconds }} s
+          </td>
+        </tr>
         <tr
-          v-for="line in lines"
-          :key="`${line.key}${line.isProposal ? '-neu' : ''}`"
+          v-else
           class="plan-line"
           :class="{'plan-line--selected': isSelected(line), 'plan-line--proposal': line.isProposal}"
           tabindex="0"
@@ -130,8 +181,7 @@ function select(line) {
           </template>
           <template v-if="line.quality">
             <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ1Q4(line.quality.q4_ok_count, line.plan.teams) }} {{ line.quality.q4_ok_count }}</td>
-            <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ2(line.quality.q2_ok_count, line.quality.q2_1_count, line.plan.teams) }} {{ line.quality.q2_ok_count }}</td>
-            <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ3(line.quality.q3_ok_count, line.quality.q3_2_count, line.plan.teams) }} {{ line.quality.q3_ok_count }}</td>
+            <td v-for="column in goalColumns" :key="column.key" class="px-1 py-1 whitespace-nowrap">{{ goalText(column.key, line) }}</td>
             <td class="px-1 py-1 whitespace-nowrap">
               <span class="pause-color" :style="{backgroundColor: farbeQ5Stddev(line.quality.q5_idle_stddev, line.plan.teams)}" />
               {{ line.quality.q5_idle_stddev.toFixed(2) }}
@@ -144,6 +194,7 @@ function select(line) {
             <span v-if="line.violations.length" :title="line.violations.join('\n')">⚠️</span>
           </td>
         </tr>
+        </template>
       </tbody>
     </table>
   </aside>

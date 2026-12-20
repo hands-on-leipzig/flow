@@ -10,33 +10,35 @@ use App\Support\TableFieldLabels;
 use RuntimeException;
 
 /**
- * Future 8+ match list from catalog m_match (not MatchPlanBuilder).
+ * Match list from catalog m_match.
  *
- * Challenge keeps the builder. Catalog is SoT for pairings; Future prepareMain
- * sets f8_j_rounds from max(round)+1 after load.
+ * Future 8+: catalog is SoT for pairings; prepareMain sets f8_j_rounds from max(round)+1 after load.
+ * Without an own plan it uses the one for teams + 1 (the extra team becomes the volunteer slot).
+ * Challenge: only with an own plan, see has(); else and in the finale MatchPlanBuilder.
  */
 class MatchPlanCatalogLoader
 {
+    /** Whether m_match holds a plan for exactly this combination. */
+    public function has(FirstProgram $program, int $teams, int $lanes, int $tables): bool
+    {
+        return $this->maxRoundForKey($program->value, $teams, $lanes, $tables) !== null;
+    }
+
     public function load(FirstProgram $program, int $planId, int $teams, int $lanes, int $tables): MatchPlan
     {
-        if ($program !== FirstProgram::FUTURE_8) {
-            throw new RuntimeException(
-                'MatchPlanCatalogLoader: only Future 8+ loads from m_match; Challenge stays on MatchPlanBuilder.'
-            );
-        }
-
         $rows = $this->rowsForKey($program->value, $teams, $lanes, $tables);
         $remapVolunteer = false;
 
-        if ($rows === []) {
+        $isFuture = $program === FirstProgram::FUTURE_8;
+        if ($rows === [] && $isFuture) {
             $rows = $this->rowsForKey($program->value, $teams + 1, $lanes, $tables);
             $remapVolunteer = $rows !== [];
         }
 
         if ($rows === []) {
             throw new RuntimeException(
-                "Kein Future 8+ Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, ".TableFieldLabels::plural($program->value)."={$tables}"
-                ." (auch nicht Teams+1=".($teams + 1).').'
+                'Kein '.($isFuture ? 'Future 8+' : 'Challenge')." Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, ".TableFieldLabels::plural($program->value)."={$tables}"
+                .($isFuture ? ' (auch nicht Teams+1='.($teams + 1).').' : '.')
             );
         }
 
