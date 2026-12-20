@@ -270,11 +270,7 @@ class GameRoundCoordinator
             return ['rT2MMinutes' => $rT2M, 'rA4JMinutes' => 0];
         }
 
-        $lanes = $key === 'challenge' ? (int) $this->pp('j_lanes') : (int) $this->pp('f8_lanes');
-        $matchesPerRound = $key === 'challenge'
-            ? (int) $this->pp('r_matches_per_round')
-            : (int) $this->pp('f8_r_matches_per_round');
-        $earlyIdx = self::policyBEarlyMatchIndex($key, $lanes, $matchesPerRound);
+        $earlyIdx = $prog->earlyMatchesForNextJudging() - 1;
         $duration = $this->policyBMatchDuration($key, $gameRound);
         $transfer = $key === 'challenge'
             ? (int) $this->pp('c_duration_transfer')
@@ -308,11 +304,7 @@ class GameRoundCoordinator
                 continue;
             }
 
-            $lanes = $key === 'challenge' ? (int) $this->pp('j_lanes') : (int) $this->pp('f8_lanes');
-            $matchesPerRound = $key === 'challenge'
-                ? (int) $this->pp('r_matches_per_round')
-                : (int) $this->pp('f8_r_matches_per_round');
-            $earlyIdx = self::policyBEarlyMatchIndex($key, $lanes, $matchesPerRound);
+            $earlyIdx = $prog->earlyMatchesForNextJudging() - 1;
             $duration = $this->policyBMatchDuration($key, $gameRound);
             $transfer = $key === 'challenge'
                 ? (int) $this->pp('c_duration_transfer')
@@ -339,19 +331,6 @@ class GameRoundCoordinator
     public static function policyBChallengeCompressSkipsAlign(string $key, int $block, int $judgingRounds): bool
     {
         return $key === 'challenge' && $judgingRounds > 4 && $block === 2;
-    }
-
-    /**
-     * 0-based match index used for Policy B rA4J / jEarliest.
-     * Future two-lane catalog may place those teams in match 1 or 2.
-     */
-    public static function policyBEarlyMatchIndex(string $key, int $lanes, int $matchesPerRound): int
-    {
-        if ($key === 'future') {
-            return max(0, Future8Generator::catalogEarlyMatchesForNextJudging($lanes, $matchesPerRound) - 1);
-        }
-
-        return (int) ceil($lanes / 2) - 1;
     }
 
     private function policyBMatchDuration(string $key, int $gameRound): int

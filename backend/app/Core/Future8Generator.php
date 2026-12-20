@@ -239,7 +239,7 @@ class Future8Generator implements ChallengeShapedLead
 
     public function prepareMain(): void
     {
-        // Pairings from m_match. Challenge still uses MatchPlanBuilder.
+        // Pairings from m_match.
         // Catalog round count overrides constructor f8_j_rounds (1:1 with TR).
         $spec = MatchPlanSpec::for(FirstProgram::FUTURE_8, $this->params);
         $matchPlan = (new MatchPlanCatalogLoader)->load(
@@ -355,6 +355,14 @@ class Future8Generator implements ChallengeShapedLead
         }
 
         return (int) min($cap, ceil($lanes / 2));
+    }
+
+    public function earlyMatchesForNextJudging(): int
+    {
+        return self::catalogEarlyMatchesForNextJudging(
+            (int) $this->pp('f8_lanes'),
+            (int) $this->pp('f8_r_matches_per_round'),
+        );
     }
 
     public function writeGameRound(int $round, bool $applyPostRoundBreak = true): void
@@ -476,10 +484,7 @@ class Future8Generator implements ChallengeShapedLead
         } else {
             // Count of matches whose END plus transfer must pass before next judging.
             // 2 lanes: catalog may put those two teams in either of the first two matches.
-            $earlyMatches = self::catalogEarlyMatchesForNextJudging(
-                (int) $this->pp('f8_lanes'),
-                (int) $this->pp('f8_r_matches_per_round'),
-            );
+            $earlyMatches = $this->earlyMatchesForNextJudging();
 
             if ($this->pp('f8_fields') == 2) {
                 $rA4J = $earlyMatches * $rDuration;

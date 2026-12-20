@@ -19,6 +19,9 @@ class MatchPlanCatalogController extends Controller
     /** Search time for one proposal. */
     private const PROPOSAL_SECONDS = 10.0;
 
+    /** Programs whose plans are stored in m_match. */
+    private const PROGRAM_RULE = 'required|integer|in:3,8';
+
     public function __construct(
         private readonly MatchPlanPairingQuality $pairingQuality,
         private readonly MatchPlanRules $rules,
@@ -59,11 +62,11 @@ class MatchPlanCatalogController extends Controller
         }
 
         $data = $request->validate([
-            'first_program' => 'required|integer|exists:m_first_program,id',
+            'first_program' => self::PROGRAM_RULE,
         ]);
         $firstProgram = (int) $data['first_program'];
 
-        $isFuture = $firstProgram === FirstProgramId::FUTURE_8->value;
+        $program = FirstProgramId::from($firstProgram);
         $maxRounds = (int) $this->maxMatchRounds($firstProgram);
 
         $key = static fn ($row) => "{$row->teams}-{$row->lanes}-{$row->tables}";
@@ -80,7 +83,7 @@ class MatchPlanCatalogController extends Controller
             ->orderBy('lanes')
             ->orderBy('tables')
             ->get()
-            ->map(function ($row) use ($key, $matchesByKey, $isFuture, $maxRounds) {
+            ->map(function ($row) use ($key, $matchesByKey, $program, $maxRounds) {
                 $matches = $matchesByKey->get($key($row))?->toArray();
                 [$teams, $lanes, $tables] = [(int) $row->teams, (int) $row->lanes, (int) $row->tables];
 
@@ -88,10 +91,10 @@ class MatchPlanCatalogController extends Controller
                     'teams' => $teams,
                     'lanes' => $lanes,
                     'tables' => $tables,
-                    'problem' => $isFuture ? $this->rules->problem($teams, $lanes, $maxRounds) : null,
-                    'violations' => $isFuture && $matches !== null
-                        ? $this->rules->violations($matches, $teams, $lanes, $tables)
-                        : [],
+                    'problem' => $this->rules->problem($program, $teams, $lanes, $maxRounds),
+                    'violations' => $matches === null
+                        ? []
+                        : $this->rules->violations($program, $matches, $teams, $lanes, $tables),
                     'quality' => $matches === null ? null : $this->qualitySummary($matches, $teams, $tables),
                 ];
             });
@@ -100,7 +103,7 @@ class MatchPlanCatalogController extends Controller
     }
 
     /**
-     * Calculate a plan for one combination of m_supported_plan (Future 8+ only). Stores nothing.
+     * Calculate a plan for one combination of m_supported_plan of a program with stored plans. Stores nothing.
      */
     public function propose(Request $request): JsonResponse
     {
@@ -109,33 +112,34 @@ class MatchPlanCatalogController extends Controller
         }
 
         $data = $request->validate([
-            'first_program' => 'required|integer|in:'.FirstProgramId::FUTURE_8->value,
+            'first_program' => self::PROGRAM_RULE,
             'teams' => 'required|integer|min:2',
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
         ]);
         $combination = array_map('intval', $data);
         ['teams' => $teams, 'lanes' => $lanes, 'tables' => $tables] = $combination;
+        $program = FirstProgramId::from($combination['first_program']);
 
         if (! MSupportedPlan::query()->where($combination)->exists()) {
             return response()->json(['error' => 'Diese Kombination steht nicht in m_supported_plan.'], 422);
         }
-        $problem = $this->rules->problem($teams, $lanes, (int) $this->maxMatchRounds($combination['first_program']));
+        $problem = $this->rules->problem($program, $teams, $lanes, (int) $this->maxMatchRounds($combination['first_program']));
         if ($problem !== null) {
             return response()->json(['error' => $problem], 422);
         }
 
         set_time_limit((int) self::PROPOSAL_SECONDS + 30);
-        $matches = $this->optimizer->optimize($teams, $lanes, $tables, self::PROPOSAL_SECONDS);
+        $matches = $this->optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS);
 
         $stored = MMatch::query()->where($combination)->orderBy('round')->orderBy('match_no')->get()->toArray();
         $better = $stored === []
-            || $this->optimizer->rank($matches, $teams, $lanes, $tables) < $this->optimizer->rank($stored, $teams, $lanes, $tables);
+            || $this->optimizer->rank($program, $matches, $teams, $lanes, $tables) < $this->optimizer->rank($program, $stored, $teams, $lanes, $tables);
 
         return response()->json([
             'matches' => $matches,
             'quality' => $this->qualitySummary($matches, $teams, $tables),
-            'violations' => $this->rules->violations($matches, $teams, $lanes, $tables),
+            'violations' => $this->rules->violations($program, $matches, $teams, $lanes, $tables),
             'better' => $better,
         ]);
     }
@@ -179,7 +183,7 @@ class MatchPlanCatalogController extends Controller
             'tables' => (int) $data['tables'],
             'comment' => $comment,
             'max_match_rounds' => $maxRounds,
-            'jury_windows' => $this->rules->juryWindows((int) $data['teams'], (int) $data['lanes']),
+            'jury_windows' => $this->rules->juryWindows(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes']),
             'matches' => $matches,
         ]);
     }
@@ -302,6 +306,7 @@ class MatchPlanCatalogController extends Controller
         }
 
         $data = $request->validate([
+            'first_program' => self::PROGRAM_RULE,
             'teams' => 'required|integer|min:2',
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
@@ -321,8 +326,8 @@ class MatchPlanCatalogController extends Controller
         );
 
         $result['pauses'] = $this->pairingQuality->pauses($data['matches'], (int) $data['teams']);
-        // The editor only offers Future 8+, the only program these rules are made for.
         $result['violations'] = $this->rules->violations(
+            FirstProgramId::from((int) $data['first_program']),
             $data['matches'],
             (int) $data['teams'],
             (int) $data['lanes'],

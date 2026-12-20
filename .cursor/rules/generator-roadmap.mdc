@@ -27,7 +27,7 @@ Clocks: each Challenge-shaped generator owns `cTime` / `jTime` / `rTime`. Core o
 
 Pauses after TR/RG/finals are **duration-only** (`addMinutes`). Free + slot extra-blocks only. Judging and games stay in **one loop**.
 
-Match lists today: both programs use `MatchPlanSpec::for` → `MatchPlanBuilder` (rounds 0–3) into live `match` (`plan` + `first_program`). Catalog `m_match` CRUD is live; **generate does not read it**.
+Match lists today: both programs read the catalog `m_match` via `MatchPlanCatalogLoader` into live `match` (`plan` + `first_program`). `MatchPlanBuilder` only remains for the Challenge finale and for Challenge combinations without a stored plan. Rules for stored plans (rounds, judging windows, test round = round 1): `MatchPlanRules`; plans are calculated by `MatchPlanOptimizer` in the admin match plan screen.
 
 Nothing currently calls `PlanGeneratorCore::generate` in tests.
 
@@ -65,7 +65,7 @@ Do not merge the two generator classes until Challenge is locked and F8+ alone i
 
 ### 1. Match list from DB, not the builder
 
-`Future8Generator::prepareMain` loads `m_match` for Future (`first_program`, teams, lanes, tables). Exact key, else `teams+1` with cells `== teams+1` rewritten to `0` (volunteer). Miss both → fail generate. Persist into live `match` as today. Challenge keeps `MatchPlanBuilder`.
+`Future8Generator::prepareMain` loads `m_match` for Future (`first_program`, teams, lanes, tables). Exact key, else `teams+1` with cells `== teams+1` rewritten to `0` (volunteer). Miss both → fail generate. Persist into live `match` as today. `ChallengeGenerator::prepareMain` loads `m_match` too, exact key only; miss or finale → `MatchPlanBuilder` with its own timing.
 
 Constructor `f8_j_rounds = max(4, ceil(teams/lanes))` is provisional; catalog load must override it to `max(round) + 1`.
 

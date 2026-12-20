@@ -90,7 +90,8 @@ class MatchPlanPairingQuality
             $q4Pass = $trTable !== null
                 && isset($entry['r1_table'])
                 && $entry['r1_table'] !== null
-                && (int) $trTable === (int) $entry['r1_table'];
+                && (int) $trTable === (int) $entry['r1_table']
+                && $this->opponentForTeam($trMatch, $team) === $entry['r1_opponent'];
 
             $entry['q2_ok'] = $q2Pass;
             $entry['q3_ok'] = $q3Pass;

@@ -52,6 +52,11 @@ watch(() => [props.planId, props.firstProgram, props.qPlanId], loadDetails, { im
 const okIcon = (val) => (val == 1 || val === '1') ? '✓' : '⚠️'
 const okClass = (val) => (val == 1 || val === '1') ? 'text-gray-300' : 'text-yellow-500 font-semibold'
 const mismatchClass = (a, b) => a !== b ? 'text-red-500 font-semibold' : ''
+/** Test round must be the same match at the same place as round 1; the finale only compares tables. */
+const testRoundClass = (row) => {
+  if (details.value?.is_two_day_event) return mismatchClass(row.tr_table, row.r1_table)
+  return row.q4_ok ? '' : 'text-red-500 font-semibold'
+}
 
 const scoringRounds = computed(() => details.value?.scoring_rounds ?? [1, 2, 3])
 const tablesWord = computed(() =>
@@ -210,7 +215,7 @@ const transferRows = computed(() => {
             <tbody>
               <tr v-for="row in details.match_summary" :key="row.team" class="border-t">
                 <td class="px-2 py-1">{{ formatTeam(row.team) }}</td>
-                <td class="text-center" :class="mismatchClass(row.tr_table, row.r1_table)">
+                <td class="text-center" :class="testRoundClass(row)">
                   {{ row.tr_table ?? '–' }}
                 </td>
                 <td
@@ -225,7 +230,7 @@ const transferRows = computed(() => {
                   :key="`td-t-${row.team}-${r}`"
                   class="text-center"
                   :class="r === 1
-                    ? mismatchClass(row.tr_table, row.r1_table)
+                    ? testRoundClass(row)
                     : r === 2 && details.is_two_day_event ? mismatchClass(row.tr2_table, row.r2_table) : ''"
                 >
                   {{ row[`r${r}_table`] ?? '–' }}

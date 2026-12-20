@@ -41,6 +41,18 @@ class MatchPlanPairingQualityTest extends TestCase
         $this->assertTrue($team1['q3_ok']); // 2 scoring rounds → need 2 opponents
     }
 
+    public function test_q4_needs_the_same_match_not_only_the_same_table(): void
+    {
+        $quality = new MatchPlanPairingQuality();
+
+        // Other order: still the same matches
+        $this->assertSame(4, $quality->evaluate($this->rounds([[[3, 4], [1, 2]], [[1, 2], [3, 4]]]), 4, 2)['q4_ok_count']);
+        // Everyone at the same table, but against somebody else
+        $this->assertSame(0, $quality->evaluate($this->rounds([[[1, 4], [3, 2]], [[1, 2], [3, 4]]]), 4, 2)['q4_ok_count']);
+        // Same opponent, sides swapped
+        $this->assertSame(2, $quality->evaluate($this->rounds([[[2, 1], [3, 4]], [[1, 2], [3, 4]]]), 4, 2)['q4_ok_count']);
+    }
+
     public function test_q3_requires_n_distinct_opponents_for_four_scoring_rounds(): void
     {
         $matches = [
