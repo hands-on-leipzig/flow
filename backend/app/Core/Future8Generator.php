@@ -31,7 +31,12 @@ class Future8Generator implements ChallengeShapedLead
 
     private ?TimeCursor $sharedAfternoonJudgingEarliest = null;
 
-    private int $sharedAfternoonJudgingOffset = 0;
+    /** @var array<int, int> judging round (from 1) => game round it runs alongside */
+    private array $coupling = [];
+
+    private bool $sharedStageMorning = false;
+
+    private ?\DateTime $lastGameEnd = null;
 
     public function __construct(
         ActivityWriter $writer,
@@ -48,9 +53,10 @@ class Future8Generator implements ChallengeShapedLead
         $this->rTime = new TimeCursor(clone $baseDate);
 
         $teams = $params->get('f8_teams');
+        $lanes = $params->get('f8_lanes');
         $fields = $params->get('f8_fields');
 
-        $params->add('f8_j_rounds', FutureRounds::fromParams($params) + 1, 'integer');
+        $params->add('f8_j_rounds', FutureRounds::judgingRounds((int) $teams, (int) $lanes), 'integer');
 
         $matchesPerRound = (int) ceil($teams / 2);
         $params->add('f8_r_matches_per_round', $matchesPerRound, 'integer');
@@ -109,13 +115,9 @@ class Future8Generator implements ChallengeShapedLead
                 $this->writer->insertActivitiesBulk($activities);
             }
 
-            $isLunchRound = (($this->pp('f8_j_rounds') == 4 && $cBlock == 2)
-                || ($this->pp('f8_j_rounds') > 4 && $cBlock == 3));
-
-            if ($isLunchRound) {
-                $jTime->addMinutes($this->pp('f8_j_duration_lunch'));
-            } elseif ($cBlock < $this->pp('f8_j_rounds')) {
-                $jTime->addMinutes($this->pp('f8_j_duration_break'));
+            if ($cBlock < $this->pp('f8_j_rounds')) {
+                $isLunchRound = $this->gameRoundForJudgingBlock($cBlock) === $this->lunchRound();
+                $jTime->addMinutes($this->pp($isLunchRound ? 'f8_j_duration_lunch' : 'f8_j_duration_break'));
             }
         });
     }
@@ -204,13 +206,20 @@ class Future8Generator implements ChallengeShapedLead
 
             $jTimeEarliest = clone $this->jTime;
             $jT = 0;
-            $jT4J = $this->judgingAwayDuration();
 
-            for ($cBlock = 1; $cBlock <= $this->pp('f8_j_rounds'); $cBlock++) {
-                $this->alignJudgingWithRobotGame($cBlock, $jTimeEarliest, $jT4J);
-                $this->judgingOneRound($cBlock, $jT);
-                $jT += $this->pp('f8_lanes');
-                $this->insertRobotGameRoundForBlock($cBlock, $afterRG1Callback);
+            for ($round = 0; $round <= $this->robotGame->matchPlan()->maxRound(); $round++) {
+                $block = $this->judgingBlockForGameRound($round);
+                if ($block !== null) {
+                    $this->runJudgingBlock($block, $jTimeEarliest, $jT);
+                }
+
+                $this->writeGameRound($round, false);
+                $this->gameRoundFinished($round, $this->rTime->current(), $jTimeEarliest);
+                $this->applyPostRoundBreak($round);
+
+                if ($round === 1) {
+                    $this->maybeRunAfterRG1Handoff($afterRG1Callback);
+                }
             }
 
             $this->finishMainAfterGames();
@@ -233,13 +242,13 @@ class Future8Generator implements ChallengeShapedLead
     /** Combined A/B morning: extra catalog rounds wait for Nachmittag; Challenge owns field lunch. */
     public function setSharedStageMorning(bool $sharedStageMorning): void
     {
+        $this->sharedStageMorning = $sharedStageMorning;
         $this->robotGame->setSharedStageMorning($sharedStageMorning);
     }
 
     public function prepareMain(): void
     {
         // Pairings from m_match.
-        // Catalog round count overrides constructor f8_j_rounds (1:1 with TR).
         $spec = MatchPlanSpec::for(FirstProgram::FUTURE_8, $this->params);
         $matchPlan = (new MatchPlanCatalogLoader)->load(
             FirstProgram::FUTURE_8,
@@ -249,7 +258,7 @@ class Future8Generator implements ChallengeShapedLead
             $spec->tables,
             $spec->gameRounds,
         );
-        $this->params->add('f8_j_rounds', $matchPlan->judgingRoundCount(), 'integer');
+        $this->coupling = FutureRounds::coupling($this->judgingRoundCount(), $matchPlan->maxRound());
         $this->robotGame = new RobotGameGenerator(
             $this->writer,
             $this->params,
@@ -286,18 +295,43 @@ class Future8Generator implements ChallengeShapedLead
         return $this->pp('f8_j_duration_with_team') + $this->pp('f8_duration_transfer');
     }
 
-    /**
-     * Future catalog 1:1 including TR — not Challenge's compress map.
-     * Judging block k writes match round k−1 when 1…f8_j_rounds.
-     */
-    public static function catalogGameRoundForJudgingBlock(int $cBlock, int $judgingRounds): ?int
-    {
-        return FutureRounds::coupling($judgingRounds, $judgingRounds - 1)[$cBlock] ?? null;
-    }
-
     public function gameRoundForJudgingBlock(int $cBlock): ?int
     {
-        return self::catalogGameRoundForJudgingBlock($cBlock, (int) $this->pp('f8_j_rounds'));
+        return $this->coupling[$cBlock] ?? null;
+    }
+
+    private function judgingBlockForGameRound(int $round): ?int
+    {
+        return array_search($round, $this->coupling, true) ?: null;
+    }
+
+    /** Game round that the judges' lunch follows. On a shared stage they eat together with Challenge. */
+    private function lunchRound(): int
+    {
+        if ($this->sharedStageMorning) {
+            return $this->pp('c_lunch_break_early') ? 0 : 1;
+        }
+
+        return FutureRounds::lunchRound($this->robotGame->matchPlan()->maxRound());
+    }
+
+    /**
+     * After a game round without judging, the next judging waits for all its matches: any team may have played last.
+     * After a round with judging, runJudgingBlock has already set $jTimeEarliest.
+     */
+    public function gameRoundFinished(int $round, \DateTime $end, TimeCursor $jTimeEarliest): void
+    {
+        $this->lastGameEnd = clone $end;
+        if ($this->judgingBlockForGameRound($round) !== null) {
+            return;
+        }
+
+        $pause = $this->pp('f8_duration_transfer');
+        if ($round === $this->lunchRound()) {
+            $pause = max($pause, $this->pp('f8_j_duration_lunch'));
+        }
+        $jTimeEarliest->set($end);
+        $jTimeEarliest->addMinutes($pause);
     }
 
     public function runJudgingBlock(int $cBlock, TimeCursor &$jTimeEarliest, int &$jT, ?array $policyBTiming = null): void
@@ -309,7 +343,7 @@ class Future8Generator implements ChallengeShapedLead
 
     /**
      * Match index (0-based) that align protects for this judging block.
-     * One game round per judging block (catalog 1:1) — not Challenge compress packing.
+     * One game round per judging block — not Challenge compress packing.
      * No builder asym bump; no rMB=0 once every team has had a judging slot.
      */
     public static function catalogProtectedMatchIndex(
@@ -376,31 +410,24 @@ class Future8Generator implements ChallengeShapedLead
         $this->robotGame->applyPostRoundBreak($round);
     }
 
-    /**
-     * Shared-stage Nachmittag: judging block k with catalog game round k−1 (1:1 + transfer).
-     * Morning already wrote judging blocks 1–4 (TR+RG1–3).
-     */
+    /** Shared-stage Nachmittag: one later game round, with its judging round if it has one. */
     public function emitSharedAfternoonGameRound(int $gameRound): void
     {
-        $block = $gameRound + 1;
-        if ($this->sharedAfternoonJudgingEarliest === null) {
-            $this->sharedAfternoonJudgingEarliest = clone $this->jTime;
-            $this->sharedAfternoonJudgingOffset = 4 * (int) $this->pp('f8_lanes');
-        }
+        $this->sharedAfternoonJudgingEarliest ??= clone $this->jTime;
 
-        $this->runJudgingBlock(
-            $block,
-            $this->sharedAfternoonJudgingEarliest,
-            $this->sharedAfternoonJudgingOffset
-        );
+        $block = $this->judgingBlockForGameRound($gameRound);
+        if ($block !== null) {
+            $teamOffset = ($block - 1) * (int) $this->pp('f8_lanes');
+            $this->runJudgingBlock($block, $this->sharedAfternoonJudgingEarliest, $teamOffset);
+        }
         $this->writeGameRound($gameRound, false);
+        $this->gameRoundFinished($gameRound, $this->rTime->current(), $this->sharedAfternoonJudgingEarliest);
     }
 
-    /** After shared-stage morning: next jury block waits for last written games + transfer, not end of judging 4. */
+    /** After shared-stage morning: next jury block waits for last written games + transfer, not end of judging. */
     public function handoffMorningJudgingEarliest(TimeCursor $earliest): void
     {
         $this->sharedAfternoonJudgingEarliest = clone $earliest;
-        $this->sharedAfternoonJudgingOffset = 4 * (int) $this->pp('f8_lanes');
     }
 
     public function finishMainAfterGames(): void
@@ -419,18 +446,27 @@ class Future8Generator implements ChallengeShapedLead
         }
     }
 
+    /**
+     * The awards need the results of all game rounds. Flexible: start right after judging and last at least
+     * until the last round is over. Otherwise start after the last round.
+     */
     public function insertDeliberations(): void
     {
         $this->jTime->addMinutes($this->pp('f8_j_ready_deliberations'));
+        $duration = (int) $this->pp('f8_j_duration_deliberations');
 
-        if (! $this->pp('f8_j_deliberations_flex') && $this->jTime->current() < $this->rTime->current()) {
-            $this->jTime->set($this->rTime->current());
+        if ($this->lastGameEnd !== null && $this->jTime->current() < $this->lastGameEnd) {
+            if ($this->pp('f8_j_deliberations_flex')) {
+                $duration = max($duration, PolicyBRoundScheduler::minutesBetween($this->jTime->current(), $this->lastGameEnd));
+            } else {
+                $this->jTime->set($this->lastGameEnd);
+            }
         }
 
-        $this->writer->withGroup('f8_j_deliberations', function () {
-            $this->writer->insertActivity('f8_j_deliberations', $this->jTime, $this->pp('f8_j_duration_deliberations'));
+        $this->writer->withGroup('f8_j_deliberations', function () use ($duration) {
+            $this->writer->insertActivity('f8_j_deliberations', $this->jTime, $duration);
         });
-        $this->jTime->addMinutes($this->pp('f8_j_duration_deliberations'));
+        $this->jTime->addMinutes($duration);
     }
 
     public function syncClocksFrom(ChallengeGenerator|Future8Generator $other): void
@@ -445,7 +481,7 @@ class Future8Generator implements ChallengeShapedLead
      */
     private function alignJudgingWithRobotGame(int $cBlock, TimeCursor &$jTimeEarliest, mixed $jT4J, ?array $policyBTiming = null): void
     {
-        $rDuration = ($cBlock == 1)
+        $rDuration = $this->gameRoundForJudgingBlock($cBlock) === 0
             ? $this->pp('f8_r_duration_test_match')
             : $this->robotGame->scoringMatchDuration();
 
@@ -502,20 +538,6 @@ class Future8Generator implements ChallengeShapedLead
 
         $jTimeEarliest = clone $this->rTime;
         $jTimeEarliest->addMinutes($rA4J);
-    }
-
-    private function insertRobotGameRoundForBlock(int $cBlock, ?callable $afterRG1Callback): void
-    {
-        $round = $this->gameRoundForJudgingBlock($cBlock);
-        if ($round === null) {
-            return;
-        }
-
-        $this->robotGame->insertOneRound($round);
-
-        if ($round === 1) {
-            $this->maybeRunAfterRG1Handoff($afterRG1Callback);
-        }
     }
 
     private function maybeRunAfterRG1Handoff(?callable $afterRG1Callback): void

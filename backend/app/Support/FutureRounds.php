@@ -16,7 +16,7 @@ final class FutureRounds
     /** The planner's choice. Without one: one game round less than judging rounds, as before it could be chosen. */
     public static function gameRounds(int $teams, int $lanes, ?int $chosen = null): int
     {
-        return $chosen ?: max(self::MIN_GAME_ROUNDS, (int) ceil($teams / max(1, $lanes)) - 1);
+        return $chosen ?: max(self::MIN_GAME_ROUNDS, self::judgingRounds($teams, $lanes) - 1);
     }
 
     public static function fromParams(PlanParameter $params): int
@@ -26,6 +26,18 @@ final class FutureRounds
             (int) $params->get('f8_lanes', 0),
             (int) $params->get('f8_r_rounds', null),
         );
+    }
+
+    /** Every team is judged once, one team per lane and round. */
+    public static function judgingRounds(int $teams, int $lanes): int
+    {
+        return (int) ceil($teams / max(1, $lanes));
+    }
+
+    /** Game round that lunch follows when Future has its own stage. */
+    public static function lunchRound(int $gameRounds): int
+    {
+        return $gameRounds > self::MIN_GAME_ROUNDS ? 2 : 1;
     }
 
     /**

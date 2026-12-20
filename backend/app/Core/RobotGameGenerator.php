@@ -2,6 +2,7 @@
 
 namespace App\Core;
 
+use App\Support\FutureRounds;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
 use App\Support\IntegratedExploreState;
@@ -176,11 +177,11 @@ class RobotGameGenerator
         return $param !== null && (bool) $this->pp($param);
     }
 
-    /** Future catalog 5+ judging rounds: soft lunch after RG2, not RG1. */
+    /** Future with more than 3 game rounds: soft lunch after RG2, not RG1. */
     private function futureSoftLunchAfterRg2(): bool
     {
         return $this->write->durationTransfer !== null
-            && (int) $this->pp('f8_j_rounds', 0) > 4;
+            && FutureRounds::lunchRound($this->matchPlan->maxRound()) === 2;
     }
 
     /** Shared-stage A/B: Challenge owns field lunch; Future only uses the transfer-floored break. */
@@ -415,7 +416,7 @@ class RobotGameGenerator
 
             case 3:
                 // Challenge: after RG3 is handled in PlanGeneratorCore::afternoon().
-                // Future catalog 1:1 may still have later morning rounds.
+                // Future may still have later morning rounds.
                 $this->maybeAddCatalogContinuationBreak($round);
                 break;
 

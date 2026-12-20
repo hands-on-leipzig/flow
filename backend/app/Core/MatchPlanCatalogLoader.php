@@ -12,7 +12,7 @@ use RuntimeException;
 /**
  * Match list from catalog m_match.
  *
- * Future 8+: catalog is SoT for pairings; prepareMain sets f8_j_rounds from max(round)+1 after load.
+ * Future 8+: catalog is SoT for pairings; the plan's last round is the number of game rounds.
  * Game rounds (without the test round) are part of the key.
  * Without an own plan it uses the one for teams + 1 (the extra team becomes the volunteer slot).
  * Challenge: only with an own plan, see has(); else and in the finale MatchPlanBuilder.
