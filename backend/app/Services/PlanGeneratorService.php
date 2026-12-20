@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
+use App\Support\FutureRounds;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
 use App\Support\Helpers;
@@ -171,11 +172,14 @@ class PlanGeneratorService
             $f8Lanes = (int) $f8Lanes;
             $f8Fields = $f8Fields === null || $f8Fields === '' ? null : (int) $f8Fields;
 
+            $f8Rounds = FutureRounds::fromParams($params);
+
             $ok = $this->checkSupportedPlan(
                 FirstProgram::FUTURE_8->value,
                 $f8Teams,
                 $f8Lanes,
-                $f8Fields
+                $f8Fields,
+                $f8Rounds
             );
 
             if (! $ok) {
@@ -184,12 +188,13 @@ class PlanGeneratorService
                     'teams' => $f8Teams,
                     'lanes' => $f8Lanes,
                     'fields' => $f8Fields,
+                    'game_rounds' => $f8Rounds,
                 ]);
 
                 return [
                     'supported' => false,
                     'error' => 'Future 8+-Konfiguration wird nicht unterstützt',
-                    'details' => 'Die Kombination aus Future 8+-Teams ('.$f8Teams.'), Spuren ('.$f8Lanes.') und '.TableFieldLabels::plural(FirstProgram::FUTURE_8->value).' ('.($f8Fields ?? '–').') wird nicht unterstützt. Bitte überprüfe diese Parameter.',
+                    'details' => 'Die Kombination aus Future 8+-Teams ('.$f8Teams.'), Spuren ('.$f8Lanes.'), '.TableFieldLabels::plural(FirstProgram::FUTURE_8->value).' ('.($f8Fields ?? '–').') und Spielrunden ('.$f8Rounds.') wird nicht unterstützt. Bitte überprüfe diese Parameter.',
                 ];
             }
         }
@@ -199,7 +204,7 @@ class PlanGeneratorService
         return ['supported' => true];
     }
 
-    private function checkSupportedPlan(int $firstProgram, int $teams, int $lanes, ?int $tables = null): bool
+    private function checkSupportedPlan(int $firstProgram, int $teams, int $lanes, ?int $tables = null, ?int $gameRounds = null): bool
     {
         $q = DB::table('m_supported_plan')
             ->where('first_program', $firstProgram)
@@ -210,6 +215,10 @@ class PlanGeneratorService
             $q->whereNull('tables');
         } else {
             $q->where('tables', $tables);
+        }
+
+        if ($gameRounds !== null) {
+            $q->where(fn ($query) => $query->where('game_rounds', $gameRounds)->orWhereNull('game_rounds'));
         }
 
         return $q->exists();

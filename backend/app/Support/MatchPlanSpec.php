@@ -13,6 +13,9 @@ use InvalidArgumentException;
  */
 final class MatchPlanSpec
 {
+    /** Without the test round. */
+    private const CHALLENGE_GAME_ROUNDS = 3;
+
     /**
      * @var array<int, array{
      *     teams: string,
@@ -56,6 +59,7 @@ final class MatchPlanSpec
         public readonly bool $needVolunteer,
         public readonly bool $asym,
         public readonly bool $finale,
+        public readonly int $gameRounds,
     ) {
     }
 
@@ -79,6 +83,9 @@ final class MatchPlanSpec
             needVolunteer: (bool) $params->get($keys['needVolunteer']),
             asym: (bool) $params->get($keys['asym']),
             finale: (bool) $params->get('g_finale', false),
+            gameRounds: $program === FirstProgram::FUTURE_8
+                ? FutureRounds::fromParams($params)
+                : self::CHALLENGE_GAME_ROUNDS,
         );
     }
 }

@@ -28,6 +28,7 @@ class QualityMassTestJuryRoundsTest extends TestCase
             $table->unsignedInteger('teams');
             $table->unsignedInteger('lanes');
             $table->unsignedInteger('tables');
+            $table->unsignedInteger('game_rounds')->nullable();
             $table->unsignedInteger('round');
             $table->unsignedInteger('match_no');
             $table->unsignedInteger('table_1');

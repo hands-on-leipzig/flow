@@ -15,6 +15,7 @@ use App\Enums\FirstProgram;
 use App\Enums\GeneratorStatus;
 use App\Enums\QualityEvaluationStatus;
 use App\Support\ChallengeShapedParamMap;
+use App\Support\FutureRounds;
 use App\Support\MatchPlanSpec;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
@@ -108,6 +109,7 @@ class QualityEvaluatorService
                     (int) $plan->lanes,
                     $tables,
                     $robotCheck,
+                    $plan->game_rounds,
                 );
 
                 $transferDefault = (int) ($parameters[$paramMap->transfer()]->value ?? 0);
@@ -287,11 +289,15 @@ class QualityEvaluatorService
         int $lanes,
         int $tables,
         int $robotCheck,
+        ?int $gameRounds,
     ): void {
         $this->setPlanParam($parameters, $planId, $selected->mode(), 1);
         $this->setPlanParam($parameters, $planId, $selected->teams(), $teams);
         $this->setPlanParam($parameters, $planId, $selected->lanes(), $lanes);
         $this->setPlanParam($parameters, $planId, $selected->tables(), $tables);
+        if ($selected->program === FirstProgram::FUTURE_8 && $gameRounds !== null && $parameters->has('f8_r_rounds')) {
+            $this->setPlanParam($parameters, $planId, 'f8_r_rounds', $gameRounds);
+        }
 
         if ($selected->supportsRobotCheck() && $selected->robotCheck() !== null) {
             $this->setPlanParam($parameters, $planId, $selected->robotCheck(), $robotCheck);
@@ -369,6 +375,7 @@ class QualityEvaluatorService
                 $teams,
                 $lanes,
                 $tables,
+                FutureRounds::gameRounds($teams, $lanes, $plan->game_rounds),
             );
 
             return $maxRound === null ? null : $maxRound + 1;
