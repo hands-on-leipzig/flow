@@ -118,6 +118,55 @@ class ImportantTimesServiceTest extends TestCase
         $this->assertSame('Mittagspause', $payload['lanes'][0]['times'][0]['label']);
     }
 
+    public function test_program_end_replaces_the_shared_end(): void
+    {
+        $planId = $this->seedPlan(withExplore: true);
+        $this->insertActivity($planId, 107, '2026-03-15 12:00:00', true, 1);
+        $this->insertActivity($planId, 108, '2026-03-15 17:00:00', true);
+        $this->insertActivity($planId, 106, '2026-03-15 17:00:00', true);
+
+        $ends = $this->endsByProgram($planId);
+
+        $this->assertSame(['12:00 Ende der Veranstaltung ca.'], $ends[FirstProgram::EXPLORE->value]);
+        $this->assertSame(['17:00 Ende der Veranstaltung ca.'], $ends[FirstProgram::CHALLENGE->value]);
+    }
+
+    public function test_two_explore_ends_are_named_by_group(): void
+    {
+        $planId = $this->seedPlan(withExplore: true);
+        $this->insertActivity($planId, 107, '2026-03-15 12:00:00', true, 1);
+        $this->insertActivity($planId, 107, '2026-03-15 17:00:00', true, 2);
+
+        $ends = $this->endsByProgram($planId);
+
+        $this->assertSame(['12:00 Ende Vormittag ca.', '17:00 Ende Nachmittag ca.'], $ends[FirstProgram::EXPLORE->value]);
+    }
+
+    public function test_plan_without_program_ends_keeps_the_shared_end(): void
+    {
+        $planId = $this->seedPlan(withExplore: true);
+        $this->insertActivity($planId, 106, '2026-03-15 17:00:00', true);
+
+        $ends = $this->endsByProgram($planId);
+
+        $this->assertSame(['17:00 Ende der Veranstaltung ca.'], $ends[FirstProgram::EXPLORE->value]);
+        $this->assertSame(['17:00 Ende der Veranstaltung ca.'], $ends[FirstProgram::CHALLENGE->value]);
+    }
+
+    /** @return array<int, list<string>> */
+    private function endsByProgram(int $planId): array
+    {
+        $ends = [];
+        foreach ($this->service->buildPayload($planId, '2026-03-15 08:00:00')['lanes'] as $lane) {
+            $ends[$lane['program_id']] = array_map(
+                fn (array $time): string => substr($time['value'], 11, 5).' '.$time['label'],
+                $lane['times'],
+            );
+        }
+
+        return $ends;
+    }
+
     private function createSchema(): void
     {
         Schema::dropAllTables();
@@ -167,6 +216,7 @@ class ImportantTimesServiceTest extends TestCase
             $table->unsignedBigInteger('activity_group');
             $table->unsignedBigInteger('activity_type_detail');
             $table->dateTime('start')->nullable();
+            $table->unsignedInteger('explore_group')->nullable();
             $table->unsignedBigInteger('extra_block')->nullable();
             $table->boolean('public_time')->default(false);
         });
@@ -191,6 +241,9 @@ class ImportantTimesServiceTest extends TestCase
             ['id' => 103, 'code' => 'g_opening', 'name' => 'Joint opening', 'name_preview' => null, 'first_program' => FirstProgram::JOINT->value, 'public_time' => false],
             ['id' => 104, 'code' => 'e_awards', 'name' => 'Explore awards', 'name_preview' => null, 'first_program' => FirstProgram::EXPLORE->value, 'public_time' => false],
             ['id' => 105, 'code' => 'c_briefing', 'name' => 'Challenge briefing', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => false],
+            ['id' => 106, 'code' => 'g_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => null, 'public_time' => true],
+            ['id' => 107, 'code' => 'e_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => FirstProgram::EXPLORE->value, 'public_time' => true],
+            ['id' => 108, 'code' => 'c_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
         ]);
     }
 
@@ -210,13 +263,14 @@ class ImportantTimesServiceTest extends TestCase
         return 1;
     }
 
-    private function insertActivity(int $planId, int $atdId, string $start, bool $publicTime): void
+    private function insertActivity(int $planId, int $atdId, string $start, bool $publicTime, ?int $exploreGroup = null): void
     {
         $groupId = DB::table('activity_group')->insertGetId(['plan' => $planId]);
         DB::table('activity')->insert([
             'activity_group' => $groupId,
             'activity_type_detail' => $atdId,
             'start' => $start,
+            'explore_group' => $exploreGroup,
             'public_time' => $publicTime,
         ]);
     }

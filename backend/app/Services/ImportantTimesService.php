@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\DB;
 
 final class ImportantTimesService
 {
+    private const SHARED_END_CODE = 'g_end';
+
+    private const PROGRAM_END_CODES = ['e_end', 'c_end', 'f8_end'];
+
     /**
      * @return array<string, mixed>
      */
@@ -56,6 +60,8 @@ final class ImportantTimesService
                 'value' => (string) $row->start,
                 'label' => (string) $row->label,
                 'joint' => $isJoint,
+                'code' => (string) $row->code,
+                'explore_group' => $row->explore_group !== null ? (int) $row->explore_group : null,
             ];
             if ($withActivityIds) {
                 $entry['activity_id'] = (int) $row->activity_id;
@@ -72,7 +78,7 @@ final class ImportantTimesService
 
         $lanes = [];
         foreach ($laneShells as $programId => $shell) {
-            $times = $laneTimes[$programId] ?? [];
+            $times = $this->resolveEnds($laneTimes[$programId] ?? []);
             if ($times === []) {
                 continue;
             }
@@ -96,6 +102,33 @@ final class ImportantTimesService
             'last_change' => $lastChange,
             'lanes' => $lanes,
         ];
+    }
+
+    /**
+     * A lane with its own program end drops the shared end of the event. Plans generated before
+     * program ends existed keep the shared one. Two Explore ends are told apart by group.
+     *
+     * @param  list<array<string, mixed>>  $times
+     * @return list<array<string, mixed>>
+     */
+    private function resolveEnds(array $times): array
+    {
+        $isProgramEnd = fn (array $time): bool => in_array($time['code'], self::PROGRAM_END_CODES, true);
+        $programEnds = count(array_filter($times, $isProgramEnd));
+
+        $resolved = [];
+        foreach ($times as $time) {
+            if ($programEnds > 0 && $time['code'] === self::SHARED_END_CODE) {
+                continue;
+            }
+            if ($programEnds > 1 && $isProgramEnd($time)) {
+                $time['label'] = $time['explore_group'] === 1 ? 'Ende Vormittag ca.' : 'Ende Nachmittag ca.';
+            }
+            unset($time['code'], $time['explore_group']);
+            $resolved[] = $time;
+        }
+
+        return $resolved;
     }
 
     /**
@@ -123,7 +156,7 @@ final class ImportantTimesService
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, object{start: string, label: string, first_program: int|null}>
+     * @return \Illuminate\Support\Collection<int, object{activity_id: int, start: string, code: string, explore_group: int|null, label: string, first_program: int|null}>
      */
     private function fetchPublicActivities(int $planId): \Illuminate\Support\Collection
     {
@@ -140,6 +173,8 @@ final class ImportantTimesService
             ->get([
                 'a.id as activity_id',
                 'a.start as start',
+                'atd.code as code',
+                'a.explore_group as explore_group',
                 DB::raw("CASE WHEN peb.type IN ('free', 'afternoon') THEN COALESCE(peb.name, atd.name) ELSE atd.name END as label"),
                 DB::raw('COALESCE(peb.first_program, atd.first_program) as first_program'),
             ]);

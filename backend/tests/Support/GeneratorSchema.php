@@ -36,6 +36,7 @@ final class GeneratorSchema
         }
         self::addOwnAfternoonRows();
         self::addDeliberationsLead();
+        self::addProgramEndRows();
 
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
         self::table('event_program', ['event', 'first_program']);
@@ -91,6 +92,19 @@ final class GeneratorSchema
                     'value' => '15', 'min' => (string) $min, 'max' => (string) $max, 'step' => '5', 'first_program' => $program,
                 ]);
             }
+        }
+    }
+
+    /** The end markers per program, for as long as the export in the repo lacks them. */
+    private static function addProgramEndRows(): void
+    {
+        foreach (['e_end' => 2, 'c_end' => 3, 'f8_end' => 8] as $code => $program) {
+            if (DB::table('m_activity_type_detail')->where('code', $code)->exists()) {
+                continue;
+            }
+            $row = (array) DB::table('m_activity_type_detail')->where('code', 'g_end')->first();
+            unset($row['id']);
+            DB::table('m_activity_type_detail')->insert([...$row, 'code' => $code, 'first_program' => $program]);
         }
     }
 
