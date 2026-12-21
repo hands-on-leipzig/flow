@@ -81,7 +81,7 @@ class GameRoundCoordinator
 
         $this->challenge->finishMainAfterGames();
         $this->future->syncCeremonyTimeAfterMain();
-        if ((int) $this->pp('f8_j_rounds') <= 4) {
+        if ($this->future->robotGame()->matchPlan()->maxRound() <= 3) {
             $this->future->insertDeliberations();
         }
 
@@ -110,6 +110,9 @@ class GameRoundCoordinator
             $this->syncSharedGameClock();
             // Matches only — post-round break once after both programs finish this round.
             $this->program($key)->writeGameRound($gameRound, false);
+            if ($key === 'future') {
+                $this->future->gameRoundFinished($gameRound, $this->future->rTime()->current(), $this->jEarliest['future']);
+            }
             $this->syncSharedGameClock();
         }
 
@@ -142,6 +145,7 @@ class GameRoundCoordinator
         $f8Group = $this->future->robotGame()->ensureRoundGroup($gameRound);
 
         $roundEnd = $commitAnchor;
+        $futureEnd = $commitAnchor;
         foreach ($plan['events'] as $event) {
             $rg = $event['program'] === 'challenge'
                 ? $this->challenge->robotGame()
@@ -153,6 +157,9 @@ class GameRoundCoordinator
                 $event['start'],
                 allowRobotCheck: $rg->robotCheckEnabled(),
             );
+            if ($event['program'] === 'future' && $event['end'] > $futureEnd) {
+                $futureEnd = $event['end'];
+            }
             if ($event['end'] > $roundEnd) {
                 $roundEnd = clone $event['end'];
             }
@@ -166,6 +173,7 @@ class GameRoundCoordinator
 
         // After zip commit, refresh jEarliest from actual early-match ends.
         $this->refreshPolicyBJudgingEarliest($gameRound, $plan);
+        $this->future->gameRoundFinished($gameRound, $futureEnd, $this->jEarliest['future']);
 
         $this->applyJointPostRoundBreak($gameRound);
 
@@ -215,13 +223,13 @@ class GameRoundCoordinator
     ): void {
         $prog = $this->program($key);
         $max = $this->judgingRoundCount($key);
-        if ($key === 'future') {
-            $max = min(4, $max);
-        }
 
         while ($this->nextJudgingBlock[$key] <= $max) {
             $block = $this->nextJudgingBlock[$key];
             $mapped = $prog->gameRoundForJudgingBlock($block);
+            if ($mapped > $gameRound) {
+                return; // this round has no judging
+            }
 
             $timing = null;
             if ($roundMeta !== null && $sharedAnchor !== null && $mapped === $gameRound) {
@@ -327,7 +335,7 @@ class GameRoundCoordinator
         return $key === 'challenge' ? $this->challenge : $this->future;
     }
 
-    /** Challenge 5+ judging: block 2 has no robot game. Future is 1:1 — never skip. */
+    /** Challenge 5+ judging: block 2 has no robot game. Future has a game round for every judging block — never skip. */
     public static function policyBChallengeCompressSkipsAlign(string $key, int $block, int $judgingRounds): bool
     {
         return $key === 'challenge' && $judgingRounds > 4 && $block === 2;
@@ -391,7 +399,9 @@ class GameRoundCoordinator
         $chEnd = $this->challenge->rTime()->current();
 
         $this->future->rTime()->set($start);
-        $this->future->writeGameRound(0);
+        $this->future->writeGameRound(0, false);
+        $this->future->gameRoundFinished(0, $this->future->rTime()->current(), $this->jEarliest['future']);
+        $this->future->applyPostRoundBreak(0);
         $f8End = $this->future->rTime()->current();
 
         $end = $chEnd > $f8End ? $chEnd : $f8End;

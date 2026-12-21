@@ -699,9 +699,10 @@ class ChallengeGenerator implements ChallengeShapedLead
         // Move to judges main room
         $this->jTime->addMinutes($this->pp('j_ready_deliberations'));
 
-        // If j_deliberations_flex is 0 (sync): postpone start of deliberations to end of RG round 3 when earlier; 1 = no sync
-        if (!$this->pp('j_deliberations_flex') && $this->jTime->current() < $this->rTime->current()) {
-            $this->jTime->set($this->rTime->current());
+        // Start at most j_deliberations_lead minutes before the end of RG round 3
+        $earliest = (clone $this->rTime->current())->modify('-'.(int) $this->pp('j_deliberations_lead').' minutes');
+        if ($this->jTime->current() < $earliest) {
+            $this->jTime->set($earliest);
         }
 
         // Deliberation
@@ -740,8 +741,10 @@ class ChallengeGenerator implements ChallengeShapedLead
         $this->rTime->addMinutes($pause);
         $this->cTime->set($this->rTime->current());
 
-        if ($this->jTime->current()->getTimestamp() > $this->cTime->current()->getTimestamp()) {
-            $this->cTime->set($this->jTime->current());
+        // The judges also need to get from deliberations to the awards; the later of both wins.
+        $judgesReady = (clone $this->jTime->current())->modify('+'.(int) $this->pp('j_ready_awards').' minutes');
+        if ($judgesReady > $this->cTime->current()) {
+            $this->cTime->set($judgesReady);
         }
     }
 

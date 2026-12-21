@@ -11,7 +11,7 @@ const props = defineProps({
   tablesWord: {type: String, required: true},
   /** Rows of m_supported_plan with quality, violations and problem of the stored plan. */
   plans: {type: Array, required: true},
-  /** Calculated, unsaved plans by "teams-lanes-tables". */
+  /** Calculated, unsaved plans by "teams-lanes-tables-rounds". */
   proposals: {type: Object, required: true},
   selectedKey: {type: String, default: null},
   /** Whether the editor shows the proposal of the selected row instead of the stored plan. */
@@ -46,7 +46,7 @@ onUnmounted(() => clearInterval(timer))
 /** Stored plan and, if there is one, its proposal directly below; while it is being calculated, a status line. */
 const lines = computed(() =>
   props.plans.flatMap((plan) => {
-    const key = `${plan.teams}-${plan.lanes}-${plan.tables}`
+    const key = `${plan.teams}-${plan.lanes}-${plan.tables}-${plan.game_rounds}`
     const proposal = props.proposals[key]
     const stored = {
       key,
@@ -149,6 +149,7 @@ function select(line) {
           <th class="px-1 py-1 text-right">Teams</th>
           <th class="px-1 py-1 text-right">Lanes</th>
           <th class="px-1 py-1 text-right">{{ tablesWord }}</th>
+          <th class="px-1 py-1 text-right" title="Spielrunden ohne Testrunde">R</th>
           <th class="px-1 py-1 text-left" title="Q4: Teams, deren Testrunde dasselbe Match am selben Platz ist wie Runde 1">TR</th>
           <th v-for="column in goalColumns" :key="column.key" class="px-1 py-1 text-left" :title="column.title">{{ column.label }}</th>
           <th class="px-1 py-1 text-left" title="Q5: Streuung aller Pausen, in Matches">Pausen</th>
@@ -158,7 +159,7 @@ function select(line) {
       <tbody>
         <template v-for="line in lines" :key="`${line.key}${line.isRunning ? '-laeuft' : line.isProposal ? '-neu' : ''}`">
         <tr v-if="line.isRunning">
-          <td colspan="8" class="px-1 py-1 text-center text-[var(--color-text-muted)] tabular-nums">
+          <td colspan="9" class="px-1 py-1 text-center text-[var(--color-text-muted)] tabular-nums">
             {{ running.attempt > 1 ? 'Zweiter Versuch' : 'Vorschlag wird berechnet' }} … {{ runningSeconds }} s
           </td>
         </tr>
@@ -171,13 +172,14 @@ function select(line) {
           @click="select(line)"
           @keydown.enter="select(line)"
         >
-          <td v-if="line.isProposal" colspan="3" class="px-1 py-1 text-right text-[var(--color-text-muted)]">
+          <td v-if="line.isProposal" colspan="4" class="px-1 py-1 text-right text-[var(--color-text-muted)]">
             Vorschlag{{ line.better ? ' · besser' : '' }}
           </td>
           <template v-else>
             <td class="px-1 py-1 text-right">{{ line.plan.teams }}</td>
             <td class="px-1 py-1 text-right">{{ line.plan.lanes }}</td>
             <td class="px-1 py-1 text-right">{{ line.plan.tables }}</td>
+            <td class="px-1 py-1 text-right">{{ line.plan.game_rounds }}</td>
           </template>
           <template v-if="line.quality">
             <td class="px-1 py-1 whitespace-nowrap">{{ ampelfarbeQ1Q4(line.quality.q4_ok_count, line.plan.teams) }} {{ line.quality.q4_ok_count }}</td>

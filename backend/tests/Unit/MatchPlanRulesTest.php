@@ -146,6 +146,29 @@ class MatchPlanRulesTest extends TestCase
         $this->assertSame([], $last['next']);
     }
 
+    public function test_rounds_without_judging_put_nobody_under_pressure(): void
+    {
+        $windows = static fn (int $teams, int $gameRounds) => array_map(
+            static fn ($window) => [$window['now'], $window['next']],
+            (new MatchPlanRules())->juryWindows(FirstProgram::FUTURE_8, $teams, 2, $gameRounds)['rounds'],
+        );
+
+        // 8 teams, 2 lanes: 4 judging rounds
+        $this->assertSame([[[1, 2], [3, 4]], [[3, 4], [5, 6]], [[5, 6], [7, 8]], [[7, 8], []]], $windows(8, 3));
+        $this->assertSame([[[1, 2], [3, 4]], [[3, 4], [5, 6]], [[5, 6], [7, 8]], [[7, 8], []], [[], []]], $windows(8, 4));
+        $this->assertSame([[[], []], [[1, 2], [3, 4]], [[3, 4], [5, 6]], [[5, 6], [7, 8]], [[7, 8], []], [[], []]], $windows(8, 5));
+        // 6 teams, 2 lanes: 3 judging rounds
+        $this->assertSame([[[1, 2], []], [[], []], [[3, 4], []], [[], []], [[5, 6], []], [[], []]], $windows(6, 5));
+    }
+
+    public function test_more_judging_than_game_rounds_is_a_problem(): void
+    {
+        $rules = new MatchPlanRules();
+
+        $this->assertNull($rules->problem(FirstProgram::FUTURE_8, 10, 2, 5, 4));
+        $this->assertSame('5 Juryrunden passen nicht zu 3 Spielrunden.', $rules->problem(FirstProgram::FUTURE_8, 10, 2, 5, 3));
+    }
+
     public function test_too_many_rounds_is_a_problem(): void
     {
         $rules = new MatchPlanRules();

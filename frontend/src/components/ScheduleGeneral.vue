@@ -41,14 +41,12 @@ function isFuture8(program: EventProgramRef): boolean {
       <ChallengeSettings
           v-else-if="isChallenge(program)"
           :parameters="parameters"
-          :lanes-index="lanesIndex"
           :supported-plan-data="supportedPlanData"
           @update-param="handleParamUpdate"
       />
       <Future8Settings
           v-else-if="isFuture8(program)"
           :parameters="parameters"
-          :lanes-index="lanesIndex"
           :supported-plan-data="supportedPlanData"
           @update-param="handleParamUpdate"
       />

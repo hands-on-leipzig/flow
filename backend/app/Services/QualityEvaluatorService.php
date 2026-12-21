@@ -61,12 +61,13 @@ class QualityEvaluatorService
         ]);
 
         $parameters = MParameter::all()->keyBy('name');
-        $eventId = $this->getOrCreateQualityEventId();
+        $eventId = $this->getOrCreateQualityEventId($firstProgramId);
 
         $supportedPlans = MSupportedPlan::where('first_program', $firstProgramId)
             ->orderBy('teams')
             ->orderBy('lanes')
             ->orderBy('tables')
+            ->orderBy('game_rounds')
             ->get();
 
         foreach ($supportedPlans as $plan) {
@@ -79,6 +80,9 @@ class QualityEvaluatorService
                 continue;
             }
             $tables = (int) ($plan->tables ?? 0);
+            $gameRounds = $paramMap->program === FirstProgram::FUTURE_8
+                ? ' S'.FutureRounds::gameRounds((int) $plan->teams, (int) $plan->lanes, $plan->game_rounds)
+                : '';
 
             $robotCheckOptions = $paramMap->supportsRobotCheck()
                 ? ($selection['robot_check'] ?? ['off', 'on'])
@@ -94,7 +98,7 @@ class QualityEvaluatorService
                 }
 
                 $newPlan = Plan::create([
-                    'name' => "{$plan->teams}-{$plan->lanes}-{$tables} ({$rounds}){$suffix}",
+                    'name' => "{$plan->teams}-{$plan->lanes}-{$tables} ({$rounds}){$gameRounds}{$suffix}",
                     'event' => $eventId,
                     'created' => Carbon::now(),
                     'last_change' => Carbon::now(),
@@ -144,8 +148,6 @@ class QualityEvaluatorService
 
     public function generateQPlansFromQPlans(int $newRunId, array $planIds)
     {
-        $eventId = $this->getOrCreateQualityEventId();
-
         $programIds = QPlan::whereIn('id', $planIds)
             ->pluck('first_program')
             ->unique()
@@ -156,6 +158,7 @@ class QualityEvaluatorService
         }
 
         $firstProgramId = (int) ($programIds->first() ?? FirstProgram::CHALLENGE->value);
+        $eventId = $this->getOrCreateQualityEventId($firstProgramId);
         QRun::where('id', $newRunId)->update([
             'first_program' => $firstProgramId,
         ]);
@@ -211,13 +214,13 @@ class QualityEvaluatorService
     }
 
     /**
-     * Shared Q-event with Challenge and Future 8+ attached so either program
-     * can be turned on per plan without purge removing its params.
+     * One Q-event per program with only that program attached, so the plans are pure Challenge or pure Future.
      */
-    private function getOrCreateQualityEventId(): int
+    private function getOrCreateQualityEventId(int $firstProgramId): int
     {
         $RP_NAME = '!!! QPlan RP - nur für den Qualitätstest verwendet !!!';
-        $EVENT_NAME = '!!! QPlan Event - nur für den Qualitätstest verwendet !!!';
+        $program = $firstProgramId === FirstProgram::FUTURE_8->value ? 'Future' : 'Challenge';
+        $EVENT_NAME = "!!! QPlan Event {$program} - nur für den Qualitätstest verwendet !!!";
 
         $regionalPartner = DB::table('regional_partner')->where('name', $RP_NAME)->first();
 
@@ -249,35 +252,24 @@ class QualityEvaluatorService
             $eventId = $event->id;
         }
 
-        $this->ensureQualityEventPrograms($eventId);
-
-        return $eventId;
-    }
-
-    private function ensureQualityEventPrograms(int $eventId): void
-    {
-        foreach (ChallengeShapedParamMap::supportedIds() as $programId) {
-            $exists = DB::table('event_program')
-                ->where('event', $eventId)
-                ->where('first_program', $programId)
-                ->exists();
-
-            if ($exists) {
-                continue;
-            }
-
+        $exists = DB::table('event_program')
+            ->where('event', $eventId)
+            ->where('first_program', $firstProgramId)
+            ->exists();
+        if (! $exists) {
             DB::table('event_program')->insert([
                 'event' => $eventId,
-                'first_program' => $programId,
+                'first_program' => $firstProgramId,
                 'draht_id' => null,
                 'contao_id' => null,
             ]);
         }
+
+        return $eventId;
     }
 
     /**
-     * Write mode/teams/lanes/tables for the selected program; keep the other
-     * Challenge-shaped program attached but off (mode 0, teams 0).
+     * Write mode/teams/lanes/tables for the selected program. The event has no other program.
      *
      * @param \Illuminate\Support\Collection<string, MParameter> $parameters
      */
@@ -301,15 +293,6 @@ class QualityEvaluatorService
 
         if ($selected->supportsRobotCheck() && $selected->robotCheck() !== null) {
             $this->setPlanParam($parameters, $planId, $selected->robotCheck(), $robotCheck);
-        }
-
-        foreach (ChallengeShapedParamMap::supportedIds() as $otherId) {
-            if ($otherId === $selected->program->value) {
-                continue;
-            }
-            $other = ChallengeShapedParamMap::from($otherId);
-            $this->setPlanParam($parameters, $planId, $other->mode(), 0);
-            $this->setPlanParam($parameters, $planId, $other->teams(), 0);
         }
     }
 
@@ -347,6 +330,14 @@ class QualityEvaluatorService
             return false;
         }
 
+        // Future mode = judging rounds minus game rounds; runs without a mode choice take all.
+        if ((int) $plan->first_program === FirstProgram::FUTURE_8->value && isset($selection['modes'])) {
+            $mode = $rounds - FutureRounds::gameRounds((int) $teams, (int) $lanes, $plan->game_rounds);
+            if (!in_array($mode, $selection['modes'])) {
+                return false;
+            }
+        }
+
         return
             $teams >= $min &&
             $teams <= $max &&
@@ -356,8 +347,7 @@ class QualityEvaluatorService
     }
 
     /**
-     * Challenge: ceil(teams/lanes). Future: catalog max(round)+1 (same as generate).
-     * Null = skip (Future has no m_match key).
+     * Null = skip: Future has no match plan for this combination.
      */
     private function judgingRoundsForSupportedPlan(MSupportedPlan $plan): ?int
     {
@@ -378,29 +368,12 @@ class QualityEvaluatorService
                 FutureRounds::gameRounds($teams, $lanes, $plan->game_rounds),
             );
 
-            return $maxRound === null ? null : $maxRound + 1;
-        }
-
-        return (int) ceil($teams / $lanes);
-    }
-
-    /**
-     * Challenge: ceil(teams/lanes). Future: jury and game rounds are 1:1, so the plan's match list counts.
-     */
-    private function juryRoundsForPlan(int $planId, int $firstProgram, int $teams, int $lanes): int
-    {
-        if ($firstProgram === FirstProgram::FUTURE_8->value) {
-            $maxRound = DB::table('match')
-                ->where('plan', $planId)
-                ->where('first_program', $firstProgram)
-                ->max('round');
-
-            if ($maxRound !== null) {
-                return (int) $maxRound + 1;
+            if ($maxRound === null) {
+                return null;
             }
         }
 
-        return (int) ceil(max(1, $teams) / max(1, $lanes));
+        return (int) ceil($teams / $lanes);
     }
 
     /**
@@ -681,7 +654,7 @@ class QualityEvaluatorService
         $teams = (int) $pp->get($map->teams(), 0);
         $tables = (int) $pp->get($map->tables(), 0);
         $lanes = (int) $pp->get($map->lanes(), 0);
-        $juryRounds = $this->juryRoundsForPlan($planId, $firstProgram, $teams, $lanes);
+        $juryRounds = (int) ceil(max(1, $teams) / max(1, $lanes));
         $robotCheck = $map->supportsRobotCheck()
             ? (bool) $pp->get($map->robotCheck(), 0)
             : false;

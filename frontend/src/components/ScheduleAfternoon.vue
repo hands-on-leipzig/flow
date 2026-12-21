@@ -310,6 +310,7 @@ watch(
     paramValueByName('f8_teams'),
     paramValueByName('f8_lanes'),
     paramValueByName('f8_fields'),
+    paramValueByName('f8_r_rounds'),
     previewReload.value,
   ],
   () => {
