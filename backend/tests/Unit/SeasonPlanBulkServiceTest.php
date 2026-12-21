@@ -35,11 +35,11 @@ class SeasonPlanBulkServiceTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_summary_uses_highest_season_id_and_counts_locked(): void
+    public function test_summary_uses_picked_season_and_counts_locked(): void
     {
         $this->seedSeasonsAndPlans();
 
-        $summary = app(SeasonPlanBulkService::class)->summary();
+        $summary = app(SeasonPlanBulkService::class)->summary(2);
 
         $this->assertSame(2, $summary['season_id']);
         $this->assertSame('Current', $summary['season_name']);
@@ -47,7 +47,17 @@ class SeasonPlanBulkServiceTest extends TestCase
         $this->assertSame(1, $summary['locked']);
     }
 
-    public function test_empty_wipes_activities_and_matches_only_for_current_season(): void
+    public function test_summary_can_pick_an_older_season(): void
+    {
+        $this->seedSeasonsAndPlans();
+
+        $summary = app(SeasonPlanBulkService::class)->summary(1);
+
+        $this->assertSame(1, $summary['season_id']);
+        $this->assertSame(1, $summary['plans']);
+    }
+
+    public function test_empty_wipes_activities_and_matches_only_for_picked_season(): void
     {
         $this->seedSeasonsAndPlans();
         DB::table('activity_group')->insert([
@@ -64,7 +74,7 @@ class SeasonPlanBulkServiceTest extends TestCase
             ['plan' => 1, 'parameter' => 1, 'set_value' => 'keep'],
         ]);
 
-        $result = app(SeasonPlanBulkService::class)->empty();
+        $result = app(SeasonPlanBulkService::class)->empty(2);
 
         $this->assertTrue($result['success']);
         $this->assertSame(3, $result['plans']);
@@ -94,7 +104,7 @@ class SeasonPlanBulkServiceTest extends TestCase
         $this->generator->shouldReceive('run')->once()->with(3);
         $this->generator->shouldNotReceive('dispatchJob');
 
-        $result = app(SeasonPlanBulkService::class)->regenerate(99);
+        $result = app(SeasonPlanBulkService::class)->regenerate(2, 99);
 
         $this->assertTrue($result['success']);
         $this->assertSame(2, $result['regenerated']);
@@ -113,17 +123,17 @@ class SeasonPlanBulkServiceTest extends TestCase
         $this->generator->shouldReceive('run')->with(2);
         $this->generator->shouldReceive('run')->with(3);
 
-        $result = app(SeasonPlanBulkService::class)->regenerate();
+        $result = app(SeasonPlanBulkService::class)->regenerate(2);
 
         $this->assertSame(2, $result['regenerated']);
         $this->assertSame(1, $result['failed']);
         $this->assertSame(1, $result['errors'][0]['plan_id']);
     }
 
-    public function test_summary_throws_when_no_season(): void
+    public function test_summary_throws_for_unknown_season(): void
     {
         $this->expectException(RuntimeException::class);
-        app(SeasonPlanBulkService::class)->summary();
+        app(SeasonPlanBulkService::class)->summary(99);
     }
 
     private function createSchema(): void

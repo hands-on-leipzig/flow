@@ -17,13 +17,13 @@ class SeasonPlanBulkService
     ) {}
 
     /**
-     * Highest m_season.id — the current season for Wartung bulk actions.
+     * Plans of the season picked in Wartung.
      *
      * @return array{season_id: int, season_name: string, season_year: mixed, plans: int, locked: int}
      */
-    public function summary(): array
+    public function summary(int $seasonId): array
     {
-        $season = $this->currentSeason();
+        $season = $this->season($seasonId);
         $plans = $this->plansForSeason((int) $season->id);
 
         return $this->seasonPayload($season, $plans);
@@ -34,9 +34,9 @@ class SeasonPlanBulkService
      *
      * @return array{success: bool, season_id: int, season_name: string, season_year: mixed, plans: int, locked: int, activity_groups_deleted: int, matches_deleted: int}
      */
-    public function empty(): array
+    public function empty(int $seasonId): array
     {
-        $season = $this->currentSeason();
+        $season = $this->season($seasonId);
         $plans = $this->plansForSeason((int) $season->id);
         $planIds = $plans->pluck('id')->map(fn ($id) => (int) $id)->all();
 
@@ -75,9 +75,9 @@ class SeasonPlanBulkService
      *
      * @return array{success: bool, season_id: int, season_name: string, season_year: mixed, plans: int, locked: int, regenerated: int, skipped_unsupported: int, failed: int, errors: list<array{plan_id: int, message: string}>}
      */
-    public function regenerate(?int $userId = null): array
+    public function regenerate(int $seasonId, ?int $userId = null): array
     {
-        $season = $this->currentSeason();
+        $season = $this->season($seasonId);
         $plans = $this->plansForSeason((int) $season->id);
 
         $regenerated = 0;
@@ -132,11 +132,11 @@ class SeasonPlanBulkService
     /**
      * @return object{id: mixed, name?: mixed, year?: mixed}
      */
-    private function currentSeason(): object
+    private function season(int $seasonId): object
     {
-        $season = DB::table('m_season')->orderByDesc('id')->first();
+        $season = DB::table('m_season')->where('id', $seasonId)->first();
         if ($season === null) {
-            throw new RuntimeException('Keine Saison gefunden.');
+            throw new RuntimeException('Saison nicht gefunden.');
         }
 
         return $season;
