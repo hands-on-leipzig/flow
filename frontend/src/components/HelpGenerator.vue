@@ -18,9 +18,9 @@ const sections = [
 const criteria = [
   ['Wechselzeit', 'Jedes Team hat zwischen zwei Aktivitäten genug Zeit.'],
   ['Matten bzw. Tische', 'Jedes Team spielt an möglichst vielen verschiedenen.'],
-  ['Partner bzw. Gegner', 'Jedes Team trifft möglichst viele verschiedene Teams.'],
+  ['Andere Teams im Spiel', 'Jedes Team trifft möglichst viele unterschiedliche andere Teams.'],
   ['Testrunde', 'Sie entspricht Runde 1: gleicher Tisch, gleiches anderes Team.'],
-  ['Abstand zwischen den Matches', 'Der Abstand zwischen den Matches eines Teams ist möglichst gleichmäßig.'],
+  ['Abstand zwischen den Spielen', 'Der Abstand zwischen den Spielen eines Teams ist möglichst gleichmäßig.'],
 ]
 
 const rework = [
@@ -72,24 +72,23 @@ function jumpTo(id: string) {
 
       <h3>Future 8+</h3>
       <p>
-        Nach Eröffnung und Briefings laufen <strong>Jury und Matches parallel</strong>: Während einige Teams in der Jury
+        Nach Eröffnung und Briefings laufen <strong>Jury und Spiele parallel</strong>: Während einige Teams in der Jury
         sind, spielen andere.
       </p>
       <figure class="generator-help__figure">
-        <div class="generator-help__lane">
-          <span class="generator-help__lane-name">Jury</span>
-          <span class="generator-help__bar">Gruppe A</span>
-          <span class="generator-help__bar">Gruppe B</span>
-          <span class="generator-help__bar">Gruppe C</span>
-        </div>
-        <div class="generator-help__lane">
-          <span class="generator-help__lane-name">Matches</span>
-          <span class="generator-help__bar generator-help__bar--test">Test</span>
+        <div class="generator-help__timeline">
+          <span class="generator-help__column">Jury</span>
+          <span class="generator-help__column">Spiele</span>
+          <span class="generator-help__bar">Gruppe 1</span>
+          <span class="generator-help__bar generator-help__bar--test">Testrunde</span>
+          <span class="generator-help__bar">Gruppe 2</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 1</span>
+          <span class="generator-help__bar">…</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 2</span>
+          <span class="generator-help__bar">Gruppe n</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 3 …</span>
         </div>
-        <figcaption>Vereinfachte Darstellung, die Zeit läuft von links nach rechts.</figcaption>
+        <figcaption>Vereinfachte Darstellung, die Zeit läuft von oben nach unten.</figcaption>
       </figure>
       <ul>
         <li>
@@ -122,20 +121,19 @@ function jumpTo(id: string) {
         kommen Wechselzeiten und die Mittagspause.
       </p>
       <figure class="generator-help__figure">
-        <div class="generator-help__lane">
-          <span class="generator-help__lane-name">Jury</span>
-          <span class="generator-help__bar">Gruppe A</span>
-          <span class="generator-help__bar">Gruppe B</span>
-          <span class="generator-help__bar">Gruppe C</span>
-        </div>
-        <div class="generator-help__lane">
-          <span class="generator-help__lane-name">Robot-Game</span>
-          <span class="generator-help__bar generator-help__bar--test">Test</span>
+        <div class="generator-help__timeline">
+          <span class="generator-help__column">Jury</span>
+          <span class="generator-help__column">Robot-Game</span>
+          <span class="generator-help__bar">Gruppe 1</span>
+          <span class="generator-help__bar generator-help__bar--test">Testrunde</span>
+          <span class="generator-help__bar">Gruppe 2</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 1</span>
+          <span class="generator-help__bar">…</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 2</span>
+          <span class="generator-help__bar">Gruppe n</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 3</span>
         </div>
-        <figcaption>Vereinfachte Darstellung, die Zeit läuft von links nach rechts.</figcaption>
+        <figcaption>Vereinfachte Darstellung, die Zeit läuft von oben nach unten.</figcaption>
       </figure>
       <p>
         Am Nachmittag folgen die Präsentationen, die Finalrunden im Robot-Game und die Preisverleihung. Die Reihenfolge
@@ -144,7 +142,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-qualitaet" class="generator-help__section">
-      <h2>3. Woran ein guter Ablauf gemessen wird (Q-Kriterien)</h2>
+      <h2>3. Woran ein guter Ablauf gemessen wird</h2>
       <table>
         <thead>
           <tr>
@@ -162,12 +160,12 @@ function jumpTo(id: string) {
       <h3>Wo die Grenzen sind</h3>
       <ul>
         <li>
-          Nicht alles lässt sich gleichzeitig erfüllen. Dann geht bei Future die Vielfalt der Partner vor die der Matten,
-          bei Challenge die der Tische vor die der Gegner.
+          Nicht alles lässt sich gleichzeitig erfüllen. Bei Future sind unterschiedliche andere Teams wichtiger als
+          unterschiedliche Matten, bei Challenge unterschiedliche Tische wichtiger als unterschiedliche andere Teams.
         </li>
         <li>
-          Bei <strong>ungerader Teamzahl</strong> erreichen nicht alle Teams die volle Zahl verschiedener Partner bzw.
-          Gegner.
+          Bei <strong>ungerader Teamzahl</strong> treffen nicht alle Teams so viele unterschiedliche andere Teams wie
+          möglich wäre.
         </li>
         <li>
           Eine Jury-Gruppe bewertet <strong>höchstens 6 Teams</strong>. Mehr Teams brauchen mehr Gruppen (höchstens 5).
@@ -190,7 +188,7 @@ function jumpTo(id: string) {
       <h3>Future und Challenge</h3>
       <ul>
         <li>
-          <strong>In einem Raum:</strong> Die Matches laufen nicht gleichzeitig, die Programme wechseln sich ab. Nur die
+          <strong>In einem Raum:</strong> Die Spiele laufen nicht gleichzeitig, die Programme wechseln sich ab. Nur die
           Testrunde kann parallel laufen.
         </li>
         <li>
@@ -319,27 +317,24 @@ function jumpTo(id: string) {
 }
 .generator-help__figure {
   margin: 0 0 0.75rem;
-  overflow-x: auto;
 }
-.generator-help__lane {
-  display: flex;
-  gap: 0.3rem;
+.generator-help__timeline {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem 0.5rem;
+  max-width: 24rem;
   margin-bottom: 0.3rem;
-  min-width: 26rem;
 }
-.generator-help__lane-name {
-  flex: 0 0 6.5rem;
-  align-self: center;
+.generator-help__column {
+  text-align: center;
   font-size: 0.875rem;
   font-weight: 600;
 }
 .generator-help__bar {
-  flex: 1 1 0;
   padding: 0.45rem 0.3rem;
   border-radius: 0.4rem;
   text-align: center;
   font-size: 0.8125rem;
-  white-space: nowrap;
   border: 1px solid var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 22%, #fff);
 }
@@ -348,7 +343,6 @@ function jumpTo(id: string) {
   background: color-mix(in srgb, var(--color-text) 10%, #fff);
 }
 .generator-help__bar--test {
-  flex-grow: 0.6;
   border: 1px dashed var(--color-text-muted);
   background: #fff;
 }
