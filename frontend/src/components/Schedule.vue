@@ -4,7 +4,6 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import dayjs from 'dayjs'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
 import { useScheduleParameterFocus } from '@/composables/useScheduleParameterFocus'
 import ScheduleToast from '@/components/atoms/ScheduleToast.vue'
@@ -16,7 +15,7 @@ import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import { formatDateTime } from '@/utils/dateTimeFormat'
 import { seasonLogoAlt, seasonLogoSrc } from '@/utils/images'
-import { getEventTitleShort } from '@/utils/eventTitle'
+import { getEventTitleShort, eventDateRange, eventSeasonName } from '@/utils/eventTitle'
 
 defineOptions({ name: 'Schedule' })
 
@@ -86,22 +85,9 @@ useScheduleParameterFocus(() => loading.value)
 
 const leftWidth = ref(50)
 
-const seasonName = computed(() =>
-  (selectedEvent.value as any)?.season_rel?.name
-  || (selectedEvent.value as any)?.seasonRel?.name
-  || null
-)
+const seasonName = computed(() => eventSeasonName(selectedEvent.value))
 const headingTitle = computed(() => getEventTitleShort(selectedEvent.value) || 'Veranstaltung')
-const headingDate = computed(() => {
-  if (!selectedEvent.value?.date) return ''
-  const start = dayjs(selectedEvent.value.date)
-  if (!start.isValid()) return ''
-  if ((selectedEvent.value.days || 1) > 1) {
-    const end = start.add(selectedEvent.value.days - 1, 'day')
-    return `${start.format('DD.MM.YYYY')}–${end.format('DD.MM.YYYY')}`
-  }
-  return start.format('DD.MM.YYYY')
-})
+const headingDate = computed(() => eventDateRange(selectedEvent.value))
 
 function clearGeneratorError() {
   generatorError.value = null

@@ -12,7 +12,12 @@ interface EventStoreState {
   readiness: any | null
   staleSeasonCleared: boolean
   currentSeasonId: number | null
+  /** FLOW events the user can open in the current season; null until loaded. */
+  currentSeasonEventCount: number | null
 }
+
+let currentSeasonIdRequest: Promise<number | null> | null = null
+let currentSeasonEventCountRequest: Promise<number | null> | null = null
 
 export const useEventStore = defineStore('event', {
     state: (): EventStoreState => ({
@@ -20,6 +25,7 @@ export const useEventStore = defineStore('event', {
         readiness: null,
         staleSeasonCleared: false,
         currentSeasonId: null,
+        currentSeasonEventCount: null,
     }),
 
     getters: {
@@ -39,14 +45,54 @@ export const useEventStore = defineStore('event', {
                 return this.currentSeasonId
             }
 
-            try {
-                const { data } = await axios.get<{ id: number }>('/current-season')
-                this.currentSeasonId = data.id
-                return data.id
-            } catch (error) {
-                console.error('Failed to fetch current season', error)
-                return null
+            if (currentSeasonIdRequest) {
+                return currentSeasonIdRequest
             }
+
+            currentSeasonIdRequest = (async () => {
+                try {
+                    const { data } = await axios.get<{ id: number }>('/current-season')
+                    this.currentSeasonId = data.id
+                    return data.id
+                } catch (error) {
+                    console.error('Failed to fetch current season', error)
+                    return null
+                } finally {
+                    currentSeasonIdRequest = null
+                }
+            })()
+            return currentSeasonIdRequest
+        },
+
+        async fetchCurrentSeasonEventCount(): Promise<number | null> {
+            if (this.currentSeasonEventCount !== null) {
+                return this.currentSeasonEventCount
+            }
+            if (currentSeasonEventCountRequest) {
+                return currentSeasonEventCountRequest
+            }
+
+            currentSeasonEventCountRequest = (async () => {
+                try {
+                    const seasonId = await this.fetchCurrentSeasonId()
+                    if (seasonId === null) return null
+                    const {data} = await axios.get('/events/selectable', {params: {season: seasonId}})
+                    const groups = Array.isArray(data) ? data : Object.values(data ?? {})
+                    const count = groups.reduce((sum: number, group: any) => {
+                        const events = group?.events
+                        const list = Array.isArray(events) ? events : Object.values(events ?? {})
+                        return sum + list.length
+                    }, 0)
+                    this.currentSeasonEventCount = count
+                    return count
+                } catch (error) {
+                    console.error('Failed to count events of the current season', error)
+                    return null
+                } finally {
+                    currentSeasonEventCountRequest = null
+                }
+            })()
+            return currentSeasonEventCountRequest
         },
 
         isEventFromCurrentSeason(event: FllEvent, currentSeasonId: number): boolean {

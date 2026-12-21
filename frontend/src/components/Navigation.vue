@@ -11,6 +11,8 @@ import {useScheduleWorkspace} from '@/composables/useScheduleWorkspace'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {imageUrl} from '@/utils/images'
 import AppSwitcher from '@/components/AppSwitcher.vue'
+import SidebarEventContext from '@/components/molecules/SidebarEventContext.vue'
+import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
 import {eventPrograms, teamPathFor, firstTeamsPath, programCompact, hasAfternoon} from '@/utils/eventPrograms'
 import {
   ADMIN_SECTIONS,
@@ -166,6 +168,10 @@ const navEntries = computed<NavEntry[]>(() => [
 const isAdminMode = computed(() => route.path.startsWith('/plan/admin'))
 const isScorMode = computed(() => isScorePath(route.path))
 const showBackToOverview = computed(() => isAdminMode.value)
+const {visible: selectedEventContextVisible} = useSelectedEventContext()
+const showEventContext = computed(() =>
+    canFlow.value && !isAdminMode.value && !isScorMode.value && selectedEventContextVisible.value,
+)
 
 const scorNavEntries = computed<NavEntry[]>(() => [
   {name: 'Veranstaltungen', path: scorePath(), icon: 'bi-calendar-event'},
@@ -616,6 +622,9 @@ function logout() {
           icon="bi-arrow-left"
           @select="goToPath('/plan/overview')"
         />
+    </template>
+    <template v-else-if="showEventContext" #nav-pinned="{ collapsed: pinnedCollapsed }">
+      <SidebarEventContext :collapsed="!!pinnedCollapsed"/>
     </template>
 
     <template #nav="{ collapsed: navCollapsed }">
