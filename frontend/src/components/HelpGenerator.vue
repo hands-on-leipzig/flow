@@ -7,14 +7,15 @@ import {RouterLink} from 'vue-router'
 defineOptions({name: 'HelpGenerator'})
 
 const sections = [
-  {id: 'vorgaben', label: 'Vorgaben'},
+  {id: 'vorgaben', label: 'Allgemein'},
   {id: 'tagesablauf', label: 'Tagesablauf'},
   {id: 'qualitaet', label: 'Qualität'},
-  {id: 'programme', label: 'Mehrere Programme'},
+  {id: 'programme', label: 'Integration'},
+  {id: 'zeiten', label: 'Zeiten'},
   {id: 'nachmittag', label: 'Nachmittag'},
+  {id: 'experten', label: 'Expertenparameter'},
   {id: 'zusatz', label: 'Zusätzliche Aktivitäten'},
-  {id: 'experten', label: 'Experten-Parameter'},
-  {id: 'nacharbeiten', label: 'Nacharbeiten'},
+  {id: 'nacharbeiten', label: 'Teams und Räume'},
 ]
 
 const criteria = [
@@ -59,12 +60,17 @@ function jumpTo(id: string) {
 
     <section id="generator-vorgaben" class="generator-help__section">
       <h2>1. Was du vorgibst</h2>
+      <p class="generator-help__pages">
+        <RouterLink to="/plan/schedule" class="generator-help__link">
+          <i class="bi bi-sliders2-vertical" aria-hidden="true"/>
+          Ablauf → Allgemein
+        </RouterLink>
+      </p>
       <ul>
         <li><strong>Programme</strong> und <strong>Anzahl Teams</strong> je Programm</li>
         <li><strong>Jury-Gruppen</strong> (bei Explore Gutachter:innen-Gruppen), die gleichzeitig arbeiten</li>
         <li><strong>Matten</strong> bei Future 8+ bzw. <strong>Tische</strong> beim Robot-Game von Challenge</li>
         <li><strong>Nur bei Future:</strong> Anzahl Spielrunden (3 bis 5 nach der Testrunde)</li>
-        <li><strong>Startzeit</strong> der Eröffnung</li>
       </ul>
       <p>Alles andere hat passende Standardwerte.</p>
     </section>
@@ -175,6 +181,12 @@ function jumpTo(id: string) {
 
     <section id="generator-programme" class="generator-help__section">
       <h2>4. Wie mehrere Programme zusammenspielen</h2>
+      <p class="generator-help__pages">
+        <RouterLink to="/plan/schedule/integration" class="generator-help__link">
+          <i class="bi bi-puzzle" aria-hidden="true"/>
+          Ablauf → Integration
+        </RouterLink>
+      </p>
       <h3>Future oder Challenge mit Explore</h3>
       <ul>
         <li><strong>Integriert:</strong> Explore teilt sich Eröffnung bzw. Preisverleihung mit dem großen Programm.</li>
@@ -193,21 +205,74 @@ function jumpTo(id: string) {
       </ul>
     </section>
 
+    <section id="generator-zeiten" class="generator-help__section">
+      <h2>5. Zeiten</h2>
+      <p class="generator-help__pages">
+        <RouterLink to="/plan/schedule/times" class="generator-help__link">
+          <i class="bi bi-clock" aria-hidden="true"/>
+          Ablauf → Zeiten
+        </RouterLink>
+      </p>
+      <p>
+        Hier legst du fest, wann die Eröffnung beginnt und wie lange Programmpunkte wie Eröffnung und Preisverleihung
+        dauern.
+      </p>
+      <p>Die übrigen Startzeiten berechnet der Generator selbst. Er plant alles so früh wie möglich.</p>
+    </section>
+
     <section id="generator-nachmittag" class="generator-help__section">
-      <h2>5. Der Nachmittag</h2>
+      <h2>6. Nachmittag</h2>
+      <p class="generator-help__pages">
+        <RouterLink to="/plan/schedule/afternoon" class="generator-help__link">
+          <i class="bi bi-sunset" aria-hidden="true"/>
+          Ablauf → Nachmittag
+        </RouterLink>
+      </p>
       <p>
         Am Nachmittag laufen die Programmpunkte nacheinander und enden mit der Preisverleihung: bei Future die
         Präsentationen, bei Challenge die Präsentationen und die Finalrunden im Robot-Game.
       </p>
       <p>
-        Unter Ablauf bestimmst du die Reihenfolge und passt die einzelnen Elemente an, zum Beispiel die Anzahl der
+        Du bestimmst die Reihenfolge und passt die einzelnen Elemente an, zum Beispiel die Anzahl der
         Präsentationen oder die Pausen. Eigene Programmpunkte, die du in diese Reihenfolge einfügst, gehören zum Ablauf
         und verschieben die folgenden Zeiten.
       </p>
     </section>
 
+    <section id="generator-experten" class="generator-help__section">
+      <h2>7. Expertenparameter</h2>
+      <p class="generator-help__pages">
+        <RouterLink to="/plan/schedule/expert" class="generator-help__link">
+          <i class="bi bi-gear-wide-connected" aria-hidden="true"/>
+          Ablauf → Expertenparameter
+        </RouterLink>
+      </p>
+      <p>
+        <strong>Du musst hier nichts anfassen.</strong> Die voreingestellten Werte haben sich über viele Jahre in der
+        Praxis bewährt.
+      </p>
+      <p>Wenn du feinjustieren möchtest, kannst du sie in sinnvollen Grenzen ändern.</p>
+      <ul>
+        <li>Jeder Parameter erklärt sich direkt daneben über das Info-Symbol.</li>
+        <li>
+          Du fragst dich, ob es für deinen Wunsch einen Parameter gibt? Such einfach in der
+          <RouterLink to="/plan/help" class="generator-help__link">Hilfe</RouterLink>.
+        </li>
+      </ul>
+    </section>
+
     <section id="generator-zusatz" class="generator-help__section">
-      <h2>6. Zusätzliche Aktivitäten</h2>
+      <h2>8. Zusätzliche Aktivitäten</h2>
+      <p class="generator-help__pages">
+        <RouterLink to="/plan/schedule/free" class="generator-help__link">
+          <i class="bi bi-calendar2-plus" aria-hidden="true"/>
+          Freie Blöcke
+        </RouterLink>
+        <RouterLink to="/plan/schedule/slots" class="generator-help__link">
+          <i class="bi bi-grid-3x3-gap" aria-hidden="true"/>
+          Slot-Blöcke
+        </RouterLink>
+      </p>
       <p>
         <strong>Dem Generator sind sie egal. Sie kommen 1:1 in den Plan</strong>, mit genau den Zeiten, die du eingibst.
       </p>
@@ -221,27 +286,8 @@ function jumpTo(id: string) {
       </p>
     </section>
 
-    <section id="generator-experten" class="generator-help__section">
-      <h2>7. Experten-Parameter</h2>
-      <p>
-        <strong>Du musst hier nichts anfassen.</strong> Die voreingestellten Werte haben sich über viele Jahre in der
-        Praxis bewährt.
-      </p>
-      <p>
-        Wenn du feinjustieren möchtest, kannst du sie in sinnvollen Grenzen ändern, unter
-        <RouterLink to="/plan/schedule/expert" class="generator-help__link">Ablauf → Expertenparameter</RouterLink>.
-      </p>
-      <ul>
-        <li>Jeder Parameter erklärt sich direkt daneben über das Info-Symbol.</li>
-        <li>
-          Du fragst dich, ob es für deinen Wunsch einen Parameter gibt? Such einfach in der
-          <RouterLink to="/plan/help" class="generator-help__link">Hilfe</RouterLink>.
-        </li>
-      </ul>
-    </section>
-
     <section id="generator-nacharbeiten" class="generator-help__section">
-      <h2>8. Teams, Räume und Helfer:innen</h2>
+      <h2>9. Teams, Räume und Helfer:innen</h2>
       <p>
         Der Ablauf kennt Teamnummern und Rollen. Namen, Räume und Personen ordnest du selbst zu. Vorhandene Zuordnungen
         bleiben, passen aber nach manchen Änderungen nicht mehr.
@@ -279,6 +325,12 @@ function jumpTo(id: string) {
 <style scoped>
 .generator-help {
   line-height: 1.5;
+}
+.generator-help__pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.9375rem;
 }
 .generator-help__link {
   color: var(--color-accent);
