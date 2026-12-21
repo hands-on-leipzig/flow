@@ -61,7 +61,7 @@ class QualityEvaluatorService
         ]);
 
         $parameters = MParameter::all()->keyBy('name');
-        $eventId = $this->getOrCreateQualityEventId();
+        $eventId = $this->getOrCreateQualityEventId($firstProgramId);
 
         $supportedPlans = MSupportedPlan::where('first_program', $firstProgramId)
             ->orderBy('teams')
@@ -148,8 +148,6 @@ class QualityEvaluatorService
 
     public function generateQPlansFromQPlans(int $newRunId, array $planIds)
     {
-        $eventId = $this->getOrCreateQualityEventId();
-
         $programIds = QPlan::whereIn('id', $planIds)
             ->pluck('first_program')
             ->unique()
@@ -160,6 +158,7 @@ class QualityEvaluatorService
         }
 
         $firstProgramId = (int) ($programIds->first() ?? FirstProgram::CHALLENGE->value);
+        $eventId = $this->getOrCreateQualityEventId($firstProgramId);
         QRun::where('id', $newRunId)->update([
             'first_program' => $firstProgramId,
         ]);
@@ -215,13 +214,13 @@ class QualityEvaluatorService
     }
 
     /**
-     * Shared Q-event with Challenge and Future 8+ attached so either program
-     * can be turned on per plan without purge removing its params.
+     * One Q-event per program with only that program attached, so the plans are pure Challenge or pure Future.
      */
-    private function getOrCreateQualityEventId(): int
+    private function getOrCreateQualityEventId(int $firstProgramId): int
     {
         $RP_NAME = '!!! QPlan RP - nur für den Qualitätstest verwendet !!!';
-        $EVENT_NAME = '!!! QPlan Event - nur für den Qualitätstest verwendet !!!';
+        $program = $firstProgramId === FirstProgram::FUTURE_8->value ? 'Future' : 'Challenge';
+        $EVENT_NAME = "!!! QPlan Event {$program} - nur für den Qualitätstest verwendet !!!";
 
         $regionalPartner = DB::table('regional_partner')->where('name', $RP_NAME)->first();
 
@@ -253,35 +252,24 @@ class QualityEvaluatorService
             $eventId = $event->id;
         }
 
-        $this->ensureQualityEventPrograms($eventId);
-
-        return $eventId;
-    }
-
-    private function ensureQualityEventPrograms(int $eventId): void
-    {
-        foreach (ChallengeShapedParamMap::supportedIds() as $programId) {
-            $exists = DB::table('event_program')
-                ->where('event', $eventId)
-                ->where('first_program', $programId)
-                ->exists();
-
-            if ($exists) {
-                continue;
-            }
-
+        $exists = DB::table('event_program')
+            ->where('event', $eventId)
+            ->where('first_program', $firstProgramId)
+            ->exists();
+        if (! $exists) {
             DB::table('event_program')->insert([
                 'event' => $eventId,
-                'first_program' => $programId,
+                'first_program' => $firstProgramId,
                 'draht_id' => null,
                 'contao_id' => null,
             ]);
         }
+
+        return $eventId;
     }
 
     /**
-     * Write mode/teams/lanes/tables for the selected program; keep the other
-     * Challenge-shaped program attached but off (mode 0, teams 0).
+     * Write mode/teams/lanes/tables for the selected program. The event has no other program.
      *
      * @param \Illuminate\Support\Collection<string, MParameter> $parameters
      */
@@ -305,15 +293,6 @@ class QualityEvaluatorService
 
         if ($selected->supportsRobotCheck() && $selected->robotCheck() !== null) {
             $this->setPlanParam($parameters, $planId, $selected->robotCheck(), $robotCheck);
-        }
-
-        foreach (ChallengeShapedParamMap::supportedIds() as $otherId) {
-            if ($otherId === $selected->program->value) {
-                continue;
-            }
-            $other = ChallengeShapedParamMap::from($otherId);
-            $this->setPlanParam($parameters, $planId, $other->mode(), 0);
-            $this->setPlanParam($parameters, $planId, $other->teams(), 0);
         }
     }
 
