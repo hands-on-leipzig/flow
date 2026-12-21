@@ -13,6 +13,7 @@ const sections = [
   {id: 'programme', label: 'Mehrere Programme'},
   {id: 'nachmittag', label: 'Nachmittag'},
   {id: 'zusatz', label: 'Zusätzliche Aktivitäten'},
+  {id: 'experten', label: 'Experten-Parameter'},
   {id: 'nacharbeiten', label: 'Nacharbeiten'},
 ]
 
@@ -220,8 +221,27 @@ function jumpTo(id: string) {
       </p>
     </section>
 
+    <section id="generator-experten" class="generator-help__section">
+      <h2>7. Experten-Parameter</h2>
+      <p>
+        <strong>Du musst hier nichts anfassen.</strong> Die voreingestellten Werte haben sich über viele Jahre in der
+        Praxis bewährt.
+      </p>
+      <p>
+        Wenn du feinjustieren möchtest, kannst du sie in sinnvollen Grenzen ändern, unter
+        <RouterLink to="/plan/schedule/expert" class="generator-help__link">Ablauf → Expertenparameter</RouterLink>.
+      </p>
+      <ul>
+        <li>Jeder Parameter erklärt sich direkt daneben über das Info-Symbol.</li>
+        <li>
+          Du fragst dich, ob es für deinen Wunsch einen Parameter gibt? Such einfach in der
+          <RouterLink to="/plan/help" class="generator-help__link">Hilfe</RouterLink>.
+        </li>
+      </ul>
+    </section>
+
     <section id="generator-nacharbeiten" class="generator-help__section">
-      <h2>7. Teams, Räume und Helfer:innen</h2>
+      <h2>8. Teams, Räume und Helfer:innen</h2>
       <p>
         Der Ablauf kennt Teamnummern und Rollen. Namen, Räume und Personen ordnest du selbst zu. Vorhandene Zuordnungen
         bleiben, passen aber nach manchen Änderungen nicht mehr.
