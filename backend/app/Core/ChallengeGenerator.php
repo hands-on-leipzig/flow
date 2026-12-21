@@ -741,8 +741,10 @@ class ChallengeGenerator implements ChallengeShapedLead
         $this->rTime->addMinutes($pause);
         $this->cTime->set($this->rTime->current());
 
-        if ($this->jTime->current()->getTimestamp() > $this->cTime->current()->getTimestamp()) {
-            $this->cTime->set($this->jTime->current());
+        // The judges also need to get from deliberations to the awards; the later of both wins.
+        $judgesReady = (clone $this->jTime->current())->modify('+'.(int) $this->pp('j_ready_awards').' minutes');
+        if ($judgesReady > $this->cTime->current()) {
+            $this->cTime->set($judgesReady);
         }
     }
 

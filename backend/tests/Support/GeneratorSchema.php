@@ -79,11 +79,16 @@ final class GeneratorSchema
     /** For as long as the export in the repo lacks the parameters. */
     private static function addDeliberationsLead(): void
     {
-        foreach (['j_deliberations_lead' => 3, 'f8_j_deliberations_lead' => 8] as $name => $program) {
+        foreach ([
+            'j_deliberations_lead' => [3, 0, 30],
+            'f8_j_deliberations_lead' => [8, 0, 30],
+            'j_ready_awards' => [3, 10, 25],
+            'f8_j_ready_awards' => [8, 10, 25],
+        ] as $name => [$program, $min, $max]) {
             if (! DB::table('m_parameter')->where('name', $name)->exists()) {
                 DB::table('m_parameter')->insert([
                     'name' => $name, 'context' => 'expert', 'level' => 1, 'type' => 'integer',
-                    'value' => '15', 'min' => '0', 'max' => '30', 'step' => '5', 'first_program' => $program,
+                    'value' => '15', 'min' => (string) $min, 'max' => (string) $max, 'step' => '5', 'first_program' => $program,
                 ]);
             }
         }
