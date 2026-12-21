@@ -196,7 +196,7 @@ function toggleExpanded(planId) {
 }
 
 function openPreview(planId) {
-  window.open(`/preview/${planId}`, '_blank', 'noopener')
+  window.open(`/plan/popout/${planId}`, '_blank', 'noopener')
 }
 
 const emit = defineEmits(['refreshParent'])
