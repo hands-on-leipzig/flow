@@ -1,7 +1,8 @@
 import {computed, watch} from 'vue'
 import {useEventStore} from '@/stores/event'
 import {useAuth} from '@/composables/useAuth'
-import {eventDateRange, eventSeasonId, eventSeasonName, getEventTitleShort} from '@/utils/eventTitle'
+import {cleanEventName, eventDateRange, eventSeasonId, eventSeasonName, getEventTitleShort} from '@/utils/eventTitle'
+import {eventPrograms} from '@/utils/eventPrograms'
 
 /**
  * The selected event as the sidebar shows it under the logo. It is shown only when it is
@@ -14,6 +15,9 @@ export function useSelectedEventContext() {
 
   const event = computed(() => eventStore.selectedEvent)
   const title = computed(() => getEventTitleShort(event.value) || event.value?.name || 'Veranstaltung')
+  /** Place only: the full title repeats the programs, which the logos already show. */
+  const place = computed(() => cleanEventName(event.value) || title.value)
+  const programs = computed(() => eventPrograms(event.value))
   const date = computed(() => eventDateRange(event.value))
   const seasonName = computed(() => eventSeasonName(event.value))
   const tooltip = computed(() => [title.value, seasonName.value, date.value].filter(Boolean).join(' · '))
@@ -39,5 +43,5 @@ export function useSelectedEventContext() {
       {immediate: true},
   )
 
-  return {visible, title, date, seasonName, tooltip}
+  return {visible, place, programs, date, seasonName, tooltip}
 }

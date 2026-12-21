@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
+import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import {seasonLogoAlt, seasonLogoSrc} from '@/utils/images'
 
-/** Selected event under the sidebar logo: season logo, name and date. */
+/** Selected event under the sidebar logo: season logo, place, program logos and date. */
 const props = defineProps<{
   collapsed?: boolean
 }>()
 
-const {title, date, seasonName, tooltip} = useSelectedEventContext()
+const {place, programs, date, seasonName, tooltip} = useSelectedEventContext()
 </script>
 
 <template>
@@ -24,8 +25,17 @@ const {title, date, seasonName, tooltip} = useSelectedEventContext()
         class="sidebar-event__season"
     />
     <span v-if="!props.collapsed" class="sidebar-event__text">
-      <span class="sidebar-event__title">{{ title }}</span>
-      <span v-if="date" class="sidebar-event__date">{{ date }}</span>
+      <span class="sidebar-event__title">{{ place }}</span>
+      <span class="sidebar-event__meta">
+        <ProgramLogo
+            v-for="program in programs"
+            :key="program.first_program"
+            :program="program"
+            size="chip"
+            decorative
+        />
+        <span v-if="date" class="sidebar-event__date">{{ date }}</span>
+      </span>
     </span>
   </RouterLink>
 </template>
@@ -64,15 +74,22 @@ const {title, date, seasonName, tooltip} = useSelectedEventContext()
 
 .sidebar-event__title {
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--color-text);
 }
 
+.sidebar-event__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+}
+
 .sidebar-event__date {
+  margin-left: 0.15rem;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
