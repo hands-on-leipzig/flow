@@ -351,6 +351,14 @@ class QualityEvaluatorService
             return false;
         }
 
+        // Future mode = judging rounds minus game rounds; runs without a mode choice take all.
+        if ((int) $plan->first_program === FirstProgram::FUTURE_8->value && isset($selection['modes'])) {
+            $mode = $rounds - FutureRounds::gameRounds((int) $teams, (int) $lanes, $plan->game_rounds);
+            if (!in_array($mode, $selection['modes'])) {
+                return false;
+            }
+        }
+
         return
             $teams >= $min &&
             $teams <= $max &&

@@ -66,6 +66,10 @@ class QualityMassTestJuryRoundsTest extends TestCase
         $this->assertSame(2, $this->judgingRounds($row));
         $this->assertTrue($this->planSupported($row, [2]));
         $this->assertFalse($this->planSupported($row, [4]));
+
+        // 2 judging rounds, 3 game rounds: mode -1 (Block)
+        $this->assertTrue($this->planSupported($row, [2], [-1]));
+        $this->assertFalse($this->planSupported($row, [2], [1, 0, -2]));
     }
 
     public function test_challenge_still_uses_ceil_teams_over_lanes(): void
@@ -88,17 +92,22 @@ class QualityMassTestJuryRoundsTest extends TestCase
         return $method->invoke(new QualityEvaluatorService, $plan);
     }
 
-    private function planSupported(MSupportedPlan $plan, array $juryRounds): bool
+    private function planSupported(MSupportedPlan $plan, array $juryRounds, ?array $modes = null): bool
     {
         $method = new ReflectionMethod(QualityEvaluatorService::class, 'isPlanSupported');
         $method->setAccessible(true);
 
-        return $method->invoke(new QualityEvaluatorService, $plan, [
+        $selection = [
             'min_teams' => 2,
             'max_teams' => 25,
             'jury_lanes' => [1, 2],
             'tables' => [2, 4],
             'jury_rounds' => $juryRounds,
-        ]);
+        ];
+        if ($modes !== null) {
+            $selection['modes'] = $modes;
+        }
+
+        return $method->invoke(new QualityEvaluatorService, $plan, $selection);
     }
 }

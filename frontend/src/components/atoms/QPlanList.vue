@@ -5,7 +5,7 @@ import QPlanDetails from '@/components/atoms/QPlanDetails.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { useQualityMetrics } from '@/composables/useQualityMetrics'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
-import { checkOptionLabel, JURY_ROUND_OPTIONS } from '@/utils/qualityRounds'
+import { checkOptionLabel, futureMode, futureModeLabel, JURY_ROUND_OPTIONS } from '@/utils/qualityRounds'
 import {
   evaluationReasonsTooltip,
   evaluationStatusChipClass,
@@ -56,6 +56,27 @@ const filterRounds = {
   5: ref(true),
   6: ref(true),
 }
+
+// Future-Modus: nur die Modi, die in diesem Lauf vorkommen
+const filterModes = reactive({})
+
+function planMode(plan) {
+  return plan.game_rounds ? futureMode(Number(plan.j_rounds), Number(plan.game_rounds)) : null
+}
+
+const modeOptions = computed(() => {
+  const modes = new Set(plansRaw.value.map(planMode).filter((m) => m !== null))
+  return [...modes].sort((a, b) => b - a)
+})
+
+watch(modeOptions, (opts) => {
+  for (const key of Object.keys(filterModes)) {
+    if (!opts.includes(Number(key))) delete filterModes[key]
+  }
+  for (const m of opts) {
+    if (filterModes[m] === undefined) filterModes[m] = true
+  }
+}, { immediate: true })
 
 const filterTeamCount = {
   even: ref(true),
@@ -140,6 +161,10 @@ const plans = computed(() => {
       .map(([rc]) => Number(rc))
     const robotCheckFilterOk = robotCheckActive.length === 0 || robotCheckActive.includes(Number(plan.r_robot_check))
 
+    // Future-Modus
+    const mode = planMode(plan)
+    const modeFilterOk = mode === null || filterModes[mode] !== false
+
     // RG asym (Ja/Nein)
     const asymActive = Object.entries(filterAsym)
       .filter(([_, refVal]) => refVal.value)
@@ -147,7 +172,7 @@ const plans = computed(() => {
     const asymFilterOk = asymActive.length === 0 || asymActive.includes(Number(plan.r_asym))
 
     // Kombiniert
-    return qFilterOk && teamCountFilterOk && laneFilterOk && roundFilterOk && tableFilterOk && robotCheckFilterOk && asymFilterOk
+    return qFilterOk && modeFilterOk && teamCountFilterOk && laneFilterOk && roundFilterOk && tableFilterOk && robotCheckFilterOk && asymFilterOk
   })
 })
 const loadPlans = async () => {
@@ -307,6 +332,21 @@ async function startRerun() {
 
           </div>
 
+          <!-- Filter-Kiste: Future-Modus -->
+          <div v-if="isFuture8 && modeOptions.length" class="glass-row-item px-2 py-2 flex justify-between items-center">
+            <div class="text-sm font-medium text-[var(--color-text-muted)]">Modus:</div>
+            <div class="flex items-center gap-2 ml-3">
+              <label
+                v-for="mode in modeOptions"
+                :key="'mode_' + mode"
+                class="flex items-center gap-1 text-sm text-[var(--color-text-muted)]"
+              >
+                <input type="checkbox" v-model="filterModes[mode]" class="accent-gray-600" />
+                {{ futureModeLabel(mode) }}
+              </label>
+            </div>
+          </div>
+
           <!-- Filter-Kiste: RG asym -->
           <div class="glass-row-item px-2 py-2 flex justify-between items-center">
             <div class="text-sm font-medium text-[var(--color-text-muted)]">RG asym:</div>
@@ -449,7 +489,7 @@ async function startRerun() {
           <div>{{ qplan.c_teams }}</div>
           <div>{{ qplan.j_lanes }}</div>
           <div>{{ qplan.r_tables }}</div>
-          <div>{{ qplan.j_rounds }}<template v-if="qplan.game_rounds"> / {{ qplan.game_rounds }}</template></div>
+          <div>{{ qplan.j_rounds }}<template v-if="qplan.game_rounds"> / {{ qplan.game_rounds }} {{ futureModeLabel(planMode(qplan)) }}</template></div>
           <div>{{ qplan.r_asym ? 'Ja' : 'Nein' }}</div>
           <div>{{ checkOptionLabel(runFirstProgram, !!qplan.r_robot_check) }}</div>
           

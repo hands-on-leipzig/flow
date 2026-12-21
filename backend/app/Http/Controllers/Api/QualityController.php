@@ -142,6 +142,8 @@ class QualityController extends Controller
                 'selection.tables.*' => 'integer|in:2,4',
                 'selection.jury_rounds' => 'required|array|min:1',
                 'selection.jury_rounds.*' => 'integer|min:3|max:6',
+                'selection.modes' => 'sometimes|array|min:1',
+                'selection.modes.*' => 'integer|min:-3|max:1',
                 'selection.robot_check' => 'required|array|min:1',
                 'selection.robot_check.*' => 'string|in:on,off',
             ]);
