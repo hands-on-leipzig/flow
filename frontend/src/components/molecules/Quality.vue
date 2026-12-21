@@ -98,6 +98,10 @@ function applyProgramBounds() {
 
 watch(firstProgram, () => {
   applyProgramBounds()
+  // Future: alliance talk separate by default; Challenge: robot check off
+  robotCheck.value = firstProgram.value === FIRST_PROGRAM.FUTURE_8
+    ? { rc_off: false, rc_on: true }
+    : { rc_off: true, rc_on: false }
 })
 
 onMounted(async () => {
