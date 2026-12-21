@@ -12,6 +12,7 @@ use App\Support\IntegratedExploreState;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
 use App\Support\UsesPlanParameter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class PlanGeneratorCore
@@ -453,6 +454,54 @@ class PlanGeneratorCore
         $this->writer->withGroup('g_end', function () use ($cursor) {
             $this->writer->insertActivity('g_end', $cursor, 0);
         });
+
+        $this->insertProgramEnds();
+    }
+
+    /**
+     * One zero-duration end marker per program (e_end / c_end / f8_end), right after the awards
+     * that program attends. Explore gets one per group, so two groups mean two ends.
+     */
+    private function insertProgramEnds(): void
+    {
+        $awards = DB::table('activity as a')
+            ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
+            ->join('m_activity_type_detail as d', 'd.id', '=', 'a.activity_type_detail')
+            ->where('ag.plan', (int) $this->pp('g_plan'))
+            ->whereIn('d.code', ['e1_awards', 'e2_awards', 'c_awards', 'f8_awards', 'c+f8_awards', 'g_awards'])
+            ->get(['d.code', 'a.end']);
+
+        $challengeShaped = array_keys(array_filter([
+            'c_end' => $this->challenge !== null,
+            'f8_end' => $this->future !== null,
+        ]));
+
+        $ends = [];
+        foreach ($awards as $award) {
+            // [end marker code, Explore group]. Joint awards with Explore are Explore group 2.
+            $attending = match ($award->code) {
+                'e1_awards' => [['e_end', 1]],
+                'e2_awards' => [['e_end', 2]],
+                'c_awards' => [['c_end', null]],
+                'f8_awards' => [['f8_end', null]],
+                'c+f8_awards' => [['c_end', null], ['f8_end', null]],
+                'g_awards' => [['e_end', 2], ...array_map(fn (string $code) => [$code, null], $challengeShaped)],
+            };
+
+            foreach ($attending as [$code, $group]) {
+                $key = $code.':'.$group;
+                if (! isset($ends[$key]) || $award->end > $ends[$key]['end']) {
+                    $ends[$key] = ['code' => $code, 'group' => $group, 'end' => $award->end];
+                }
+            }
+        }
+
+        foreach ($ends as ['code' => $code, 'group' => $group, 'end' => $end]) {
+            $cursor = new TimeCursor(new \DateTime($end));
+            $this->writer->withGroup($code, function () use ($code, $cursor) {
+                $this->writer->insertActivity($code, $cursor, 0);
+            }, $group);
+        }
     }
 
     private function makeExplore(): void
