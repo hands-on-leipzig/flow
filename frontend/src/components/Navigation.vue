@@ -176,7 +176,7 @@ const showEventContext = computed(() =>
 const scorNavEntries = computed<NavEntry[]>(() => [
   {name: 'Veranstaltungen', path: scorePath(), icon: 'bi-calendar-event'},
   ...(isAdmin.value
-    ? [{name: 'SCORE-Administration', path: '/plan/admin/event-admin', icon: 'bi-shield-lock'}]
+    ? [{name: 'Ergebnisse', path: '/plan/admin/event-admin', icon: 'bi-shield-lock'}]
     : []),
 ])
 

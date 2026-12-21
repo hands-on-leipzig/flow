@@ -239,7 +239,7 @@ onMounted(async () => {
 <template>
   <div class="space-y-6 max-w-5xl">
     <div>
-      <h2 class="text-xl font-bold">SCORE</h2>
+      <h2 class="text-xl font-bold">SCORE – Zugänge</h2>
       <p class="mt-1 text-sm text-gray-600">
         Zugänge pro Veranstaltung. FLOW ist die Planung, SCORE die Auswertung.
         Kontaktpersonen aus Draht haben beides für alle Veranstaltungen ihres Regionalpartners.
