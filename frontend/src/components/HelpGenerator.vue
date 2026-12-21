@@ -11,6 +11,7 @@ const sections = [
   {id: 'tagesablauf', label: 'Tagesablauf'},
   {id: 'qualitaet', label: 'Qualität'},
   {id: 'programme', label: 'Mehrere Programme'},
+  {id: 'nachmittag', label: 'Nachmittag'},
   {id: 'zusatz', label: 'Zusätzliche Aktivitäten'},
   {id: 'nacharbeiten', label: 'Nacharbeiten'},
 ]
@@ -79,13 +80,13 @@ function jumpTo(id: string) {
         <div class="generator-help__timeline">
           <span class="generator-help__column">Jury</span>
           <span class="generator-help__column">Spiele</span>
-          <span class="generator-help__bar">Gruppe 1</span>
+          <span class="generator-help__bar">Runde 1</span>
           <span class="generator-help__bar generator-help__bar--test">Testrunde</span>
-          <span class="generator-help__bar">Gruppe 2</span>
+          <span class="generator-help__bar">Runde 2</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 1</span>
-          <span class="generator-help__bar">…</span>
+          <span class="generator-help__bar">Runde 3</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 2</span>
-          <span class="generator-help__bar">Gruppe n</span>
+          <span class="generator-help__bar">…</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 3 …</span>
         </div>
         <figcaption>Vereinfachte Darstellung, die Zeit läuft von oben nach unten.</figcaption>
@@ -99,10 +100,6 @@ function jumpTo(id: string) {
         <li>
           Die Jury-Beratung darf schon kurz vor dem Ende der letzten Spielrunde beginnen. Die Preisverleihung wartet, bis
           die Jury fertig beraten hat und gewechselt ist.
-        </li>
-        <li>
-          Am Nachmittag folgen die Präsentationen und die Preisverleihung. Die Reihenfolge am Nachmittag kannst du
-          ändern.
         </li>
       </ul>
 
@@ -124,21 +121,18 @@ function jumpTo(id: string) {
         <div class="generator-help__timeline">
           <span class="generator-help__column">Jury</span>
           <span class="generator-help__column">Robot-Game</span>
-          <span class="generator-help__bar">Gruppe 1</span>
+          <span class="generator-help__bar">Runde 1</span>
           <span class="generator-help__bar generator-help__bar--test">Testrunde</span>
-          <span class="generator-help__bar">Gruppe 2</span>
+          <span class="generator-help__bar">Runde 2</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 1</span>
-          <span class="generator-help__bar">…</span>
+          <span class="generator-help__bar">Runde 3</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 2</span>
-          <span class="generator-help__bar">Gruppe n</span>
+          <span class="generator-help__bar">…</span>
           <span class="generator-help__bar generator-help__bar--game">Runde 3</span>
         </div>
         <figcaption>Vereinfachte Darstellung, die Zeit läuft von oben nach unten.</figcaption>
       </figure>
-      <p>
-        Am Nachmittag folgen die Präsentationen, die Finalrunden im Robot-Game und die Preisverleihung. Die Reihenfolge
-        am Nachmittag kannst du ändern.
-      </p>
+      <p>Die Jury-Beratung darf schon kurz vor dem Ende der letzten Robot-Game-Runde beginnen.</p>
     </section>
 
     <section id="generator-qualitaet" class="generator-help__section">
@@ -198,8 +192,21 @@ function jumpTo(id: string) {
       </ul>
     </section>
 
+    <section id="generator-nachmittag" class="generator-help__section">
+      <h2>5. Der Nachmittag</h2>
+      <p>
+        Am Nachmittag laufen die Programmpunkte nacheinander und enden mit der Preisverleihung: bei Future die
+        Präsentationen, bei Challenge die Präsentationen und die Finalrunden im Robot-Game.
+      </p>
+      <p>
+        Unter Ablauf bestimmst du die Reihenfolge und passt die einzelnen Elemente an, zum Beispiel die Anzahl der
+        Präsentationen oder die Pausen. Eigene Programmpunkte, die du in diese Reihenfolge einfügst, gehören zum Ablauf
+        und verschieben die folgenden Zeiten.
+      </p>
+    </section>
+
     <section id="generator-zusatz" class="generator-help__section">
-      <h2>5. Zusätzliche Aktivitäten</h2>
+      <h2>6. Zusätzliche Aktivitäten</h2>
       <p>
         <strong>Dem Generator sind sie egal. Sie kommen 1:1 in den Plan</strong>, mit genau den Zeiten, die du eingibst.
       </p>
@@ -211,14 +218,10 @@ function jumpTo(id: string) {
         <strong>Nach Änderungen am Ablauf prüfe die zusätzlichen Aktivitäten hier nochmal und passe sie bei Bedarf
           an.</strong>
       </p>
-      <p>
-        Ausnahme: Eigene Programmpunkte, die du in die <strong>Reihenfolge am Nachmittag</strong> einfügst, gehören zum
-        Ablauf und verschieben die folgenden Zeiten.
-      </p>
     </section>
 
     <section id="generator-nacharbeiten" class="generator-help__section">
-      <h2>6. Teams, Räume und Helfer:innen</h2>
+      <h2>7. Teams, Räume und Helfer:innen</h2>
       <p>
         Der Ablauf kennt Teamnummern und Rollen. Namen, Räume und Personen ordnest du selbst zu. Vorhandene Zuordnungen
         bleiben, passen aber nach manchen Änderungen nicht mehr.
@@ -239,8 +242,7 @@ function jumpTo(id: string) {
       </table>
       <p>
         Rote Punkte in der Navigation zeigen offene Räume, fehlende oder überzählige Helfer:innen und eine abweichende
-        Teamzahl. Zeitliche Konflikte bei Slots siehst du auf der Seite Slot-Blöcke. Ausdrucke nach jeder Änderung neu
-        erzeugen.
+        Teamzahl. Zeitliche Konflikte bei Slots siehst du auf der Seite Slot-Blöcke.
       </p>
     </section>
 
