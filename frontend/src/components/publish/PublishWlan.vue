@@ -4,6 +4,7 @@
  */
 import QrWifiBox from '@/components/molecules/QrWifiBox.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 
 defineOptions({name: 'PublishWlan'})
 </script>
@@ -12,7 +13,10 @@ defineOptions({name: 'PublishWlan'})
   <div class="vol-page wlan-page">
     <header class="vol-page__header">
       <div>
-        <h1 class="vol-page__title">WLAN für Teams, Helfer:innen und Besucher</h1>
+        <div class="vol-page__title-row">
+          <h1 class="vol-page__title">WLAN für Teams, Helfer:innen und Besucher</h1>
+          <ScreenHelpButton/>
+        </div>
         <p class="vol-page__sub">Eingabe der Login-Daten für das WLAN vor Ort</p>
       </div>
     </header>

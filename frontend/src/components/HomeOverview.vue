@@ -15,6 +15,7 @@ import EventSelectModal from '@/components/molecules/EventSelectModal.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import PublicLinkStrip from '@/components/molecules/PublicLinkStrip.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import AdminDbIdsBox from '@/components/molecules/AdminDbIdsBox.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
@@ -163,6 +164,7 @@ watch(
           <i class="bi bi-arrow-left-right" aria-hidden="true"/>
           <span class="hidden sm:inline">Wechseln</span>
         </button>
+        <ScreenHelpButton/>
         <AdminDbIdsBox/>
       </div>
     </div>

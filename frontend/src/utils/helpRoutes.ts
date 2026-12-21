@@ -4,7 +4,11 @@ export const TEAMS_PROGRAM_HELP_KEY = 'teams-program'
 export const TEAMS_PROGRAM_ROUTE_PATH = '/plan/teams/:program'
 
 export const HELP_SCREEN_KEY_BY_PATH: Record<string, string> = {
+  '/plan/overview': 'overview',
+  '/plan/access': 'access',
   '/plan/publish': 'publish-distribution',
+  '/plan/publish/wlan': 'publish-wlan',
+  '/plan/publish/digital': 'publish-digital',
   '/plan/publish/logos': 'publish-logos',
   '/plan/publish/analog': 'publish-analog',
   '/plan/publish/namensschilder': 'publish-namensschilder',
