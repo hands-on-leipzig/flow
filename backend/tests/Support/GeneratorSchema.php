@@ -35,6 +35,7 @@ final class GeneratorSchema
             }
         }
         self::addOwnAfternoonRows();
+        self::addDeliberationsLead();
 
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
         self::table('event_program', ['event', 'first_program']);
@@ -73,6 +74,19 @@ final class GeneratorSchema
         }
 
         return $plan;
+    }
+
+    /** For as long as the export in the repo lacks the parameters. */
+    private static function addDeliberationsLead(): void
+    {
+        foreach (['j_deliberations_lead' => 3, 'f8_j_deliberations_lead' => 8] as $name => $program) {
+            if (! DB::table('m_parameter')->where('name', $name)->exists()) {
+                DB::table('m_parameter')->insert([
+                    'name' => $name, 'context' => 'expert', 'level' => 1, 'type' => 'integer',
+                    'value' => '15', 'min' => '0', 'max' => '30', 'step' => '5', 'first_program' => $program,
+                ]);
+            }
+        }
     }
 
     /** @return list<string> "code start-end ..." for every activity, in time order. */

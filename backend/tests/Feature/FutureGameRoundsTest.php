@@ -71,10 +71,10 @@ class FutureGameRoundsTest extends TestCase
                 $this->storeMatches($teams, $lanes, $fields, $gameRounds);
                 $plan = GeneratorSchema::plan($programs, $params + [
                     'f8_teams' => $teams, 'f8_lanes' => $lanes, 'f8_fields' => $fields, 'f8_r_rounds' => $gameRounds,
-                    'f8_j_deliberations_flex' => $count % 2,
+                    'f8_j_deliberations_lead' => $count % 2 ? 15 : 0,
                 ]);
                 PlanGeneratorCore::generate($plan);
-                foreach ($this->problems($plan, $teams, $lanes, $gameRounds, $shared, (bool) ($count % 2)) as $problem) {
+                foreach ($this->problems($plan, $teams, $lanes, $gameRounds, $shared, $count % 2 ? 15 : 0) as $problem) {
                     $problems[] = "{$teams}-{$lanes}-{$fields} s{$gameRounds}: {$problem}";
                 }
                 $count++;
@@ -104,7 +104,7 @@ class FutureGameRoundsTest extends TestCase
     }
 
     /** @return list<string> */
-    private function problems(int $plan, int $teams, int $lanes, int $gameRounds, bool $shared, bool $flexible): array
+    private function problems(int $plan, int $teams, int $lanes, int $gameRounds, bool $shared, int $lead): array
     {
         $rows = DB::table('activity as a')
             ->join('activity_group as g', 'g.id', '=', 'a.activity_group')
@@ -178,9 +178,9 @@ class FutureGameRoundsTest extends TestCase
         $deliberations = $rows->firstWhere('code', 'f8_j_deliberations');
         $judged = end($judging)['end'] + 10 + 10; // scoring, change
         $gamesEnd = $rounds[$gameRounds]['end'];
-        $start = $flexible ? $judged : max($judged, $gamesEnd);
-        if ($deliberations['start'] != $start || $deliberations['end'] != max($start + 45, $gamesEnd)) {
-            $problems[] = 'deliberations '.($deliberations['start'] - $start).' / '.($deliberations['end'] - max($start + 45, $gamesEnd));
+        $start = max($judged, $gamesEnd - $lead);
+        if ($deliberations['start'] != $start || $deliberations['end'] != $start + 45) {
+            $problems[] = 'deliberations '.($deliberations['start'] - $start).' / '.($deliberations['end'] - $start - 45);
         }
 
         return $problems;

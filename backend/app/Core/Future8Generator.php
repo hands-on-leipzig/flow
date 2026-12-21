@@ -447,19 +447,18 @@ class Future8Generator implements ChallengeShapedLead
     }
 
     /**
-     * The awards need the results of all game rounds. Flexible: start right after judging and last at least
-     * until the last round is over. Otherwise start after the last round.
+     * The awards need the results of all game rounds. Deliberations start after judging, but at most
+     * f8_j_deliberations_lead minutes before the last round ends. Their length is fixed.
      */
     public function insertDeliberations(): void
     {
         $this->jTime->addMinutes($this->pp('f8_j_ready_deliberations'));
         $duration = (int) $this->pp('f8_j_duration_deliberations');
 
-        if ($this->lastGameEnd !== null && $this->jTime->current() < $this->lastGameEnd) {
-            if ($this->pp('f8_j_deliberations_flex')) {
-                $duration = max($duration, PolicyBRoundScheduler::minutesBetween($this->jTime->current(), $this->lastGameEnd));
-            } else {
-                $this->jTime->set($this->lastGameEnd);
+        if ($this->lastGameEnd !== null) {
+            $earliest = (clone $this->lastGameEnd)->modify('-'.(int) $this->pp('f8_j_deliberations_lead').' minutes');
+            if ($this->jTime->current() < $earliest) {
+                $this->jTime->set($earliest);
             }
         }
 
