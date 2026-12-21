@@ -2298,6 +2298,55 @@
             "title": "Wie kann ich Jury-Kalibrierung einstellen?",
             "sort_order": 81,
             "body": "Diese Funktion bietet FLOW nicht.\n\nStatt Kalibrierung sollten die Juror:innen geschult und gebrieft sein. \nUnd vor allem m\u00fcssen die Texte der Wertungsb\u00f6gen w\u00f6rtlich genommen werden."
+        },
+        {
+            "id": 85,
+            "help_topic": 6,
+            "title": "Wie wechsle ich die Veranstaltung?",
+            "sort_order": 82,
+            "body": "Oben auf der \u00dcbersicht \u201eWechseln\u201c w\u00e4hlen."
+        },
+        {
+            "id": 86,
+            "help_topic": 2,
+            "title": "Was trage ich ein, wenn das WLAN eine Anmeldeseite im Browser hat?",
+            "sort_order": 83,
+            "body": "Das Passwort leer lassen und die Schritte unter \u201eHinweise\u201c beschreiben."
+        },
+        {
+            "id": 87,
+            "help_topic": 2,
+            "title": "Wie zeige ich die Slideshow auf einem Bildschirm?",
+            "sort_order": 84,
+            "body": "Den Link der Slideshow im Browser des Bildschirms \u00f6ffnen. Er l\u00e4sst sich mit dem Symbol daneben kopieren."
+        },
+        {
+            "id": 88,
+            "help_topic": 2,
+            "title": "Wie \u00e4ndere ich, wie lange eine Folie zu sehen ist?",
+            "sort_order": 85,
+            "body": "\u201eAnzeigezeit pro Folie\u201c gilt f\u00fcr alle. Eine einzelne Folie kann \u00fcber das Uhr-Symbol eine eigene Zeit bekommen."
+        },
+        {
+            "id": 89,
+            "help_topic": 6,
+            "title": "Wie gebe ich jemandem Zugriff auf meine Veranstaltung?",
+            "sort_order": 86,
+            "body": "Unter \u201eZugriff teilen\u201c die Veranstaltung w\u00e4hlen, die E-Mail-Adresse eintragen und \u201eEinladen\u201c w\u00e4hlen. Die Person braucht ein Hands-on-Login mit best\u00e4tigter E-Mail-Adresse. Die Einladung gilt 30 Tage und nur f\u00fcr diese Veranstaltung."
+        },
+        {
+            "id": 90,
+            "help_topic": 6,
+            "title": "Warum kann ich niemanden einladen?",
+            "sort_order": 87,
+            "body": "Einladen k\u00f6nnen nur Kontaktpersonen aus der Anmeldung (Draht)."
+        },
+        {
+            "id": 91,
+            "help_topic": 2,
+            "title": "Wo gebe ich die WLAN-Daten ein?",
+            "sort_order": 88,
+            "body": "Unter Ausgabe \u2192 WLAN vor Ort. Aus Netzwerkname und Passwort entsteht ein QR-Code, der auf den PDFs erscheint. Schon erzeugte PDFs danach neu herunterladen."
         }
     ],
     "m_help_action_screen": [
@@ -2830,6 +2879,46 @@
             "id": 109,
             "help_action": 84,
             "help_screen": 16
+        },
+        {
+            "id": 110,
+            "help_action": 85,
+            "help_screen": 23
+        },
+        {
+            "id": 111,
+            "help_action": 86,
+            "help_screen": 24
+        },
+        {
+            "id": 112,
+            "help_action": 87,
+            "help_screen": 25
+        },
+        {
+            "id": 113,
+            "help_action": 88,
+            "help_screen": 25
+        },
+        {
+            "id": 114,
+            "help_action": 89,
+            "help_screen": 26
+        },
+        {
+            "id": 115,
+            "help_action": 90,
+            "help_screen": 26
+        },
+        {
+            "id": 116,
+            "help_action": 91,
+            "help_screen": 21
+        },
+        {
+            "id": 117,
+            "help_action": 91,
+            "help_screen": 24
         }
     ],
     "m_help_screen": [
@@ -3032,6 +3121,46 @@
             "must_do": "Nichts.\nNamensschilder sind optional.",
             "can_do": "PDFs f\u00fcr Coach:innen und Teammitglieder bzw. f\u00fcr Helfer:innen erzeugen. Dabei festlegen, welche Programme bzw. Gruppen \u00fcbernommen werden.\n\nEin Veranstalter-Logo ausw\u00e4hlen. Ohne Auswahl erscheinen nur Programm- und Saisonlogo.",
             "sort_order": 1
+        },
+        {
+            "id": 23,
+            "key": "overview",
+            "name": "\u00dcbersicht",
+            "route_path": "\/plan\/overview",
+            "description": "Die \u00dcbersicht zeigt den Stand der gew\u00e4hlten Veranstaltung auf einen Blick.",
+            "must_do": "Nichts. Die Hinweise oben zeigen, wo etwas zu tun ist.",
+            "can_do": "Die Veranstaltung wechseln.\nDen Stand bei Teams und Helfer:innen ansehen und direkt dorthin springen.\nDen Link zur \u00f6ffentlichen Seite, Dokumente f\u00fcr Regionalpartner:innen, Adresse und Kontakte finden.",
+            "sort_order": 18
+        },
+        {
+            "id": 24,
+            "key": "publish-wlan",
+            "name": "WLAN vor Ort",
+            "route_path": "\/plan\/publish\/wlan",
+            "description": "Hier werden die Zugangsdaten f\u00fcr das WLAN am Veranstaltungsort eingetragen.",
+            "must_do": "Nichts. Nur ausf\u00fcllen, wenn es vor Ort ein WLAN f\u00fcr Teams, Helfer:innen und Besucher:innen gibt.",
+            "can_do": "Netzwerkname (SSID), Passwort und Hinweise eintragen.\nDaraus entsteht ein QR-Code, der auch auf den PDFs erscheint und sich als PNG herunterladen l\u00e4sst.",
+            "sort_order": 19
+        },
+        {
+            "id": 25,
+            "key": "publish-digital",
+            "name": "Digital",
+            "route_path": "\/plan\/publish\/digital",
+            "description": "Hier werden Slideshows f\u00fcr Bildschirme am Veranstaltungstag erstellt und getestet.",
+            "must_do": "Nichts. Die digitale Ausgabe ist optional.",
+            "can_do": "Slideshows anlegen.\nFolien hinzuf\u00fcgen, bearbeiten, sortieren, ein- und ausschalten und l\u00f6schen.\nDie Anzeigezeit festlegen.\nDie Slideshow \u00fcber ihren Link auf einem Bildschirm \u00f6ffnen.",
+            "sort_order": 20
+        },
+        {
+            "id": 26,
+            "key": "access",
+            "name": "Zugangsverwaltung",
+            "route_path": "\/plan\/access",
+            "description": "Hier steht, wer Zugang zu den Veranstaltungen hat.",
+            "must_do": "Nichts.",
+            "can_do": "Die eigenen Regionalpartner und Veranstaltungen ansehen.\nKontaktpersonen aus der Anmeldung k\u00f6nnen weitere Personen zu einer Veranstaltung einladen und den Zugang wieder entfernen.",
+            "sort_order": 21
         }
     ],
     "m_help_topic": [
@@ -133297,7 +133426,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-21T09:58:15.349163Z",
+        "exported_at": "2026-12-21T11:19:36.023104Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
