@@ -7,15 +7,13 @@ import {RouterLink} from 'vue-router'
 defineOptions({name: 'HelpGenerator'})
 
 const sections = [
-  {id: 'vorgaben', label: 'Allgemein'},
-  {id: 'tagesablauf', label: 'Tagesablauf'},
-  {id: 'qualitaet', label: 'Qualität'},
+  {id: 'allgemein', label: 'Allgemein'},
   {id: 'programme', label: 'Integration'},
   {id: 'zeiten', label: 'Zeiten'},
   {id: 'nachmittag', label: 'Nachmittag'},
   {id: 'experten', label: 'Expertenparameter'},
   {id: 'zusatz', label: 'Zusätzliche Aktivitäten'},
-  {id: 'nacharbeiten', label: 'Teams und Räume'},
+  {id: 'nacharbeiten', label: 'Teams, Räume, Helfer:innen'},
 ]
 
 const criteria = [
@@ -58,14 +56,15 @@ function jumpTo(id: string) {
       </button>
     </nav>
 
-    <section id="generator-vorgaben" class="generator-help__section">
-      <h2>1. Was du vorgibst</h2>
+    <section id="generator-allgemein" class="generator-help__section">
+      <h2>1. Allgemein</h2>
       <p class="generator-help__pages">
         <RouterLink to="/plan/schedule" class="generator-help__link">
           <i class="bi bi-sliders2-vertical" aria-hidden="true"/>
           Ablauf → Allgemein
         </RouterLink>
       </p>
+      <h3>Was du vorgibst</h3>
       <ul>
         <li><strong>Programme</strong> und <strong>Anzahl Teams</strong> je Programm</li>
         <li><strong>Jury-Gruppen</strong> (bei Explore Gutachter:innen-Gruppen), die gleichzeitig arbeiten</li>
@@ -73,12 +72,10 @@ function jumpTo(id: string) {
         <li><strong>Nur bei Future:</strong> Anzahl Spielrunden (3 bis 5 nach der Testrunde)</li>
       </ul>
       <p>Alles andere hat passende Standardwerte.</p>
-    </section>
 
-    <section id="generator-tagesablauf" class="generator-help__section">
-      <h2>2. Wie der Tag entsteht</h2>
+      <h3>Wie der Tag entsteht</h3>
 
-      <h3>Future 8+</h3>
+      <h4>Future 8+</h4>
       <p>
         Nach Eröffnung und Briefings laufen <strong>Jury und Spiele parallel</strong>: Während einige Teams in der Jury
         sind, spielen andere.
@@ -110,7 +107,7 @@ function jumpTo(id: string) {
         </li>
       </ul>
 
-      <h3>Explore</h3>
+      <h4>Explore</h4>
       <ol>
         <li>Eröffnung und Briefings</li>
         <li>Begutachtung in Durchgängen. Gleichzeitig läuft die Ausstellung.</li>
@@ -119,7 +116,7 @@ function jumpTo(id: string) {
       </ol>
       <p>Explore kann vormittags, nachmittags oder in zwei Gruppen an beiden Zeiten stattfinden.</p>
 
-      <h3>Challenge</h3>
+      <h4>Challenge</h4>
       <p>
         Am Vormittag laufen <strong>Jury und Robot-Game parallel</strong>, mit einer Testrunde und drei Runden. Dazu
         kommen Wechselzeiten und die Mittagspause.
@@ -140,10 +137,8 @@ function jumpTo(id: string) {
         <figcaption>Vereinfachte Darstellung, die Zeit läuft von oben nach unten.</figcaption>
       </figure>
       <p>Die Jury-Beratung darf schon kurz vor dem Ende der letzten Robot-Game-Runde beginnen.</p>
-    </section>
 
-    <section id="generator-qualitaet" class="generator-help__section">
-      <h2>3. Woran ein guter Ablauf gemessen wird</h2>
+      <h3>Woran ein guter Ablauf gemessen wird</h3>
       <table>
         <thead>
           <tr>
@@ -158,7 +153,7 @@ function jumpTo(id: string) {
           </tr>
         </tbody>
       </table>
-      <h3>Wo die Grenzen sind</h3>
+      <h4>Wo die Grenzen sind</h4>
       <ul>
         <li>
           Nicht alles lässt sich gleichzeitig erfüllen. Bei Future sind unterschiedliche andere Teams wichtiger als
@@ -180,7 +175,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-programme" class="generator-help__section">
-      <h2>4. Wie mehrere Programme zusammenspielen</h2>
+      <h2>2. Wie mehrere Programme zusammenspielen</h2>
       <p class="generator-help__pages">
         <RouterLink to="/plan/schedule/integration" class="generator-help__link">
           <i class="bi bi-puzzle" aria-hidden="true"/>
@@ -206,7 +201,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-zeiten" class="generator-help__section">
-      <h2>5. Zeiten</h2>
+      <h2>3. Zeiten</h2>
       <p class="generator-help__pages">
         <RouterLink to="/plan/schedule/times" class="generator-help__link">
           <i class="bi bi-clock" aria-hidden="true"/>
@@ -221,7 +216,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-nachmittag" class="generator-help__section">
-      <h2>6. Nachmittag</h2>
+      <h2>4. Nachmittag</h2>
       <p class="generator-help__pages">
         <RouterLink to="/plan/schedule/afternoon" class="generator-help__link">
           <i class="bi bi-sunset" aria-hidden="true"/>
@@ -240,7 +235,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-experten" class="generator-help__section">
-      <h2>7. Expertenparameter</h2>
+      <h2>5. Expertenparameter</h2>
       <p class="generator-help__pages">
         <RouterLink to="/plan/schedule/expert" class="generator-help__link">
           <i class="bi bi-gear-wide-connected" aria-hidden="true"/>
@@ -262,7 +257,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-zusatz" class="generator-help__section">
-      <h2>8. Zusätzliche Aktivitäten</h2>
+      <h2>6. Zusätzliche Aktivitäten</h2>
       <p class="generator-help__pages">
         <RouterLink to="/plan/schedule/free" class="generator-help__link">
           <i class="bi bi-calendar2-plus" aria-hidden="true"/>
@@ -287,7 +282,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-nacharbeiten" class="generator-help__section">
-      <h2>9. Teams, Räume und Helfer:innen</h2>
+      <h2>7. Teams, Räume und Helfer:innen</h2>
       <p>
         Der Ablauf kennt Teamnummern und Rollen. Namen, Räume und Personen ordnest du selbst zu. Vorhandene Zuordnungen
         bleiben, passen aber nach manchen Änderungen nicht mehr.
@@ -361,6 +356,10 @@ function jumpTo(id: string) {
   font-size: 1.05rem;
   font-weight: 600;
   margin: 1.1rem 0 0.4rem;
+}
+.generator-help__section h4 {
+  font-weight: 600;
+  margin: 0.9rem 0 0.3rem;
 }
 .generator-help__section p {
   margin-bottom: 0.6rem;
