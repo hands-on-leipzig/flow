@@ -2122,7 +2122,7 @@
             "help_topic": 8,
             "title": "Was passiert mit zus\u00e4tzlichen Aktivit\u00e4ten, wenn ein neuer Ablauf generiert wird?",
             "sort_order": 55,
-            "body": null
+            "body": "Sie bleiben erhalten. Ihre Zeiten passen sich nicht an den neuen Ablauf an, deshalb Zeiten und Slot-Zuordnungen pr\u00fcfen."
         },
         {
             "id": 59,
@@ -2143,7 +2143,7 @@
             "help_topic": 8,
             "title": "Wie kann ich Slots f\u00fcr Helfer:innen anlegen?",
             "sort_order": 58,
-            "body": null
+            "body": "Slot-Bl\u00f6cke gibt es nur f\u00fcr Teams. F\u00fcr Helfer:innen l\u00e4sst sich ein freier Block anlegen."
         },
         {
             "id": 62,
@@ -2164,7 +2164,7 @@
             "help_topic": 2,
             "title": "Welches Logo wird f\u00fcr die Namensaufkleber verwendet?",
             "sort_order": 61,
-            "body": "Programm- und Saisonlogo sind immer da. Eine weiteres Logo kann zus\u00e4tzlich ausgew\u00e4hlt werden."
+            "body": "Programm- und Saisonlogo sind immer da. Ein weiteres Logo kann zus\u00e4tzlich ausgew\u00e4hlt werden."
         },
         {
             "id": 65,
@@ -2234,35 +2234,35 @@
             "help_topic": 4,
             "title": "Welche Anzahl von Jury-Gruppen wird unterst\u00fctzt?",
             "sort_order": 72,
-            "body": "Die Anzahl Jury-Gruppen ergibt sich aus der Anzahl Teams. \nEine Jury-Gruppen bewertet maximal 6 Teams. Mehr geht nicht und zwar aus zwei Gr\u00fcnden. Zum einen w\u00fcrde der Tag zu lang und zum anderen l\u00e4sst die Konzentration der Juror:innen irgendwann nach.\nDaraus ergibt sich, dass ab 7 Teams zwei Jury-Gruppen n\u00f6tig sind, aber 13 Teams zwei usw.\nDie minimal Anzahl pro Jury-Gruppe ist 3 Teams. Das ist aber nur f\u00fcr den Fall gedacht, dass kurzfristig Teams absagen. Aus Juror:innen-Sicht ist es nicht toll, einen ganzen Tag zu investieren um dann tats\u00e4chlich nur mit 3 Teams zu sprechen."
+            "body": "Die Anzahl Jury-Gruppen ergibt sich aus der Anzahl Teams. \nEine Jury-Gruppe bewertet maximal 6 Teams. Mehr geht nicht und zwar aus zwei Gr\u00fcnden. Zum einen w\u00fcrde der Tag zu lang und zum anderen l\u00e4sst die Konzentration der Juror:innen irgendwann nach.\nDaraus ergibt sich, dass ab 7 Teams zwei Jury-Gruppen n\u00f6tig sind, ab 13 Teams drei usw.\nDie minimale Anzahl pro Jury-Gruppe ist 3 Teams. Das ist aber nur f\u00fcr den Fall gedacht, dass kurzfristig Teams absagen. Aus Juror:innen-Sicht ist es nicht toll, einen ganzen Tag zu investieren um dann tats\u00e4chlich nur mit 3 Teams zu sprechen."
         },
         {
             "id": 76,
             "help_topic": 4,
             "title": "Was ist das Allianz-Gespr\u00e4ch?",
             "sort_order": 73,
-            "body": "Bei Future 8+ gibt es einige Aufgaben, die die beiden Teams am Tisch gemeinsam l\u00f6sen k\u00f6nnen, um mehr Punkte zu bekommen. Daher ist es sinnvoll, wenn sich die Teams vor dem Match austauschen, wie sie vorgehen wollen.\nStandardm\u00e4ssig ist das Allianz-Gespr\u00e4ch eine zus\u00e4tzliche Aktivit\u00e4t im Ablauf, jeweils for einem Match. In den Experten-Parameter kann das aber abgeschaltet werden. In dem Fall, wir das die Zeit pro Match verl\u00e4ngert, sodass der Austausch vor dem Match trotzdem stattfinden kann."
+            "body": "Bei Future 8+ gibt es einige Aufgaben, die die beiden Teams am Tisch gemeinsam l\u00f6sen k\u00f6nnen, um mehr Punkte zu bekommen. Daher ist es sinnvoll, wenn sich die Teams vor dem Match austauschen, wie sie vorgehen wollen.\nStandardm\u00e4ssig ist das Allianz-Gespr\u00e4ch eine zus\u00e4tzliche Aktivit\u00e4t im Ablauf, jeweils vor einem Match. In den Experten-Parametern kann das aber abgeschaltet werden. In dem Fall wird die Zeit pro Match verl\u00e4ngert, sodass der Austausch vor dem Match trotzdem stattfinden kann."
         },
         {
             "id": 77,
             "help_topic": 2,
             "title": "Was sollte ich drucken?",
             "sort_order": 74,
-            "body": "Grunds\u00e4tzlich ist Drucken nur sinnvoll, wenn der Plan final ist. Jede \u00c4nderung an Zeiten, Team- oder Raum- Zuordnungen danach f\u00fchrt dazu, dass man neu drucken muss!\n\nIdealerweise nutzen Teams, Helfer:innen und Besucher:innen den online Zeitplan, der auf der \u00f6ffentlichen Seite verlinkt ist.\nUm alle dahin zur \u00f6ffentlichen Seite zu lenken, steht der QR-Code oben rechts auf alle PDFs. Wenn also der \u00dcbersichtsplan an zentralen Stellen des Veranstaltungsort ausgeh\u00e4ngt wird, sollten alle nicht nur einen \u00dcberblick haben, sondern auch den Weg zu den Details.\nZus\u00e4tzlich empfiehlt es sich aber, jedem Team und jeder Gutachter:innen- bzw Juror-Gruppe den jeweiligen Plan ausgedruckt zu geben. Gerade bei j\u00fcngeren Kindern, die vielleicht keine Smartphone haben oder es nicht benutzen sollen, ist das wichtig.\nDer Plan pro Raum ist sinnvoll, weil dann man dann schon an der T\u00fcr erkennen kann, ob man zur richtigen Zeit am richtigen Ort sein kann."
+            "body": "Grunds\u00e4tzlich ist Drucken nur sinnvoll, wenn der Plan final ist. Jede \u00c4nderung an Zeiten, Team- oder Raumzuordnungen danach f\u00fchrt dazu, dass man neu drucken muss!\n\nIdealerweise nutzen Teams, Helfer:innen und Besucher:innen den online Zeitplan, der auf der \u00f6ffentlichen Seite verlinkt ist.\nUm alle dahin zur \u00f6ffentlichen Seite zu lenken, steht der QR-Code oben rechts auf allen PDFs. Wenn also der \u00dcbersichtsplan an zentralen Stellen des Veranstaltungsorts ausgeh\u00e4ngt wird, sollten alle nicht nur einen \u00dcberblick haben, sondern auch den Weg zu den Details.\nZus\u00e4tzlich empfiehlt es sich aber, jedem Team und jeder Gutachter:innen- bzw. Juror:innen-Gruppe den jeweiligen Plan ausgedruckt zu geben. Gerade bei j\u00fcngeren Kindern, die vielleicht keine Smartphone haben oder es nicht benutzen sollen, ist das wichtig.\nDer Plan pro Raum ist sinnvoll, weil man dann schon an der T\u00fcr erkennen kann, ob man zur richtigen Zeit am richtigen Ort sein kann."
         },
         {
             "id": 78,
             "help_topic": 2,
             "title": "Wann sollte ich drucken?",
             "sort_order": 75,
-            "body": "Grunds\u00e4tzlich ist Drucken nur sinnvoll, wenn der Plan final ist. Jede \u00c4nderung an Zeiten, Team- oder Raum- Zuordnungen danach f\u00fchrt dazu, dass man neu drucken muss!\n\nEin oder zwei Tage vor der Veranstaltung ist der richtige Zeitpunkt. Wenn danach noch Teams absagen, sollte man die als \"no-show\" kennzeichnen, aber den Plan nicht mehr \u00e4ndern. Nicht nur, weil man sonst neu Drucken muss, sondern auch, weil andere Teams, Helfer:innen und Besucher:innen sich schon die geplanten Zeiten gemerkt haben."
+            "body": "Grunds\u00e4tzlich ist Drucken nur sinnvoll, wenn der Plan final ist. Jede \u00c4nderung an Zeiten, Team- oder Raumzuordnungen danach f\u00fchrt dazu, dass man neu drucken muss!\n\nEin oder zwei Tage vor der Veranstaltung ist der richtige Zeitpunkt. Wenn danach noch Teams absagen, sollte man die als \"no-show\" kennzeichnen, aber den Plan nicht mehr \u00e4ndern. Nicht nur, weil man sonst neu drucken muss, sondern auch, weil andere Teams, Helfer:innen und Besucher:innen sich schon die geplanten Zeiten gemerkt haben."
         },
         {
             "id": 79,
             "help_topic": 1,
             "title": "Wie kann ich den Namen eines Teams \u00e4ndern?",
             "sort_order": 76,
-            "body": "Das geht nicht in FLOW.\n\nCoach:innen k\u00f6nnen das selber in JOIN (https:\/\/handson.tools\/join) machen. Die \u00c4nderungen kommen automatisch nach FLOW."
+            "body": "Auf der Seite Teamdaten das Team aufklappen, den Namen \u00e4ndern und \u201eNamen speichern\u201c w\u00e4hlen. Die \u00c4nderung gilt auch in der Anmeldung, die Coach:innen werden per E-Mail informiert.\n\nCoach:innen k\u00f6nnen den Namen bis zur \u201eFrist Teilnehmende\u201c auch selbst in JOIN (https:\/\/handson.tools\/join) \u00e4ndern. Solche \u00c4nderungen werden auf der Seite Teamdaten mit \u201eAbgleichen\u201c nach FLOW \u00fcbernommen.\n\nL\u00e4uft der Wettbewerb bereits (Challenge in Contao angelegt bzw. Wertung in SCORE begonnen), ist der Name fest."
         },
         {
             "id": 80,
@@ -2850,7 +2850,7 @@
             "route_path": "\/plan\/teams\/data",
             "description": "Zu jedem Team k\u00f6nnen in FLOW zus\u00e4tzliche Daten gespeichert werden, die nicht aus der Anmeldung zur Veranstaltung kommen.",
             "must_do": "Nichts.\nWenn die Daten aus der Anmeldung reichen, muss hier nichts passieren.",
-            "can_do": "F\u00fcr die Daten, die man pro Team zus\u00e4tzlich braucht, passende Spalten anlegen.\n\nDie Daten k\u00f6nnen direkt in die Tabelle eingegeben werden. Zus\u00e4tzlich gibt es die M\u00f6glichkeit, ein automatisch generiertes Web-Formular zu nutzen, in das die Coach:innen die Daten selber eintragen.\n\nWas zum Thema Essen abgefragt wird, kann passend zur Veranstaltung eingestellt werden. Die Einstellungen greifen auch f\u00fcr die Helfer:innen, sodass die Zahlen der beiden Abfragen zusammengefasst werden k\u00f6nnen.\n\nDie angezeigten Daten k\u00f6nnen als Excel-Datei heruntergeladen werden. Und es gibt eine Funktion, um E-Mails an Coach:innen zu schreiben.",
+            "can_do": "F\u00fcr die Daten, die man pro Team zus\u00e4tzlich braucht, passende Spalten anlegen.\n\nDie Daten k\u00f6nnen direkt in die Tabelle eingegeben werden. Zus\u00e4tzlich gibt es die M\u00f6glichkeit, ein automatisch generiertes Web-Formular zu nutzen, in das die Coach:innen die Daten selber eintragen.\n\nWas zum Thema Essen abgefragt wird, kann passend zur Veranstaltung eingestellt werden. Die Einstellungen greifen auch f\u00fcr die Helfer:innen, sodass die Zahlen der beiden Abfragen zusammengefasst werden k\u00f6nnen.\n\nDie angezeigten Daten k\u00f6nnen als Excel-Datei heruntergeladen werden. Und es gibt eine Funktion, um E-Mails an Coach:innen zu schreiben.\n\nTeamnamen und Teilnehmende \u00e4ndern. Die Frist festlegen, bis zu der Coach:innen das in JOIN k\u00f6nnen.",
             "sort_order": 2
         },
         {
@@ -123678,7 +123678,7 @@
             "condition_key": "teams_discrepancy",
             "help_screen": 3,
             "title": null,
-            "body": "Die Daten f\u00fcr {program} in FLOW weichen von denen der Anmeldung ab..",
+            "body": "Die Daten f\u00fcr {program} in FLOW weichen von denen der Anmeldung ab.",
             "sort_order": 1,
             "time_mode": null,
             "abs_start": null,
@@ -123693,7 +123693,7 @@
             "condition_key": "schedule_counts",
             "help_screen": 12,
             "title": null,
-            "body": "Die Anzahl Teams im Ablauf passt nicht zur den Zahlen aus der Anmeldung.",
+            "body": "Die Anzahl Teams im Ablauf passt nicht zu den Zahlen aus der Anmeldung.",
             "sort_order": 2,
             "time_mode": null,
             "abs_start": null,
@@ -123708,7 +123708,7 @@
             "condition_key": "rooms_activities",
             "help_screen": 7,
             "title": null,
-            "body": "Es wurde noch nicht alle Aktivit\u00e4ten auf R\u00e4ume zugeordnet.",
+            "body": "Es wurden noch nicht alle Aktivit\u00e4ten auf R\u00e4ume zugeordnet.",
             "sort_order": 3,
             "time_mode": null,
             "abs_start": null,
@@ -123723,7 +123723,7 @@
             "condition_key": "rooms_teams",
             "help_screen": 7,
             "title": null,
-            "body": "Es wurde noch nicht alle Teams auf R\u00e4ume zugeordnet.",
+            "body": "Es wurden noch nicht alle Teams auf R\u00e4ume zugeordnet.",
             "sort_order": 4,
             "time_mode": null,
             "abs_start": null,
@@ -123738,7 +123738,7 @@
             "condition_key": "staffing_below_min",
             "help_screen": 9,
             "title": null,
-            "body": "Einige Hefer:innen-Rollen ({scope}) sind noch unter der Mindestempfehlung.",
+            "body": "Einige Helfer:innen-Rollen ({scope}) sind noch unter der Mindestempfehlung.",
             "sort_order": 5,
             "time_mode": null,
             "abs_start": null,
@@ -123828,7 +123828,7 @@
             "condition_key": null,
             "help_screen": 1,
             "title": null,
-            "body": "Hoffentlich hat FLOW dazu beigetragen, dass es eine tolle Veranstaltung war. Feedback gerne an flow@hands-on-technolog.de",
+            "body": "Hoffentlich hat FLOW dazu beigetragen, dass es eine tolle Veranstaltung war. Feedback gerne an flow@hands-on-technology.org",
             "sort_order": 14,
             "time_mode": "relative",
             "abs_start": null,
@@ -123843,7 +123843,7 @@
             "condition_key": null,
             "help_screen": 3,
             "title": null,
-            "body": "Die Anmeldedaten sind jetzt eingefroren. \u00c4nderungen an Teamnamen sind nur noch \u00fcber die Gesch\u00e4ftsstelle m\u00f6glich.",
+            "body": "Coach:innen k\u00f6nnen Teamdaten nur bis zur \u201eFrist Teilnehmende\u201c in JOIN \u00e4ndern. Danach lassen sich Teamnamen noch auf der Seite Teamdaten \u00e4ndern.",
             "sort_order": 15,
             "time_mode": "relative",
             "abs_start": null,
@@ -125281,7 +125281,7 @@
         {
             "id": 132,
             "name": "j_deliberations_flex",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "0",
@@ -125896,7 +125896,7 @@
         {
             "id": 174,
             "name": "f8_j_deliberations_flex",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "1",
@@ -126147,6 +126147,66 @@
             "sequence": 43,
             "ui_label": "Spielrunden",
             "ui_description": "Anzahl Spielrunden nach der Testrunde. Die Auswahl wird passend zur Anzahl Teams und Jurygruppen angeboten. Mehr Runden bedeuten mehr Spiele f\u00fcr die Teams, k\u00f6nnen den Tag aber verl\u00e4ngern."
+        },
+        {
+            "id": 192,
+            "name": "j_deliberations_lead",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "15",
+            "min": "0",
+            "max": "30",
+            "step": "5",
+            "first_program": 3,
+            "sequence": 114,
+            "ui_label": "Beratung vor Ende Runde 3",
+            "ui_description": "So viele Minuten vor dem Ende von Runde 3 darf die Beratung beginnen. Mit 0 wartet sie, bis die Runde vorbei ist."
+        },
+        {
+            "id": 193,
+            "name": "f8_j_deliberations_lead",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "15",
+            "min": "0",
+            "max": "30",
+            "step": "5",
+            "first_program": 8,
+            "sequence": 115,
+            "ui_label": "Beratung vor Ende der letzten Runde",
+            "ui_description": "So viele Minuten vor dem Ende der letzten Runde darf die Beratung beginnen. Mit 0 wartet sie, bis die Runde vorbei ist."
+        },
+        {
+            "id": 194,
+            "name": "j_ready_awards",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "15",
+            "min": "10",
+            "max": "25",
+            "step": "5",
+            "first_program": 3,
+            "sequence": 116,
+            "ui_label": "Wechsel von der Beratung zur Preisverleihung",
+            "ui_description": "Nach der Beratung brauchen die Juror:innen Zeit, um zur Preisverleihung zu wechseln. Die Preisverleihung beginnt fr\u00fchestens danach."
+        },
+        {
+            "id": 195,
+            "name": "f8_j_ready_awards",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "15",
+            "min": "10",
+            "max": "25",
+            "step": "5",
+            "first_program": 8,
+            "sequence": 117,
+            "ui_label": "Wechsel von der Beratung zur Preisverleihung",
+            "ui_description": "Nach der Beratung brauchen die Juror:innen Zeit, um zur Preisverleihung zu wechseln. Die Preisverleihung beginnt fr\u00fchestens danach."
         }
     ],
     "m_parameter_condition": [],
@@ -128581,28 +128641,6 @@
             "alert_level": 1
         },
         {
-            "id": 184,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 3,
-            "tables": 2,
-            "game_rounds": 4,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 185,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 3,
-            "tables": 2,
-            "game_rounds": 4,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
             "id": 186,
             "first_program": 8,
             "teams": 14,
@@ -128829,17 +128867,6 @@
             "lanes": 2,
             "tables": 2,
             "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 207,
-            "first_program": 8,
-            "teams": 8,
-            "lanes": 3,
-            "tables": 2,
-            "game_rounds": 3,
             "calibration": 0,
             "note": null,
             "alert_level": 0
@@ -129439,17 +129466,6 @@
             "alert_level": 0
         },
         {
-            "id": 262,
-            "first_program": 8,
-            "teams": 12,
-            "lanes": 5,
-            "tables": 2,
-            "game_rounds": 3,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
             "id": 263,
             "first_program": 8,
             "teams": 12,
@@ -129538,17 +129554,6 @@
             "alert_level": 0
         },
         {
-            "id": 271,
-            "first_program": 8,
-            "teams": 12,
-            "lanes": 5,
-            "tables": 4,
-            "game_rounds": 3,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
             "id": 272,
             "first_program": 8,
             "teams": 12,
@@ -129565,83 +129570,6 @@
             "teams": 12,
             "lanes": 5,
             "tables": 4,
-            "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 274,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 3,
-            "tables": 2,
-            "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 275,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 4,
-            "tables": 2,
-            "game_rounds": 3,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 276,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 4,
-            "tables": 2,
-            "game_rounds": 4,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 277,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 4,
-            "tables": 2,
-            "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 278,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 5,
-            "tables": 2,
-            "game_rounds": 3,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 279,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 5,
-            "tables": 2,
-            "game_rounds": 4,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 280,
-            "first_program": 8,
-            "teams": 13,
-            "lanes": 5,
-            "tables": 2,
             "game_rounds": 5,
             "calibration": 0,
             "note": null,
@@ -129725,83 +129653,6 @@
             "alert_level": 0
         },
         {
-            "id": 288,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 3,
-            "tables": 2,
-            "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 289,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 4,
-            "tables": 2,
-            "game_rounds": 3,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 290,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 4,
-            "tables": 2,
-            "game_rounds": 4,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 291,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 4,
-            "tables": 2,
-            "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 292,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 5,
-            "tables": 2,
-            "game_rounds": 3,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 293,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 5,
-            "tables": 2,
-            "game_rounds": 4,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 294,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 5,
-            "tables": 2,
-            "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
             "id": 295,
             "first_program": 8,
             "teams": 14,
@@ -129841,17 +129692,6 @@
             "lanes": 4,
             "tables": 4,
             "game_rounds": 5,
-            "calibration": 0,
-            "note": null,
-            "alert_level": 0
-        },
-        {
-            "id": 299,
-            "first_program": 8,
-            "teams": 14,
-            "lanes": 5,
-            "tables": 4,
-            "game_rounds": 3,
             "calibration": 0,
             "note": null,
             "alert_level": 0
@@ -133457,7 +133297,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-20T19:04:32.655160Z",
+        "exported_at": "2026-12-21T09:58:15.349163Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
