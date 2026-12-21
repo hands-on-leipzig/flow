@@ -1,0 +1,365 @@
+<script setup lang="ts">
+/**
+ * Hilfe → So funktioniert der Generator: fixed explanation text (FLOW-1590).
+ */
+import {RouterLink} from 'vue-router'
+
+defineOptions({name: 'HelpGenerator'})
+
+const sections = [
+  {id: 'vorgaben', label: 'Vorgaben'},
+  {id: 'tagesablauf', label: 'Tagesablauf'},
+  {id: 'qualitaet', label: 'Qualität'},
+  {id: 'programme', label: 'Mehrere Programme'},
+  {id: 'zusatz', label: 'Zusätzliche Aktivitäten'},
+  {id: 'nacharbeiten', label: 'Nacharbeiten'},
+]
+
+const criteria = [
+  ['Wechselzeit', 'Jedes Team hat zwischen zwei Aktivitäten genug Zeit.'],
+  ['Matten bzw. Tische', 'Jedes Team spielt an möglichst vielen verschiedenen.'],
+  ['Partner bzw. Gegner', 'Jedes Team trifft möglichst viele verschiedene Teams.'],
+  ['Testrunde', 'Sie entspricht Runde 1: gleicher Tisch, gleiches anderes Team.'],
+  ['Abstand zwischen den Matches', 'Der Abstand zwischen den Matches eines Teams ist möglichst gleichmäßig.'],
+]
+
+const rework = [
+  ['Anzahl Teams', 'Zuordnung der Teams zu den Nummern, Räume, Helfer:innen, Slots'],
+  ['Jury-Gruppen, Tische oder Matten', 'Räume für neue Gruppen, fehlende oder überzählige Helfer:innen-Rollen'],
+  ['Programme oder deren Zusammenspiel', 'alles oben'],
+  ['nur Zeiten, Pausen oder Spielrunden', 'Slots und zusätzliche Aktivitäten'],
+]
+
+function jumpTo(id: string) {
+  document.getElementById(`generator-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'start'})
+}
+</script>
+
+<template>
+  <div class="p-4 lg:p-6 max-w-3xl generator-help">
+    <p class="mb-2">
+      <RouterLink to="/plan/help" class="generator-help__link">
+        <i class="bi bi-arrow-left" aria-hidden="true"/>
+        Hilfe
+      </RouterLink>
+    </p>
+    <h1 class="text-2xl font-bold mb-3">So funktioniert der Generator</h1>
+    <p class="mb-4">
+      Der Generator baut aus wenigen Angaben den Ablauf für deinen Veranstaltungstag: wer wann wo ist. Änderst du etwas
+      auf den Ablauf-Seiten, erzeugt er den Ablauf neu.
+    </p>
+
+    <nav class="generator-help__nav" aria-label="Abschnitte">
+      <button v-for="section in sections" :key="section.id" type="button" class="glass-chip" @click="jumpTo(section.id)">
+        {{ section.label }}
+      </button>
+    </nav>
+
+    <section id="generator-vorgaben" class="generator-help__section">
+      <h2>1. Was du vorgibst</h2>
+      <ul>
+        <li><strong>Programme</strong> und <strong>Anzahl Teams</strong> je Programm</li>
+        <li><strong>Jury-Gruppen</strong> (bei Explore Gutachter:innen-Gruppen), die gleichzeitig arbeiten</li>
+        <li><strong>Matten</strong> bei Future 8+ bzw. <strong>Tische</strong> beim Robot-Game von Challenge</li>
+        <li><strong>Nur bei Future:</strong> Anzahl Spielrunden (3 bis 5 nach der Testrunde)</li>
+        <li><strong>Startzeit</strong> der Eröffnung</li>
+      </ul>
+      <p>Alles andere hat passende Standardwerte.</p>
+    </section>
+
+    <section id="generator-tagesablauf" class="generator-help__section">
+      <h2>2. Wie der Tag entsteht</h2>
+
+      <h3>Future 8+</h3>
+      <p>
+        Nach Eröffnung und Briefings laufen <strong>Jury und Matches parallel</strong>: Während einige Teams in der Jury
+        sind, spielen andere.
+      </p>
+      <figure class="generator-help__figure">
+        <div class="generator-help__lane">
+          <span class="generator-help__lane-name">Jury</span>
+          <span class="generator-help__bar">Gruppe A</span>
+          <span class="generator-help__bar">Gruppe B</span>
+          <span class="generator-help__bar">Gruppe C</span>
+        </div>
+        <div class="generator-help__lane">
+          <span class="generator-help__lane-name">Matches</span>
+          <span class="generator-help__bar generator-help__bar--test">Test</span>
+          <span class="generator-help__bar generator-help__bar--game">Runde 1</span>
+          <span class="generator-help__bar generator-help__bar--game">Runde 2</span>
+          <span class="generator-help__bar generator-help__bar--game">Runde 3 …</span>
+        </div>
+        <figcaption>Vereinfachte Darstellung, die Zeit läuft von links nach rechts.</figcaption>
+      </figure>
+      <ul>
+        <li>
+          Zwei Teams bilden an einem Tisch eine Allianz. Davor gibt es das Allianz-Gespräch, standardmäßig als eigener
+          Programmpunkt.
+        </li>
+        <li>Nach der Testrunde folgen 3 bis 5 Spielrunden. Es können mehr Spielrunden als Jury-Runden sein.</li>
+        <li>
+          Die Jury-Beratung darf schon kurz vor dem Ende der letzten Spielrunde beginnen. Die Preisverleihung wartet, bis
+          die Jury fertig beraten hat und gewechselt ist.
+        </li>
+        <li>
+          Am Nachmittag folgen die Präsentationen und die Preisverleihung. Die Reihenfolge am Nachmittag kannst du
+          ändern.
+        </li>
+      </ul>
+
+      <h3>Explore</h3>
+      <ol>
+        <li>Eröffnung und Briefings</li>
+        <li>Begutachtung in Durchgängen. Gleichzeitig läuft die Ausstellung.</li>
+        <li>Beratung der Gutachter:innen</li>
+        <li>Preisverleihung</li>
+      </ol>
+      <p>Explore kann vormittags, nachmittags oder in zwei Gruppen an beiden Zeiten stattfinden.</p>
+
+      <h3>Challenge</h3>
+      <p>
+        Am Vormittag laufen <strong>Jury und Robot-Game parallel</strong>, mit einer Testrunde und drei Runden. Dazu
+        kommen Wechselzeiten und die Mittagspause.
+      </p>
+      <figure class="generator-help__figure">
+        <div class="generator-help__lane">
+          <span class="generator-help__lane-name">Jury</span>
+          <span class="generator-help__bar">Gruppe A</span>
+          <span class="generator-help__bar">Gruppe B</span>
+          <span class="generator-help__bar">Gruppe C</span>
+        </div>
+        <div class="generator-help__lane">
+          <span class="generator-help__lane-name">Robot-Game</span>
+          <span class="generator-help__bar generator-help__bar--test">Test</span>
+          <span class="generator-help__bar generator-help__bar--game">Runde 1</span>
+          <span class="generator-help__bar generator-help__bar--game">Runde 2</span>
+          <span class="generator-help__bar generator-help__bar--game">Runde 3</span>
+        </div>
+        <figcaption>Vereinfachte Darstellung, die Zeit läuft von links nach rechts.</figcaption>
+      </figure>
+      <p>
+        Am Nachmittag folgen die Präsentationen, die Finalrunden im Robot-Game und die Preisverleihung. Die Reihenfolge
+        am Nachmittag kannst du ändern.
+      </p>
+    </section>
+
+    <section id="generator-qualitaet" class="generator-help__section">
+      <h2>3. Woran ein guter Ablauf gemessen wird (Q-Kriterien)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Kriterium</th>
+            <th>Ziel</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in criteria" :key="row[0]">
+            <td>{{ row[0] }}</td>
+            <td>{{ row[1] }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Wo die Grenzen sind</h3>
+      <ul>
+        <li>
+          Nicht alles lässt sich gleichzeitig erfüllen. Dann geht bei Future die Vielfalt der Partner vor die der Matten,
+          bei Challenge die der Tische vor die der Gegner.
+        </li>
+        <li>
+          Bei <strong>ungerader Teamzahl</strong> erreichen nicht alle Teams die volle Zahl verschiedener Partner bzw.
+          Gegner.
+        </li>
+        <li>
+          Eine Jury-Gruppe bewertet <strong>höchstens 6 Teams</strong>. Mehr Teams brauchen mehr Gruppen (höchstens 5).
+        </li>
+        <li>
+          Je Programm sind höchstens 25 Teams vorgesehen. Nicht jede Kombination aus Teams, Gruppen und Matten bzw.
+          Tischen ist möglich. FLOW bietet nur die möglichen an.
+        </li>
+        <li>Mehr Matten oder Tische machen die Runden kürzer, brauchen aber Platz und Helfer:innen.</li>
+      </ul>
+    </section>
+
+    <section id="generator-programme" class="generator-help__section">
+      <h2>4. Wie mehrere Programme zusammenspielen</h2>
+      <h3>Future oder Challenge mit Explore</h3>
+      <ul>
+        <li><strong>Integriert:</strong> Explore teilt sich Eröffnung bzw. Preisverleihung mit dem großen Programm.</li>
+        <li><strong>Unabhängig:</strong> Explore hat eigene Eröffnung und Preisverleihung.</li>
+      </ul>
+      <h3>Future und Challenge</h3>
+      <ul>
+        <li>
+          <strong>In einem Raum:</strong> Die Matches laufen nicht gleichzeitig, die Programme wechseln sich ab. Nur die
+          Testrunde kann parallel laufen.
+        </li>
+        <li>
+          <strong>In getrennten Räumen:</strong> Jedes Programm hat seinen eigenen Zeitplan. Eröffnung und
+          Preisverleihung bleiben gemeinsam.
+        </li>
+      </ul>
+    </section>
+
+    <section id="generator-zusatz" class="generator-help__section">
+      <h2>5. Zusätzliche Aktivitäten</h2>
+      <p>
+        <strong>Dem Generator sind sie egal. Sie kommen 1:1 in den Plan</strong>, mit genau den Zeiten, die du eingibst.
+      </p>
+      <p>
+        Er verschiebt nichts ihretwegen und prüft nicht, ob sie zum Ablauf passen. Bei Slot-Blöcken zeigt FLOW dir
+        Überschneidungen an.
+      </p>
+      <p>
+        <strong>Nach Änderungen am Ablauf prüfe die zusätzlichen Aktivitäten hier nochmal und passe sie bei Bedarf
+          an.</strong>
+      </p>
+      <p>
+        Ausnahme: Eigene Programmpunkte, die du in die <strong>Reihenfolge am Nachmittag</strong> einfügst, gehören zum
+        Ablauf und verschieben die folgenden Zeiten.
+      </p>
+    </section>
+
+    <section id="generator-nacharbeiten" class="generator-help__section">
+      <h2>6. Teams, Räume und Helfer:innen</h2>
+      <p>
+        Der Ablauf kennt Teamnummern und Rollen. Namen, Räume und Personen ordnest du selbst zu. Vorhandene Zuordnungen
+        bleiben, passen aber nach manchen Änderungen nicht mehr.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Wenn du änderst …</th>
+            <th>… prüfe</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rework" :key="row[0]">
+            <td>{{ row[0] }}</td>
+            <td>{{ row[1] }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Rote Punkte in der Navigation zeigen offene Räume, fehlende oder überzählige Helfer:innen und eine abweichende
+        Teamzahl. Zeitliche Konflikte bei Slots siehst du auf der Seite Slot-Blöcke. Ausdrucke nach jeder Änderung neu
+        erzeugen.
+      </p>
+    </section>
+
+    <p class="generator-help__footer">
+      <RouterLink to="/plan/help" class="generator-help__link">Zur Hilfe</RouterLink>
+      <RouterLink to="/plan/schedule" class="generator-help__link">
+        Zum Ablauf
+        <i class="bi bi-arrow-right" aria-hidden="true"/>
+      </RouterLink>
+    </p>
+  </div>
+</template>
+
+<style scoped>
+.generator-help {
+  line-height: 1.5;
+}
+.generator-help__link {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+.generator-help__link:hover {
+  text-decoration: underline;
+}
+.generator-help__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1.5rem;
+}
+.generator-help__nav button {
+  cursor: pointer;
+}
+.generator-help__section {
+  margin-bottom: 2rem;
+  scroll-margin-top: 1rem;
+}
+.generator-help__section h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+.generator-help__section h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 1.1rem 0 0.4rem;
+}
+.generator-help__section p {
+  margin-bottom: 0.6rem;
+}
+.generator-help__section ul,
+.generator-help__section ol {
+  margin: 0 0 0.6rem;
+  padding-left: 1.25rem;
+}
+.generator-help__section ul {
+  list-style: disc;
+}
+.generator-help__section ol {
+  list-style: decimal;
+}
+.generator-help__section table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.75rem;
+  font-size: 0.9375rem;
+}
+.generator-help__section th,
+.generator-help__section td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.4rem 0.6rem 0.4rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.generator-help__figure {
+  margin: 0 0 0.75rem;
+  overflow-x: auto;
+}
+.generator-help__lane {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
+  min-width: 26rem;
+}
+.generator-help__lane-name {
+  flex: 0 0 6.5rem;
+  align-self: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.generator-help__bar {
+  flex: 1 1 0;
+  padding: 0.45rem 0.3rem;
+  border-radius: 0.4rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  border: 1px solid var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 22%, #fff);
+}
+.generator-help__bar--game {
+  border-color: var(--color-border);
+  background: color-mix(in srgb, var(--color-text) 10%, #fff);
+}
+.generator-help__bar--test {
+  flex-grow: 0.6;
+  border: 1px dashed var(--color-text-muted);
+  background: #fff;
+}
+.generator-help__figure figcaption {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+.generator-help__footer {
+  display: flex;
+  gap: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+</style>

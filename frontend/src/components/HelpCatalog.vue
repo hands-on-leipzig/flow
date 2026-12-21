@@ -211,6 +211,15 @@ function escapeHtml(value: string): string {
         placeholder="Suche über alle Bereiche von FLOW…"
     />
 
+    <RouterLink to="/plan/help/generator" class="glass-card liquid-surface-inner help-catalog__feature">
+      <i class="bi bi-diagram-3" aria-hidden="true"/>
+      <span>
+        <strong>So funktioniert der Generator</strong>
+        <span class="help-catalog__feature-sub">Wie der Ablauf entsteht und wo die Grenzen sind</span>
+      </span>
+      <i class="bi bi-arrow-right help-catalog__feature-arrow" aria-hidden="true"/>
+    </RouterLink>
+
     <h2 v-if="showTypicalHeading" class="text-xl font-semibold mb-3">Typische Aufgaben</h2>
 
     <div v-if="listEmpty" class="help-catalog__missing" role="status">
@@ -277,6 +286,25 @@ function escapeHtml(value: string): string {
 </template>
 
 <style scoped>
+.help-catalog__feature {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.5rem;
+}
+.help-catalog__feature > i {
+  color: var(--color-accent);
+  font-size: 1.25rem;
+}
+.help-catalog__feature-sub {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.help-catalog__feature-arrow {
+  margin-left: auto;
+}
 .help-catalog__missing {
   padding: 0.85rem 1rem;
   border-radius: var(--radius-lg, 0.75rem);
