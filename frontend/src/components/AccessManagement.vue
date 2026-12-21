@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import ScorLocalAccounts from '@/components/scor/ScorLocalAccounts.vue'
 import {scorRightLabels, type ScorRights} from '@/constants/scorRights'
 
@@ -261,7 +262,10 @@ onMounted(async () => {
 <template>
   <div class="space-y-6 max-w-4xl">
     <div>
-      <h1 class="text-2xl font-bold tracking-tight">Zugangsverwaltung</h1>
+      <div class="flex items-center gap-2">
+        <h1 class="text-2xl font-bold tracking-tight">Zugangsverwaltung</h1>
+        <ScreenHelpButton/>
+      </div>
       <p class="mt-1 text-sm text-[var(--color-text-muted)]">
         <template v-if="isAdmin">Als FLOW-Admin verwaltest du die Zugänge zu allen Veranstaltungen.</template>
         <template v-else>Deine Regionalpartner, die Veranstaltungen dazu — und wen du pro Veranstaltung einladen kannst.</template>

@@ -4,6 +4,7 @@
  */
 import PresentationSettings from '@/components/molecules/PresentationSettings.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 
 defineOptions({name: 'PublishDigital'})
 </script>
@@ -12,7 +13,10 @@ defineOptions({name: 'PublishDigital'})
   <div class="vol-page vol-page--fill digital-page">
     <header class="vol-page__header">
       <div>
-        <h1 class="vol-page__title">Digitale Ausgabe</h1>
+        <div class="vol-page__title-row">
+          <h1 class="vol-page__title">Digitale Ausgabe</h1>
+          <ScreenHelpButton/>
+        </div>
         <p class="vol-page__sub">Erstellen und Testen von Slideshows für den Veranstaltungstag</p>
       </div>
     </header>

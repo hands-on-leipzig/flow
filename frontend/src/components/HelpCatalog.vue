@@ -30,8 +30,6 @@ type CatalogParameter = {
   context: string
 }
 
-const VIDEO_URL = 'https://handsontechnology-my.sharepoint.com/:v:/g/personal/jr_hands-on-technology_org/EYLes-Kq4GlDuBpUaxolgn4B4naGZakiVMW7Dq0xgWmskA?nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJTdHJlYW1XZWJBcHAiLCJyZWZlcnJhbFZpZXciOiJTaGFyZURpYWxvZy1MaW5rIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXcifX0%3D&e=T5yiJJ'
-
 const eventStore = useEventStore()
 const topics = ref<Topic[]>([])
 const screens = ref<Screen[]>([])
@@ -209,21 +207,9 @@ function escapeHtml(value: string): string {
     <input
         v-model="query"
         type="search"
-        class="w-full px-3 py-2 mb-4 border border-[var(--color-border)] rounded-lg bg-white text-[var(--color-text)]"
+        class="w-full px-3 py-2 mb-6 border border-[var(--color-border)] rounded-lg bg-white text-[var(--color-text)]"
         placeholder="Suche über alle Bereiche von FLOW…"
     />
-
-    <p class="mb-6">
-      <a
-          :href="VIDEO_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center gap-2 text-[var(--color-accent)] hover:underline font-medium"
-      >
-        <i class="bi bi-play-circle" aria-hidden="true"/>
-        Einführungsvideo ansehen
-      </a>
-    </p>
 
     <h2 v-if="showTypicalHeading" class="text-xl font-semibold mb-3">Typische Aufgaben</h2>
 
