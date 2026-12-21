@@ -2,12 +2,11 @@
 import {ref, computed, onMounted} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import axios from 'axios'
-import dayjs from 'dayjs'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {imageUrl} from '@/utils/images'
 import {eventPrograms, programDisplayName, resolveProgramRef} from '@/utils/eventPrograms'
-import {getEventTitleLong} from '@/utils/eventTitle'
+import {getEventTitleLong, eventDateRange} from '@/utils/eventTitle'
 import {formatBerlinDateTimeFromUtc, formatBerlinTimeOnly, parseBerlinWallTime} from '@/utils/dateTimeFormat'
 import EventMap from '@/components/molecules/EventMap.vue'
 import PublicSchedule from '@/components/PublicSchedule.vue'
@@ -28,16 +27,7 @@ const contaoResultLinks = ref([])
 
 
 const headingTitle = computed(() => getEventTitleLong(event.value) || event.value?.name || 'Veranstaltung')
-const headingDate = computed(() => {
-  if (!event.value?.date) return ''
-  const start = dayjs(event.value.date)
-  if (!start.isValid()) return ''
-  if ((event.value.days || 1) > 1) {
-    const end = start.add(event.value.days - 1, 'day')
-    return `${start.format('DD.MM.YYYY')}–${end.format('DD.MM.YYYY')}`
-  }
-  return start.format('DD.MM.YYYY')
-})
+const headingDate = computed(() => eventDateRange(event.value))
 
 const heroTitle = computed(() => {
   const parts = [headingTitle.value]

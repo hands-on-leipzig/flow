@@ -1,0 +1,90 @@
+<script setup lang="ts">
+import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
+import {seasonLogoAlt, seasonLogoSrc} from '@/utils/images'
+
+/** Selected event under the sidebar logo: season logo, name and date. */
+const props = defineProps<{
+  collapsed?: boolean
+}>()
+
+const {title, date, seasonName, tooltip} = useSelectedEventContext()
+</script>
+
+<template>
+  <RouterLink
+      to="/plan/overview"
+      class="sidebar-event"
+      :class="{'sidebar-event--collapsed': props.collapsed}"
+      :title="tooltip"
+      :aria-label="`Gewählte Veranstaltung: ${tooltip}`"
+  >
+    <img
+        :src="seasonLogoSrc(seasonName)"
+        :alt="seasonLogoAlt(seasonName)"
+        class="sidebar-event__season"
+    />
+    <span v-if="!props.collapsed" class="sidebar-event__text">
+      <span class="sidebar-event__title">{{ title }}</span>
+      <span v-if="date" class="sidebar-event__date">{{ date }}</span>
+    </span>
+  </RouterLink>
+</template>
+
+<style scoped>
+.sidebar-event {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.sidebar-event:hover {
+  background: var(--color-bg-hover);
+}
+
+.sidebar-event__season {
+  flex-shrink: 0;
+  width: auto;
+  height: 1.6rem;
+  max-width: 4.5rem;
+  object-fit: contain;
+}
+
+.sidebar-event__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.sidebar-event__title {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.sidebar-event__date {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.sidebar-event--collapsed {
+  justify-content: center;
+  padding: 0.35rem 0.25rem;
+}
+
+.sidebar-event--collapsed .sidebar-event__season {
+  max-width: 100%;
+  height: 1.4rem;
+}
+</style>
