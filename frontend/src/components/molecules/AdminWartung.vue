@@ -12,6 +12,9 @@ const {isLocal, ensureLoaded: ensureAdminEnvironment} = useAdminEnvironment()
 
 const seasons = ref([])
 const selectedSeason = ref(null)
+const syncEventsSeason = ref(null)
+const emptySeason = ref(null)
+const regenerateSeason = ref(null)
 const regeneratingLinks = ref(false)
 const cleaningLogos = ref(false)
 const rebuildingCalendar = ref(false)
@@ -36,10 +39,9 @@ const confirmModal = ref({
 
 const showDevTools = computed(() => isDevOrLocalToolAvailable(isLocal))
 
-const currentSeason = computed(() => {
-  if (!seasons.value.length) return null
-  return seasons.value.reduce((best, season) => (Number(season.id) > Number(best.id) ? season : best))
-})
+function seasonName(seasonId) {
+  return seasons.value.find((s) => s.id === seasonId)?.name || `ID ${seasonId}`
+}
 
 onMounted(async () => {
   void ensureAdminEnvironment()
@@ -78,10 +80,10 @@ async function runSyncRegions() {
   }
 }
 
-async function runSyncEvents() {
+async function runSyncEvents(seasonId) {
   syncingEvents.value = true
   try {
-    await axios.get('/admin/draht/sync-draht-events/3')
+    await axios.get(`/admin/draht/sync-draht-events/${seasonId}`)
     showGlassToast('Events erfolgreich synchronisiert!', 'success')
   } catch (error) {
     showGlassToast('Fehler beim Synchronisieren: ' + (error.response?.data?.message || error.message), 'error')
@@ -193,12 +195,17 @@ function confirmSyncRegions() {
 }
 
 function confirmSyncEvents() {
+  const seasonId = syncEventsSeason.value
+  if (!seasonId) {
+    showGlassToast('Bitte wähle eine Saison aus', 'info')
+    return
+  }
   openConfirm({
     title: 'Events synchronisieren?',
-    message: 'Alle Events aus DRAHT werden in die Datenbank importiert bzw. aktualisiert.',
+    message: `Alle Events der Saison „${seasonName(seasonId)}“ aus DRAHT werden in die Datenbank importiert bzw. aktualisiert.`,
     type: 'info',
     confirmText: 'Synchronisieren',
-    action: runSyncEvents,
+    action: () => runSyncEvents(seasonId),
   })
 }
 
@@ -207,10 +214,9 @@ function confirmRegenerateLinks() {
     showGlassToast('Bitte wähle eine Saison aus', 'info')
     return
   }
-  const seasonName = seasons.value.find((s) => s.id === selectedSeason.value)?.name || 'unbekannt'
   openConfirm({
     title: 'Links regenerieren?',
-    message: `Alle Links zur öffentlichen Seite und QR-Codes für die Saison „${seasonName}“ werden neu erstellt und in DRAHT aktualisiert.`,
+    message: `Alle Links zur öffentlichen Seite und QR-Codes für die Saison „${seasonName(selectedSeason.value)}“ werden neu erstellt und in DRAHT aktualisiert.`,
     type: 'warning',
     confirmText: 'Regenerieren',
     action: runRegenerateLinks,
@@ -274,15 +280,20 @@ function lockedWarning(locked, verb) {
   return ` Darunter ${locked} gesperrte Pläne — die werden trotzdem ${verb}.`
 }
 
-async function loadSeasonPlanSummary() {
-  const {data} = await axios.get('/admin/helpers/season-plans')
+async function loadSeasonPlanSummary(seasonId) {
+  const {data} = await axios.get('/admin/helpers/season-plans', {params: {season: seasonId}})
   return data
 }
 
 async function confirmEmptySeasonPlans() {
+  const seasonId = emptySeason.value
+  if (!seasonId) {
+    showGlassToast('Bitte wähle eine Saison aus', 'info')
+    return
+  }
   let summary
   try {
-    summary = await loadSeasonPlanSummary()
+    summary = await loadSeasonPlanSummary(seasonId)
   } catch (error) {
     showGlassToast(
       'Saison-Pläne konnten nicht geladen werden: ' + (error.response?.data?.message || error.message),
@@ -291,7 +302,7 @@ async function confirmEmptySeasonPlans() {
     return
   }
   if (!summary.plans) {
-    showGlassToast('Keine Pläne in der aktuellen Saison.', 'info')
+    showGlassToast(`Keine Pläne in der Saison „${seasonName(seasonId)}“.`, 'info')
     return
   }
   const seasonLabel = summary.season_name || `ID ${summary.season_id}`
@@ -303,14 +314,14 @@ async function confirmEmptySeasonPlans() {
       'Diese Aktion kann nicht rückgängig gemacht werden.',
     type: 'danger',
     confirmText: 'Leeren',
-    action: runEmptySeasonPlans,
+    action: () => runEmptySeasonPlans(seasonId),
   })
 }
 
-async function runEmptySeasonPlans() {
+async function runEmptySeasonPlans(seasonId) {
   emptyingSeasonPlans.value = true
   try {
-    const {data} = await axios.post('/admin/helpers/season-plans/empty')
+    const {data} = await axios.post('/admin/helpers/season-plans/empty', {season: seasonId})
     showGlassToast(
       `${data.plans} Pläne geleert (${data.activity_groups_deleted} Aktivitätsgruppen` +
         (data.matches_deleted ? `, ${data.matches_deleted} Matches` : '') +
@@ -328,9 +339,14 @@ async function runEmptySeasonPlans() {
 }
 
 async function confirmRegenerateSeasonPlans() {
+  const seasonId = regenerateSeason.value
+  if (!seasonId) {
+    showGlassToast('Bitte wähle eine Saison aus', 'info')
+    return
+  }
   let summary
   try {
-    summary = await loadSeasonPlanSummary()
+    summary = await loadSeasonPlanSummary(seasonId)
   } catch (error) {
     showGlassToast(
       'Saison-Pläne konnten nicht geladen werden: ' + (error.response?.data?.message || error.message),
@@ -339,7 +355,7 @@ async function confirmRegenerateSeasonPlans() {
     return
   }
   if (!summary.plans) {
-    showGlassToast('Keine Pläne in der aktuellen Saison.', 'info')
+    showGlassToast(`Keine Pläne in der Saison „${seasonName(seasonId)}“.`, 'info')
     return
   }
   const seasonLabel = summary.season_name || `ID ${summary.season_id}`
@@ -351,7 +367,7 @@ async function confirmRegenerateSeasonPlans() {
       'Das kann mehrere Minuten dauern.',
     type: 'warning',
     confirmText: 'Regenerieren',
-    action: runRegenerateSeasonPlans,
+    action: () => runRegenerateSeasonPlans(seasonId),
   })
 }
 
@@ -393,10 +409,10 @@ async function runGotenbergTest() {
   }
 }
 
-async function runRegenerateSeasonPlans() {
+async function runRegenerateSeasonPlans(seasonId) {
   regeneratingSeasonPlans.value = true
   try {
-    const {data} = await axios.post('/admin/helpers/season-plans/regenerate', null, {timeout: 0})
+    const {data} = await axios.post('/admin/helpers/season-plans/regenerate', {season: seasonId}, {timeout: 0})
     const parts = [`${data.regenerated} regeneriert`]
     if (data.skipped_unsupported) parts.push(`${data.skipped_unsupported} übersprungen`)
     if (data.failed) parts.push(`${data.failed} fehlgeschlagen`)
@@ -461,12 +477,28 @@ async function runRegenerateSeasonPlans() {
       <div class="wartung-tile glass-card liquid-surface-inner">
         <h3 class="glass-card__title !mb-0">Events synchronisieren</h3>
         <p class="wartung-tile__body text-sm text-[var(--color-text-muted)]">
-          Synchronisiert alle Events aus DRAHT. Bestehende werden aktualisiert, neue hinzugefügt.
+          Synchronisiert alle Events einer Saison aus DRAHT. Bestehende werden aktualisiert, neue hinzugefügt.
         </p>
+        <div class="wartung-tile__controls">
+          <select
+              v-model="syncEventsSeason"
+              class="glass-input liquid-surface-control !px-3 !py-2 w-full"
+              :disabled="syncingEvents"
+          >
+            <option :value="null">— Saison auswählen —</option>
+            <option
+                v-for="season in seasons"
+                :key="season.id"
+                :value="season.id"
+            >
+              {{ season.name }} ({{ season.year }})
+            </option>
+          </select>
+        </div>
         <button
             type="button"
             class="wartung-tile__btn glass-btn-accent"
-            :disabled="syncingEvents"
+            :disabled="!syncEventsSeason || syncingEvents"
             @click="confirmSyncEvents"
         >
           <i class="bi bi-arrow-repeat" aria-hidden="true"/>
@@ -542,14 +574,29 @@ async function runRegenerateSeasonPlans() {
       <div class="wartung-tile glass-card liquid-surface-inner">
         <h3 class="glass-card__title !mb-0">Alle Pläne leeren</h3>
         <p class="wartung-tile__body text-sm text-[var(--color-text-muted)]">
-          Entfernt die generierten Aktivitäten aller Pläne der aktuellen Saison
-          <span v-if="currentSeason"> ({{ currentSeason.name }})</span>.
+          Entfernt die generierten Aktivitäten aller Pläne einer Saison.
           Plan-Zeilen und Parameter bleiben erhalten.
         </p>
+        <div class="wartung-tile__controls">
+          <select
+              v-model="emptySeason"
+              class="glass-input liquid-surface-control !px-3 !py-2 w-full"
+              :disabled="emptyingSeasonPlans || regeneratingSeasonPlans"
+          >
+            <option :value="null">— Saison auswählen —</option>
+            <option
+                v-for="season in seasons"
+                :key="season.id"
+                :value="season.id"
+            >
+              {{ season.name }} ({{ season.year }})
+            </option>
+          </select>
+        </div>
         <button
             type="button"
             class="wartung-tile__btn glass-btn-accent"
-            :disabled="emptyingSeasonPlans || regeneratingSeasonPlans"
+            :disabled="!emptySeason || emptyingSeasonPlans || regeneratingSeasonPlans"
             @click="confirmEmptySeasonPlans"
         >
           <i class="bi bi-eraser" aria-hidden="true"/>
@@ -560,14 +607,28 @@ async function runRegenerateSeasonPlans() {
       <div class="wartung-tile glass-card liquid-surface-inner">
         <h3 class="glass-card__title !mb-0">Alle Pläne regenerieren</h3>
         <p class="wartung-tile__body text-sm text-[var(--color-text-muted)]">
-          Generiert alle bestehenden Pläne der aktuellen Saison
-          <span v-if="currentSeason"> ({{ currentSeason.name }})</span>
-          nacheinander neu. Extra-Blöcke bleiben erhalten.
+          Generiert alle bestehenden Pläne einer Saison nacheinander neu. Extra-Blöcke bleiben erhalten.
         </p>
+        <div class="wartung-tile__controls">
+          <select
+              v-model="regenerateSeason"
+              class="glass-input liquid-surface-control !px-3 !py-2 w-full"
+              :disabled="regeneratingSeasonPlans || emptyingSeasonPlans"
+          >
+            <option :value="null">— Saison auswählen —</option>
+            <option
+                v-for="season in seasons"
+                :key="season.id"
+                :value="season.id"
+            >
+              {{ season.name }} ({{ season.year }})
+            </option>
+          </select>
+        </div>
         <button
             type="button"
             class="wartung-tile__btn glass-btn-accent"
-            :disabled="regeneratingSeasonPlans || emptyingSeasonPlans"
+            :disabled="!regenerateSeason || regeneratingSeasonPlans || emptyingSeasonPlans"
             @click="confirmRegenerateSeasonPlans"
         >
           <i class="bi bi-arrow-repeat" aria-hidden="true"/>
