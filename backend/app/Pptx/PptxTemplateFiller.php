@@ -18,10 +18,31 @@ use ZipArchive;
  *
  * Lists: a table row holding {{Team.Name}} is repeated once per team. Outside tables
  * the paragraph is repeated, which turns a bullet into a bullet list.
+ *
+ * Images: a picture whose alt text holds {{Logos}} is swapped for the image(s), each
+ * fitted into the picture's frame without distortion. Several images share the frame
+ * side by side.
  */
 final class PptxTemplateFiller
 {
     private const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+
+    private const NS_P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+
+    private const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+    private const NS_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+    private const REL_IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+
+    private const NS_CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+
+    /** getimagesize type => [extension, content type] */
+    private const IMAGE_TYPES = [
+        IMAGETYPE_PNG => ['png', 'image/png'],
+        IMAGETYPE_JPEG => ['jpeg', 'image/jpeg'],
+        IMAGETYPE_GIF => ['gif', 'image/gif'],
+    ];
 
     private const PLACEHOLDER = '/\{\{\s*([^{}]+?)\s*\}\}/u';
 
@@ -34,6 +55,17 @@ final class PptxTemplateFiller
     /** @var array<string, list<array<string, string>>> normalized prefix => items (normalized field => text) */
     private array $lists = [];
 
+    /** @var array<string, list<string>> normalized key => image bytes */
+    private array $images = [];
+
+    /** @var array<string, string> sha1 => media part name, so one image is stored once */
+    private array $media = [];
+
+    /** @var array<string, true> extensions the package must declare */
+    private array $extensions = [];
+
+    private ?ZipArchive $zip = null;
+
     /** @var list<string> */
     private array $replaced = [];
 
@@ -43,9 +75,10 @@ final class PptxTemplateFiller
     /**
      * @param  array<string, string>  $values  placeholder key => text
      * @param  array<string, list<array<string, string>>>  $lists  list prefix (e.g. "Challenge.Team") => items (field => text)
+     * @param  array<string, list<string>>  $images  image key => image file contents (PNG, JPEG or GIF)
      * @return array{replaced: list<string>, unknown: list<string>}
      */
-    public function fill(string $templatePath, string $targetPath, array $values, array $lists = []): array
+    public function fill(string $templatePath, string $targetPath, array $values, array $lists = [], array $images = []): array
     {
         if (! copy($templatePath, $targetPath)) {
             throw new RuntimeException('Vorlage konnte nicht kopiert werden.');
@@ -71,6 +104,13 @@ final class PptxTemplateFiller
                 return $normalized;
             }, array_values($items));
         }
+        $this->images = [];
+        foreach ($images as $key => $files) {
+            $this->images[self::normalize((string) $key)] = array_values($files);
+        }
+        $this->media = [];
+        $this->extensions = [];
+        $this->zip = $zip;
         $this->replaced = [];
         $this->unknown = [];
 
@@ -94,12 +134,15 @@ final class PptxTemplateFiller
                 continue;
             }
 
-            if ($this->fillDocument($doc)) {
+            $changed = $this->fillImages($doc, $name);
+            if ($this->fillDocument($doc) || $changed) {
                 $zip->addFromString($name, (string) $doc->saveXML());
             }
         }
 
+        $this->declareExtensions($zip);
         $zip->close();
+        $this->zip = null;
 
         return [
             'replaced' => array_values(array_unique($this->replaced)),
@@ -122,6 +165,215 @@ final class PptxTemplateFiller
         }
 
         return $result['unknown'];
+    }
+
+    /**
+     * Swap pictures whose alt text, title or name holds a placeholder.
+     */
+    private function fillImages(DOMDocument $doc, string $partName): bool
+    {
+        $xpath = new DOMXPath($doc);
+        $xpath->registerNamespace('a', self::NS_A);
+        $xpath->registerNamespace('p', self::NS_P);
+        $xpath->registerNamespace('r', self::NS_R);
+
+        $changed = false;
+        $rels = null;
+
+        foreach (iterator_to_array($xpath->query('//p:pic')) as $pic) {
+            $props = $xpath->query('./p:nvPicPr/p:cNvPr', $pic)->item(0);
+            if (! $props instanceof DOMElement) {
+                continue;
+            }
+            $label = $props->getAttribute('descr').' '.$props->getAttribute('title').' '.$props->getAttribute('name');
+            if (! preg_match(self::PLACEHOLDER, $label, $match)) {
+                continue;
+            }
+
+            $key = trim($match[1]);
+            $normalized = self::normalize($key);
+            if (! array_key_exists($normalized, $this->images)) {
+                $this->unknown[] = $key;
+
+                continue;
+            }
+
+            $off = $xpath->query('./p:spPr/a:xfrm/a:off', $pic)->item(0);
+            $ext = $xpath->query('./p:spPr/a:xfrm/a:ext', $pic)->item(0);
+            if (! $off instanceof DOMElement || ! $ext instanceof DOMElement) {
+                $this->unknown[] = $key;
+
+                continue;
+            }
+
+            $files = array_values(array_filter(array_map(fn (string $bytes) => $this->imageInfo($bytes), $this->images[$normalized])));
+            $parent = $pic->parentNode;
+            $this->replaced[] = $key;
+            $changed = true;
+
+            if ($files === []) {
+                $parent->removeChild($pic);
+
+                continue;
+            }
+
+            $rels ??= $this->loadRels($partName);
+            $boxX = (int) $off->getAttribute('x');
+            $boxY = (int) $off->getAttribute('y');
+            $boxW = (int) $ext->getAttribute('cx');
+            $boxH = (int) $ext->getAttribute('cy');
+            $slotW = intdiv($boxW, count($files));
+            $gap = count($files) > 1 ? (int) round($slotW * 0.08) : 0;
+            $nextId = $this->maxShapeId($xpath);
+
+            foreach ($files as $index => $file) {
+                $copy = $index === count($files) - 1 ? $pic : $pic->cloneNode(true);
+                if ($copy !== $pic) {
+                    $parent->insertBefore($copy, $pic);
+                }
+
+                $copyProps = $xpath->query('./p:nvPicPr/p:cNvPr', $copy)->item(0);
+                $copyProps->setAttribute('descr', '');
+                if ($copy !== $pic) {
+                    $copyProps->setAttribute('id', (string) ++$nextId);
+                }
+
+                $availW = max(1, $slotW - $gap);
+                $scale = min($availW / $file['width'], $boxH / $file['height']);
+                $w = (int) round($file['width'] * $scale);
+                $h = (int) round($file['height'] * $scale);
+                $copyOff = $xpath->query('./p:spPr/a:xfrm/a:off', $copy)->item(0);
+                $copyExt = $xpath->query('./p:spPr/a:xfrm/a:ext', $copy)->item(0);
+                $copyOff->setAttribute('x', (string) ($boxX + $index * $slotW + intdiv($slotW - $w, 2)));
+                $copyOff->setAttribute('y', (string) ($boxY + intdiv($boxH - $h, 2)));
+                $copyExt->setAttribute('cx', (string) $w);
+                $copyExt->setAttribute('cy', (string) $h);
+
+                $this->pointBlipAt($xpath, $copy, $this->addImageRel($rels, $file));
+            }
+        }
+
+        if ($rels !== null) {
+            $this->zip->addFromString($rels['name'], (string) $rels['doc']->saveXML());
+        }
+
+        return $changed;
+    }
+
+    /** @return array{bytes: string, width: int, height: int, ext: string, type: string}|null */
+    private function imageInfo(string $bytes): ?array
+    {
+        $size = @getimagesizefromstring($bytes);
+        if (! $size || ! isset(self::IMAGE_TYPES[$size[2]]) || $size[0] < 1 || $size[1] < 1) {
+            return null;
+        }
+        [$ext, $type] = self::IMAGE_TYPES[$size[2]];
+
+        return ['bytes' => $bytes, 'width' => $size[0], 'height' => $size[1], 'ext' => $ext, 'type' => $type];
+    }
+
+    /** @return array{name: string, doc: DOMDocument} */
+    private function loadRels(string $partName): array
+    {
+        $name = dirname($partName).'/_rels/'.basename($partName).'.rels';
+        $doc = new DOMDocument;
+        $xml = $this->zip->getFromName($name);
+        if ($xml === false || ! $doc->loadXML($xml, LIBXML_NONET)) {
+            $doc->loadXML('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'.self::NS_REL.'"/>');
+        }
+
+        return ['name' => $name, 'doc' => $doc];
+    }
+
+    /**
+     * @param  array{name: string, doc: DOMDocument}  $rels
+     * @param  array{bytes: string, ext: string, type: string}  $file
+     */
+    private function addImageRel(array $rels, array $file): string
+    {
+        $hash = sha1($file['bytes']);
+        if (! isset($this->media[$hash])) {
+            $this->media[$hash] = 'ppt/media/flow_'.substr($hash, 0, 12).'.'.$file['ext'];
+            $this->zip->addFromString($this->media[$hash], $file['bytes']);
+            $this->extensions[$file['ext']] = true;
+        }
+
+        $doc = $rels['doc'];
+        $ids = [];
+        foreach ($doc->documentElement->childNodes as $node) {
+            if ($node instanceof DOMElement) {
+                $ids[$node->getAttribute('Id')] = true;
+            }
+        }
+        $n = 1;
+        while (isset($ids['rIdFlow'.$n])) {
+            $n++;
+        }
+        $id = 'rIdFlow'.$n;
+
+        $rel = $doc->createElementNS(self::NS_REL, 'Relationship');
+        $rel->setAttribute('Id', $id);
+        $rel->setAttribute('Type', self::REL_IMAGE);
+        $rel->setAttribute('Target', '../media/'.basename($this->media[$hash]));
+        $doc->documentElement->appendChild($rel);
+
+        return $id;
+    }
+
+    /** Point the picture at the new image, drop cropping and vector (SVG) extensions of the old one. */
+    private function pointBlipAt(DOMXPath $xpath, DOMElement $pic, string $relId): void
+    {
+        $blip = $xpath->query('./p:blipFill/a:blip', $pic)->item(0);
+        if (! $blip instanceof DOMElement) {
+            return;
+        }
+        $blip->setAttributeNS(self::NS_R, 'r:embed', $relId);
+        foreach (iterator_to_array($xpath->query('./a:extLst', $blip)) as $extLst) {
+            $blip->removeChild($extLst);
+        }
+        foreach (iterator_to_array($xpath->query('./p:blipFill/a:srcRect', $pic)) as $crop) {
+            $crop->parentNode->removeChild($crop);
+        }
+    }
+
+    private function maxShapeId(DOMXPath $xpath): int
+    {
+        $max = 0;
+        foreach ($xpath->query('//p:cNvPr') as $props) {
+            $max = max($max, (int) $props->getAttribute('id'));
+        }
+
+        return $max;
+    }
+
+    private function declareExtensions(ZipArchive $zip): void
+    {
+        if ($this->extensions === []) {
+            return;
+        }
+        $xml = $zip->getFromName('[Content_Types].xml');
+        $doc = new DOMDocument;
+        if ($xml === false || ! $doc->loadXML($xml, LIBXML_NONET)) {
+            return;
+        }
+
+        $known = [];
+        foreach ($doc->getElementsByTagNameNS(self::NS_CT, 'Default') as $default) {
+            $known[strtolower($default->getAttribute('Extension'))] = true;
+        }
+
+        $types = array_column(self::IMAGE_TYPES, 1, 0);
+        foreach (array_keys($this->extensions) as $ext) {
+            if (isset($known[$ext])) {
+                continue;
+            }
+            $default = $doc->createElementNS(self::NS_CT, 'Default');
+            $default->setAttribute('Extension', $ext);
+            $default->setAttribute('ContentType', $types[$ext]);
+            $doc->documentElement->insertBefore($default, $doc->documentElement->firstChild);
+        }
+
+        $zip->addFromString('[Content_Types].xml', (string) $doc->saveXML());
     }
 
     private function fillDocument(DOMDocument $doc): bool

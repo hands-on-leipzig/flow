@@ -5,6 +5,7 @@ namespace App\Pptx;
 use App\Models\Event;
 use App\Models\EventVolunteerRoster;
 use App\Services\ImportantTimesService;
+use App\Support\ProgramCatalog;
 use App\Support\StaffingAssignmentLabel;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -182,6 +183,100 @@ final class PptxEventData
         }
 
         return $values;
+    }
+
+    /**
+     * Pictures for picture placeholders: a picture whose alt text holds the key.
+     *
+     * @return list<array{key: string, label: string, files: list<array{path?: string, bytes?: string, preview: string}>}>
+     */
+    public function images(Event $event): array
+    {
+        $event->loadMissing('seasonRel');
+        $programs = $this->programs((int) $event->id);
+
+        $logos = DB::table('logo')
+            ->join('event_logo', 'event_logo.logo', '=', 'logo.id')
+            ->where('event_logo.event', $event->id)
+            ->orderBy('event_logo.sort_order')
+            ->orderBy('logo.id')
+            ->pluck('logo.path')
+            ->map(fn ($path) => $this->file(storage_path('app/public/'.ltrim((string) $path, '/')), '/storage/'.ltrim((string) $path, '/')))
+            ->filter()
+            ->values()
+            ->all();
+
+        $programLogos = [];
+        foreach ($programs as $program) {
+            $programLogos[$program['key']] = $this->publicFile(ProgramCatalog::logoPath($program['id'], 'h'));
+        }
+
+        $season = strtolower(str_replace(' ', '_', (string) ($event->seasonRel->name ?? '')));
+        $images = [
+            $this->image('Logos', 'Logos der Veranstaltung, nebeneinander', $logos),
+            $this->image('Logo.Saison', 'Saisonlogo', [$this->publicFile(public_path("flow/season_{$season}_v.png"))]),
+            $this->image('Logo.FLL', 'FIRST LEGO League', [$this->publicFile(public_path('flow/first+fll_h.png'))]),
+            $this->image('Logos.Programme', 'Logos aller Programme, nebeneinander', array_values($programLogos)),
+            $this->image('QR.Plan', 'QR-Code zum öffentlichen Plan', [$this->base64File((string) ($event->qrcode ?? ''))]),
+            $this->image('QR.WLAN', 'QR-Code fürs WLAN', [$this->base64File((string) ($event->wifi_qrcode ?? ''))]),
+        ];
+        foreach ($programs as $program) {
+            $images[] = $this->image("{$program['key']}.Logo", "Logo {$program['name']}", [$programLogos[$program['key']]]);
+        }
+
+        return $images;
+    }
+
+    /**
+     * Key => image file contents for the filler.
+     *
+     * @return array<string, list<string>>
+     */
+    public function imageValues(Event $event): array
+    {
+        $values = [];
+        foreach ($this->images($event) as $image) {
+            $values[$image['key']] = array_map(
+                fn (array $file) => $file['bytes'] ?? (string) @file_get_contents($file['path']),
+                $image['files'],
+            );
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  list<array{path?: string, bytes?: string, preview: string}|null>  $files
+     * @return array{key: string, label: string, files: list<array{path?: string, bytes?: string, preview: string}>}
+     */
+    private function image(string $key, string $label, array $files): array
+    {
+        return ['key' => $key, 'label' => $label, 'files' => array_values(array_filter($files))];
+    }
+
+    /** @return array{path: string, preview: string}|null */
+    private function file(string $path, string $preview): ?array
+    {
+        return is_file($path) ? ['path' => $path, 'preview' => $preview] : null;
+    }
+
+    /** A file under public/, previewed by its URL. */
+    private function publicFile(string $path): ?array
+    {
+        $root = rtrim(public_path(), '/').'/';
+        if (! str_starts_with($path, $root)) {
+            return null;
+        }
+
+        return $this->file($path, '/'.implode('/', array_map('rawurlencode', explode('/', substr($path, strlen($root))))));
+    }
+
+    /** @return array{bytes: string, preview: string}|null */
+    private function base64File(string $base64): ?array
+    {
+        $bytes = $base64 !== '' ? base64_decode($base64, true) : false;
+
+        return $bytes ? ['bytes' => $bytes, 'preview' => 'data:image/png;base64,'.$base64] : null;
     }
 
     /**

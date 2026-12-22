@@ -116,6 +116,23 @@ class PowerPointProbeTest extends TestCase
         $this->assertSame([], $response->json('unknown'));
     }
 
+    public function test_images_are_offered_with_previews(): void
+    {
+        $this->actingAsAdmin();
+        $image = imagecreatetruecolor(4, 4);
+        ob_start();
+        imagepng($image);
+        DB::table('event')->where('id', 1)->update(['qrcode' => base64_encode((string) ob_get_clean())]);
+
+        $images = collect($this->getJson('/api/events/1/powerpoint/placeholders')->assertOk()->json('images'))->keyBy('key');
+
+        $this->assertSame([], $images['Logos']['previews']);
+        $this->assertStringStartsWith('data:image/png;base64,', $images['QR.Plan']['previews'][0]);
+        $this->assertSame([], $images['QR.WLAN']['previews']);
+        $this->assertSame(['/flow/fll_challenge_h.png'], $images['Challenge.Logo']['previews']);
+        $this->assertCount(2, $images['Logos.Programme']['previews']);
+    }
+
     private function slideOf(string $base64): string
     {
         $path = tempnam(sys_get_temp_dir(), 'pptx-out');
@@ -175,6 +192,18 @@ class PowerPointProbeTest extends TestCase
             $t->string('link')->nullable();
             $t->string('wifi_ssid')->nullable();
             $t->string('wifi_password')->nullable();
+            $t->text('qrcode')->nullable();
+            $t->text('wifi_qrcode')->nullable();
+        });
+        Schema::create('logo', function (Blueprint $t) {
+            $t->id();
+            $t->string('path');
+        });
+        Schema::create('event_logo', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->unsignedBigInteger('logo');
+            $t->integer('sort_order')->default(0);
         });
         Schema::create('m_first_program', function (Blueprint $t) {
             $t->id();
@@ -182,6 +211,7 @@ class PowerPointProbeTest extends TestCase
             $t->string('display_name')->nullable();
             $t->integer('sequence')->default(0);
             $t->string('color_hex')->nullable();
+            $t->string('logo_stem')->nullable();
         });
         Schema::create('event_program', function (Blueprint $t) {
             $t->id();
@@ -289,8 +319,8 @@ class PowerPointProbeTest extends TestCase
         DB::table('regional_partner')->insert(['id' => 1, 'name' => 'Hands on Leipzig', 'region' => 'Sachsen']);
         DB::table('event')->insert(['id' => 1, 'name' => 'Regio Leipzig', 'regional_partner' => 1, 'season' => 1, 'date' => '2027-03-14']);
         DB::table('m_first_program')->insert([
-            ['id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1],
-            ['id' => 3, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2],
+            ['id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1, 'logo_stem' => 'fll_explore'],
+            ['id' => 3, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2, 'logo_stem' => 'fll_challenge'],
         ]);
         DB::table('event_program')->insert([['event' => 1, 'first_program' => 3], ['event' => 1, 'first_program' => 2]]);
         DB::table('team')->insert([

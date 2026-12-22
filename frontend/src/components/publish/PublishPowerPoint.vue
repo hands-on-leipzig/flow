@@ -16,6 +16,7 @@ type Item = {key: string, label: string, value: string}
 type Group = {title: string, items: Item[]}
 type ListField = {field: string, label: string, example: string}
 type List = {title: string, prefix: string, count: number, fields: ListField[]}
+type ImageSlot = {key: string, label: string, previews: string[]}
 
 const router = useRouter()
 const eventStore = useEventStore()
@@ -25,6 +26,7 @@ const eventId = computed(() => eventStore.selectedEvent?.id)
 
 const groups = ref<Group[]>([])
 const lists = ref<List[]>([])
+const images = ref<ImageSlot[]>([])
 const loadError = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const busy = ref(false)
@@ -43,9 +45,10 @@ async function loadPlaceholders() {
   if (!eventId.value || !showAdminInline.value) return
   loadError.value = ''
   try {
-    const {data} = await axios.get<{groups: Group[], lists: List[]}>(`/events/${eventId.value}/powerpoint/placeholders`)
+    const {data} = await axios.get<{groups: Group[], lists: List[], images: ImageSlot[]}>(`/events/${eventId.value}/powerpoint/placeholders`)
     groups.value = data.groups
     lists.value = data.lists
+    images.value = data.images
   } catch (e: any) {
     loadError.value = e?.response?.data?.error || 'Platzhalter konnten nicht geladen werden.'
   }
@@ -169,6 +172,32 @@ function download(base64: string, filename: string) {
       </table>
     </section>
 
+    <section v-if="images.length" class="glass-card liquid-surface-inner pptx-page__box">
+      <h2 class="pptx-page__group">Bilder</h2>
+      <p class="text-sm text-[var(--color-text-muted)] mb-2">
+        Ein beliebiges Bild als Platzhalter einfügen, Rechtsklick → Alternativtext bearbeiten, dort z. B.
+        <code>{{ placeholder('Logos') }}</code> eintragen. FLOW tauscht das Bild und passt es ohne Verzerrung in die Fläche ein.
+        Mehrere Bilder teilen sich die Fläche nebeneinander. Gibt es kein Bild, verschwindet der Platzhalter.
+      </p>
+      <table class="pptx-page__table">
+        <tbody>
+          <tr v-for="image in images" :key="image.key">
+            <td>
+              <button type="button" class="pptx-page__key" title="Kopieren" @click="copy(image.key)">
+                {{ placeholder(image.key) }}
+                <i class="bi" :class="copied === image.key ? 'bi-check2' : 'bi-copy'"/>
+              </button>
+            </td>
+            <td>{{ image.label }}</td>
+            <td>
+              <span v-if="!image.previews.length" class="pptx-page__empty">keins</span>
+              <img v-for="src in image.previews" :key="src" :src="src" alt="" class="pptx-page__thumb">
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <section v-if="lists.length" class="glass-card liquid-surface-inner pptx-page__box">
       <h2 class="pptx-page__group">Listen</h2>
       <p class="text-sm text-[var(--color-text-muted)] mb-2">
@@ -253,6 +282,15 @@ function download(base64: string, filename: string) {
 .pptx-page__count {
   color: var(--color-text-muted);
   font-weight: 400;
+}
+.pptx-page__thumb {
+  display: inline-block;
+  height: 2rem;
+  max-width: 6rem;
+  object-fit: contain;
+  margin-right: 0.35rem;
+  background: #fff;
+  border-radius: 0.25rem;
 }
 .pptx-page__empty {
   color: var(--color-text-muted);

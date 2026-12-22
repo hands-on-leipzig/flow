@@ -121,6 +121,58 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     #[Test]
+    public function it_swaps_a_picture_and_fits_several_images_side_by_side(): void
+    {
+        // Frame 1000 x 500 at (100, 200). Images: 200x100 (wide) and 100x100 (square).
+        $template = $this->pptxWithPicture('{{Logos}}', 100, 200, 1000, 500);
+
+        $target = $this->tmp();
+        $report = (new PptxTemplateFiller)->fill($template, $target, [], [], [
+            'Logos' => [$this->png(200, 100), $this->png(100, 100)],
+        ]);
+
+        $zip = new ZipArchive;
+        $zip->open($target);
+        $slide = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        $rels = (string) $zip->getFromName('ppt/slides/_rels/slide1.xml.rels');
+        $types = (string) $zip->getFromName('[Content_Types].xml');
+        $mediaCount = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $mediaCount += str_starts_with((string) $zip->getNameIndex($i), 'ppt/media/flow_') ? 1 : 0;
+        }
+        $zip->close();
+
+        $this->assertSame(['Logos'], $report['replaced']);
+        $this->assertSame(2, substr_count($slide, '<p:pic>'));
+        // Slot width 500, 8% gap -> 460 available. Wide: 460x230 centered in slot 1.
+        $this->assertStringContainsString('<a:off x="120" y="335"/><a:ext cx="460" cy="230"/>', $slide);
+        // Square: 460x460 centered in slot 2.
+        $this->assertStringContainsString('<a:off x="620" y="220"/><a:ext cx="460" cy="460"/>', $slide);
+        $this->assertStringContainsString('r:embed="rIdFlow1"', $slide);
+        $this->assertStringContainsString('r:embed="rIdFlow2"', $slide);
+        $this->assertStringNotContainsString('a:srcRect', $slide);
+        $this->assertStringContainsString('Id="rIdFlow1"', $rels);
+        $this->assertStringContainsString('Id="rId1"', $rels);
+        $this->assertStringContainsString('Extension="png"', $types);
+        $this->assertSame(2, $mediaCount);
+        $this->assertSame(2, substr_count($slide, 'id="5"') + substr_count($slide, 'id="6"'));
+    }
+
+    #[Test]
+    public function a_picture_without_image_is_removed_and_an_unknown_one_stays(): void
+    {
+        $empty = $this->pptxWithPicture('{{QR.WLAN}}', 0, 0, 100, 100);
+        [$xml, $report] = $this->fill($empty, [], [], ['QR.WLAN' => []]);
+        $this->assertStringNotContainsString('<p:pic>', $xml);
+        $this->assertSame(['QR.WLAN'], $report['replaced']);
+
+        $unknown = $this->pptxWithPicture('{{Logo.Mond}}', 0, 0, 100, 100);
+        [$xml, $report] = $this->fill($unknown, [], [], ['Logos' => [$this->png(10, 10)]]);
+        $this->assertStringContainsString('<p:pic>', $xml);
+        $this->assertSame(['Logo.Mond'], $report['unknown']);
+    }
+
+    #[Test]
     public function it_rejects_a_file_that_is_not_a_presentation(): void
     {
         $path = $this->tmp();
@@ -134,10 +186,10 @@ class PptxTemplateFillerTest extends TestCase
      * @param  array<string, string>  $values
      * @return array{0: string, 1: array{replaced: list<string>, unknown: list<string>}}
      */
-    private function fill(string $template, array $values, array $lists = []): array
+    private function fill(string $template, array $values, array $lists = [], array $images = []): array
     {
         $target = $this->tmp();
-        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists);
+        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images);
 
         $zip = new ZipArchive;
         $zip->open($target);
@@ -172,6 +224,47 @@ class PptxTemplateFillerTest extends TestCase
         $zip->close();
 
         return $path;
+    }
+
+    /** A slide with one cropped picture whose alt text is $altText. */
+    private function pptxWithPicture(string $altText, int $x, int $y, int $cx, int $cy): string
+    {
+        $slide = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            .'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+            .'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            .'<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/></p:nvGrpSpPr>'
+            .'<p:pic><p:nvPicPr><p:cNvPr id="5" name="Grafik 4" descr="'.$altText.'"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
+            .'<p:blipFill><a:blip r:embed="rId2"/><a:srcRect l="10"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+            .'<p:spPr><a:xfrm><a:off x="'.$x.'" y="'.$y.'"/><a:ext cx="'.$cx.'" cy="'.$cy.'"/></a:xfrm>'
+            .'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+            .'</p:spTree></p:cSld></p:sld>';
+        $rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'
+            .'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.jpeg"/>'
+            .'</Relationships>';
+
+        $path = $this->tmp();
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>');
+        $zip->addFromString('ppt/presentation.xml', '<p:presentation/>');
+        $zip->addFromString('ppt/slides/slide1.xml', $slide);
+        $zip->addFromString('ppt/slides/_rels/slide1.xml.rels', $rels);
+        $zip->close();
+
+        return $path;
+    }
+
+    private function png(int $width, int $height): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+        imagefill($image, 0, 0, imagecolorallocate($image, random_int(0, 255), 80, 120));
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
     }
 
     private function tmp(): string
