@@ -116,9 +116,16 @@ class FinaleGeneratorTest extends TestCase
             $groups = $day1->where('group', "{$prefix}_test_round")->where('code', $prefix === 'r' ? 'r_match' : 'f8_r_match')->groupBy('group_id')->values();
             $this->assertCount(2, $groups, "{$prefix}: two test rounds on day 1");
             foreach ($groups as $index => $matches) {
-                $round = DB::table('match')->where('plan', $planId)->where('first_program', $program)->where('round', $index + 1)
-                    ->orderBy('match_no')->get()->map(fn ($m) => [(int) $m->table_1_team, (int) $m->table_2_team])->all();
-                $this->assertSame($round, $matches->sortBy('start')->map(fn ($m) => [$m['table_1_team'], $m['table_2_team']])->values()->all(), "{$prefix}: test round ".($index + 1).' is game round '.($index + 1));
+                $pairs = $matches->sortBy('start')->map(fn ($m) => [$m['table_1_team'], $m['table_2_team']])->values()->all();
+                if ($index === 0) {
+                    $round = DB::table('match')->where('plan', $planId)->where('first_program', $program)->where('round', 1)
+                        ->orderBy('match_no')->get()->map(fn ($m) => [(int) $m->table_1_team, (int) $m->table_2_team])->all();
+                    $this->assertSame($round, $pairs, "{$prefix}: test round 1 is game round 1");
+                } else {
+                    $teams = array_values(array_filter(array_merge(...$pairs)));
+                    sort($teams);
+                    $this->assertSame(range(1, Finale::TEAMS), $teams, "{$prefix}: every team once in test round 2");
+                }
                 $slots = $day1->where('group_id', $matches->first()['group_id']);
                 $testRoundStarts[$index + 1][$program] = $slots->min('start'); // with robot check or alliance meeting
                 foreach ($slots as $slot) {
@@ -133,6 +140,12 @@ class FinaleGeneratorTest extends TestCase
 
         foreach ($testRoundStarts as $testRound => $starts) {
             $this->assertSame($starts[self::C], $starts[self::F8], "Test round {$testRound}: both programs at the same time");
+        }
+        $round3 = $day1->where('code', 'lc_with_team')->pluck('start')->unique()->sort()->values()[2];
+        $this->assertSame($round3, $testRoundStarts[2][self::C], 'Test round 2 starts with judging round 3');
+
+        foreach (['c_opening_day_1', 'c_briefing', 'r_briefing', 'lc_briefing', 'f8_briefing', 'f8_r_briefing', 'f8_d1_briefing', 'r_debriefing', 'f8_r_debriefing', 'j_briefing_day_1', 'f8_j_briefing_day_1'] as $code) {
+            $this->assertCount(1, $day1->where('code', $code), "Day 1: one {$code}");
         }
     }
 

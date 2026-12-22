@@ -102,16 +102,17 @@ class FinaleGenerator
         $day1Time->addMinutes($this->pp('f_ready_action_day_1'));
 
         // === LIVE CHALLENGE, FUTURE ACTIVITY DAY 1 AND TEST ROUNDS ===
-        $day1Time->set($this->generateDay1ActivitiesWithTestRounds($day1Time));
+        $ends = $this->generateDay1ActivitiesWithTestRounds($day1Time);
 
-        // Jury briefing day 1
-
-        $day1Time->addMinutes($this->pp('f_ready_briefing_day_1'));
-
-        $this->writer->withGroup('j_briefing_day_1', function () use ($day1Time) {
-            $this->writer->insertActivity('j_briefing_day_1', $day1Time, $this->pp('f_duration_briefing_day_1'));
-        });
-        $day1Time->addMinutes($this->pp('f_duration_briefing_day_1'));
+        // === JURY BRIEFING FOR DAY 2, each program after its own day 1 ===
+        foreach (self::DAY_1 as $program => $track) {
+            [$code, $ready, $duration] = $track['jury_briefing'];
+            $cursor = new TimeCursor($ends[$program]);
+            $cursor->addMinutes($this->pp($ready));
+            $this->writer->withGroup($code, function () use ($code, $cursor, $duration) {
+                $this->writer->insertActivity($code, $cursor, $this->pp($duration));
+            });
+        }
 
         // === PARTIES ===
         $this->generateDay1Parties();
@@ -122,9 +123,29 @@ class FinaleGenerator
      * Same codes and parameter suffixes, only the prefix differs; teams come in the order of the day-2 jury.
      */
     private const DAY_1 = [
-        3 => ['prefix' => 'lc', 'jury' => 'j_with_team', 'transfer' => 'c_duration_transfer'],
-        8 => ['prefix' => 'f8_d1', 'jury' => 'f8_j_with_team', 'transfer' => 'f8_duration_transfer'],
+        3 => ['prefix' => 'lc', 'jury' => 'j_with_team', 'transfer' => 'c_duration_transfer',
+            'debriefing' => ['r_debriefing', 'r_duration_break', 'r_duration_debriefing'],
+            'jury_briefing' => ['j_briefing_day_1', 'f_ready_briefing_day_1', 'f_duration_briefing_day_1']],
+        8 => ['prefix' => 'f8_d1', 'jury' => 'f8_j_with_team', 'transfer' => 'f8_duration_transfer',
+            'debriefing' => ['f8_r_debriefing', 'f8_r_duration_break', 'f8_r_duration_debriefing'],
+            'jury_briefing' => ['f8_j_briefing_day_1', 'f8_j_ready_briefing_day_1', 'f8_j_duration_briefing_day_1']],
     ];
+
+    /** Day-1 briefings before the opening: code => duration parameter. */
+    private const DAY_1_BRIEFINGS = [
+        'c_briefing' => 'c_duration_briefing',
+        'r_briefing' => 'r_duration_briefing',
+        'lc_briefing' => 'lc_duration_briefing',
+        'f8_briefing' => 'f8_duration_briefing',
+        'f8_r_briefing' => 'f8_r_duration_briefing',
+        'f8_d1_briefing' => 'f8_d1_duration_briefing',
+    ];
+
+    /** Test round 2 starts with this judging round of the day-1 activity. */
+    private const TEST_ROUND_2_WITH_ROUND = 3;
+
+    /** Most slots a rearranged test round may take. */
+    private const TEST_ROUND_MAX_SLOTS = 64;
 
     /** Latest start of a test round after its earliest one, searched in steps of TEST_ROUND_STEP minutes. */
     private const TEST_ROUND_SEARCH = 240;
@@ -133,10 +154,13 @@ class FinaleGenerator
 
     /**
      * Both programs' day-1 activity, 3 lanes × 6 rounds, side by side from the same start. Test round 1 is game
-     * round 1, test round 2 game round 2, both programs at the same time, each at the first moment no team is
-     * at its activity (with transfer time). Returns the end of everything.
+     * round 1, both programs at the first moment no team is at its activity (with transfer time). Test round 2
+     * starts with judging round 3 of the activity; its teams are placed so none meets its activity, which may
+     * change pairings and tables of game round 2. After test round 2 the referees debrief.
+     *
+     * @return array<int, \DateTime>  program => end of its day 1
      */
-    private function generateDay1ActivitiesWithTestRounds(TimeCursor $time): \DateTime
+    private function generateDay1ActivitiesWithTestRounds(TimeCursor $time): array
     {
         $start = clone $time->current();
         $tracks = [];
@@ -144,28 +168,29 @@ class FinaleGenerator
             $tracks[$program] = $track + $this->writeDay1Activity($start, $track);
         }
 
-        $end = max(array_column($tracks, 'end'));
-        $earliest = 0;
-        foreach ([1, 2] as $testRound) {
-            $offset = $this->firstFreeTestRoundStart($tracks, $testRound, $earliest);
-            $roundEnd = 0;
-            foreach ($tracks as $program => $track) {
-                $roundEnd = max($roundEnd, $this->writeTestRound($start, $program, $testRound, $offset));
-            }
-            $end = max($end, $roundEnd);
-            $earliest = $roundEnd + max(array_map(
-                fn (int $program) => (int) $this->pp(self::writeConfig($program)->durationBreak),
-                array_keys($tracks),
-            ));
+        $offset = $this->firstFreeTestRoundStart($tracks, 1, 0);
+        $ends = [];
+        foreach ($tracks as $program => $track) {
+            $end = $this->writeTestRound($start, $program, $this->testRoundSlots($program, $this->roundMatches($program, 1), $offset));
+            $ends[$program] = max($track['end'], $end);
+        }
 
-            if ($testRound === 2) {
-                $this->generateRefereeDebriefAfterTR2(self::at($start, $roundEnd));
-            }
+        foreach ($tracks as $program => $track) {
+            $slots = $this->rearrangedTestRoundSlots($program, $track, $track['round_starts'][self::TEST_ROUND_2_WITH_ROUND] ?? 0);
+            $end = $this->writeTestRound($start, $program, $slots);
+            $ends[$program] = max($ends[$program], $end);
+
+            [$code, $break, $duration] = $track['debriefing'];
+            $cursor = new TimeCursor(self::at($start, $end + (int) $this->pp($break)));
+            $this->writer->withGroup($code, function () use ($code, $cursor, $duration) {
+                $this->writer->insertActivity($code, $cursor, $this->pp($duration));
+            });
+            $ends[$program] = max($ends[$program], $end + (int) $this->pp($break) + (int) $this->pp($duration));
         }
 
         Log::info('FinaleGenerator: day 1 activities and test rounds complete', ['plan_id' => $this->pp('g_plan')]);
 
-        return self::at($start, $end);
+        return array_map(fn (int $minutes) => self::at($start, $minutes), $ends);
     }
 
     /**
@@ -173,7 +198,7 @@ class FinaleGenerator
      * half the rounds; deliberations at the end.
      *
      * @param  array{prefix: string, jury: string, transfer: string}  $track
-     * @return array{busy: array<int, list<array{0: int, 1: int}>>, end: int}  team => minutes with team, from $start
+     * @return array{busy: array<int, list<array{0: int, 1: int}>>, round_starts: array<int, int>, end: int}  minutes from $start
      */
     private function writeDay1Activity(\DateTime $start, array $track): array
     {
@@ -183,8 +208,10 @@ class FinaleGenerator
         $blocks = $this->day2JuryBlocks($track['jury']);
 
         $busy = [];
+        $roundStarts = [];
         $offset = 0;
         foreach ($blocks as $round => $lanes) {
+            $roundStarts[$round] = $offset;
             $this->writer->withGroup("{$prefix}_package", function () use ($start, $lanes, $offset, $withTeam, $scoring, $prefix) {
                 $activities = [];
                 foreach ($lanes as $lane => $team) {
@@ -215,7 +242,7 @@ class FinaleGenerator
             $this->writer->insertActivity("{$prefix}_deliberations", new TimeCursor(self::at($start, $offset)), $minutes);
         });
 
-        return ['busy' => $busy, 'end' => $offset + $minutes];
+        return ['busy' => $busy, 'round_starts' => $roundStarts, 'end' => $offset + $minutes];
     }
 
     /**
@@ -256,13 +283,11 @@ class FinaleGenerator
             $free = true;
             foreach ($tracks as $program => $track) {
                 $transfer = (int) $this->pp($track['transfer']);
-                foreach ($this->testRoundSlots($program, $testRound, $offset) as $slot) {
+                foreach ($this->testRoundSlots($program, $this->roundMatches($program, $testRound), $offset) as $slot) {
                     foreach ([$slot['match']->table_1_team, $slot['match']->table_2_team] as $team) {
-                        foreach ($track['busy'][(int) $team] ?? [] as [$from, $to]) {
-                            if ($slot['start'] < $to + $transfer && $from < $slot['end'] + $transfer) {
-                                $free = false;
-                                break 4;
-                            }
+                        if (! self::keepsAway($track['busy'][(int) $team] ?? [], $slot['start'], $slot['end'], $transfer)) {
+                            $free = false;
+                            break 3;
                         }
                     }
                 }
@@ -281,49 +306,135 @@ class FinaleGenerator
     }
 
     /**
-     * Matches of game round $round, placed from $offset on the 4-table grid of RobotGameGenerator: a pair every
-     * match duration, the second table pair next-start minutes later. A slot holds robot check (or alliance
-     * meeting) and match.
+     * Matches placed from $offset on the 4-table grid of RobotGameGenerator: a pair every match duration, the
+     * second table pair next-start minutes later. A slot holds robot check (or alliance meeting) and match.
      *
+     * @param  iterable<object>  $matches  in slot order; null for an empty slot
      * @return list<array{match: object, start: int, check: int, end: int}>
      */
-    private function testRoundSlots(int $program, int $round, int $offset): array
+    private function testRoundSlots(int $program, iterable $matches, int $offset): array
     {
-        $config = self::writeConfig($program);
-        $duration = (int) $this->pp($config->durationTestMatch);
-        $nextStart = (int) $this->pp($config->durationNextStart);
-        $check = $config->checkCode !== null && $config->robotCheckParam !== null && $this->pp($config->robotCheckParam)
-            ? (int) $this->pp($config->durationCheck)
-            : 0;
-
-        $matches = DB::table('match')
-            ->where('plan', $this->pp('g_plan'))
-            ->where('first_program', $program)
-            ->where('round', $round)
-            ->orderBy('match_no')
-            ->get();
+        [$duration, $nextStart, $check] = $this->testRoundGrid($program);
 
         $slots = [];
-        foreach ($matches->values() as $index => $match) {
+        $index = 0;
+        foreach ($matches as $match) {
             $from = $offset + intdiv($index, 2) * $duration + ($index % 2) * $nextStart;
-            $slots[] = ['match' => $match, 'start' => $from, 'check' => $check, 'end' => $from + $check + $duration];
+            if ($match !== null) {
+                $slots[] = ['match' => $match, 'start' => $from, 'check' => $check, 'end' => $from + $check + $duration];
+            }
+            $index++;
         }
 
         return $slots;
     }
 
-    /** Writes one program's test round; returns its end in minutes from $start. */
-    private function writeTestRound(\DateTime $start, int $program, int $testRound, int $offset): int
+    /** @return array{0: int, 1: int, 2: int}  match duration, next start, robot check or alliance meeting */
+    private function testRoundGrid(int $program): array
     {
         $config = self::writeConfig($program);
-        $slots = $this->testRoundSlots($program, $testRound, $offset);
+        $check = $config->checkCode !== null && $config->robotCheckParam !== null && $this->pp($config->robotCheckParam)
+            ? (int) $this->pp($config->durationCheck)
+            : 0;
+
+        return [(int) $this->pp($config->durationTestMatch), (int) $this->pp($config->durationNextStart), $check];
+    }
+
+    private function roundMatches(int $program, int $round)
+    {
+        return DB::table('match')
+            ->where('plan', $this->pp('g_plan'))
+            ->where('first_program', $program)
+            ->where('round', $round)
+            ->orderBy('match_no')
+            ->get();
+    }
+
+    /**
+     * Test round 2 from $offset: the teams of game round 2, slot by slot on the grid. Each slot takes up to two
+     * teams that keep away from their day-1 activity, those whose free stretch ends soonest first, ties in the
+     * order of game round 2. Even slots play on tables 1+2, odd ones on 3+4; a slot nobody fits stays empty.
+     *
+     * @param  array{busy: array<int, list<array{0: int, 1: int}>>, transfer: string}  $track
+     * @return list<array{match: object, start: int, check: int, end: int}>
+     */
+    private function rearrangedTestRoundSlots(int $program, array $track, int $offset): array
+    {
+        [$duration, $nextStart, $check] = $this->testRoundGrid($program);
+        $transfer = (int) $this->pp($track['transfer']);
+        $left = [];
+        foreach ($this->roundMatches($program, 2) as $match) {
+            foreach ([$match->table_1_team, $match->table_2_team] as $team) {
+                if ((int) $team > 0) {
+                    $left[] = (int) $team;
+                }
+            }
+        }
+
+        $fits = function (int $team, int $slot) use ($track, $offset, $duration, $nextStart, $check, $transfer): bool {
+            $from = $offset + intdiv($slot, 2) * $duration + ($slot % 2) * $nextStart;
+
+            return self::keepsAway($track['busy'][$team] ?? [], $from, $from + $check + $duration, $transfer);
+        };
+
+        $matches = [];
+        for ($slot = 0; $left !== [] && $slot < self::TEST_ROUND_MAX_SLOTS; $slot++) {
+            $candidates = [];
+            foreach ($left as $position => $team) {
+                if (! $fits($team, $slot)) {
+                    continue;
+                }
+                $stretch = 1;
+                while ($slot + $stretch < self::TEST_ROUND_MAX_SLOTS && $fits($team, $slot + $stretch)) {
+                    $stretch++;
+                }
+                $candidates[] = [$stretch, $position, $team];
+            }
+            sort($candidates);
+            $picked = array_column(array_slice($candidates, 0, 2), 2);
+            $left = array_values(array_diff($left, $picked));
+
+            $tables = $slot % 2 === 0 ? [1, 2] : [3, 4];
+            $matches[] = $picked === [] ? null : (object) [
+                'table_1' => $tables[0], 'table_1_team' => $picked[0],
+                'table_2' => $tables[1], 'table_2_team' => $picked[1] ?? 0,
+            ];
+        }
+
+        if ($left !== []) {
+            Log::warning('FinaleGenerator: test round 2 could not place every team', ['plan_id' => $this->pp('g_plan'), 'teams' => $left]);
+        }
+
+        return $this->testRoundSlots($program, $matches, $offset);
+    }
+
+    /** @param  list<array{0: int, 1: int}>  $busy */
+    private static function keepsAway(array $busy, int $from, int $to, int $transfer): bool
+    {
+        foreach ($busy as [$busyFrom, $busyTo]) {
+            if ($from < $busyTo + $transfer && $busyFrom < $to + $transfer) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Writes one program's test round; returns its end in minutes from $start.
+     *
+     * @param  list<array{match: object, start: int, check: int, end: int}>  $slots
+     */
+    private function writeTestRound(\DateTime $start, int $program, array $slots): int
+    {
+        $config = self::writeConfig($program);
         if ($slots === []) {
-            return $offset;
+            return 0;
         }
 
         $this->writer->insertActivityGroup($config->roundGroupCodes[0]);
         $activities = [];
-        $end = $offset;
+        $end = 0;
         foreach ($slots as $slot) {
             $match = $slot['match'];
             $teams = [$match->table_1, $match->table_1_team, $match->table_2, $match->table_2_team];
@@ -346,28 +457,6 @@ class FinaleGenerator
     private static function at(\DateTime $start, int $minutes): \DateTime
     {
         return (clone $start)->modify("+{$minutes} minutes");
-    }
-
-    /**
-     * Generate referee debrief after TR2
-     * Referees take a break and then meet to debrief
-     */
-    private function generateRefereeDebriefAfterTR2(\DateTime $tr2EndTime): void
-    {
-        // Create time cursor starting from end of TR2
-        $refTime = new TimeCursor($tr2EndTime);
-        
-        // Add break before debrief
-        $refTime->addMinutes($this->pp('r_duration_break'));
-        
-        // Referee debriefing
-        $this->writer->withGroup('r_debriefing', function () use ($refTime) {
-            $this->writer->insertActivity('r_debriefing', $refTime, $this->pp('r_duration_debriefing'));
-        });
-        
-        Log::info("FinaleGenerator: Referee debrief after TR2 complete", [
-            'plan_id' => $this->pp('g_plan'),
-        ]);
     }
 
     /**
@@ -432,31 +521,18 @@ class FinaleGenerator
     }
 
     /**
-     * Generate Day 1 briefings (working backwards from opening time)
-     * Three briefings: Coaches, Robot Game Referees, Live Challenge Judges
+     * Day-1 briefings: coaches, referees and the day-1 activity jury of both programs, each ending
+     * c_ready_opening_day_1 minutes before the opening.
      */
     private function generateDay1Briefings(\DateTime $openingStart): void
     {
-        // Coach briefing (c_briefing)
-        $this->writer->withGroup('c_briefing', function () use ($openingStart) {
-            $cursor = new TimeCursor($openingStart);
-            $cursor->subMinutes($this->pp('c_duration_briefing') + $this->pp('c_ready_opening_day_1'));
-            $this->writer->insertActivity('c_briefing', $cursor, $this->pp('c_duration_briefing'));
-        });
-
-        // Robot Game referee briefing (r_briefing)
-        $this->writer->withGroup('r_briefing', function () use ($openingStart) {
-            $cursor = new TimeCursor($openingStart);
-            $cursor->subMinutes($this->pp('r_duration_briefing') + $this->pp('c_ready_opening_day_1'));
-            $this->writer->insertActivity('r_briefing', $cursor, $this->pp('r_duration_briefing'));
-        });
-
-        // Live Challenge judge briefing (lc_briefing)
-        $this->writer->withGroup('lc_briefing', function () use ($openingStart) {
-            $cursor = new TimeCursor($openingStart);
-            $cursor->subMinutes($this->pp('lc_duration_briefing') + $this->pp('c_ready_opening_day_1'));
-            $this->writer->insertActivity('lc_briefing', $cursor, $this->pp('lc_duration_briefing'));
-        });
+        foreach (self::DAY_1_BRIEFINGS as $code => $duration) {
+            $this->writer->withGroup($code, function () use ($code, $duration, $openingStart) {
+                $cursor = new TimeCursor($openingStart);
+                $cursor->subMinutes($this->pp($duration) + $this->pp('c_ready_opening_day_1'));
+                $this->writer->insertActivity($code, $cursor, $this->pp($duration));
+            });
+        }
     }
 
     /**
