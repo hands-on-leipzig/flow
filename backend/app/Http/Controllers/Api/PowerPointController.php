@@ -173,6 +173,7 @@ class PowerPointController extends Controller
                 $this->data->imageValues($event),
                 $this->data->conditionValues($event),
                 $this->data->groupListValues($event),
+                $this->data->absentPrograms($event),
             );
             $content = (string) file_get_contents($target);
         } catch (RuntimeException $e) {

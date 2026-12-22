@@ -289,6 +289,26 @@ final class PptxEventData
     }
 
     /**
+     * Keys of catalog programs the event lacks ("Explore" when only Challenge runs), so
+     * templates for several program mixes fill without warnings.
+     *
+     * @return list<string>
+     */
+    public function absentPrograms(Event $event): array
+    {
+        $attached = array_column($this->programs((int) $event->id), 'id');
+
+        return DB::table('m_first_program')
+            ->orderBy('sequence')
+            ->orderBy('id')
+            ->get(['id', 'name', 'display_name'])
+            ->reject(fn ($row) => in_array((int) $row->id, $attached, true))
+            ->map(fn ($row) => preg_replace('/[^\p{L}\p{N}]/u', '', (string) ($row->display_name ?: $row->name)) ?: (string) $row->name)
+            ->values()
+            ->all();
+    }
+
+    /**
      * Named conditions for {{?…}} slides. Every value, list and image also works as a
      * condition ("is not empty"), so only what is not already one is listed here.
      *

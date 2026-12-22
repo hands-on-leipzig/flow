@@ -70,6 +70,9 @@ final class PptxTemplateFiller
     /** @var array<string, true> prefixes of group lists, which repeat a table column */
     private array $columnLists = [];
 
+    /** @var list<string> normalized prefixes whose unknown placeholders stay silently empty */
+    private array $absent = [];
+
     /** @var array<string, bool> normalized condition => holds */
     private array $conditions = [];
 
@@ -103,6 +106,8 @@ final class PptxTemplateFiller
      * @param  array<string, bool>  $conditions  condition => holds, for {{?Condition}}
      * @param  array<string, list<array<string, string|list<string>>>>  $groups  group list prefix (e.g. "Challenge.Jury")
      *                                                                           => groups (field => text, or texts per member)
+     * @param  list<string>  $absent  prefixes (e.g. "Explore") of programs the event lacks: their
+     *                                placeholders become empty, their slides and pictures go, unreported
      * @return array{replaced: list<string>, unknown: list<string>}
      */
     public function fill(
@@ -113,6 +118,7 @@ final class PptxTemplateFiller
         array $images = [],
         array $conditions = [],
         array $groups = [],
+        array $absent = [],
     ): array {
         if (! copy($templatePath, $targetPath)) {
             throw new RuntimeException('Vorlage konnte nicht kopiert werden.');
@@ -155,6 +161,7 @@ final class PptxTemplateFiller
         foreach ($conditions as $key => $holds) {
             $this->conditions[self::normalize((string) $key)] = (bool) $holds;
         }
+        $this->absent = array_map(fn ($prefix) => self::normalize((string) $prefix), array_values($absent));
         $this->media = [];
         $this->extensions = [];
         $this->zip = $zip;
@@ -257,6 +264,9 @@ final class PptxTemplateFiller
                 if ($marker[0] === '?') {
                     $negate = str_starts_with($name, '!');
                     $holds = $this->condition(self::normalize(ltrim($name, '!')));
+                    if ($holds === null && $this->isAbsent(self::normalize(ltrim($name, '!')))) {
+                        $holds = false;
+                    }
                     if ($holds === null) {
                         $this->unknown[] = $marker;
 
@@ -266,6 +276,11 @@ final class PptxTemplateFiller
                     $keep = $keep && ($negate ? ! $holds : $holds);
                 } elseif ($repeat === null) {
                     $prefix = self::normalize($name);
+                    if (! array_key_exists($prefix, $this->lists) && $this->isAbsent($prefix)) {
+                        $keep = false;
+
+                        continue;
+                    }
                     if (! array_key_exists($prefix, $this->lists)) {
                         $this->unknown[] = $marker;
 
@@ -385,6 +400,12 @@ final class PptxTemplateFiller
 
             $key = trim($match[1]);
             $normalized = self::normalize($key);
+            if (! array_key_exists($normalized, $this->images) && $this->isAbsent($normalized)) {
+                $pic->parentNode->removeChild($pic);
+                $changed = true;
+
+                continue;
+            }
             if (! array_key_exists($normalized, $this->images)) {
                 $this->unknown[] = $key;
 
@@ -837,6 +858,18 @@ final class PptxTemplateFiller
         return array_map(fn (string $key) => self::normalize($key), $matches[1]);
     }
 
+    /** Whether the key belongs to a program the event lacks. */
+    private function isAbsent(string $key): bool
+    {
+        foreach ($this->absent as $prefix) {
+            if ($key === $prefix || str_starts_with($key, $prefix.'.')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @param  string|list<string>|null  $value */
     private static function text(string|array|null $value): ?string
     {
@@ -909,6 +942,9 @@ final class PptxTemplateFiller
         foreach (array_reverse($matches) as $match) {
             $key = trim($match[1][0]);
             $value = preg_match(self::MARKER, $key) ? '' : $resolve(self::normalize($key));
+            if ($value === null && $this->isAbsent(self::normalize($key))) {
+                $value = '';
+            }
             if ($value === null) {
                 $this->unknown[] = $key;
 

@@ -76,6 +76,23 @@ class PptxSlideMarkersTest extends TestCase
     }
 
     #[Test]
+    public function placeholders_of_absent_programs_stay_empty_and_unreported(): void
+    {
+        $template = $this->package([
+            '{{Veranstaltung}}: {{Explore.Zeit.Eröffnung}}{{Challenge.Zeit.Eröffnung}}',
+            '{{#Explore.Team}}{{Explore.Team.Name}}',
+            '{{?Explore.Logo}}Logo',
+            '{{Exploer.Name}}',
+        ]);
+
+        [$zip, $report] = $this->fill($template, ['Veranstaltung' => 'Regio', 'Challenge.Zeit.Eröffnung' => '09:00'], absent: ['Explore']);
+
+        $this->assertSame(['Regio: 09:00', '{{Exploer.Name}}'], $this->slideTexts($zip));
+        $this->assertSame(['Exploer.Name'], $report['unknown'], 'Typos are still reported.');
+        $zip->close();
+    }
+
+    #[Test]
     public function conditions_keep_or_drop_slides_and_dropped_slides_leave_no_trace(): void
     {
         $template = $this->package([
@@ -123,10 +140,10 @@ class PptxSlideMarkersTest extends TestCase
     /**
      * @return array{0: ZipArchive, 1: array{replaced: list<string>, unknown: list<string>}}
      */
-    private function fill(string $template, array $values, array $lists = [], array $images = [], array $conditions = [], array $groups = []): array
+    private function fill(string $template, array $values, array $lists = [], array $images = [], array $conditions = [], array $groups = [], array $absent = []): array
     {
         $target = $this->tmp();
-        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images, $conditions, $groups);
+        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images, $conditions, $groups, $absent);
         $zip = new ZipArchive;
         $zip->open($target);
 
