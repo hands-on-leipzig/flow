@@ -28,13 +28,24 @@ class PowerPointProbeTest extends TestCase
         $this->seedEvent();
     }
 
-    public function test_non_admins_are_refused(): void
+    public function test_everyone_may_fill_but_only_admins_store_or_delete_templates(): void
     {
-        $this->actingAsAdmin(false);
+        Storage::fake('local');
+        $this->actingAsAdmin();
+        $this->post('/api/powerpoint/templates', ['template' => $this->upload('{{Veranstaltung}}', 'Eröffnung.pptx')])
+            ->assertOk();
 
-        $this->getJson('/api/events/1/powerpoint/placeholders')->assertForbidden();
-        $this->post('/api/events/1/powerpoint/fill', ['template' => $this->upload('{{Veranstaltung}}')])
-            ->assertForbidden();
+        $this->actingAsAdmin(false);
+        $this->getJson('/api/events/1/powerpoint/placeholders')->assertOk();
+        $this->post('/api/events/1/powerpoint/fill', ['template' => $this->upload('{{Veranstaltung}}')])->assertOk();
+        $this->getJson('/api/powerpoint/templates')->assertOk()->assertJsonCount(1, 'templates');
+        $this->get('/api/powerpoint/templates/'.rawurlencode('Eröffnung.pptx'))->assertOk();
+        $this->postJson('/api/events/1/powerpoint/templates/'.rawurlencode('Eröffnung.pptx').'/fill')->assertOk();
+
+        $this->post('/api/powerpoint/templates', ['template' => $this->upload('x', 'Neu.pptx')])->assertForbidden();
+        $this->deleteJson('/api/powerpoint/templates/'.rawurlencode('Eröffnung.pptx'))->assertForbidden();
+        Storage::disk('local')->assertExists('pptx-vorlagen/Eröffnung.pptx');
+        Storage::disk('local')->assertMissing('pptx-vorlagen/Neu.pptx');
     }
 
     public function test_placeholders_are_grouped_by_event_and_program(): void
@@ -138,7 +149,7 @@ class PowerPointProbeTest extends TestCase
         $this->assertCount(5, $this->getJson('/api/powerpoint/templates')->json('templates'));
     }
 
-    public function test_templates_reject_other_files_unsafe_names_and_non_admins(): void
+    public function test_templates_reject_other_files_and_unsafe_names(): void
     {
         Storage::fake('local');
         $this->actingAsAdmin();
@@ -150,13 +161,6 @@ class PowerPointProbeTest extends TestCase
             'template' => UploadedFile::fake()->createWithContent('kaputt.pptx', 'kein zip'),
         ])->assertStatus(422);
         $this->get('/api/powerpoint/templates/'.rawurlencode('../.env'))->assertNotFound();
-
-        $this->actingAsAdmin(false);
-        $this->getJson('/api/powerpoint/templates')->assertForbidden();
-        $this->post('/api/powerpoint/templates', ['template' => $this->upload('x')])->assertForbidden();
-        $this->deleteJson('/api/powerpoint/templates/x.pptx')->assertForbidden();
-        $this->get('/api/powerpoint/templates/x.pptx')->assertForbidden();
-        $this->postJson('/api/events/1/powerpoint/templates/x.pptx/fill')->assertForbidden();
     }
 
     public function test_lists_are_offered_with_counts_and_examples(): void

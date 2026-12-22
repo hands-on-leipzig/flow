@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Ausgabe → PowerPoint (Probe FLOW-1627, nur Inline-Admin):
+ * Ausgabe → PowerPoint (FLOW-1627): Ablegen und Löschen von Vorlagen nur mit Inline-Admin,
  * vorbereitete Vorlagen (höchstens 5, in FLOW abgelegt) oder eine hochgeladene Datei
  * gefüllt für die Veranstaltung herunterladen.
  */
-import {computed, onMounted, ref, watch} from 'vue'
-import {useRouter} from 'vue-router'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useAuth} from '@/composables/useAuth'
@@ -23,7 +22,6 @@ type Condition = {key: string, label: string, holds: boolean}
 type Template = {name: string, size: number, modified: string}
 type FillResult = {filename: string, file: string, replaced: string[], unknown: string[]}
 
-const router = useRouter()
 const eventStore = useEventStore()
 const {initializeUserRoles} = useAuth()
 const {showAdminInline} = useAdminInlineVisibility()
@@ -39,6 +37,7 @@ const templateInput = ref<HTMLInputElement | null>(null)
 /** '' = idle, 'upload', 'store' or the name of the template being filled. */
 const busy = ref('')
 const fillError = ref('')
+const resultBox = ref<HTMLElement | null>(null)
 const report = ref<{source: string, replaced: string[], unknown: string[]} | null>(null)
 const copied = ref('')
 const templates = ref<Template[]>([])
@@ -56,15 +55,8 @@ watch(tabs, list => {
   if (!list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]?.id ?? ''
 })
 
-function redirectIfHidden() {
-  initializeUserRoles()
-  if (!showAdminInline.value) {
-    void router.replace('/plan/publish')
-  }
-}
-
 async function loadPlaceholders() {
-  if (!eventId.value || !showAdminInline.value) return
+  if (!eventId.value) return
   loadError.value = ''
   try {
     const {data} = await axios.get<{groups: Group[], lists: List[], images: ImageSlot[], conditions: Condition[]}>(
@@ -80,7 +72,6 @@ async function loadPlaceholders() {
 }
 
 async function loadTemplates() {
-  if (!showAdminInline.value) return
   try {
     const {data} = await axios.get<{templates: Template[], max: number}>('/powerpoint/templates')
     templates.value = data.templates
@@ -91,12 +82,7 @@ async function loadTemplates() {
 }
 
 onMounted(() => {
-  redirectIfHidden()
-  void loadPlaceholders()
-  void loadTemplates()
-})
-watch(showAdminInline, () => {
-  redirectIfHidden()
+  initializeUserRoles()
   void loadPlaceholders()
   void loadTemplates()
 })
@@ -140,6 +126,8 @@ async function runFill(source: string, busyKey: string, request: () => Promise<{
     fillError.value = errorText(e, 'Die Vorlage konnte nicht gefüllt werden.')
   } finally {
     busy.value = ''
+    await nextTick()
+    resultBox.value?.scrollIntoView({behavior: 'smooth', block: 'nearest'})
   }
 }
 
@@ -236,13 +224,13 @@ function saveBlob(blob: Blob, filename: string) {
 </script>
 
 <template>
-  <div v-if="showAdminInline" class="vol-page pptx-page">
+  <div class="vol-page pptx-page">
     <header class="vol-page__header">
       <div>
         <div class="vol-page__title-row">
           <h1 class="vol-page__title">PowerPoint</h1>
         </div>
-        <p class="vol-page__sub">Probe: Vorlagen für die gewählte Veranstaltung füllen lassen.</p>
+        <p class="vol-page__sub">Vorlagen mit den Daten der gewählten Veranstaltung füllen lassen.</p>
       </div>
     </header>
 
@@ -250,7 +238,8 @@ function saveBlob(blob: Blob, filename: string) {
       <h2 class="pptx-page__group">Vorbereitete Vorlagen</h2>
       <p class="glass-settings-hint !mt-0">
         Gilt für alle Veranstaltungen. „Füllen“ liefert die Vorlage mit den Daten dieser Veranstaltung,
-        „Herunterladen“ die leere Vorlage zum Bearbeiten. Eine Vorlage mit demselben Namen ersetzt die vorhandene.
+        „Herunterladen“ die leere Vorlage zum Bearbeiten.
+        <template v-if="showAdminInline">Eine Vorlage mit demselben Namen ersetzt die vorhandene.</template>
       </p>
       <div class="pptx-page__cards">
         <div v-for="template in templates" :key="template.name" class="glass-stack-card pptx-page__card">
@@ -275,6 +264,7 @@ function saveBlob(blob: Blob, filename: string) {
               @click="downloadTemplate(template.name)"
             >Herunterladen</button>
             <button
+              v-if="showAdminInline"
               type="button"
               class="glass-btn-icon glass-btn-icon--danger pptx-page__delete"
               title="Vorlage löschen"
@@ -285,6 +275,7 @@ function saveBlob(blob: Blob, filename: string) {
           </div>
         </div>
         <button
+          v-if="showAdminInline"
           type="button"
           class="glass-stack-card glass-stack-card--dashed glass-stack-card--interactive pptx-page__card pptx-page__add"
           :disabled="!!busy"
@@ -298,6 +289,7 @@ function saveBlob(blob: Blob, filename: string) {
               : `${templates.length} von ${maxTemplates}` }}
           </span>
         </button>
+        <p v-if="!templates.length && !showAdminInline" class="pptx-page__empty">Noch keine Vorlagen abgelegt.</p>
         <input ref="templateInput" type="file" accept=".pptx" class="hidden" @change="onTemplateFile">
       </div>
       <p v-if="templateError" class="pptx-page__error">{{ templateError }}</p>
@@ -316,16 +308,41 @@ function saveBlob(blob: Blob, filename: string) {
       </div>
     </section>
 
-    <section v-if="fillError || report" class="glass-card liquid-surface-inner pptx-page__box">
-      <p v-if="fillError" class="pptx-page__error !mt-0">{{ fillError }}</p>
-      <div v-if="report" class="pptx-page__report">
-        <p>{{ report.source }}: {{ report.replaced.length }} verschiedene Platzhalter gefüllt. Der Download läuft.</p>
-        <p v-if="report.unknown.length">
-          Diese Platzhalter kennt FLOW nicht, sie stehen unverändert in der Datei:
-          <code v-for="key in report.unknown" :key="key" class="pptx-page__unknown">{{ placeholder(key) }}</code>
-        </p>
+    <div ref="resultBox">
+    <div v-if="fillError" class="glass-alert-error pptx-page__result" role="alert">
+      <i class="bi bi-x-circle-fill pptx-page__result-icon pptx-page__result-icon--error" aria-hidden="true"/>
+      <div>
+        <p class="pptx-page__result-title">Das Füllen hat nicht geklappt.</p>
+        <p>{{ fillError }}</p>
       </div>
-    </section>
+    </div>
+    <div
+      v-else-if="report && report.unknown.length"
+      class="glass-alert-warning pptx-page__result"
+      role="status"
+    >
+      <i class="bi bi-exclamation-triangle-fill pptx-page__result-icon pptx-page__result-icon--warning" aria-hidden="true"/>
+      <div>
+        <p class="pptx-page__result-title">
+          {{ report.source }} ist fertig, aber {{ report.unknown.length === 1 ? 'ein Platzhalter wurde' : `${report.unknown.length} Platzhalter wurden` }} nicht erkannt.
+        </p>
+        <p>
+          {{ report.replaced.length }} Platzhalter sind gefüllt, der Download läuft. Diese stehen unverändert in der Datei,
+          bitte Schreibweise mit der Liste unten vergleichen:
+        </p>
+        <div class="pptx-page__unknown-list">
+          <code v-for="key in report.unknown" :key="key" class="pptx-page__unknown">{{ placeholder(key) }}</code>
+        </div>
+      </div>
+    </div>
+    <div v-else-if="report" class="pptx-page__result pptx-page__result--success" role="status">
+      <i class="bi bi-check-circle-fill pptx-page__result-icon pptx-page__result-icon--success" aria-hidden="true"/>
+      <div>
+        <p class="pptx-page__result-title">{{ report.source }} ist fertig, alle Platzhalter wurden erkannt.</p>
+        <p>{{ report.replaced.length }} Platzhalter sind gefüllt, der Download läuft.</p>
+      </div>
+    </div>
+    </div>
 
     <section class="glass-card liquid-surface-inner pptx-page__box">
       <h2 class="pptx-page__group">Platzhalter</h2>
@@ -514,12 +531,50 @@ function saveBlob(blob: Blob, filename: string) {
   margin-top: 0.75rem;
   color: var(--color-danger);
 }
-.pptx-page__report {
-  margin-top: 0.75rem;
+.pptx-page__result {
+  max-width: 56rem;
+  margin-bottom: 1rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-lg);
   font-size: 0.875rem;
 }
+.pptx-page__result--success {
+  border: 1px solid color-mix(in srgb, #16a34a 35%, var(--color-border));
+  background: color-mix(in srgb, #16a34a 12%, var(--color-bg-muted));
+  color: var(--color-text);
+}
+.pptx-page__result-title {
+  font-weight: 600;
+  margin-bottom: 0.15rem;
+}
+.pptx-page__result-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.pptx-page__result-icon--success {
+  color: var(--color-success, #16a34a);
+}
+.pptx-page__result-icon--warning {
+  color: #b45309;
+}
+.pptx-page__result-icon--error {
+  color: #dc2626;
+}
+.pptx-page__unknown-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
 .pptx-page__unknown {
-  margin-left: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, #ffffff 70%, transparent);
+  font-weight: 600;
 }
 .pptx-page__group {
   font-weight: 600;

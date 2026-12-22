@@ -14,8 +14,9 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * PowerPoint probe (FLOW-1627): an admin fills a prepared template or an uploaded file
- * for the event. Prepared templates (at most five) are plain files on the local disk.
+ * PowerPoint (FLOW-1627): fill a prepared template or an uploaded file for the event.
+ * Prepared templates (at most five) are plain files on the local disk; only FLOW admins
+ * may store or delete them.
  */
 class PowerPointController extends Controller
 {
@@ -30,10 +31,6 @@ class PowerPointController extends Controller
 
     public function placeholders(Request $request, int $eventId): JsonResponse
     {
-        if ($denied = $this->denyUnlessAdmin($request)) {
-            return $denied;
-        }
-
         $event = Event::findOrFail($eventId);
 
         $lists = array_map(fn (array $list) => [
@@ -62,10 +59,6 @@ class PowerPointController extends Controller
 
     public function fill(Request $request, int $eventId): JsonResponse
     {
-        if ($denied = $this->denyUnlessAdmin($request)) {
-            return $denied;
-        }
-
         $file = $request->file('template');
         if ($error = $this->uploadError($file)) {
             return $error;
@@ -80,10 +73,6 @@ class PowerPointController extends Controller
 
     public function templates(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnlessAdmin($request)) {
-            return $denied;
-        }
-
         return response()->json([
             'templates' => $this->templateList(),
             'max' => self::MAX_TEMPLATES,
@@ -141,10 +130,6 @@ class PowerPointController extends Controller
 
     public function downloadTemplate(Request $request, string $name): JsonResponse|StreamedResponse
     {
-        if ($denied = $this->denyUnlessAdmin($request)) {
-            return $denied;
-        }
-
         $path = $this->templatePath($name);
         if (! $path) {
             return response()->json(['error' => 'Diese Vorlage gibt es nicht.'], 404);
@@ -157,10 +142,6 @@ class PowerPointController extends Controller
 
     public function fillTemplate(Request $request, int $eventId, string $name): JsonResponse
     {
-        if ($denied = $this->denyUnlessAdmin($request)) {
-            return $denied;
-        }
-
         $path = $this->templatePath($name);
         if (! $path) {
             return response()->json(['error' => 'Diese Vorlage gibt es nicht.'], 404);

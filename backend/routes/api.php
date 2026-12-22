@@ -636,7 +636,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf']);
     });
 
-    // PowerPoint probe (FLOW-1627), admins only
+    // PowerPoint (FLOW-1627); storing and deleting templates is for admins only
     Route::get('/events/{eventId}/powerpoint/placeholders', [PowerPointController::class, 'placeholders']);
     Route::post('/events/{eventId}/powerpoint/fill', [PowerPointController::class, 'fill']);
     Route::get('/powerpoint/templates', [PowerPointController::class, 'templates']);
