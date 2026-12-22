@@ -617,6 +617,8 @@ async function ensureLoaded() {
 async function reloadForEventChange() {
   bootstrapped.value = false
   selectedPlanId.value = null
+  generatorError.value = null
+  errorDetails.value = null
   await ensureLoaded()
 }
 
