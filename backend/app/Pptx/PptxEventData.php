@@ -3,6 +3,9 @@
 namespace App\Pptx;
 
 use App\Models\Event;
+use App\Models\EventVolunteerRoster;
+use App\Services\ImportantTimesService;
+use App\Support\StaffingAssignmentLabel;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +18,35 @@ use Illuminate\Support\Facades\DB;
  */
 final class PptxEventData
 {
+    private const TEAM_FIELDS = [
+        'Name' => 'Teamname',
+        'Nummer' => 'Teamnummer',
+        'Institution' => 'Schule oder Institution',
+        'Ort' => 'Ort des Teams',
+        'Programm' => 'Programm',
+    ];
+
+    private const ROOM_FIELDS = [
+        'Name' => 'Raumname',
+        'Weg' => 'Wegbeschreibung',
+        'Barrierefrei' => 'Barrierefrei (ja/nein)',
+    ];
+
+    private const TERMIN_FIELDS = [
+        'Uhrzeit' => 'Uhrzeit',
+        'Bezeichnung' => 'Was passiert',
+    ];
+
+    private const HELPER_FIELDS = [
+        'Name' => 'Vor- und Nachname',
+        'Vorname' => 'Vorname',
+        'Nachname' => 'Nachname',
+        'Organisation' => 'Organisation',
+        'Aufgabe' => 'Aufgaben in diesem Plan',
+    ];
+
+    public function __construct(private readonly ImportantTimesService $importantTimes) {}
+
     /** Ceremony code => key suffix. Joint codes fill the unprefixed key. */
     private const JOINT_TIMES = [
         'g_opening' => 'Zeit.Eröffnung',
@@ -101,6 +133,141 @@ final class PptxEventData
         }
 
         return $values;
+    }
+
+    /**
+     * Lists for repeated table rows or paragraphs. Teams and times also per program.
+     *
+     * @return list<array{title: string, prefix: string, fields: list<array{field: string, label: string}>, items: list<array<string, string>>}>
+     */
+    public function lists(Event $event): array
+    {
+        $programs = $this->programs((int) $event->id);
+        $programNames = array_column($programs, 'name', 'id');
+        $teams = $this->teams((int) $event->id, $programNames);
+
+        $lists = [$this->list('Alle Teams', 'Team', self::TEAM_FIELDS, $teams)];
+        foreach ($programs as $program) {
+            $own = array_values(array_filter($teams, fn ($team) => $team['Programm'] === $program['name']));
+            $lists[] = $this->list("Teams {$program['name']}", "{$program['key']}.Team", self::TEAM_FIELDS, $own);
+        }
+
+        $lists[] = $this->list('Räume', 'Raum', self::ROOM_FIELDS, $this->rooms((int) $event->id));
+
+        $lanes = $this->importantTimes->forEvent((int) $event->id)['lanes'] ?? [];
+        foreach ($programs as $program) {
+            $lane = collect($lanes)->firstWhere('program_id', $program['id']);
+            $items = array_map(fn ($time) => [
+                'Uhrzeit' => Carbon::parse($time['value'])->format('H:i'),
+                'Bezeichnung' => (string) $time['label'],
+            ], $lane['times'] ?? []);
+            $lists[] = $this->list("Wichtige Zeiten {$program['name']}", "{$program['key']}.Termin", self::TERMIN_FIELDS, $items);
+        }
+
+        $lists[] = $this->list('Helfer:innen', 'Helfer', self::HELPER_FIELDS, $this->helpers((int) $event->id));
+
+        return $lists;
+    }
+
+    /**
+     * Prefix => items for the filler.
+     *
+     * @return array<string, list<array<string, string>>>
+     */
+    public function listValues(Event $event): array
+    {
+        $values = [];
+        foreach ($this->lists($event) as $list) {
+            $values[$list['prefix']] = $list['items'];
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  array<string, string>  $fields
+     * @param  list<array<string, string>>  $items
+     * @return array{title: string, prefix: string, fields: list<array{field: string, label: string}>, items: list<array<string, string>>}
+     */
+    private function list(string $title, string $prefix, array $fields, array $items): array
+    {
+        $fieldList = [];
+        foreach ($fields as $field => $label) {
+            $fieldList[] = ['field' => $field, 'label' => $label];
+        }
+
+        return ['title' => $title, 'prefix' => $prefix, 'fields' => $fieldList, 'items' => $items];
+    }
+
+    /**
+     * @param  array<int, string>  $programNames
+     * @return list<array<string, string>>
+     */
+    private function teams(int $eventId, array $programNames): array
+    {
+        $order = array_flip(array_keys($programNames));
+
+        return DB::table('team')
+            ->where('event', $eventId)
+            ->get(['name', 'team_number_hot', 'organization', 'location', 'first_program'])
+            ->sortBy(fn ($team) => [$order[(int) $team->first_program] ?? 99, (int) $team->team_number_hot, mb_strtolower((string) $team->name)])
+            ->map(fn ($team) => [
+                'Name' => (string) $team->name,
+                'Nummer' => (string) ($team->team_number_hot ?? ''),
+                'Institution' => (string) ($team->organization ?? ''),
+                'Ort' => (string) ($team->location ?? ''),
+                'Programm' => (string) ($programNames[(int) $team->first_program] ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array<string, string>> */
+    private function rooms(int $eventId): array
+    {
+        return DB::table('room')
+            ->where('event', $eventId)
+            ->orderBy('sequence')
+            ->orderBy('name')
+            ->get(['name', 'navigation_instruction', 'is_accessible'])
+            ->map(fn ($room) => [
+                'Name' => (string) $room->name,
+                'Weg' => (string) ($room->navigation_instruction ?? ''),
+                'Barrierefrei' => $room->is_accessible ? 'ja' : 'nein',
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array<string, string>> */
+    private function helpers(int $eventId): array
+    {
+        $assignments = StaffingAssignmentLabel::assignmentsByPerson($eventId);
+
+        return EventVolunteerRoster::query()
+            ->where('event', $eventId)
+            ->with('person')
+            ->get()
+            ->filter(fn (EventVolunteerRoster $row) => $row->person !== null)
+            ->sortBy(fn (EventVolunteerRoster $row) => [
+                mb_strtolower((string) $row->person->last_name),
+                mb_strtolower((string) $row->person->first_name),
+            ])
+            ->map(function (EventVolunteerRoster $row) use ($assignments) {
+                $person = $row->person;
+                $first = trim((string) $person->first_name);
+                $last = trim((string) $person->last_name);
+
+                return [
+                    'Name' => trim("{$first} {$last}"),
+                    'Vorname' => $first,
+                    'Nachname' => $last,
+                    'Organisation' => (string) ($person->organization ?? ''),
+                    'Aufgabe' => implode(', ', array_column($assignments[$person->id] ?? [], 'caption')),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /** @return array{key: string, label: string, value: string} */

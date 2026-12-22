@@ -14,6 +14,8 @@ defineOptions({name: 'PublishPowerPoint'})
 
 type Item = {key: string, label: string, value: string}
 type Group = {title: string, items: Item[]}
+type ListField = {field: string, label: string, example: string}
+type List = {title: string, prefix: string, count: number, fields: ListField[]}
 
 const router = useRouter()
 const eventStore = useEventStore()
@@ -22,6 +24,7 @@ const {showAdminInline} = useAdminInlineVisibility()
 const eventId = computed(() => eventStore.selectedEvent?.id)
 
 const groups = ref<Group[]>([])
+const lists = ref<List[]>([])
 const loadError = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const busy = ref(false)
@@ -40,8 +43,9 @@ async function loadPlaceholders() {
   if (!eventId.value || !showAdminInline.value) return
   loadError.value = ''
   try {
-    const {data} = await axios.get<{groups: Group[]}>(`/events/${eventId.value}/powerpoint/placeholders`)
+    const {data} = await axios.get<{groups: Group[], lists: List[]}>(`/events/${eventId.value}/powerpoint/placeholders`)
     groups.value = data.groups
+    lists.value = data.lists
   } catch (e: any) {
     loadError.value = e?.response?.data?.error || 'Platzhalter konnten nicht geladen werden.'
   }
@@ -164,6 +168,32 @@ function download(base64: string, filename: string) {
         </tbody>
       </table>
     </section>
+
+    <section v-if="lists.length" class="glass-card liquid-surface-inner pptx-page__box">
+      <h2 class="pptx-page__group">Listen</h2>
+      <p class="text-sm text-[var(--color-text-muted)] mb-2">
+        In einer Tabelle wird die Zeile mit einem Listen-Platzhalter je Eintrag wiederholt, z. B. eine Zeile mit
+        <code>{{ placeholder('Team.Name') }}</code> und <code>{{ placeholder('Team.Nummer') }}</code>.
+        In normalem Text wird der Absatz wiederholt, so entsteht eine Aufzählung.
+      </p>
+      <div v-for="list in lists" :key="list.prefix" class="pptx-page__list">
+        <h3 class="pptx-page__list-title">{{ list.title }} <span class="pptx-page__count">({{ list.count }} Einträge)</span></h3>
+        <table class="pptx-page__table">
+          <tbody>
+            <tr v-for="field in list.fields" :key="field.field">
+              <td>
+                <button type="button" class="pptx-page__key" title="Kopieren" @click="copy(`${list.prefix}.${field.field}`)">
+                  {{ placeholder(`${list.prefix}.${field.field}`) }}
+                  <i class="bi" :class="copied === `${list.prefix}.${field.field}` ? 'bi-check2' : 'bi-copy'"/>
+                </button>
+              </td>
+              <td>{{ field.label }}</td>
+              <td :class="{'pptx-page__empty': !field.example}">{{ field.example ? `z. B. ${field.example}` : 'leer' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -212,6 +242,17 @@ function download(base64: string, filename: string) {
 .pptx-page__key .bi {
   margin-left: 0.25rem;
   opacity: 0.6;
+}
+.pptx-page__list {
+  margin-top: 0.75rem;
+}
+.pptx-page__list-title {
+  font-weight: 500;
+  margin-bottom: 0.25rem;
+}
+.pptx-page__count {
+  color: var(--color-text-muted);
+  font-weight: 400;
 }
 .pptx-page__empty {
   color: var(--color-text-muted);

@@ -30,7 +30,17 @@ class PowerPointController extends Controller
 
         $event = Event::findOrFail($eventId);
 
-        return response()->json(['groups' => $this->data->groups($event)]);
+        $lists = array_map(fn (array $list) => [
+            'title' => $list['title'],
+            'prefix' => $list['prefix'],
+            'count' => count($list['items']),
+            'fields' => array_map(fn (array $field) => [
+                ...$field,
+                'example' => (string) ($list['items'][0][$field['field']] ?? ''),
+            ], $list['fields']),
+        ], $this->data->lists($event));
+
+        return response()->json(['groups' => $this->data->groups($event), 'lists' => $lists]);
     }
 
     public function fill(Request $request, int $eventId): JsonResponse
@@ -53,7 +63,12 @@ class PowerPointController extends Controller
         $target = tempnam(sys_get_temp_dir(), 'pptx');
 
         try {
-            $report = $this->filler->fill($file->getRealPath(), $target, $this->data->values($event));
+            $report = $this->filler->fill(
+                $file->getRealPath(),
+                $target,
+                $this->data->values($event),
+                $this->data->listValues($event),
+            );
             $content = (string) file_get_contents($target);
         } catch (RuntimeException $e) {
             return response()->json(['error' => $e->getMessage()], 422);

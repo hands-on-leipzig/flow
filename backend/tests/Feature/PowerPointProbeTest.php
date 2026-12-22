@@ -87,6 +87,48 @@ class PowerPointProbeTest extends TestCase
         ])->assertStatus(422);
     }
 
+    public function test_lists_are_offered_with_counts_and_examples(): void
+    {
+        $this->actingAsAdmin();
+
+        $lists = collect($this->getJson('/api/events/1/powerpoint/placeholders')->assertOk()->json('lists'))->keyBy('prefix');
+
+        $this->assertSame(3, $lists['Team']['count']);
+        $this->assertSame(2, $lists['Challenge.Team']['count']);
+        $this->assertSame('Jury 1', $lists['Raum']['fields'][0]['example']);
+        $this->assertSame('Anna Adler', $lists['Helfer']['fields'][0]['example']);
+        $this->assertSame('Moderation', collect($lists['Helfer']['fields'])->firstWhere('field', 'Aufgabe')['example']);
+        $this->assertSame(2, $lists['Challenge.Termin']['count']);
+        $this->assertSame(1, $lists['Explore.Termin']['count']);
+    }
+
+    public function test_fill_repeats_a_paragraph_per_list_entry(): void
+    {
+        $this->actingAsAdmin();
+
+        $response = $this->post('/api/events/1/powerpoint/fill', [
+            'template' => $this->upload('{{Challenge.Team.Name}} aus {{Veranstaltung}}'),
+        ])->assertOk();
+
+        $slide = $this->slideOf($response->json('file'));
+        $this->assertStringContainsString('<a:t>C1 aus Regio Leipzig</a:t>', $slide);
+        $this->assertStringContainsString('<a:t>C2 aus Regio Leipzig</a:t>', $slide);
+        $this->assertSame([], $response->json('unknown'));
+    }
+
+    private function slideOf(string $base64): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'pptx-out');
+        file_put_contents($path, base64_decode($base64));
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $slide = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        $zip->close();
+        unlink($path);
+
+        return $slide;
+    }
+
     private function actingAsAdmin(bool $admin = true): void
     {
         $user = Mockery::mock(User::class)->makePartial();
@@ -139,6 +181,7 @@ class PowerPointProbeTest extends TestCase
             $t->string('name');
             $t->string('display_name')->nullable();
             $t->integer('sequence')->default(0);
+            $t->string('color_hex')->nullable();
         });
         Schema::create('event_program', function (Blueprint $t) {
             $t->id();
@@ -150,10 +193,14 @@ class PowerPointProbeTest extends TestCase
             $t->unsignedBigInteger('event');
             $t->unsignedBigInteger('first_program');
             $t->string('name');
+            $t->integer('team_number_hot')->nullable();
+            $t->string('organization')->nullable();
+            $t->string('location')->nullable();
         });
         Schema::create('plan', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('event');
+            $t->dateTime('last_change')->nullable();
         });
         Schema::create('activity_group', function (Blueprint $t) {
             $t->id();
@@ -162,12 +209,77 @@ class PowerPointProbeTest extends TestCase
         Schema::create('m_activity_type_detail', function (Blueprint $t) {
             $t->id();
             $t->string('code');
+            $t->string('name')->default('');
+            $t->unsignedBigInteger('first_program')->nullable();
         });
         Schema::create('activity', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('activity_group');
             $t->unsignedBigInteger('activity_type_detail');
             $t->dateTime('start');
+            $t->boolean('public_time')->default(false);
+            $t->integer('explore_group')->nullable();
+            $t->unsignedBigInteger('extra_block')->nullable();
+        });
+        Schema::create('extra_block', function (Blueprint $t) {
+            $t->id();
+            $t->string('type')->nullable();
+            $t->string('name')->nullable();
+            $t->unsignedBigInteger('first_program')->nullable();
+        });
+        Schema::create('room', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->string('name');
+            $t->string('navigation_instruction')->nullable();
+            $t->integer('sequence')->default(0);
+            $t->boolean('is_accessible')->default(false);
+        });
+        Schema::create('volunteer_person', function (Blueprint $t) {
+            $t->id();
+            $t->string('first_name')->nullable();
+            $t->string('last_name')->nullable();
+            $t->string('organization')->nullable();
+        });
+        Schema::create('event_volunteer_roster', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->unsignedBigInteger('volunteer_person');
+        });
+        Schema::create('m_role', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->unsignedBigInteger('first_program')->nullable();
+            $t->integer('sequence')->default(0);
+        });
+        Schema::create('event_staffing_role', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->string('label')->nullable();
+            $t->string('group_label')->nullable();
+            $t->integer('sequence')->default(0);
+            $t->unsignedBigInteger('m_role')->nullable();
+        });
+        Schema::create('event_staffing_group', function (Blueprint $t) {
+            $t->id();
+            $t->integer('group_index')->nullable();
+        });
+        Schema::create('event_staffing_assignment', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('volunteer_person');
+            $t->unsignedBigInteger('event_staffing_role');
+            $t->unsignedBigInteger('event_staffing_group')->nullable();
+        });
+        Schema::create('m_parameter', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('value')->nullable();
+        });
+        Schema::create('plan_param_value', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('plan');
+            $t->unsignedBigInteger('parameter');
+            $t->string('set_value')->nullable();
         });
     }
 
@@ -190,8 +302,21 @@ class PowerPointProbeTest extends TestCase
         DB::table('activity_group')->insert(['id' => 1, 'plan' => 1]);
         DB::table('m_activity_type_detail')->insert([['id' => 1, 'code' => 'g_opening'], ['id' => 2, 'code' => 'c_awards']]);
         DB::table('activity')->insert([
-            ['activity_group' => 1, 'activity_type_detail' => 1, 'start' => '2027-03-14 09:00:00'],
-            ['activity_group' => 1, 'activity_type_detail' => 2, 'start' => '2027-03-14 16:30:00'],
+            ['activity_group' => 1, 'activity_type_detail' => 1, 'start' => '2027-03-14 09:00:00', 'public_time' => true],
+            ['activity_group' => 1, 'activity_type_detail' => 2, 'start' => '2027-03-14 16:30:00', 'public_time' => true],
         ]);
+        DB::table('m_activity_type_detail')->where('id', 1)->update(['name' => 'Gemeinsame Eröffnung']);
+        DB::table('m_activity_type_detail')->where('id', 2)->update(['name' => 'Preisverleihung Challenge', 'first_program' => 3]);
+        DB::table('room')->insert([
+            ['event' => 1, 'name' => 'Aula', 'sequence' => 2, 'is_accessible' => true],
+            ['event' => 1, 'name' => 'Jury 1', 'sequence' => 1, 'is_accessible' => false],
+        ]);
+        DB::table('volunteer_person')->insert([
+            ['id' => 1, 'first_name' => 'Zoe', 'last_name' => 'Zander', 'organization' => 'HTWK'],
+            ['id' => 2, 'first_name' => 'Anna', 'last_name' => 'Adler', 'organization' => null],
+        ]);
+        DB::table('event_volunteer_roster')->insert([['event' => 1, 'volunteer_person' => 1], ['event' => 1, 'volunteer_person' => 2]]);
+        DB::table('event_staffing_role')->insert(['id' => 1, 'event' => 1, 'label' => 'Moderation']);
+        DB::table('event_staffing_assignment')->insert(['volunteer_person' => 2, 'event_staffing_role' => 1]);
     }
 }
