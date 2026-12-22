@@ -2,6 +2,7 @@
 
 namespace App\Core;
 
+use App\Enums\FirstProgram;
 use App\Support\Finale;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
@@ -32,6 +33,9 @@ class GameRoundCoordinator
 
     /** @var array{challenge: TimeCursor, future: TimeCursor} */
     private array $jEarliest;
+
+    /** @var array<int, DateTime> Finale: first_program => when its teams are free for the Nachmittag */
+    private array $finaleTeamsReady = [];
 
     public function __construct(
         private readonly ChallengeGenerator $challenge,
@@ -91,6 +95,14 @@ class GameRoundCoordinator
             $this->future->insertDeliberations();
         }
 
+        if ($finale) {
+            // Finale: the Nachmittag follows the last game round; each block waits only for its own program.
+            $this->finaleTeamsReady = [
+                FirstProgram::CHALLENGE->value => clone $this->challenge->cTime()->current(),
+                FirstProgram::FUTURE_8->value => clone $this->future->cTime()->current(),
+            ];
+        }
+
         // Ceremony clock for awards / afternoon: later of both programs.
         $later = $this->challenge->cTime()->current();
         if ($this->future->cTime()->current() > $later) {
@@ -98,8 +110,17 @@ class GameRoundCoordinator
         }
         $this->challenge->cTime()->set($later);
         $this->future->cTime()->set($later);
+        if ($finale) {
+            return;
+        }
         $this->challenge->rTime()->advanceToLater($later);
         $this->future->rTime()->advanceToLater($later);
+    }
+
+    /** @return array<int, DateTime>  Finale: first_program => when its teams are free for the Nachmittag; empty otherwise */
+    public function finaleTeamsReady(): array
+    {
+        return $this->finaleTeamsReady;
     }
 
     private function runPolicyAGameRound(int $gameRound, bool $futureFirst, ?callable $afterRG1Callback): void

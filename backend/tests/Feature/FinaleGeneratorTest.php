@@ -99,6 +99,13 @@ class FinaleGeneratorTest extends TestCase
         $this->assertSame($flip, $rounds['r1']['start'] - $rounds['f81']['end'], 'C1 right after F1');
         $this->assertSame($flip, $rounds['f82']['start'] - $rounds['r1']['end'], 'F2 right after C1');
         $this->assertSame([], $day2->whereIn('group', ['c_lunch_break'])->values()->all(), 'No lunch in the finale');
+        // Nachmittag goes on from RG 3, not from the end of judging; a block only waits for its own teams.
+        $first = $day2->whereIn('group', ['c_presentations', 'r_final_8', 'f8_round_4'])->sortBy('start')->first();
+        $this->assertSame('c_presentations', $first['group'], 'Default Nachmittag order starts with the Challenge research');
+        $change = max(5, (int) DB::table('m_parameter')->where('name', 'c_ready_presentations')->value('value'));
+        $teamsBack = $day2->where('code', 'j_with_team')->max('end');
+        $this->assertSame(max($rounds['r3']['end'] + $change, $teamsBack), $first['start'], 'Nachmittag right after RG 3 or the last judging');
+        $this->assertSame($day2->where('group', 'r_final_8')->max('end') + 5, $rounds['f84']['start'], 'Future round 4 right after the quarter-final');
 
         foreach ([self::C => ['r', 'j_with_team', 'c_duration_transfer'], self::F8 => ['f8', 'f8_j_with_team', 'f8_duration_transfer']] as $program => [$prefix, $jury, $transfer]) {
             $minutes = (int) DB::table('m_parameter')->where('name', $transfer)->value('value');
