@@ -33,15 +33,21 @@ class PowerPointController extends Controller
     {
         $event = Event::findOrFail($eventId);
 
-        $lists = array_map(fn (array $list) => [
+        $describe = fn (bool $columns) => fn (array $list) => [
             'title' => $list['title'],
             'prefix' => $list['prefix'],
             'count' => count($list['items']),
-            'fields' => array_map(fn (array $field) => [
-                ...$field,
-                'example' => (string) ($list['items'][0][$field['field']] ?? ''),
-            ], $list['fields']),
-        ], $this->data->lists($event));
+            'columns' => $columns,
+            'fields' => array_map(function (array $field) use ($list) {
+                $example = $list['items'][0][$field['field']] ?? '';
+
+                return [...$field, 'example' => is_array($example) ? (string) ($example[0] ?? '') : (string) $example];
+            }, $list['fields']),
+        ];
+        $lists = [
+            ...array_map($describe(false), $this->data->lists($event)),
+            ...array_map($describe(true), $this->data->groupLists($event)),
+        ];
 
         $images = array_map(fn (array $image) => [
             'key' => $image['key'],
@@ -166,6 +172,8 @@ class PowerPointController extends Controller
                 $this->data->listValues($event),
                 $this->data->imageValues($event),
                 $this->data->conditionValues($event),
+                $this->data->groupListValues($event),
+                $this->data->absentPrograms($event),
             );
             $content = (string) file_get_contents($target);
         } catch (RuntimeException $e) {

@@ -41,6 +41,12 @@ final class PptxTemplateFiller
 
     private const NS_CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 
+    private const NS_DGM = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+
+    private const REL_DIAGRAM_DATA = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
+
+    private const REL_DIAGRAM_DRAWING = 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
+
     /** getimagesize type => [extension, content type] */
     private const IMAGE_TYPES = [
         IMAGETYPE_PNG => ['png', 'image/png'],
@@ -59,8 +65,19 @@ final class PptxTemplateFiller
     /** @var array<string, string> normalized key => text */
     private array $values = [];
 
-    /** @var array<string, list<array<string, string>>> normalized prefix => items (normalized field => text) */
+    /**
+     * Normalized prefix => items (normalized field => text). Items of group lists also hold
+     * a list of texts for their members.
+     *
+     * @var array<string, list<array<string, string|list<string>>>>
+     */
     private array $lists = [];
+
+    /** @var array<string, true> prefixes of group lists, which repeat a table column */
+    private array $columnLists = [];
+
+    /** @var list<string> normalized prefixes whose unknown placeholders stay silently empty */
+    private array $absent = [];
 
     /** @var array<string, bool> normalized condition => holds */
     private array $conditions = [];
@@ -93,6 +110,10 @@ final class PptxTemplateFiller
      * @param  array<string, list<array<string, string>>>  $lists  list prefix (e.g. "Challenge.Team") => items (field => text)
      * @param  array<string, list<string>>  $images  image key => image file contents (PNG, JPEG or GIF)
      * @param  array<string, bool>  $conditions  condition => holds, for {{?Condition}}
+     * @param  array<string, list<array<string, string|list<string>>>>  $groups  group list prefix (e.g. "Challenge.Jury")
+     *                                                                           => groups (field => text, or texts per member)
+     * @param  list<string>  $absent  prefixes (e.g. "Explore") of programs the event lacks: their
+     *                                placeholders become empty, their slides and pictures go, unreported
      * @return array{replaced: list<string>, unknown: list<string>}
      */
     public function fill(
@@ -102,6 +123,8 @@ final class PptxTemplateFiller
         array $lists = [],
         array $images = [],
         array $conditions = [],
+        array $groups = [],
+        array $absent = [],
     ): array {
         if (! copy($templatePath, $targetPath)) {
             throw new RuntimeException('Vorlage konnte nicht kopiert werden.');
@@ -117,15 +140,24 @@ final class PptxTemplateFiller
             $this->values[self::normalize((string) $key)] = (string) $value;
         }
         $this->lists = [];
-        foreach ($lists as $prefix => $items) {
-            $this->lists[self::normalize((string) $prefix)] = array_map(function (array $item) {
-                $normalized = [];
-                foreach ($item as $field => $value) {
-                    $normalized[self::normalize((string) $field)] = (string) $value;
-                }
+        $this->columnLists = [];
+        $normalizeItems = fn (array $items) => array_map(function (array $item) {
+            $normalized = [];
+            foreach ($item as $field => $value) {
+                $normalized[self::normalize((string) $field)] = is_array($value)
+                    ? array_map('strval', array_values($value))
+                    : (string) $value;
+            }
 
-                return $normalized;
-            }, array_values($items));
+            return $normalized;
+        }, array_values($items));
+        foreach ($lists as $prefix => $items) {
+            $this->lists[self::normalize((string) $prefix)] = $normalizeItems($items);
+        }
+        foreach ($groups as $prefix => $items) {
+            $key = self::normalize((string) $prefix);
+            $this->lists[$key] = $normalizeItems($items);
+            $this->columnLists[$key] = true;
         }
         $this->images = [];
         foreach ($images as $key => $files) {
@@ -135,6 +167,7 @@ final class PptxTemplateFiller
         foreach ($conditions as $key => $holds) {
             $this->conditions[self::normalize((string) $key)] = (bool) $holds;
         }
+        $this->absent = array_map(fn ($prefix) => self::normalize((string) $prefix), array_values($absent));
         $this->media = [];
         $this->extensions = [];
         $this->zip = $zip;
@@ -143,6 +176,7 @@ final class PptxTemplateFiller
         $this->slideContexts = [];
 
         $this->restructureSlides($zip);
+        $this->fillDiagrams($zip);
 
         $parts = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -204,7 +238,7 @@ final class PptxTemplateFiller
     {
         $context = $this->slideContext;
         if ($context !== null && str_starts_with($key, $context['prefix'].'.')) {
-            return $context['item'][substr($key, strlen($context['prefix']) + 1)] ?? null;
+            return self::text($context['item'][substr($key, strlen($context['prefix']) + 1)] ?? null);
         }
 
         return $this->values[$key] ?? null;
@@ -237,6 +271,9 @@ final class PptxTemplateFiller
                 if ($marker[0] === '?') {
                     $negate = str_starts_with($name, '!');
                     $holds = $this->condition(self::normalize(ltrim($name, '!')));
+                    if ($holds === null && $this->isAbsent(self::normalize(ltrim($name, '!')))) {
+                        $holds = false;
+                    }
                     if ($holds === null) {
                         $this->unknown[] = $marker;
 
@@ -246,6 +283,11 @@ final class PptxTemplateFiller
                     $keep = $keep && ($negate ? ! $holds : $holds);
                 } elseif ($repeat === null) {
                     $prefix = self::normalize($name);
+                    if (! array_key_exists($prefix, $this->lists) && $this->isAbsent($prefix)) {
+                        $keep = false;
+
+                        continue;
+                    }
                     if (! array_key_exists($prefix, $this->lists)) {
                         $this->unknown[] = $marker;
 
@@ -282,6 +324,365 @@ final class PptxTemplateFiller
         if ($changed) {
             $slides->save();
         }
+    }
+
+    /**
+     * SmartArt: the entry whose text holds a list placeholder is repeated per item, with its
+     * sub-points. PowerPoint lays the SmartArt out again on opening, because the stored
+     * drawing and the presentation points are dropped; so the boxes scale with the count.
+     * Other placeholders in SmartArt text are filled as usual.
+     */
+    private function fillDiagrams(ZipArchive $zip): void
+    {
+        $parts = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            if (preg_match('#^ppt/diagrams/data\d+\.xml$#', $name)) {
+                $parts[] = $name;
+            }
+        }
+
+        foreach ($parts as $part) {
+            $xml = $zip->getFromName($part);
+            if ($xml === false || ! str_contains($xml, '{')) {
+                continue;
+            }
+            $doc = new DOMDocument;
+            if (! $doc->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE)) {
+                continue;
+            }
+            $xpath = new DOMXPath($doc);
+            $xpath->registerNamespace('a', self::NS_A);
+            $xpath->registerNamespace('dgm', self::NS_DGM);
+
+            $map = $this->repeatDiagramEntry($xpath);
+            $repeated = $map !== null;
+            if ($repeated) {
+                $this->repeatDiagramAnimations($zip, $part, $map);
+            }
+
+            $general = fn (string $key): ?string => $this->general($key);
+            $filled = false;
+            foreach ($xpath->query('//dgm:pt/dgm:t/a:p') as $paragraph) {
+                $filled = $this->fillParagraph($xpath, $paragraph, $general) || $filled;
+            }
+
+            if ($repeated || $filled) {
+                $this->dropDiagramDrawing($zip, $xpath, $part);
+                $zip->addFromString($part, (string) $doc->saveXML());
+            }
+        }
+    }
+
+    /**
+     * Repeat the SmartArt entry holding a list placeholder: its points, the transitions
+     * between them and their presentation points, with fresh ids, filled per item.
+     *
+     * @return array<string, list<string>>|null old point id => the new ids, one per item
+     */
+    private function repeatDiagramEntry(DOMXPath $xpath): ?array
+    {
+        $root = $xpath->query('//dgm:ptLst/dgm:pt[@type="doc"]')->item(0);
+        if (! $root instanceof DOMElement || $this->lists === []) {
+            return null;
+        }
+
+        $points = [];
+        foreach ($xpath->query('//dgm:ptLst/dgm:pt') as $point) {
+            $points[$point->getAttribute('modelId')] = $point;
+        }
+        $parentOf = [];
+        $childCxns = [];
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[not(@type) or @type="parOf"]') as $cxn) {
+            $parentOf[$cxn->getAttribute('destId')] = $cxn->getAttribute('srcId');
+            $childCxns[$cxn->getAttribute('srcId')][] = $cxn;
+        }
+
+        $rootId = $root->getAttribute('modelId');
+        $entryId = null;
+        $prefix = null;
+        foreach ($points as $id => $point) {
+            $type = $point->getAttribute('type');
+            if (($type !== '' && $type !== 'node') || $id === $rootId) {
+                continue;
+            }
+            $found = $this->listPrefixIn($xpath, $point);
+            if ($found === null) {
+                continue;
+            }
+            $top = $id;
+            while (isset($parentOf[$top]) && $parentOf[$top] !== $rootId) {
+                $top = $parentOf[$top];
+            }
+            if (($parentOf[$top] ?? null) === $rootId) {
+                $entryId = $top;
+                $prefix = $found;
+                break;
+            }
+        }
+        if ($entryId === null) {
+            return null;
+        }
+
+        // Data points of the entry: the entry, its descendants and their transitions.
+        $subtree = [$entryId];
+        $groupCxns = [];
+        foreach ($childCxns[$rootId] ?? [] as $cxn) {
+            if ($cxn->getAttribute('destId') === $entryId) {
+                $groupCxns[] = $cxn;
+            }
+        }
+        for ($i = 0; $i < count($subtree); $i++) {
+            foreach ($childCxns[$subtree[$i]] ?? [] as $cxn) {
+                $groupCxns[] = $cxn;
+                $subtree[] = $cxn->getAttribute('destId');
+            }
+        }
+        $dataIds = $subtree;
+        foreach ($groupCxns as $cxn) {
+            foreach (['parTransId', 'sibTransId'] as $attr) {
+                if (isset($points[$cxn->getAttribute($attr)])) {
+                    $dataIds[] = $cxn->getAttribute($attr);
+                }
+            }
+        }
+
+        // Their presentation points, which the layout draws and animations point at.
+        $presIds = [];
+        foreach ($points as $id => $point) {
+            if ($point->getAttribute('type') !== 'pres') {
+                continue;
+            }
+            $prSet = $xpath->query('./dgm:prSet', $point)->item(0);
+            if ($prSet instanceof DOMElement && in_array($prSet->getAttribute('presAssocID'), $dataIds, true)) {
+                $presIds[] = $id;
+            }
+        }
+        $ownIds = array_flip(array_merge($dataIds, $presIds));
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[@type="presOf" or @type="presParOf"]') as $cxn) {
+            if (isset($ownIds[$cxn->getAttribute('destId')]) || ($cxn->getAttribute('type') === 'presOf' && isset($ownIds[$cxn->getAttribute('srcId')]))) {
+                $groupCxns[] = $cxn;
+            }
+        }
+        $groupPoints = array_values(array_filter(array_map(fn ($id) => $points[$id] ?? null, array_keys($ownIds))));
+
+        $items = $this->lists[$prefix] ?: [[]];
+        $isEmpty = $this->lists[$prefix] === [];
+        $count = count($items);
+        $anchorPoint = $points[$entryId];
+        $anchorCxn = $groupCxns[0];
+        $map = [];
+        foreach ($items as $index => $item) {
+            $ids = [];
+            foreach (array_keys($ownIds) as $old) {
+                $ids[$old] = self::guid();
+                $map[$old][] = $ids[$old];
+            }
+            $newPoints = [];
+            foreach ($groupPoints as $point) {
+                $copy = $point->cloneNode(true);
+                $copy->setAttribute('modelId', $ids[$point->getAttribute('modelId')]);
+                if ($copy->hasAttribute('cxnId')) {
+                    $copy->setAttribute('cxnId', '');
+                }
+                $prSet = $xpath->query('./dgm:prSet', $copy)->item(0);
+                if ($prSet instanceof DOMElement && $copy->getAttribute('type') === 'pres') {
+                    $assoc = $prSet->getAttribute('presAssocID');
+                    if (isset($ids[$assoc])) {
+                        $prSet->setAttribute('presAssocID', $ids[$assoc]);
+                    }
+                    if ((int) $prSet->getAttribute('presStyleCnt') > 0) {
+                        $prSet->setAttribute('presStyleIdx', (string) $index);
+                        $prSet->setAttribute('presStyleCnt', (string) $count);
+                    }
+                }
+                $anchorPoint->parentNode->insertBefore($copy, $anchorPoint);
+                $type = $copy->getAttribute('type');
+                if ($type === '' || $type === 'node') {
+                    $this->fillWithItem($xpath, iterator_to_array($xpath->query('./dgm:t/a:p', $copy)), $prefix, $item, $isEmpty, false);
+                }
+                $newPoints[$copy->getAttribute('modelId')] = $copy;
+            }
+            foreach ($groupCxns as $cxn) {
+                $copy = $cxn->cloneNode(true);
+                $cxnId = self::guid();
+                $copy->setAttribute('modelId', $cxnId);
+                foreach (['srcId', 'destId', 'parTransId', 'sibTransId'] as $attr) {
+                    $value = $copy->getAttribute($attr);
+                    if (! isset($ids[$value])) {
+                        continue;
+                    }
+                    $copy->setAttribute($attr, $ids[$value]);
+                    if ($attr === 'parTransId' || $attr === 'sibTransId') {
+                        $newPoints[$ids[$value]]->setAttribute('cxnId', $cxnId);
+                    }
+                }
+                $anchorCxn->parentNode->insertBefore($copy, $anchorCxn);
+            }
+        }
+
+        foreach ($groupPoints as $point) {
+            $point->parentNode->removeChild($point);
+        }
+        foreach ($groupCxns as $cxn) {
+            $cxn->parentNode->removeChild($cxn);
+        }
+
+        // Children in their new order, below the root and below outer presentation points.
+        $orders = [];
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[not(@type) or @type="parOf" or @type="presParOf"]') as $cxn) {
+            $key = $cxn->getAttribute('type').'|'.$cxn->getAttribute('srcId');
+            $cxn->setAttribute('srcOrd', (string) ($orders[$key] = ($orders[$key] ?? -1) + 1));
+        }
+
+        return $map;
+    }
+
+    /**
+     * Repeat animation steps aimed at a repeated SmartArt point, one per copy, so an
+     * "one by one" build shows each team on its own click.
+     *
+     * @param  array<string, list<string>>  $map  old point id => new ids
+     */
+    private function repeatDiagramAnimations(ZipArchive $zip, string $dataPart, array $map): void
+    {
+        foreach ($this->slidesUsing($zip, $dataPart) as $slidePart) {
+            $xml = (string) $zip->getFromName($slidePart);
+            if (! str_contains($xml, '<p:timing')) {
+                continue;
+            }
+            $doc = new DOMDocument;
+            if (! $doc->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE)) {
+                continue;
+            }
+            $xpath = new DOMXPath($doc);
+            $xpath->registerNamespace('a', self::NS_A);
+            $xpath->registerNamespace('p', self::NS_P);
+
+            $nextId = 0;
+            foreach ($xpath->query('//p:timing//p:cTn[@id]') as $ctn) {
+                $nextId = max($nextId, (int) $ctn->getAttribute('id'));
+            }
+
+            $changed = false;
+            foreach (iterator_to_array($xpath->query('//p:timing//a:dgm[@id]')) as $target) {
+                $old = $target->getAttribute('id');
+                if (! isset($map[$old]) || ! $target->parentNode) {
+                    continue;
+                }
+                // The click step, or the effect itself if the click holds other targets too.
+                $effect = $xpath->query('ancestor::p:par[p:cTn[@presetClass]][1]', $target)->item(0);
+                $click = $xpath->query('ancestor::p:par[parent::p:childTnLst/parent::p:cTn[@nodeType="mainSeq"]][1]', $target)->item(0);
+                $step = $click instanceof DOMElement && $xpath->query('.//a:dgm[@id!="'.$old.'"]', $click)->length === 0 ? $click : $effect;
+                if (! $step instanceof DOMElement) {
+                    continue;
+                }
+                foreach ($map[$old] as $new) {
+                    $copy = $step->cloneNode(true);
+                    foreach ($xpath->query('.//a:dgm[@id="'.$old.'"]', $copy) as $dgm) {
+                        $dgm->setAttribute('id', $new);
+                    }
+                    foreach ($xpath->query('descendant-or-self::p:cTn[@id]', $copy) as $ctn) {
+                        $ctn->setAttribute('id', (string) ++$nextId);
+                    }
+                    $step->parentNode->insertBefore($copy, $step);
+                }
+                $step->parentNode->removeChild($step);
+                $changed = true;
+            }
+
+            if ($changed) {
+                $zip->addFromString($slidePart, (string) $doc->saveXML());
+            }
+        }
+    }
+
+    /** @return list<string> slide parts whose SmartArt uses the data part */
+    private function slidesUsing(ZipArchive $zip, string $dataPart): array
+    {
+        $slides = [];
+        $target = '../diagrams/'.basename($dataPart);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $relsName = (string) $zip->getNameIndex($i);
+            if (preg_match('#^ppt/slides/_rels/([^/]+)\.rels$#', $relsName, $m)
+                && str_contains((string) $zip->getFromName($relsName), 'Target="'.$target.'"')) {
+                $slides[] = 'ppt/slides/'.$m[1];
+            }
+        }
+
+        return $slides;
+    }
+
+    /** Drop the stored SmartArt drawing, so PowerPoint draws the changed data anew. */
+    private function dropDiagramDrawing(ZipArchive $zip, DOMXPath $xpath, string $dataPart): void
+    {
+        $ext = null;
+        foreach ($xpath->query('//dgm:extLst/a:ext[@uri="http://schemas.microsoft.com/office/drawing/2008/diagram"]') as $candidate) {
+            $ext = $candidate;
+        }
+        $relId = $ext instanceof DOMElement ? $ext->firstElementChild?->getAttribute('relId') : null;
+        if ($ext instanceof DOMElement) {
+            $list = $ext->parentNode;
+            $list->removeChild($ext);
+            if ($list instanceof DOMElement && $list->childElementCount === 0) {
+                $list->parentNode->removeChild($list);
+            }
+        }
+        if (! $relId) {
+            return;
+        }
+
+        $target = '../diagrams/'.basename($dataPart);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $relsName = (string) $zip->getNameIndex($i);
+            if (! preg_match('#^ppt/slides/_rels/[^/]+\.rels$#', $relsName)) {
+                continue;
+            }
+            $rels = new DOMDocument;
+            if (! $rels->loadXML((string) $zip->getFromName($relsName))) {
+                continue;
+            }
+            $usesData = false;
+            $drawing = null;
+            foreach ($rels->getElementsByTagNameNS(self::NS_REL, 'Relationship') as $rel) {
+                if ($rel->getAttribute('Type') === self::REL_DIAGRAM_DATA && $rel->getAttribute('Target') === $target) {
+                    $usesData = true;
+                }
+                if ($rel->getAttribute('Type') === self::REL_DIAGRAM_DRAWING && $rel->getAttribute('Id') === $relId) {
+                    $drawing = $rel;
+                }
+            }
+            if (! $usesData || $drawing === null) {
+                continue;
+            }
+
+            $drawingPart = 'ppt/diagrams/'.basename($drawing->getAttribute('Target'));
+            $drawing->parentNode->removeChild($drawing);
+            $zip->addFromString($relsName, (string) $rels->saveXML());
+
+            $stillUsed = false;
+            for ($j = 0; $j < $zip->numFiles; $j++) {
+                $other = (string) $zip->getNameIndex($j);
+                if ($other !== $relsName && str_ends_with($other, '.rels')
+                    && str_contains((string) $zip->getFromName($other), '/'.basename($drawingPart).'"')) {
+                    $stillUsed = true;
+                }
+            }
+            if (! $stillUsed) {
+                $zip->deleteName($drawingPart);
+                $zip->deleteName('ppt/diagrams/_rels/'.basename($drawingPart).'.rels');
+                $types = (string) $zip->getFromName('[Content_Types].xml');
+                $types = (string) preg_replace('#<Override PartName="/'.preg_quote($drawingPart, '#').'"[^>]*/>#', '', $types);
+                $zip->addFromString('[Content_Types].xml', $types);
+            }
+        }
+    }
+
+    private static function guid(): string
+    {
+        $hex = strtoupper(bin2hex(random_bytes(16)));
+
+        return '{'.substr($hex, 0, 8).'-'.substr($hex, 8, 4).'-'.substr($hex, 12, 4).'-'.substr($hex, 16, 4).'-'.substr($hex, 20).'}';
     }
 
     /**
@@ -365,6 +766,12 @@ final class PptxTemplateFiller
 
             $key = trim($match[1]);
             $normalized = self::normalize($key);
+            if (! array_key_exists($normalized, $this->images) && $this->isAbsent($normalized)) {
+                $pic->parentNode->removeChild($pic);
+                $changed = true;
+
+                continue;
+            }
             if (! array_key_exists($normalized, $this->images)) {
                 $this->unknown[] = $key;
 
@@ -617,12 +1024,24 @@ final class PptxTemplateFiller
 
         $changed = false;
 
-        // Lists first: table rows, then paragraphs outside tables.
+        // Lists first: group columns, table rows, then paragraphs outside tables.
+        foreach (iterator_to_array($xpath->query('//a:tbl')) as $table) {
+            while ($this->expandColumn($xpath, $table)) {
+                $changed = true;
+            }
+        }
         foreach (iterator_to_array($xpath->query('//a:tr')) as $row) {
             $changed = $this->expand($xpath, $row) || $changed;
         }
         foreach (iterator_to_array($xpath->query('//a:p[not(ancestor::a:tbl)]')) as $paragraph) {
             $changed = $this->expand($xpath, $paragraph) || $changed;
+        }
+
+        // A slide repeated per group: a paragraph naming members repeats per member.
+        $context = $this->slideContext;
+        if ($context !== null && isset($this->columnLists[$context['prefix']])) {
+            $paragraphs = iterator_to_array($xpath->query('//a:p'));
+            $changed = $this->fillWithItem($xpath, $paragraphs, $context['prefix'], $context['item'], false, true) || $changed;
         }
 
         $general = fn (string $key): ?string => $this->general($key);
@@ -659,7 +1078,7 @@ final class PptxTemplateFiller
                         return '';
                     }
 
-                    return $item[$field] ?? null;
+                    return self::text($item[$field] ?? null);
                 }
 
                 return $this->general($key);
@@ -676,8 +1095,158 @@ final class PptxTemplateFiller
         return true;
     }
 
+    /**
+     * Repeat the table column that holds a group list placeholder once per group. The
+     * columns share the width of the pattern column, so the table keeps its width.
+     * Inside a cell, a paragraph naming members repeats once per member.
+     */
+    private function expandColumn(DOMXPath $xpath, DOMElement $table): bool
+    {
+        if ($this->columnLists === []) {
+            return false;
+        }
+
+        $rows = iterator_to_array($xpath->query('./a:tr', $table));
+        $found = null;
+        foreach ($rows as $row) {
+            foreach (iterator_to_array($xpath->query('./a:tc', $row)) as $index => $cell) {
+                $prefix = $this->listPrefixIn($xpath, $cell, $this->columnLists);
+                if ($prefix !== null) {
+                    $found = [$index, $prefix];
+                    break 2;
+                }
+            }
+        }
+        if ($found === null) {
+            return false;
+        }
+        [$index, $prefix] = $found;
+
+        $items = $this->lists[$prefix] ?: [[]];
+        $isEmpty = $this->lists[$prefix] === [];
+        $count = count($items);
+
+        $gridCol = $xpath->query('./a:tblGrid/a:gridCol', $table)->item($index);
+        if ($gridCol instanceof DOMElement) {
+            $width = intdiv((int) $gridCol->getAttribute('w'), $count);
+            for ($i = 0; $i < $count; $i++) {
+                $copy = $gridCol->cloneNode(true);
+                $copy->setAttribute('w', (string) $width);
+                $gridCol->parentNode->insertBefore($copy, $gridCol);
+            }
+            $gridCol->parentNode->removeChild($gridCol);
+        }
+
+        foreach ($rows as $row) {
+            $cell = $xpath->query('./a:tc', $row)->item($index);
+            if (! $cell instanceof DOMElement) {
+                continue;
+            }
+            foreach ($items as $item) {
+                $copy = $cell->cloneNode(true);
+                $cell->parentNode->insertBefore($copy, $cell);
+                $this->fillWithItem($xpath, iterator_to_array($xpath->query('.//a:p', $copy)), $prefix, $item, $isEmpty, false);
+            }
+            $cell->parentNode->removeChild($cell);
+        }
+
+        return true;
+    }
+
+    /**
+     * Fill paragraphs with one list item. A paragraph naming a field that holds several
+     * texts (the members of a group) is repeated once per text; with none it stays blank.
+     *
+     * @param  list<DOMElement>  $paragraphs
+     * @param  array<string, string|list<string>>  $item
+     */
+    private function fillWithItem(DOMXPath $xpath, array $paragraphs, string $prefix, array $item, bool $isEmpty, bool $onlyMultiple): bool
+    {
+        $changed = false;
+        foreach ($paragraphs as $paragraph) {
+            $multiple = null;
+            foreach ($this->keysIn($xpath, $paragraph) as $key) {
+                if (str_starts_with($key, $prefix.'.') && is_array($item[substr($key, strlen($prefix) + 1)] ?? null)) {
+                    $multiple = substr($key, strlen($prefix) + 1);
+                    break;
+                }
+            }
+            if ($multiple === null && $onlyMultiple) {
+                continue;
+            }
+
+            $resolver = fn (?string $override) => function (string $key) use ($prefix, $item, $isEmpty, $multiple, $override): ?string {
+                if (! str_starts_with($key, $prefix.'.')) {
+                    return $this->general($key);
+                }
+                $field = substr($key, strlen($prefix) + 1);
+                if ($isEmpty) {
+                    return '';
+                }
+                if ($field === $multiple) {
+                    return $override;
+                }
+
+                return self::text($item[$field] ?? null);
+            };
+
+            if ($multiple === null) {
+                $changed = $this->fillParagraph($xpath, $paragraph, $resolver(null)) || $changed;
+
+                continue;
+            }
+
+            foreach ($item[$multiple] ?: [''] as $text) {
+                $copy = $paragraph->cloneNode(true);
+                $paragraph->parentNode->insertBefore($copy, $paragraph);
+                $this->fillParagraph($xpath, $copy, $resolver($text));
+            }
+            $paragraph->parentNode->removeChild($paragraph);
+            $changed = true;
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Normalized placeholder keys in a paragraph.
+     *
+     * @return list<string>
+     */
+    private function keysIn(DOMXPath $xpath, DOMElement $paragraph): array
+    {
+        $joined = '';
+        foreach ($xpath->query('./a:r/a:t', $paragraph) as $t) {
+            $joined .= $t->textContent;
+        }
+        preg_match_all(self::PLACEHOLDER, $joined, $matches);
+
+        return array_map(fn (string $key) => self::normalize($key), $matches[1]);
+    }
+
+    /** Whether the key belongs to a program the event lacks. */
+    private function isAbsent(string $key): bool
+    {
+        foreach ($this->absent as $prefix) {
+            if ($key === $prefix || str_starts_with($key, $prefix.'.')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param  string|list<string>|null  $value */
+    private static function text(string|array|null $value): ?string
+    {
+        return is_array($value) ? implode(', ', $value) : $value;
+    }
+
     /** The longest list prefix used by the first list placeholder in the element, if any. */
-    private function listPrefixIn(DOMXPath $xpath, DOMElement $element): ?string
+    /**
+     * @param  array<string, true>|null  $only  restrict to these prefixes
+     */
+    private function listPrefixIn(DOMXPath $xpath, DOMElement $element, ?array $only = null): ?string
     {
         if ($this->lists === []) {
             return null;
@@ -696,7 +1265,7 @@ final class PptxTemplateFiller
                 $key = self::normalize($key);
                 $best = null;
                 foreach (array_keys($this->lists) as $prefix) {
-                    if ($prefix === ($this->slideContext['prefix'] ?? null)) {
+                    if ($prefix === ($this->slideContext['prefix'] ?? null) || ($only !== null && ! isset($only[$prefix]))) {
                         continue;
                     }
                     if (str_starts_with($key, $prefix.'.') && ($best === null || strlen($prefix) > strlen($best))) {
@@ -739,6 +1308,9 @@ final class PptxTemplateFiller
         foreach (array_reverse($matches) as $match) {
             $key = trim($match[1][0]);
             $value = preg_match(self::MARKER, $key) ? '' : $resolve(self::normalize($key));
+            if ($value === null && $this->isAbsent(self::normalize($key))) {
+                $value = '';
+            }
             if ($value === null) {
                 $this->unknown[] = $key;
 

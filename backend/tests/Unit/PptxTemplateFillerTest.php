@@ -196,6 +196,125 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     #[Test]
+    public function it_repeats_a_table_column_per_group_with_one_paragraph_per_member(): void
+    {
+        $table = '<a:tbl><a:tblGrid><a:gridCol w="1000"/><a:gridCol w="6000"/></a:tblGrid>'
+            .'<a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Gruppe</a:t></a:r></a:p></a:txBody></a:tc>'
+            .'<a:tc><a:txBody><a:p><a:r><a:t>{{Challenge.Jury.Gruppe}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr>'
+            .'<a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Wer</a:t></a:r></a:p></a:txBody></a:tc>'
+            .'<a:tc><a:txBody><a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:t>{{Challenge.Jury.Name}}</a:t></a:r></a:p>'
+            .'<a:p><a:r><a:t>{{Veranstaltung}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>';
+        $template = $this->pptx([], $table);
+
+        [$xml, $report] = $this->fill($template, ['Veranstaltung' => 'Chur'], [], [], [
+            'Challenge.Jury' => [
+                ['Gruppe' => 'Jury-Gruppe 1', 'Name' => ['Anna Meier', 'Ben Kurz']],
+                ['Gruppe' => 'Jury-Gruppe 2', 'Name' => ['Carla Roth']],
+                ['Gruppe' => 'Jury-Gruppe 3', 'Name' => []],
+            ],
+        ]);
+
+        $this->assertSame(1, substr_count($xml, '<a:gridCol w="1000"/>'));
+        $this->assertSame(3, substr_count($xml, '<a:gridCol w="2000"/>'));
+        $this->assertSame(
+            'GruppeJury-Gruppe 1Jury-Gruppe 2Jury-Gruppe 3'
+            .'WerAnna MeierBen KurzChurCarla RothChurChur',
+            $this->text($xml),
+        );
+        // Three members keep the bullet, the empty group keeps one blank bullet.
+        $this->assertSame(4, preg_match_all('#<a:buChar char="•"/>#', $xml));
+        $this->assertSame([], $report['unknown']);
+    }
+
+    #[Test]
+    public function it_joins_members_with_commas_outside_tables_and_keeps_one_blank_column_for_no_groups(): void
+    {
+        $table = '<a:tbl><a:tblGrid><a:gridCol w="3000"/></a:tblGrid>'
+            .'<a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>{{Explore.Gutachter.Gruppe}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>';
+        $template = $this->pptx(['<a:r><a:t>{{Challenge.Jury.Gruppe}}: {{Challenge.Jury.Name}}</a:t></a:r>'], $table);
+
+        [$xml] = $this->fill($template, [], [], [], [
+            'Challenge.Jury' => [
+                ['Gruppe' => 'Jury-Gruppe 1', 'Name' => ['Anna Meier', 'Ben Kurz']],
+                ['Gruppe' => 'Jury-Gruppe 2', 'Name' => ['Carla Roth']],
+            ],
+            'Explore.Gutachter' => [],
+        ]);
+
+        $this->assertSame('Jury-Gruppe 1: Anna Meier, Ben KurzJury-Gruppe 2: Carla Roth', $this->text($xml));
+        $this->assertSame(1, substr_count($xml, '<a:gridCol w="3000"/>'));
+    }
+
+    #[Test]
+    public function it_repeats_a_smartart_entry_with_its_sub_points_and_lets_powerpoint_redraw(): void
+    {
+        $t = fn (string $text) => '<dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>'.$text.'</a:t></a:r></a:p></dgm:t>';
+        $data = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst>'
+            .'<dgm:pt modelId="{D}" type="doc"><dgm:prSet/></dgm:pt>'
+            .'<dgm:pt modelId="{T}"><dgm:prSet/>'.$t('Teams in {{Veranstaltung}}').'</dgm:pt>'
+            .'<dgm:pt modelId="{N}"><dgm:prSet/>'.$t('{{Challenge.Team.Name}}').'</dgm:pt>'
+            .'<dgm:pt modelId="{C}"><dgm:prSet/>'.$t('{{Challenge.Team.Nummer}}').'</dgm:pt>'
+            .'<dgm:pt modelId="{P1}" type="parTrans" cxnId="{X1}"/><dgm:pt modelId="{S1}" type="sibTrans" cxnId="{X1}"/>'
+            .'<dgm:pt modelId="{P2}" type="parTrans" cxnId="{X2}"/><dgm:pt modelId="{S2}" type="sibTrans" cxnId="{X2}"/>'
+            .'<dgm:pt modelId="{R}" type="pres"><dgm:prSet presAssocID="{N}"/></dgm:pt>'
+            .'</dgm:ptLst><dgm:cxnLst>'
+            .'<dgm:cxn modelId="{X0}" srcId="{D}" destId="{T}" srcOrd="0" destOrd="0"/>'
+            .'<dgm:cxn modelId="{X1}" srcId="{D}" destId="{N}" srcOrd="1" destOrd="0" parTransId="{P1}" sibTransId="{S1}"/>'
+            .'<dgm:cxn modelId="{X2}" srcId="{N}" destId="{C}" srcOrd="0" destOrd="0" parTransId="{P2}" sibTransId="{S2}"/>'
+            .'<dgm:cxn modelId="{X3}" type="presOf" srcId="{N}" destId="{R}" srcOrd="0" destOrd="0"/>'
+            .'</dgm:cxnLst><dgm:bg/><dgm:whole/><dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram">'
+            .'<dsp:dataModelExt xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" relId="rId7"/></a:ext></dgm:extLst></dgm:dataModel>';
+        $template = $this->pptx(['<a:r><a:t>Folie</a:t></a:r>']);
+        $zip = new ZipArchive;
+        $zip->open($template);
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            .'<Override PartName="/ppt/diagrams/drawing1.xml" ContentType="application/vnd.ms-office.drawingml.diagramDrawing+xml"/></Types>');
+        $zip->addFromString('ppt/diagrams/data1.xml', $data);
+        $zip->addFromString('ppt/diagrams/drawing1.xml', '<dsp:drawing xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"/>');
+        $slide = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        $step = '<p:par><p:cTn id="3" fill="hold"><p:childTnLst><p:par><p:cTn id="4" presetID="1" presetClass="entr" nodeType="clickEffect">'
+            .'<p:childTnLst><p:set><p:cBhvr><p:cTn id="5" dur="1"/><p:tgtEl><p:spTgt spid="4"><p:graphicEl><a:dgm id="{R}"/></p:graphicEl></p:spTgt></p:tgtEl>'
+            .'</p:cBhvr></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>';
+        $timing = '<p:timing><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>'
+            .$step.'</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
+        $zip->addFromString('ppt/slides/slide1.xml', str_replace('</p:cSld>', '</p:cSld>'.$timing, $slide));
+        $zip->addFromString('ppt/slides/_rels/slide1.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            .'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData" Target="../diagrams/data1.xml"/>'
+            .'<Relationship Id="rId7" Type="http://schemas.microsoft.com/office/2007/relationships/diagramDrawing" Target="../diagrams/drawing1.xml"/></Relationships>');
+        $zip->close();
+
+        $target = $this->tmp();
+        $report = (new PptxTemplateFiller)->fill($template, $target, ['Veranstaltung' => 'Chur'], [
+            'Challenge.Team' => [['Name' => 'Bots', 'Nummer' => '1'], ['Name' => 'Bricks', 'Nummer' => '2']],
+        ]);
+
+        $zip->open($target);
+        $out = (string) $zip->getFromName('ppt/diagrams/data1.xml');
+        $this->assertSame('Teams in ChurBots1Bricks2', $this->text($out));
+        $this->assertSame(2, substr_count($out, 'type="pres"'), 'Presentation points are copied per team.');
+        $this->assertSame(2, substr_count($out, 'type="presOf"'));
+        $this->assertStringNotContainsString('dataModelExt', $out);
+        $this->assertSame(16, substr_count($out, '<dgm:pt '), 'doc, title, two teams with a sub-point, four transitions and a presentation point each');
+        $this->assertSame(1, substr_count($out, '<dgm:pt modelId="{D}"'));
+        preg_match_all('#<dgm:cxn modelId="[^"]+" srcId="\{D\}" destId="[^"]+" srcOrd="(\d)"#', $out, $orders);
+        $this->assertSame(['0', '1', '2'], $orders[1]);
+        // The click step of the animation is repeated per team, aimed at that team's box.
+        preg_match_all('#<dgm:pt modelId="(\{[^"]+\})" type="pres">#', $out, $presIds);
+        $timing = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        preg_match_all('#<a:dgm id="(\{[^"]+\})"/>#', $timing, $targets);
+        $this->assertSame($presIds[1], $targets[1]);
+        preg_match_all('#<p:cTn id="(\d+)"#', $timing, $ctnIds);
+        $this->assertSame($ctnIds[1], array_values(array_unique($ctnIds[1])), 'Animation ids stay unique.');
+        $this->assertSame(2, substr_count($timing, 'nodeType="clickEffect"'));
+        $this->assertFalse($zip->locateName('ppt/diagrams/drawing1.xml'));
+        $this->assertStringNotContainsString('drawing1', (string) $zip->getFromName('[Content_Types].xml'));
+        $this->assertStringNotContainsString('diagramDrawing', (string) $zip->getFromName('ppt/slides/_rels/slide1.xml.rels'));
+        $zip->close();
+        $this->assertSame([], $report['unknown']);
+    }
+
+    #[Test]
     public function it_rejects_a_file_that_is_not_a_presentation(): void
     {
         $path = $this->tmp();
@@ -209,10 +328,10 @@ class PptxTemplateFillerTest extends TestCase
      * @param  array<string, string>  $values
      * @return array{0: string, 1: array{replaced: list<string>, unknown: list<string>}}
      */
-    private function fill(string $template, array $values, array $lists = [], array $images = []): array
+    private function fill(string $template, array $values, array $lists = [], array $images = [], array $groups = []): array
     {
         $target = $this->tmp();
-        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images);
+        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images, [], $groups);
 
         $zip = new ZipArchive;
         $zip->open($target);

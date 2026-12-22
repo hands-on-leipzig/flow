@@ -4,6 +4,7 @@ namespace App\Pptx;
 
 use App\Models\Event;
 use App\Models\EventVolunteerRoster;
+use App\Services\EventTitleService;
 use App\Services\ImportantTimesService;
 use App\Support\ProgramCatalog;
 use App\Support\StaffingAssignmentLabel;
@@ -46,26 +47,67 @@ final class PptxEventData
         'Aufgabe' => 'Aufgaben in diesem Plan',
     ];
 
-    public function __construct(private readonly ImportantTimesService $importantTimes) {}
+    public function __construct(
+        private readonly ImportantTimesService $importantTimes,
+        private readonly EventTitleService $titles,
+    ) {}
 
-    /** Ceremony code => key suffix. Joint codes fill the unprefixed key. */
-    private const JOINT_TIMES = [
-        'g_opening' => 'Zeit.Eröffnung',
-        'c+f8_opening' => 'Zeit.Eröffnung',
-        'g_awards' => 'Zeit.Preisverleihung',
-        'c+f8_awards' => 'Zeit.Preisverleihung',
+    /** Activity code => moment. Joint codes fill the unprefixed keys ({{Zeit.Eröffnung}}, {{Ort.Eröffnung}}). */
+    private const JOINT_MOMENTS = [
+        'g_opening' => 'Eröffnung',
+        'c+f8_opening' => 'Eröffnung',
+        'e+c_opening' => 'Eröffnung',
+        'g_awards' => 'Preisverleihung',
+        'c+f8_awards' => 'Preisverleihung',
+        'e+c_awards' => 'Preisverleihung',
     ];
 
-    /** Program id => [ceremony code => key suffix]. */
-    private const PROGRAM_TIMES = [
+    /**
+     * Program id => [activity code => moment]: ceremonies, then the first actions after
+     * the opening. A code may name an activity or the group around it (test rounds).
+     */
+    private const PROGRAM_MOMENTS = [
         2 => [
-            'e1_opening' => 'Zeit.Eröffnung',
-            'e1_awards' => 'Zeit.Preisverleihung',
-            'e2_opening' => 'Zeit.Eröffnung.Nachmittag',
-            'e2_awards' => 'Zeit.Preisverleihung.Nachmittag',
+            'e1_opening' => 'Eröffnung',
+            'e1_awards' => 'Preisverleihung',
+            'e2_opening' => 'Eröffnung.Nachmittag',
+            'e2_awards' => 'Preisverleihung.Nachmittag',
+            'e_with_team' => 'Begutachtung',
         ],
-        3 => ['c_opening' => 'Zeit.Eröffnung', 'c_awards' => 'Zeit.Preisverleihung'],
-        8 => ['f8_opening' => 'Zeit.Eröffnung', 'f8_awards' => 'Zeit.Preisverleihung'],
+        3 => [
+            'c_opening' => 'Eröffnung',
+            'c_awards' => 'Preisverleihung',
+            'j_with_team' => 'Jury',
+            'r_test_round' => 'Testrunde',
+        ],
+        8 => [
+            'f8_opening' => 'Eröffnung',
+            'f8_awards' => 'Preisverleihung',
+            'f8_j_with_team' => 'Jury',
+            'f8_test_round' => 'Testrunde',
+        ],
+    ];
+
+    private const MOMENT_LABELS = [
+        'Eröffnung' => 'Eröffnung',
+        'Preisverleihung' => 'Preisverleihung',
+        'Eröffnung.Nachmittag' => 'Eröffnung (Nachmittag)',
+        'Preisverleihung.Nachmittag' => 'Preisverleihung (Nachmittag)',
+        'Jury' => 'Beginn Jury-Runde 1',
+        'Testrunde' => 'Beginn Testrunde',
+        'Begutachtung' => 'Beginn Begutachtung',
+    ];
+
+    /** Program id => [catalog role id => [list name, title]] for the group lists. */
+    private const GROUP_ROLES = [
+        2 => [9 => ['Gutachter', 'Gutachter:innen']],
+        3 => [4 => ['Jury', 'Jury'], 5 => ['Schiedsrichter', 'Schiedsrichter:innen']],
+        8 => [22 => ['Jury', 'Jury'], 23 => ['Schiedsrichter', 'Schiedsrichter:innen']],
+    ];
+
+    private const GROUP_FIELDS = [
+        'Gruppe' => 'Name der Gruppe, z. B. Jury-Gruppe 1 oder Tisch A',
+        'Name' => 'Vor- und Nachname, je Person ein Absatz',
     ];
 
     /**
@@ -75,8 +117,7 @@ final class PptxEventData
     {
         $event->loadMissing(['regionalPartner', 'seasonRel']);
 
-        $planId = (int) (DB::table('plan')->where('event', $event->id)->orderBy('id')->value('id') ?? 0);
-        $times = $planId > 0 ? $this->ceremonyTimes($planId) : [];
+        $moments = $this->moments((int) $event->id);
         $programs = $this->programs((int) $event->id);
         $teamCounts = DB::table('team')
             ->where('event', $event->id)
@@ -85,7 +126,7 @@ final class PptxEventData
             ->pluck('n', 'first_program');
 
         $general = [
-            $this->item('Veranstaltung', 'Name der Veranstaltung', (string) $event->name),
+            $this->item('Veranstaltung', 'Name der Veranstaltung', $this->titles->getEventTitleLong($event)),
             $this->item('Datum', 'Datum, kurz', $this->shortDate($event)),
             $this->item('Datum.lang', 'Datum mit Wochentag', $this->longDate($event)),
             $this->item('Saison', 'Saison', (string) ($event->seasonRel->name ?? '')),
@@ -97,9 +138,9 @@ final class PptxEventData
             $this->item('Programme', 'Programme der Veranstaltung', implode(', ', array_column($programs, 'name'))),
             $this->item('Teams.Anzahl', 'Teams insgesamt', (string) array_sum($teamCounts->all())),
         ];
-        foreach (array_unique(self::JOINT_TIMES) as $suffix) {
-            $codes = array_keys(self::JOINT_TIMES, $suffix, true);
-            $general[] = $this->item($suffix, $this->timeLabel($suffix, 'gemeinsam'), $this->firstTime($times, $codes));
+        foreach (array_unique(self::JOINT_MOMENTS) as $moment) {
+            $found = $this->firstMoment($moments, array_keys(self::JOINT_MOMENTS, $moment, true));
+            array_push($general, ...$this->momentItems('', $moment, 'gemeinsam', $found));
         }
 
         $groups = [['title' => 'Veranstaltung', 'items' => $general]];
@@ -110,8 +151,8 @@ final class PptxEventData
                 $this->item("{$prefix}.Name", 'Name des Programms', $program['name']),
                 $this->item("{$prefix}.Teams.Anzahl", 'Anzahl Teams', (string) ($teamCounts[$program['id']] ?? 0)),
             ];
-            foreach (self::PROGRAM_TIMES[$program['id']] ?? [] as $code => $suffix) {
-                $items[] = $this->item("{$prefix}.{$suffix}", $this->timeLabel($suffix, $program['name']), $times[$code] ?? '');
+            foreach (self::PROGRAM_MOMENTS[$program['id']] ?? [] as $code => $moment) {
+                array_push($items, ...$this->momentItems("{$prefix}.", $moment, $program['name'], $moments[$code] ?? null));
             }
             $groups[] = ['title' => $program['name'], 'items' => $items];
         }
@@ -186,6 +227,88 @@ final class PptxEventData
     }
 
     /**
+     * Group lists: jury, referees and reviewers per program, one item per group with its
+     * members. In a table they repeat a column per group, see PptxTemplateFiller.
+     *
+     * @return list<array{title: string, prefix: string, fields: list<array{field: string, label: string}>, items: list<array{Gruppe: string, Name: list<string>}>}>
+     */
+    public function groupLists(Event $event): array
+    {
+        $eventId = (int) $event->id;
+        $maps = StaffingAssignmentLabel::placeMapsForEvent($eventId);
+        $lists = [];
+
+        foreach ($this->programs($eventId) as $program) {
+            foreach (self::GROUP_ROLES[$program['id']] ?? [] as $roleId => [$name, $title]) {
+                $groups = DB::table('event_staffing_group as g')
+                    ->join('event_staffing_role as r', 'r.id', '=', 'g.event_staffing_role')
+                    ->leftJoin('m_role as mr', 'mr.id', '=', 'r.m_role')
+                    ->where('r.event', $eventId)
+                    ->where('r.m_role', $roleId)
+                    ->where('g.surplus', false)
+                    ->orderBy('g.group_index')
+                    ->get(['g.id', 'g.group_index', 'r.label', 'r.group_label', 'mr.name as catalog_name']);
+
+                $members = DB::table('event_staffing_assignment as a')
+                    ->join('volunteer_person as p', 'p.id', '=', 'a.volunteer_person')
+                    ->whereIn('a.event_staffing_group', $groups->pluck('id'))
+                    ->get(['a.event_staffing_group', 'p.first_name', 'p.last_name'])
+                    ->sortBy(fn ($p) => [mb_strtolower((string) $p->last_name), mb_strtolower((string) $p->first_name)])
+                    ->groupBy('event_staffing_group');
+
+                $items = [];
+                foreach ($groups as $group) {
+                    $roleLabel = trim((string) ($group->label ?: ($group->catalog_name ?: $title)));
+                    $index = (int) $group->group_index;
+                    $groupLabel = $group->group_label !== null && $group->group_label !== '' ? (string) $group->group_label : null;
+                    $place = StaffingAssignmentLabel::placeLabelForGroup($groupLabel, $roleLabel, $program['id'], $index, $maps);
+                    $items[] = [
+                        'Gruppe' => StaffingAssignmentLabel::containerTitle($groupLabel, $index, $roleLabel, $place),
+                        'Name' => ($members[$group->id] ?? collect())
+                            ->map(fn ($p) => trim(trim((string) $p->first_name).' '.trim((string) $p->last_name)))
+                            ->values()
+                            ->all(),
+                    ];
+                }
+
+                $lists[] = $this->list("{$title} {$program['name']}", "{$program['key']}.{$name}", self::GROUP_FIELDS, $items);
+            }
+        }
+
+        return $lists;
+    }
+
+    /**
+     * Prefix => groups for the filler.
+     *
+     * @return array<string, list<array{Gruppe: string, Name: list<string>}>>
+     */
+    public function groupListValues(Event $event): array
+    {
+        return array_column($this->groupLists($event), 'items', 'prefix');
+    }
+
+    /**
+     * Keys of catalog programs the event lacks ("Explore" when only Challenge runs), so
+     * templates for several program mixes fill without warnings.
+     *
+     * @return list<string>
+     */
+    public function absentPrograms(Event $event): array
+    {
+        $attached = array_column($this->programs((int) $event->id), 'id');
+
+        return DB::table('m_first_program')
+            ->orderBy('sequence')
+            ->orderBy('id')
+            ->get(['id', 'name', 'display_name'])
+            ->reject(fn ($row) => in_array((int) $row->id, $attached, true))
+            ->map(fn ($row) => preg_replace('/[^\p{L}\p{N}]/u', '', (string) ($row->display_name ?: $row->name)) ?: (string) $row->name)
+            ->values()
+            ->all();
+    }
+
+    /**
      * Named conditions for {{?…}} slides. Every value, list and image also works as a
      * condition ("is not empty"), so only what is not already one is listed here.
      *
@@ -194,8 +317,7 @@ final class PptxEventData
     public function conditions(Event $event): array
     {
         $attached = array_column($this->programs((int) $event->id), 'id');
-        $planId = (int) (DB::table('plan')->where('event', $event->id)->orderBy('id')->value('id') ?? 0);
-        $times = $planId > 0 ? $this->ceremonyTimes($planId) : [];
+        $moments = $this->moments((int) $event->id);
 
         $conditions = [];
         $catalog = DB::table('m_first_program')->orderBy('sequence')->orderBy('id')->get(['id', 'name', 'display_name']);
@@ -212,12 +334,12 @@ final class PptxEventData
         $conditions[] = [
             'key' => 'Eröffnung.gemeinsam',
             'label' => 'Gemeinsame Eröffnung aller Programme',
-            'holds' => $this->firstTime($times, ['g_opening', 'c+f8_opening']) !== '',
+            'holds' => $this->firstMoment($moments, array_keys(self::JOINT_MOMENTS, 'Eröffnung', true)) !== null,
         ];
         $conditions[] = [
             'key' => 'Preisverleihung.gemeinsam',
             'label' => 'Gemeinsame Preisverleihung',
-            'holds' => $this->firstTime($times, ['g_awards', 'c+f8_awards']) !== '',
+            'holds' => $this->firstMoment($moments, array_keys(self::JOINT_MOMENTS, 'Preisverleihung', true)) !== null,
         ];
         $conditions[] = [
             'key' => 'Mehrtägig',
@@ -447,47 +569,80 @@ final class PptxEventData
     }
 
     /**
-     * Earliest start per ceremony code, as HH:MM.
+     * Earliest start per moment code (activity or its group) with the rooms used then.
      *
-     * @return array<string, string>
+     * @return array<string, array{time: string, rooms: string}>
      */
-    private function ceremonyTimes(int $planId): array
+    private function moments(int $eventId): array
     {
-        $codes = array_merge(array_keys(self::JOINT_TIMES), ...array_map('array_keys', self::PROGRAM_TIMES));
+        $planId = (int) (DB::table('plan')->where('event', $eventId)->orderBy('id')->value('id') ?? 0);
+        if ($planId === 0) {
+            return [];
+        }
 
-        return DB::table('activity as a')
+        $codes = array_merge(array_keys(self::JOINT_MOMENTS), ...array_map('array_keys', self::PROGRAM_MOMENTS));
+        $rows = DB::table('activity as a')
             ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
-            ->join('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
+            ->leftJoin('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
+            ->leftJoin('m_activity_type_detail as gtd', 'gtd.id', '=', 'ag.activity_type_detail')
+            ->leftJoin('room_type_room as rtr', function ($join) use ($eventId) {
+                $join->on('rtr.room_type', '=', 'a.room_type')->where('rtr.event', '=', $eventId);
+            })
+            ->leftJoin('room as r', 'r.id', '=', 'rtr.room')
             ->where('ag.plan', $planId)
-            ->whereIn('atd.code', $codes)
-            ->groupBy('atd.code')
-            ->selectRaw('atd.code as code, MIN(a.start) as start')
-            ->pluck('start', 'code')
-            ->map(fn ($start) => Carbon::parse($start)->format('H:i'))
-            ->all();
-    }
+            ->where(fn ($q) => $q->whereIn('atd.code', $codes)->orWhereIn('gtd.code', $codes))
+            ->get(['a.start', 'atd.code as code', 'gtd.code as group_code', 'r.name as room']);
 
-    /**
-     * @param  array<string, string>  $times
-     * @param  list<string>  $codes
-     */
-    private function firstTime(array $times, array $codes): string
-    {
-        foreach ($codes as $code) {
-            if (isset($times[$code])) {
-                return $times[$code];
+        $found = [];
+        foreach ($rows as $row) {
+            $code = in_array($row->code, $codes, true) ? $row->code : $row->group_code;
+            $start = (string) $row->start;
+            if (! isset($found[$code]) || $start < $found[$code]['start']) {
+                $found[$code] = ['start' => $start, 'rooms' => []];
+            }
+            if ($start === $found[$code]['start'] && $row->room !== null && $row->room !== '') {
+                $found[$code]['rooms'][(string) $row->room] = true;
             }
         }
 
-        return '';
+        return array_map(function (array $moment) {
+            $rooms = array_keys($moment['rooms']);
+            natcasesort($rooms);
+
+            return ['time' => Carbon::parse($moment['start'])->format('H:i'), 'rooms' => implode(', ', $rooms)];
+        }, $found);
     }
 
-    private function timeLabel(string $suffix, string $who): string
+    /**
+     * @param  array<string, array{time: string, rooms: string}>  $moments
+     * @param  list<string>  $codes
+     * @return array{time: string, rooms: string}|null
+     */
+    private function firstMoment(array $moments, array $codes): ?array
     {
-        $what = str_contains($suffix, 'Eröffnung') ? 'Eröffnung' : 'Preisverleihung';
-        $afternoon = str_ends_with($suffix, 'Nachmittag') ? ' (Nachmittag)' : '';
+        foreach ($codes as $code) {
+            if (isset($moments[$code])) {
+                return $moments[$code];
+            }
+        }
 
-        return "Uhrzeit {$what} {$who}{$afternoon}";
+        return null;
+    }
+
+    /**
+     * {{Zeit.…}} and {{Ort.…}} of one moment.
+     *
+     * @param  array{time: string, rooms: string}|null  $found
+     * @return list<array{key: string, label: string, value: string}>
+     */
+    private function momentItems(string $prefix, string $moment, string $who, ?array $found): array
+    {
+        $what = self::MOMENT_LABELS[$moment] ?? $moment;
+
+        return [
+            $this->item("{$prefix}Zeit.{$moment}", "Uhrzeit {$what} {$who}", $found['time'] ?? ''),
+            $this->item("{$prefix}Ort.{$moment}", "Ort {$what} {$who}", $found['rooms'] ?? ''),
+        ];
     }
 
     private function shortDate(Event $event): string

@@ -35,7 +35,7 @@ const emit = defineEmits<{
 const isExplore = computed(() => props.program === 'explore')
 const showFields = computed(() => !isExplore.value)
 const juryGroupLabel = computed(() =>
-    isExplore.value ? 'Gutachter:innengruppen' : 'Jurygruppen'
+    isExplore.value ? 'Gutachter:innen-Gruppen' : 'Jurygruppen'
 )
 const fieldColumns = computed(() => (showFields.value ? [...FIELD_COLUMNS] : []))
 const fieldsGroupLabel = computed(() =>
