@@ -221,6 +221,18 @@ function isTimeParam(param: Parameter) {
   )
 }
 
+/** Finale times (opening day 1, parties): shown on Ablauf > Zeiten. */
+const finaleInputParams = computed(() =>
+  parameters.value
+    .filter((p: Parameter) =>
+      p.level === 3 &&
+      p.context === 'input' &&
+      !isSpecial(p) &&
+      isAttachedProgramParam(p)
+    )
+    .sort((a: Parameter, b: Parameter) => (a.sequence || 0) - (b.sequence || 0))
+)
+
 const finaleExpertParams = computed(() =>
   parameters.value
     .filter((p: Parameter) =>
@@ -737,6 +749,7 @@ export function useScheduleWorkspace() {
     paramMap,
     expertParamsByProgramId,
     protectedParamsByProgramId,
+    finaleInputParams,
     finaleExpertParams,
     finaleProtectedParams,
     PLAN_PREVIEW_CHANNEL,

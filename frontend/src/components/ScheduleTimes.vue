@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import CeremonyTimesList from '@/components/molecules/CeremonyTimesList.vue'
+import ParameterField from '@/components/molecules/ParameterField.vue'
+import ProgramSection from '@/components/atoms/ProgramSection.vue'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
+import type { Parameter } from '@/models/Parameter'
 
 defineOptions({ name: 'ScheduleTimes' })
 
@@ -10,8 +13,15 @@ const {
   planLocked,
   previewReload,
   disabledMap,
+  visibilityMap,
+  selectedEvent,
+  finaleInputParams,
   handleParamUpdate,
 } = useScheduleWorkspace()
+
+function visibleParams(params: Parameter[]): Parameter[] {
+  return params.filter((param) => visibilityMap.value[param.id])
+}
 </script>
 
 <template>
@@ -28,6 +38,23 @@ const {
         :reload-token="previewReload"
         @update-param="handleParamUpdate"
     />
+    <ProgramSection
+        v-if="selectedEvent?.level === 3 && visibleParams(finaleInputParams).length"
+        program="shared"
+        short-name="Finale"
+        title="Finale"
+        subtitle="Zeiten nur für Finalveranstaltungen: Eröffnung Tag 1 und Partys"
+        :show-logo="false"
+    >
+      <ParameterField
+          v-for="param in visibleParams(finaleInputParams)"
+          :key="'in_' + param.id"
+          :param="param"
+          :disabled="planLocked || disabledMap[param.id]"
+          :with-label="true"
+          @update="(p: Parameter) => handleParamUpdate({ name: p.name, value: p.value })"
+      />
+    </ProgramSection>
   </div>
 </template>
 
