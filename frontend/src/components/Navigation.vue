@@ -152,6 +152,9 @@ const navEntries = computed<NavEntry[]>(() => [
       {name: 'Digital', path: '/plan/publish/digital', icon: 'bi-display'},
       {name: 'Drucksachen', path: '/plan/publish/analog', icon: 'bi-printer'},
       {name: 'Namensschilder', path: '/plan/publish/namensschilder', icon: 'bi-person-badge'},
+      ...(showAdminInline.value
+        ? [{name: 'PowerPoint', path: '/plan/publish/powerpoint', icon: 'bi-file-earmark-slides'}]
+        : []),
     ],
   },
   {

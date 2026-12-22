@@ -1,0 +1,197 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\KeycloakJwtMiddleware;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Mockery;
+use Tests\TestCase;
+use ZipArchive;
+
+class PowerPointProbeTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (config('database.default') !== 'sqlite') {
+            $this->markTestSkipped('PowerPoint probe tests require sqlite.');
+        }
+
+        $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->createSchema();
+        $this->seedEvent();
+    }
+
+    public function test_non_admins_are_refused(): void
+    {
+        $this->actingAsAdmin(false);
+
+        $this->getJson('/api/events/1/powerpoint/placeholders')->assertForbidden();
+        $this->post('/api/events/1/powerpoint/fill', ['template' => $this->upload('{{Veranstaltung}}')])
+            ->assertForbidden();
+    }
+
+    public function test_placeholders_are_grouped_by_event_and_program(): void
+    {
+        $this->actingAsAdmin();
+
+        $groups = $this->getJson('/api/events/1/powerpoint/placeholders')->assertOk()->json('groups');
+
+        $this->assertSame(['Veranstaltung', 'Explore', 'Challenge'], array_column($groups, 'title'));
+        $general = collect($groups[0]['items'])->pluck('value', 'key');
+        $this->assertSame('Regio Leipzig', $general['Veranstaltung']);
+        $this->assertSame('14.03.2027', $general['Datum']);
+        $this->assertSame('Sonntag, 14. März 2027', $general['Datum.lang']);
+        $this->assertSame('Hands on Leipzig', $general['Regionalpartner']);
+        $this->assertSame('3', $general['Teams.Anzahl']);
+        $this->assertSame('09:00', $general['Zeit.Eröffnung']);
+
+        $challenge = collect($groups[2]['items'])->pluck('value', 'key');
+        $this->assertSame('2', $challenge['Challenge.Teams.Anzahl']);
+        $this->assertSame('16:30', $challenge['Challenge.Zeit.Preisverleihung']);
+    }
+
+    public function test_fill_returns_the_filled_file_and_unknown_placeholders(): void
+    {
+        $this->actingAsAdmin();
+
+        $response = $this->post('/api/events/1/powerpoint/fill', [
+            'template' => $this->upload('{{Veranstaltung}} am {{Datum}}, {{Explore.Teams.Anzahl}} Teams {{Quatsch}}'),
+        ])->assertOk();
+
+        $this->assertSame(['Quatsch'], $response->json('unknown'));
+        $this->assertStringEndsWith('.pptx', $response->json('filename'));
+
+        $path = tempnam(sys_get_temp_dir(), 'pptx-out');
+        file_put_contents($path, base64_decode($response->json('file')));
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $slide = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        $zip->close();
+        unlink($path);
+
+        $this->assertStringContainsString('<a:t>Regio Leipzig am 14.03.2027, 1 Teams {{Quatsch}}</a:t>', $slide);
+    }
+
+    public function test_fill_rejects_other_files(): void
+    {
+        $this->actingAsAdmin();
+
+        $this->post('/api/events/1/powerpoint/fill', [
+            'template' => UploadedFile::fake()->createWithContent('plan.pdf', '%PDF'),
+        ])->assertStatus(422);
+    }
+
+    private function actingAsAdmin(bool $admin = true): void
+    {
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $this->actingAs($user);
+    }
+
+    private function upload(string $text): UploadedFile
+    {
+        $slide = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            .'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            .'<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>'.htmlspecialchars($text, ENT_XML1).'</a:t></a:r></a:p>'
+            .'</p:txBody></p:sp></p:spTree></p:cSld></p:sld>';
+
+        $path = tempnam(sys_get_temp_dir(), 'pptx-in');
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('ppt/presentation.xml', '<p:presentation/>');
+        $zip->addFromString('ppt/slides/slide1.xml', $slide);
+        $zip->close();
+
+        return new UploadedFile($path, 'Eröffnung.pptx', null, null, true);
+    }
+
+    private function createSchema(): void
+    {
+        Schema::create('m_season', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+        });
+        Schema::create('regional_partner', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('region')->nullable();
+        });
+        Schema::create('event', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->unsignedBigInteger('regional_partner')->nullable();
+            $t->unsignedBigInteger('season')->nullable();
+            $t->date('date')->nullable();
+            $t->integer('days')->default(1);
+            $t->string('link')->nullable();
+            $t->string('wifi_ssid')->nullable();
+            $t->string('wifi_password')->nullable();
+        });
+        Schema::create('m_first_program', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('display_name')->nullable();
+            $t->integer('sequence')->default(0);
+        });
+        Schema::create('event_program', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->unsignedBigInteger('first_program');
+        });
+        Schema::create('team', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->unsignedBigInteger('first_program');
+            $t->string('name');
+        });
+        Schema::create('plan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+        });
+        Schema::create('activity_group', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('plan');
+        });
+        Schema::create('m_activity_type_detail', function (Blueprint $t) {
+            $t->id();
+            $t->string('code');
+        });
+        Schema::create('activity', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('activity_group');
+            $t->unsignedBigInteger('activity_type_detail');
+            $t->dateTime('start');
+        });
+    }
+
+    private function seedEvent(): void
+    {
+        DB::table('m_season')->insert(['id' => 1, 'name' => 'SHIFT']);
+        DB::table('regional_partner')->insert(['id' => 1, 'name' => 'Hands on Leipzig', 'region' => 'Sachsen']);
+        DB::table('event')->insert(['id' => 1, 'name' => 'Regio Leipzig', 'regional_partner' => 1, 'season' => 1, 'date' => '2027-03-14']);
+        DB::table('m_first_program')->insert([
+            ['id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1],
+            ['id' => 3, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2],
+        ]);
+        DB::table('event_program')->insert([['event' => 1, 'first_program' => 3], ['event' => 1, 'first_program' => 2]]);
+        DB::table('team')->insert([
+            ['event' => 1, 'first_program' => 2, 'name' => 'E1'],
+            ['event' => 1, 'first_program' => 3, 'name' => 'C1'],
+            ['event' => 1, 'first_program' => 3, 'name' => 'C2'],
+        ]);
+        DB::table('plan')->insert(['id' => 1, 'event' => 1]);
+        DB::table('activity_group')->insert(['id' => 1, 'plan' => 1]);
+        DB::table('m_activity_type_detail')->insert([['id' => 1, 'code' => 'g_opening'], ['id' => 2, 'code' => 'c_awards']]);
+        DB::table('activity')->insert([
+            ['activity_group' => 1, 'activity_type_detail' => 1, 'start' => '2027-03-14 09:00:00'],
+            ['activity_group' => 1, 'activity_type_detail' => 2, 'start' => '2027-03-14 16:30:00'],
+        ]);
+    }
+}
