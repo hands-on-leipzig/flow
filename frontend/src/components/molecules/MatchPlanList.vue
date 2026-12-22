@@ -7,6 +7,8 @@ defineOptions({name: 'MatchPlanList'})
 
 const props = defineProps({
   programs: {type: Array, required: true},
+  /** Value of the program list: a program id, or "finale". */
+  programSelection: {type: [Number, String], required: true},
   firstProgram: {type: Number, required: true},
   tablesWord: {type: String, required: true},
   /** Rows of m_supported_plan with quality, violations and problem of the stored plan. */
@@ -101,7 +103,7 @@ function select(line) {
     <select
       class="glass-input w-full !text-sm"
       aria-label="Programm"
-      :value="firstProgram"
+      :value="programSelection"
       :disabled="progress !== null"
       @change="emit('change-program', $event)"
     >

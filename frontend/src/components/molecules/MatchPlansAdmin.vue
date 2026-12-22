@@ -15,12 +15,18 @@ defineOptions({name: 'MatchPlansAdmin'})
 /** Programs whose plans are stored in m_match. */
 const FILTER_PROGRAM_IDS = [FIRST_PROGRAM_CHALLENGE, FIRST_PROGRAM_FUTURE_8]
 
+/** Entry of the program list for the one finale plan both programs share; stored under Challenge. */
+const FINALE_OPTION = 'finale'
+const FINALE_GAME_ROUNDS = 4
+
 const {farbeQ5Stddev} = useQualityMetrics()
 
 const programs = ref([])
 /** Rows of m_supported_plan for the filtered program, with the quality of their stored plan. */
 const supportedPlans = ref([])
 const firstProgram = ref(FIRST_PROGRAM_FUTURE_8)
+/** True while the finale plan is shown instead of a program's plans. */
+const finale = ref(false)
 /** False until a row on the left was clicked. */
 const planSelected = ref(false)
 const teams = ref(0)
@@ -59,7 +65,7 @@ const selectedProgram = computed(() =>
 const tablesWord = computed(() => tableFieldPlural(Number(firstProgram.value)))
 
 const maxMatchRounds = computed(() =>
-  Number(selectedProgram.value?.max_match_rounds ?? 3),
+  finale.value ? FINALE_GAME_ROUNDS : Number(selectedProgram.value?.max_match_rounds ?? 3),
 )
 
 const matchesPerRound = computed(() =>
@@ -92,9 +98,12 @@ const canAddRound = computed(() => {
 
 const canRemoveRound = computed(() => scoringRounds.value.length > 1)
 
-const selectablePrograms = computed(() =>
-  programs.value.filter((program) => FILTER_PROGRAM_IDS.includes(Number(program.id))),
-)
+const selectablePrograms = computed(() => [
+  ...programs.value.filter((program) => FILTER_PROGRAM_IDS.includes(Number(program.id))),
+  {id: FINALE_OPTION, display_name: 'Finale (Challenge und Future)'},
+])
+
+const programSelection = computed(() => (finale.value ? FINALE_OPTION : firstProgram.value))
 
 function planKey(row) {
   return `${row.teams}-${row.lanes}-${row.tables}-${row.game_rounds}`
@@ -203,12 +212,13 @@ function confirmDiscard() {
 }
 
 async function onProgramSelect(event) {
-  const next = Number(event.target.value)
+  const value = event.target.value
   if (!confirmDiscard()) {
-    event.target.value = String(firstProgram.value)
+    event.target.value = String(programSelection.value)
     return
   }
-  firstProgram.value = next
+  finale.value = value === FINALE_OPTION
+  firstProgram.value = finale.value ? FIRST_PROGRAM_CHALLENGE : Number(value)
   planSelected.value = false
   dirty.value = false
   supportedPlans.value = []
@@ -393,7 +403,7 @@ async function loadPrograms() {
 
 async function loadSupportedPlans() {
   const {data} = await axios.get('/admin/match-plans/supported', {
-    params: {first_program: firstProgram.value},
+    params: {first_program: firstProgram.value, finale: finaleParam()},
   })
   supportedPlans.value = data.plans ?? []
 }
@@ -439,9 +449,15 @@ function proposalComment() {
   return `Automatisch erzeugt, ${new Date().toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'})}`
 }
 
+/** 1 or 0: the backend reads it as a boolean, also from a query string. */
+function finaleParam() {
+  return finale.value ? 1 : 0
+}
+
 function keyParams(row) {
   return {
     first_program: firstProgram.value,
+    finale: finaleParam(),
     teams: row.teams,
     lanes: row.lanes,
     tables: row.tables,
@@ -577,7 +593,7 @@ async function adoptBetter() {
 async function saveToDb() {
   if (existsInDb.value) {
     const ok = window.confirm(
-      `Plan für Programm ${firstProgram.value}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value}, ${gameRounds.value} Spielrunden existiert bereits und wird überschrieben. Fortfahren?`,
+      `Plan für ${finale.value ? 'das Finale' : `Programm ${firstProgram.value}`}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value}, ${gameRounds.value} Spielrunden existiert bereits und wird überschrieben. Fortfahren?`,
     )
     if (!ok) return
   }
@@ -596,6 +612,7 @@ async function confirmSaveComment() {
   try {
     const {data} = await axios.put('/admin/match-plans', {
       first_program: firstProgram.value,
+      finale: finaleParam(),
       teams: teams.value,
       lanes: lanes.value,
       tables: tables.value,
@@ -626,6 +643,7 @@ async function deleteFromDb() {
     await axios.delete('/admin/match-plans', {
       data: {
         first_program: firstProgram.value,
+        finale: finaleParam(),
         teams: teams.value,
         lanes: lanes.value,
         tables: tables.value,
@@ -649,6 +667,7 @@ async function refreshQuality() {
     try {
       const {data} = await axios.post('/admin/match-plans/quality', {
         first_program: firstProgram.value,
+        finale: finaleParam(),
         teams: teams.value,
         lanes: lanes.value,
         tables: tables.value,
@@ -685,6 +704,7 @@ onMounted(async () => {
     <!-- Left: supported combinations -->
     <MatchPlanList
       :programs="selectablePrograms"
+      :program-selection="programSelection"
       :first-program="firstProgram"
       :tables-word="tablesWord"
       :plans="supportedPlans"
@@ -767,7 +787,10 @@ onMounted(async () => {
       <div class="match-jury-legend text-sm">
         <div class="match-jury-legend__row">
           <span class="match-jury-swatch match-jury-swatch--now" aria-hidden="true"></span>
-          <span>
+          <span v-if="finale">
+            In der <strong>ersten</strong> Juryrunde des Blocks: spielt {{ juryWindows?.last === 1 ? 'im letzten Match' : `in den letzten ${juryWindows?.last} Matches` }}
+          </span>
+          <span v-else>
             Während <strong>dieser</strong> Runde bei der Jury: spielt {{ juryWindows?.last === 1 ? 'im letzten Match' : `in den letzten ${juryWindows?.last} Matches` }}
             <template v-if="partialJuryTeams">
               (letzte Juryrunde mit {{ partialJuryTeams }} {{ partialJuryTeams === 1 ? 'Team: letztes Match' : `Teams: letzte ${partialJuryTeams} Matches` }})
@@ -776,7 +799,11 @@ onMounted(async () => {
         </div>
         <div class="match-jury-legend__row">
           <span class="match-jury-swatch match-jury-swatch--next" aria-hidden="true"></span>
-          <span><strong>Nach</strong> dieser Runde bei der Jury: spielt {{ juryWindows?.first === 1 ? 'im ersten Match' : `in den ersten ${juryWindows?.first} Matches` }}</span>
+          <span v-if="finale">In der <strong>zweiten</strong> Juryrunde des Blocks: spielt {{ juryWindows?.first === 1 ? 'im ersten Match' : `in den ersten ${juryWindows?.first} Matches` }}</span>
+          <span v-else><strong>Nach</strong> dieser Runde bei der Jury: spielt {{ juryWindows?.first === 1 ? 'im ersten Match' : `in den ersten ${juryWindows?.first} Matches` }}</span>
+        </div>
+        <div v-if="finale" class="match-jury-legend__row">
+          <span>Je zwei Juryrunden laufen neben einer Runde. Challenge spielt Runde 1–3, Future dazu Runde 4 ohne Jury.</span>
         </div>
       </div>
 

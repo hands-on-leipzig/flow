@@ -239,6 +239,9 @@ class ActivityWriter
             if (in_array($code, ['lc_with_team', 'lc_scoring'])) {
                 return $this->roomTypeMap['lc_lane_' . $juryLane] ?? null;
             }
+            if (in_array($code, ['f8_d1_with_team', 'f8_d1_scoring'])) {
+                return $this->roomTypeMap['f8_d1_lane_' . $juryLane] ?? null;
+            }
         }
 
         // Check if this is an Explore activity and if there are two Explore groups

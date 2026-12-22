@@ -78,16 +78,6 @@ class ChallengeMatchPlanSourceTest extends TestCase
         $this->assertSame($before, GeneratorSchema::dump($this->generate(10, 2, 4)));
     }
 
-    public function test_finale_ignores_a_stored_plan(): void
-    {
-        $generate = fn () => GeneratorSchema::dump($this->generate(25, 5, 4, level: 3));
-        $before = $generate();
-        $this->assertNotEmpty($before);
-
-        $this->store(25, 5, 4);
-        $this->assertSame($before, $generate());
-    }
-
     /** @return list<array<string, int>> */
     private function store(int $teams, int $lanes, int $tables): array
     {

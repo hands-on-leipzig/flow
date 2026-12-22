@@ -15,6 +15,8 @@ const LANE_CHOICES = [1, 2, 3, 4, 5]
 
 const eventStore = useEventStore()
 const event = computed(() => eventStore.selectedEvent)
+/** Level 3: one fixed plan, shown only. */
+const finale = computed(() => event.value?.level === 3)
 
 const props = defineProps<{
   parameters: any[]
@@ -57,6 +59,7 @@ const {
   params: () => paramMapByName.value,
   supported: () => props.supportedPlanData,
   update: updateByName,
+  finale: () => finale.value,
 })
 
 const currentLaneNote = computed(() => matchingPlan.value?.note)
@@ -76,7 +79,9 @@ const challengeTeamLimits = computed(() => {
 const registeredTeams = computed(() => Number(event.value?.drahtTeamsChallenge || 0))
 const drahtCapacity = computed(() => Number(event.value?.drahtCapacityChallenge || 0))
 const capacityOverride = ref<number | null>(null)
-const effectiveCapacity = computed(() => capacityOverride.value ?? drahtCapacity.value)
+const effectiveCapacity = computed(() =>
+  finale.value ? planTeams.value : capacityOverride.value ?? drahtCapacity.value,
+)
 /** Slider ceiling: effective capacity (DRAHT or override); catalog max if unset. */
 const planMax = computed(() => {
   const cap = Number(effectiveCapacity.value)
@@ -108,6 +113,7 @@ const teamsPerJuryHint = computed(() => {
   <ProgramSection program="challenge">
     <template #actions>
       <CapacityOverrideDialog
+          v-if="!finale"
           :capacity="effectiveCapacity"
           :min="challengeTeamLimits.min"
           :max="challengeTeamLimits.max"
@@ -122,6 +128,7 @@ const teamsPerJuryHint = computed(() => {
         :min-teams="challengeTeamLimits.min"
         :max-teams="planMax"
         :on-update="setTeams"
+        :locked="finale"
         @drag-start="startDrag"
         @drag-end="endDrag"
     />
@@ -138,7 +145,7 @@ const teamsPerJuryHint = computed(() => {
                 v-for="n in LANE_CHOICES"
                 :key="'j_lane_' + n"
                 v-slot="{ checked, disabled }"
-                :disabled="!allowedLanes.includes(n)"
+                :disabled="finale || !allowedLanes.includes(n)"
                 :value="n"
                 as="template"
             >
@@ -179,7 +186,7 @@ const teamsPerJuryHint = computed(() => {
                 v-for="tb in [2,4]"
                 :key="'tables_' + tb"
                 v-slot="{ checked, disabled }"
-                :disabled="!allowedTables.includes(tb)"
+                :disabled="finale || !allowedTables.includes(tb)"
                 :value="tb"
                 as="template"
             >
@@ -198,6 +205,7 @@ const teamsPerJuryHint = computed(() => {
             </RadioGroupOption>
           </RadioGroup>
           <SupportedPlansDialog
+            v-if="!finale"
             class="ml-auto"
             program="challenge"
             :plans="programPlans"
@@ -206,6 +214,10 @@ const teamsPerJuryHint = computed(() => {
         />
         </div>
       </div>
+
+    <p v-if="finale" class="glass-settings-hint !not-italic">
+      Im Finale fest: {{ planTeams }} Teams, {{ lanes }} Jurygruppen, {{ tables }} Tische.
+    </p>
 
       <!-- Alert message banner -->
       <div

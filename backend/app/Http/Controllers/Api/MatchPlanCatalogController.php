@@ -10,6 +10,7 @@ use App\Models\MSupportedPlan;
 use App\Services\MatchPlanOptimizer;
 use App\Services\MatchPlanPairingQuality;
 use App\Services\MatchPlanRules;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,9 @@ class MatchPlanCatalogController extends Controller
     private const PROGRAM_RULE = 'required|integer|in:3,8';
 
     private const GAME_ROUNDS_RULE = 'nullable|integer|min:1';
+
+    /** The one finale plan both programs share; stored under MatchPlanRules::FINALE_FIRST_PROGRAM. */
+    private const FINALE_RULE = 'nullable|boolean';
 
     public function __construct(
         private readonly MatchPlanPairingQuality $pairingQuality,
@@ -65,30 +69,33 @@ class MatchPlanCatalogController extends Controller
 
         $data = $request->validate([
             'first_program' => self::PROGRAM_RULE,
+            'finale' => self::FINALE_RULE,
         ]);
-        $firstProgram = (int) $data['first_program'];
+        $finale = $request->boolean('finale');
+        $firstProgram = $this->firstProgram($data, $finale);
+        $rules = $this->rulesFor($finale);
 
         $program = FirstProgramId::from($firstProgram);
-        $maxRounds = (int) $this->maxMatchRounds($firstProgram);
+        $maxRounds = $this->maxRounds($firstProgram, $finale);
 
         $key = static fn ($row, ?int $gameRounds) => "{$row->teams}-{$row->lanes}-{$row->tables}-{$gameRounds}";
-        $matchesByKey = MMatch::query()
+        $matchesByKey = $this->catalog(MMatch::query(), $finale)
             ->where('first_program', $firstProgram)
             ->orderBy('round')
             ->orderBy('match_no')
             ->get()
             ->groupBy(static fn ($row) => $key($row, $row->game_rounds));
 
-        $plans = MSupportedPlan::query()
+        $plans = $this->catalog(MSupportedPlan::query(), $finale)
             ->where('first_program', $firstProgram)
             ->orderBy('teams')
             ->orderBy('lanes')
             ->orderBy('tables')
             ->orderBy('game_rounds')
             ->get()
-            ->map(function ($row) use ($key, $matchesByKey, $program, $maxRounds) {
+            ->map(function ($row) use ($key, $matchesByKey, $program, $maxRounds, $rules) {
                 [$teams, $lanes, $tables] = [(int) $row->teams, (int) $row->lanes, (int) $row->tables];
-                $gameRounds = $this->gameRounds($program, $teams, $lanes, $row->game_rounds);
+                $gameRounds = $this->gameRounds($program, $teams, $lanes, $row->game_rounds, $rules);
                 $matches = ($matchesByKey->get($key($row, $gameRounds)) ?? $matchesByKey->get($key($row, null)))?->toArray();
 
                 return [
@@ -96,10 +103,10 @@ class MatchPlanCatalogController extends Controller
                     'lanes' => $lanes,
                     'tables' => $tables,
                     'game_rounds' => $gameRounds,
-                    'problem' => $this->rules->problem($program, $teams, $lanes, $maxRounds, $gameRounds),
+                    'problem' => $rules->problem($program, $teams, $lanes, $maxRounds, $gameRounds),
                     'violations' => $matches === null
                         ? []
-                        : $this->rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds),
+                        : $rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds),
                     'quality' => $matches === null ? null : $this->qualitySummary($matches, $teams, $tables),
                 ];
             });
@@ -122,38 +129,43 @@ class MatchPlanCatalogController extends Controller
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
             'game_rounds' => self::GAME_ROUNDS_RULE,
+            'finale' => self::FINALE_RULE,
         ]);
+        $finale = $request->boolean('finale');
+        $rules = $this->rulesFor($finale);
+        $optimizer = $finale ? $this->optimizer->forFinale() : $this->optimizer;
         $chosenGameRounds = $data['game_rounds'] ?? null;
-        unset($data['game_rounds']);
+        unset($data['game_rounds'], $data['finale']);
         $combination = array_map('intval', $data);
+        $combination['first_program'] = $this->firstProgram($combination, $finale);
         ['teams' => $teams, 'lanes' => $lanes, 'tables' => $tables] = $combination;
         $program = FirstProgramId::from($combination['first_program']);
 
-        $gameRounds = $this->gameRounds($program, $teams, $lanes, $chosenGameRounds);
+        $gameRounds = $this->gameRounds($program, $teams, $lanes, $chosenGameRounds, $rules);
 
-        $supported = MSupportedPlan::query()
+        $supported = $this->catalog(MSupportedPlan::query(), $finale)
             ->where($combination)
             ->where(fn ($query) => $query->where('game_rounds', $gameRounds)->orWhereNull('game_rounds'))
             ->exists();
         if (! $supported) {
             return response()->json(['error' => 'Diese Kombination steht nicht in m_supported_plan.'], 422);
         }
-        $problem = $this->rules->problem($program, $teams, $lanes, (int) $this->maxMatchRounds($combination['first_program']), $gameRounds);
+        $problem = $rules->problem($program, $teams, $lanes, $this->maxRounds($combination['first_program'], $finale), $gameRounds);
         if ($problem !== null) {
             return response()->json(['error' => $problem], 422);
         }
 
         set_time_limit((int) self::PROPOSAL_SECONDS + 30);
-        $matches = $this->optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS, gameRounds: $gameRounds);
+        $matches = $optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS, gameRounds: $gameRounds);
 
-        $stored = MMatch::storedPlan($program->value, $teams, $lanes, $tables, $gameRounds)->toArray();
+        $stored = MMatch::storedPlan($program->value, $teams, $lanes, $tables, $gameRounds, $finale)->toArray();
         $better = $stored === []
-            || $this->optimizer->rank($program, $matches, $teams, $lanes, $tables, $gameRounds) < $this->optimizer->rank($program, $stored, $teams, $lanes, $tables, $gameRounds);
+            || $optimizer->rank($program, $matches, $teams, $lanes, $tables, $gameRounds) < $optimizer->rank($program, $stored, $teams, $lanes, $tables, $gameRounds);
 
         return response()->json([
             'matches' => $matches,
             'quality' => $this->qualitySummary($matches, $teams, $tables),
-            'violations' => $this->rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds),
+            'violations' => $rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds),
             'better' => $better,
         ]);
     }
@@ -170,15 +182,19 @@ class MatchPlanCatalogController extends Controller
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
             'game_rounds' => self::GAME_ROUNDS_RULE,
+            'finale' => self::FINALE_RULE,
         ]);
 
-        $maxRounds = $this->maxMatchRounds((int) $data['first_program']);
+        $finale = $request->boolean('finale');
+        $rules = $this->rulesFor($finale);
+        $data['first_program'] = $this->firstProgram($data, $finale);
+        $maxRounds = $finale ? MatchPlanRules::FINALE_GAME_ROUNDS : $this->maxMatchRounds((int) $data['first_program']);
         if ($maxRounds === null) {
             return response()->json(['error' => 'Program does not support match plans'], 422);
         }
 
-        $gameRounds = $this->gameRounds(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes'], $data['game_rounds'] ?? null);
-        $matches = MMatch::storedPlan((int) $data['first_program'], (int) $data['teams'], (int) $data['lanes'], (int) $data['tables'], $gameRounds);
+        $gameRounds = $this->gameRounds(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes'], $data['game_rounds'] ?? null, $rules);
+        $matches = MMatch::storedPlan((int) $data['first_program'], (int) $data['teams'], (int) $data['lanes'], (int) $data['tables'], $gameRounds, $finale);
 
         $comment = $matches->isNotEmpty()
             ? (string) ($matches->first()->comment ?? '')
@@ -193,7 +209,8 @@ class MatchPlanCatalogController extends Controller
             'game_rounds' => $gameRounds,
             'comment' => $comment,
             'max_match_rounds' => $maxRounds,
-            'jury_windows' => $this->rules->juryWindows(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes'], $gameRounds),
+            'finale' => $finale,
+            'jury_windows' => $rules->juryWindows(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes'], $gameRounds),
             'matches' => $matches,
         ]);
     }
@@ -210,6 +227,7 @@ class MatchPlanCatalogController extends Controller
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
             'game_rounds' => self::GAME_ROUNDS_RULE,
+            'finale' => self::FINALE_RULE,
             'comment' => 'nullable|string|max:5000',
             'matches' => 'required|array|min:1',
             'matches.*.round' => 'required|integer|min:0',
@@ -220,14 +238,15 @@ class MatchPlanCatalogController extends Controller
             'matches.*.table_2_team' => 'required|integer|min:0',
         ]);
 
-        $firstProgram = (int) $data['first_program'];
+        $finale = $request->boolean('finale');
+        $firstProgram = $this->firstProgram($data, $finale);
         $teams = (int) $data['teams'];
         $lanes = (int) $data['lanes'];
         $tables = (int) $data['tables'];
-        $gameRounds = $this->gameRounds(FirstProgramId::from($firstProgram), $teams, $lanes, $data['game_rounds'] ?? null);
+        $gameRounds = $this->gameRounds(FirstProgramId::from($firstProgram), $teams, $lanes, $data['game_rounds'] ?? null, $this->rulesFor($finale));
         $comment = isset($data['comment']) ? trim((string) $data['comment']) : '';
         $comment = $comment === '' ? null : $comment;
-        $maxRounds = $this->maxMatchRounds($firstProgram);
+        $maxRounds = $finale ? MatchPlanRules::FINALE_GAME_ROUNDS : $this->maxMatchRounds($firstProgram);
         if ($maxRounds === null) {
             return response()->json(['error' => 'Program does not support match plans'], 422);
         }
@@ -252,15 +271,15 @@ class MatchPlanCatalogController extends Controller
                 'table_2' => (int) $match['table_2'],
                 'table_1_team' => (int) $match['table_1_team'],
                 'table_2_team' => (int) $match['table_2_team'],
-            ];
+            ] + ($finale ? ['finale' => true] : []);
         }
 
-        DB::transaction(function () use ($firstProgram, $teams, $lanes, $tables, $gameRounds, $rows) {
-            MMatch::query()->forCombination($firstProgram, $teams, $lanes, $tables, $gameRounds)->delete();
+        DB::transaction(function () use ($firstProgram, $teams, $lanes, $tables, $gameRounds, $rows, $finale) {
+            MMatch::query()->forCombination($firstProgram, $teams, $lanes, $tables, $gameRounds, $finale)->delete();
             MMatch::query()->insert($rows);
         });
 
-        $saved = MMatch::storedPlan($firstProgram, $teams, $lanes, $tables, $gameRounds);
+        $saved = MMatch::storedPlan($firstProgram, $teams, $lanes, $tables, $gameRounds, $finale);
 
         return response()->json([
             'exists' => true,
@@ -271,6 +290,7 @@ class MatchPlanCatalogController extends Controller
             'game_rounds' => $gameRounds,
             'comment' => $comment ?? '',
             'max_match_rounds' => $maxRounds,
+            'finale' => $finale,
             'matches' => $saved,
         ]);
     }
@@ -287,11 +307,14 @@ class MatchPlanCatalogController extends Controller
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
             'game_rounds' => self::GAME_ROUNDS_RULE,
+            'finale' => self::FINALE_RULE,
         ]);
 
-        $gameRounds = $this->gameRounds(FirstProgramId::from((int) $data['first_program']), (int) $data['teams'], (int) $data['lanes'], $data['game_rounds'] ?? null);
+        $finale = $request->boolean('finale');
+        $firstProgram = $this->firstProgram($data, $finale);
+        $gameRounds = $this->gameRounds(FirstProgramId::from($firstProgram), (int) $data['teams'], (int) $data['lanes'], $data['game_rounds'] ?? null, $this->rulesFor($finale));
         $deleted = MMatch::query()
-            ->forCombination((int) $data['first_program'], (int) $data['teams'], (int) $data['lanes'], (int) $data['tables'], $gameRounds)
+            ->forCombination($firstProgram, (int) $data['teams'], (int) $data['lanes'], (int) $data['tables'], $gameRounds, $finale)
             ->delete();
 
         return response()->json([
@@ -312,6 +335,7 @@ class MatchPlanCatalogController extends Controller
             'lanes' => 'required|integer|min:1',
             'tables' => 'required|integer|in:2,4',
             'game_rounds' => self::GAME_ROUNDS_RULE,
+            'finale' => self::FINALE_RULE,
             'matches' => 'required|array',
             'matches.*.round' => 'required|integer|min:0',
             'matches.*.match_no' => 'required|integer|min:1',
@@ -328,8 +352,9 @@ class MatchPlanCatalogController extends Controller
         );
 
         $result['pauses'] = $this->pairingQuality->pauses($data['matches'], (int) $data['teams']);
-        $result['violations'] = $this->rules->violations(
-            FirstProgramId::from((int) $data['first_program']),
+        $finale = $request->boolean('finale');
+        $result['violations'] = $this->rulesFor($finale)->violations(
+            FirstProgramId::from($this->firstProgram($data, $finale)),
             $data['matches'],
             (int) $data['teams'],
             (int) $data['lanes'],
@@ -412,9 +437,33 @@ class MatchPlanCatalogController extends Controller
     }
 
     /** Game rounds without the test round; what the rules expect unless a number is given. */
-    private function gameRounds(FirstProgramId $program, int $teams, int $lanes, int|string|null $chosen): int
+    private function gameRounds(FirstProgramId $program, int $teams, int $lanes, int|string|null $chosen, MatchPlanRules $rules): int
     {
-        return $chosen === null ? $this->rules->rounds($program, $teams, $lanes) - 1 : (int) $chosen;
+        return $chosen === null ? $rules->rounds($program, $teams, $lanes) - 1 : (int) $chosen;
+    }
+
+    private function rulesFor(bool $finale): MatchPlanRules
+    {
+        return $finale ? $this->rules->forFinale() : $this->rules;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function firstProgram(array $data, bool $finale): int
+    {
+        return $finale ? MatchPlanRules::FINALE_FIRST_PROGRAM->value : (int) $data['first_program'];
+    }
+
+    private function maxRounds(int $firstProgram, bool $finale): int
+    {
+        return $finale ? MatchPlanRules::FINALE_GAME_ROUNDS : (int) $this->maxMatchRounds($firstProgram);
+    }
+
+    /** Regular rows, or with $finale only the finale rows regular events never see. */
+    private function catalog(Builder $query, bool $finale): Builder
+    {
+        return $finale
+            ? $query->withoutGlobalScope(MMatch::FINALE_SCOPE)->where($query->getModel()->qualifyColumn('finale'), true)
+            : $query;
     }
 
     private function maxMatchRounds(int $firstProgramId): ?int

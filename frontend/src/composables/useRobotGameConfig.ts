@@ -16,10 +16,12 @@ type Options = {
   params: () => Record<string, any>
   supported: () => any[] | null | undefined
   update: (name: string, value: number) => void
+  /** Finale (level 3): only the finale row of the catalog; otherwise only regular rows. */
+  finale?: () => boolean
 }
 
 /** Teams, jury groups, tables and rounds of Challenge or Future: always a supported combination. */
-export function useRobotGameConfig({programId, names, params, supported, update}: Options) {
+export function useRobotGameConfig({programId, names, params, supported, update, finale = () => false}: Options) {
   const valueOf = (name: string) => Number(params()[name]?.value || 0)
 
   const teams = computed(() => valueOf(names.teams))
@@ -39,8 +41,9 @@ export function useRobotGameConfig({programId, names, params, supported, update}
   const programPlans = computed<SupportedConfig[]>(() =>
     (supported() || []).filter((row) =>
       row.first_program === programId
+      && Boolean(row.finale) === finale()
       // Without the parameter only the number the generator assumes is possible.
-      && (!names.rounds || hasRounds.value || row.game_rounds === defaultGameRounds(row.teams, row.lanes)),
+      && (finale() || !names.rounds || hasRounds.value || row.game_rounds === defaultGameRounds(row.teams, row.lanes)),
     ),
   )
   const rowsFor = (count: number) => programPlans.value.filter((row) => row.teams === count)
@@ -105,6 +108,16 @@ export function useRobotGameConfig({programId, names, params, supported, update}
       if (teams.value && rows.value.length && !matchingPlan.value) {
         apply(resolveConfig(rows.value, config.value))
       }
+    },
+    {immediate: true},
+  )
+
+  // Finale: the one finale plan, with its team count.
+  watch(
+    [finale, programPlans],
+    () => {
+      const plan = finale() ? programPlans.value[0] : undefined
+      if (plan && teams.value !== plan.teams) setTeams(plan.teams)
     },
     {immediate: true},
   )

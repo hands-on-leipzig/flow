@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\MSupportedPlan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
+use App\Support\Finale;
 use App\Support\FutureRounds;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
@@ -23,24 +25,19 @@ class PlanGeneratorService
         $params = PlanParameter::load($planId);
         $presence = ProgramPresence::forPlan($planId, $params);
 
-        // --- Finale validation ---
-        // Finale events (level 3) require exactly 25 Challenge teams
+        // --- Finale prüfen ---
+        // The finale (level 3) plans exactly one combination for both programs, see Finale.
         if ($params->get('g_finale')) {
-            $cTeams = $params->get('c_teams');
-            if ($cTeams != 25) {
-                Log::warning('Finale event requires exactly 25 Challenge teams', [
-                    'plan_id' => $planId,
-                    'c_teams' => $cTeams,
-                    'g_finale' => true,
-                ]);
+            $problem = $this->finaleProblem($params, $presence);
+            if ($problem !== null) {
+                Log::warning('Unsupported finale plan', ['plan_id' => $planId, 'problem' => $problem]);
+
                 return [
                     'supported' => false,
-                    'error' => 'Finale-Events benötigen genau 25 Challenge-Teams',
-                    'details' => "Aktuell konfiguriert: {$cTeams} Challenge-Teams. Bitte ändere die Anzahl der Challenge-Teams auf 25."
+                    'error' => 'Das Finale braucht 16 Challenge- und 16 Future-Teams',
+                    'details' => $problem,
                 ];
             }
-            // For finale with 25 teams, no need to check m_supported_plan
-            // There is only one supported configuration
         } else {
             // --- Challenge prüfen (non-finale events) ---
             if ($presence->challengeShapedOn(FirstProgram::CHALLENGE->value)) {
@@ -155,8 +152,8 @@ class PlanGeneratorService
             }
         }
 
-        // --- Future 8+ prüfen ---
-        if ($presence->challengeShapedOn(FirstProgram::FUTURE_8->value)) {
+        // --- Future 8+ prüfen (the finale was checked above) ---
+        if (! $params->get('g_finale') && $presence->challengeShapedOn(FirstProgram::FUTURE_8->value)) {
             $f8Teams = (int) ($params->get('f8_teams') ?? 0);
             $f8Lanes = $params->get('f8_lanes');
             $f8Fields = $params->get('f8_fields');
@@ -204,9 +201,38 @@ class PlanGeneratorService
         return ['supported' => true];
     }
 
+    /** Why this plan does not fit the finale, in plain German, or null. */
+    private function finaleProblem(PlanParameter $params, ProgramPresence $presence): ?string
+    {
+        $expected = Finale::TEAMS.' Teams, '.Finale::LANES.' Jurygruppen und '.Finale::TABLES.' Tische';
+        foreach ([
+            FirstProgram::CHALLENGE->value => ['Challenge', 'c_teams', 'j_lanes', 'r_tables'],
+            FirstProgram::FUTURE_8->value => ['Future 8+', 'f8_teams', 'f8_lanes', 'f8_fields'],
+        ] as $program => [$name, $teams, $lanes, $tables]) {
+            if (! $presence->challengeShapedOn($program)) {
+                return "{$name} ist aus. Im Finale spielen Challenge und Future 8+.";
+            }
+            $actual = [(int) $params->get($teams), (int) $params->get($lanes), (int) $params->get($tables)];
+            if ($actual !== [Finale::TEAMS, Finale::LANES, Finale::TABLES]) {
+                return "{$name}: {$actual[0]} Teams, {$actual[1]} Jurygruppen und {$actual[2]} Tische. Im Finale sind es {$expected}.";
+            }
+        }
+
+        $catalog = MSupportedPlan::query()
+            ->withoutGlobalScope(MSupportedPlan::FINALE_SCOPE)
+            ->where('finale', true)
+            ->where('first_program', Finale::FIRST_PROGRAM->value)
+            ->where('teams', Finale::TEAMS)
+            ->where('lanes', Finale::LANES)
+            ->where('tables', Finale::TABLES)
+            ->exists();
+
+        return $catalog ? null : 'Im Katalog fehlt der Finale-Matchplan (Admin „Matchpläne“ → „Finale“).';
+    }
+
     private function checkSupportedPlan(int $firstProgram, int $teams, int $lanes, ?int $tables = null, ?int $gameRounds = null): bool
     {
-        $q = DB::table('m_supported_plan')
+        $q = MSupportedPlan::query()
             ->where('first_program', $firstProgram)
             ->where('teams', $teams)
             ->where('lanes', $lanes);

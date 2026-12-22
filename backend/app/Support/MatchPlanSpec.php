@@ -83,9 +83,11 @@ final class MatchPlanSpec
             needVolunteer: (bool) $params->get($keys['needVolunteer']),
             asym: (bool) $params->get($keys['asym']),
             finale: (bool) $params->get('g_finale', false),
-            gameRounds: $program === FirstProgram::FUTURE_8
-                ? FutureRounds::fromParams($params)
-                : self::CHALLENGE_GAME_ROUNDS,
+            gameRounds: match (true) {
+                (bool) $params->get('g_finale', false) => Finale::gameRounds($program),
+                $program === FirstProgram::FUTURE_8 => FutureRounds::fromParams($params),
+                default => self::CHALLENGE_GAME_ROUNDS,
+            },
         );
     }
 }

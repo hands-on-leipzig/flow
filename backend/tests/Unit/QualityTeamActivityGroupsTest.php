@@ -31,7 +31,7 @@ class QualityTeamActivityGroupsTest extends TestCase
             'f8_round_2',
             'f8_round_3',
         ];
-        $fetch = [...$required, 'f8_round_4', 'f8_round_5'];
+        $fetch = [...$required, 'f8_round_4', 'f8_round_5', 'f8_d1_package'];
 
         $this->assertSame($required, QualityTeamActivityGroups::required(FirstProgram::FUTURE_8->value));
         $this->assertSame($fetch, QualityTeamActivityGroups::fetch(FirstProgram::FUTURE_8->value));

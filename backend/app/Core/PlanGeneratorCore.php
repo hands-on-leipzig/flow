@@ -566,7 +566,13 @@ class PlanGeneratorCore
 
             $pauses = new AfternoonPauses($this->params);
             $previous = $this->lastMorningRoundCode($this->lead);
-            $this->beginAfternoonForPrograms();
+            $ready = $this->coordinator?->finaleTeamsReady() ?? [];
+            if ($ready !== []) {
+                // Finale: the stage goes on from the last game round, not from the end of judging.
+                $this->syncSharedAfternoonClock();
+            } else {
+                $this->beginAfternoonForPrograms();
+            }
 
             foreach ($toEmit as $item) {
                 $code = (string) $item['block']->code;
@@ -574,6 +580,16 @@ class PlanGeneratorCore
                 $previous = $code;
 
                 $this->syncSharedAfternoonClock();
+                if ($ready !== []) {
+                    // Finale: a block waits for its program's teams to be back from judging.
+                    $program = (int) ($item['block']->first_program ?? 0);
+                    foreach ($ready as $readyProgram => $time) {
+                        if ($program === 0 || $program === $readyProgram) {
+                            $this->lead->rTime()->advanceToLater($time);
+                        }
+                    }
+                    $this->syncSharedAfternoonClock();
+                }
                 $this->emitAfternoonBlock($item['block']);
                 if ($item['index'] === $lastFutureCatalogRoundIndex) {
                     $this->insertFutureDeliberationsAfterLastCatalogRound();
