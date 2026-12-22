@@ -420,6 +420,12 @@ function saveBlob(blob: Blob, filename: string) {
           <code>{{ placeholder('Team.Name') }}</code> und <code>{{ placeholder('Team.Nummer') }}</code>.
           In normalem Text wird der Absatz wiederholt, so entsteht eine Aufzählung.
         </p>
+        <p class="pptx-page__help">
+          In einer SmartArt wird der Eintrag mit <code>{{ placeholder('Challenge.Team.Name') }}</code> samt Unterpunkten
+          je Team wiederholt. PowerPoint ordnet die SmartArt beim Öffnen neu an, so passen sich die Kästen der Anzahl an.
+          Keynote, Google Slides und die Vorschau im Browser zeigen sie erst, nachdem die Datei einmal in PowerPoint
+          gespeichert wurde.
+        </p>
         <div v-for="list in rowLists" :key="list.prefix" class="pptx-page__list">
           <h3 class="pptx-page__list-title">{{ list.title }} <span class="pptx-page__count">({{ list.count }} Einträge)</span></h3>
           <table class="pptx-page__table">

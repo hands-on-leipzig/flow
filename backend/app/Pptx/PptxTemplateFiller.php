@@ -41,6 +41,12 @@ final class PptxTemplateFiller
 
     private const NS_CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 
+    private const NS_DGM = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+
+    private const REL_DIAGRAM_DATA = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
+
+    private const REL_DIAGRAM_DRAWING = 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
+
     /** getimagesize type => [extension, content type] */
     private const IMAGE_TYPES = [
         IMAGETYPE_PNG => ['png', 'image/png'],
@@ -170,6 +176,7 @@ final class PptxTemplateFiller
         $this->slideContexts = [];
 
         $this->restructureSlides($zip);
+        $this->fillDiagrams($zip);
 
         $parts = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -317,6 +324,258 @@ final class PptxTemplateFiller
         if ($changed) {
             $slides->save();
         }
+    }
+
+    /**
+     * SmartArt: the entry whose text holds a list placeholder is repeated per item, with its
+     * sub-points. PowerPoint lays the SmartArt out again on opening, because the stored
+     * drawing and the presentation points are dropped; so the boxes scale with the count.
+     * Other placeholders in SmartArt text are filled as usual.
+     */
+    private function fillDiagrams(ZipArchive $zip): void
+    {
+        $parts = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            if (preg_match('#^ppt/diagrams/data\d+\.xml$#', $name)) {
+                $parts[] = $name;
+            }
+        }
+
+        foreach ($parts as $part) {
+            $xml = $zip->getFromName($part);
+            if ($xml === false || ! str_contains($xml, '{')) {
+                continue;
+            }
+            $doc = new DOMDocument;
+            if (! $doc->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE)) {
+                continue;
+            }
+            $xpath = new DOMXPath($doc);
+            $xpath->registerNamespace('a', self::NS_A);
+            $xpath->registerNamespace('dgm', self::NS_DGM);
+
+            $repeated = $this->repeatDiagramEntry($xpath);
+
+            $general = fn (string $key): ?string => $this->general($key);
+            $filled = false;
+            foreach ($xpath->query('//dgm:pt/dgm:t/a:p') as $paragraph) {
+                $filled = $this->fillParagraph($xpath, $paragraph, $general) || $filled;
+            }
+
+            if ($repeated || $filled) {
+                $this->dropDiagramDrawing($zip, $xpath, $part);
+                $zip->addFromString($part, (string) $doc->saveXML());
+            }
+        }
+    }
+
+    private function repeatDiagramEntry(DOMXPath $xpath): bool
+    {
+        $root = $xpath->query('//dgm:ptLst/dgm:pt[@type="doc"]')->item(0);
+        $cxnList = $xpath->query('//dgm:cxnLst')->item(0);
+        if (! $root instanceof DOMElement || ! $cxnList instanceof DOMElement || $this->lists === []) {
+            return false;
+        }
+
+        $points = [];
+        foreach ($xpath->query('//dgm:ptLst/dgm:pt') as $point) {
+            $points[$point->getAttribute('modelId')] = $point;
+        }
+        $parentOf = [];
+        $childCxns = [];
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[not(@type) or @type="parOf"]') as $cxn) {
+            $parentOf[$cxn->getAttribute('destId')] = $cxn->getAttribute('srcId');
+            $childCxns[$cxn->getAttribute('srcId')][] = $cxn;
+        }
+
+        $rootId = $root->getAttribute('modelId');
+        $entryId = null;
+        $prefix = null;
+        foreach ($points as $id => $point) {
+            $type = $point->getAttribute('type');
+            if (($type !== '' && $type !== 'node') || $id === $rootId) {
+                continue;
+            }
+            $found = $this->listPrefixIn($xpath, $point);
+            if ($found === null) {
+                continue;
+            }
+            $top = $id;
+            while (isset($parentOf[$top]) && $parentOf[$top] !== $rootId) {
+                $top = $parentOf[$top];
+            }
+            if (($parentOf[$top] ?? null) === $rootId) {
+                $entryId = $top;
+                $prefix = $found;
+                break;
+            }
+        }
+        if ($entryId === null) {
+            return false;
+        }
+
+        // The entry with its descendants: points, the connections below it, their transitions.
+        $subtree = [$entryId];
+        $cxns = [];
+        for ($i = 0; $i < count($subtree); $i++) {
+            foreach ($childCxns[$subtree[$i]] ?? [] as $cxn) {
+                $cxns[] = $cxn;
+                $subtree[] = $cxn->getAttribute('destId');
+            }
+        }
+        $entryCxn = null;
+        foreach ($childCxns[$rootId] ?? [] as $cxn) {
+            if ($cxn->getAttribute('destId') === $entryId) {
+                $entryCxn = $cxn;
+            }
+        }
+        $groupCxns = array_merge([$entryCxn], $cxns);
+        $transitions = [];
+        foreach ($groupCxns as $cxn) {
+            foreach (['parTransId', 'sibTransId'] as $attr) {
+                if (isset($points[$cxn->getAttribute($attr)])) {
+                    $transitions[] = $cxn->getAttribute($attr);
+                }
+            }
+        }
+        $groupPoints = array_values(array_filter(
+            array_map(fn ($id) => $points[$id] ?? null, array_merge($subtree, $transitions)),
+        ));
+
+        $items = $this->lists[$prefix] ?: [[]];
+        $isEmpty = $this->lists[$prefix] === [];
+        $anchorPoint = $points[$entryId];
+        foreach ($items as $item) {
+            $ids = [];
+            $newPoints = [];
+            foreach (array_merge($subtree, $transitions) as $old) {
+                $ids[$old] = self::guid();
+            }
+            foreach ($groupPoints as $point) {
+                $copy = $point->cloneNode(true);
+                $copy->setAttribute('modelId', $ids[$point->getAttribute('modelId')]);
+                if ($copy->hasAttribute('cxnId')) {
+                    $copy->setAttribute('cxnId', '');
+                }
+                $anchorPoint->parentNode->insertBefore($copy, $anchorPoint);
+                $type = $copy->getAttribute('type');
+                if ($type === '' || $type === 'node') {
+                    $this->fillWithItem($xpath, iterator_to_array($xpath->query('./dgm:t/a:p', $copy)), $prefix, $item, $isEmpty, false);
+                }
+                $newPoints[$copy->getAttribute('modelId')] = $copy;
+            }
+            foreach ($groupCxns as $cxn) {
+                $copy = $cxn->cloneNode(true);
+                $cxnId = self::guid();
+                $copy->setAttribute('modelId', $cxnId);
+                foreach (['srcId', 'destId', 'parTransId', 'sibTransId'] as $attr) {
+                    $value = $copy->getAttribute($attr);
+                    if (isset($ids[$value])) {
+                        $copy->setAttribute($attr, $ids[$value]);
+                        if ($attr !== 'srcId' && $attr !== 'destId') {
+                            $newPoints[$ids[$value]]->setAttribute('cxnId', $cxnId);
+                        }
+                    }
+                }
+                $entryCxn->parentNode->insertBefore($copy, $entryCxn);
+            }
+        }
+
+        foreach ($groupPoints as $point) {
+            $point->parentNode->removeChild($point);
+        }
+        foreach ($groupCxns as $cxn) {
+            $cxn->parentNode->removeChild($cxn);
+        }
+
+        // Presentation points belong to the old layout; PowerPoint makes new ones.
+        foreach (iterator_to_array($xpath->query('//dgm:ptLst/dgm:pt[@type="pres"]')) as $point) {
+            $point->parentNode->removeChild($point);
+        }
+        foreach (iterator_to_array($xpath->query('//dgm:cxnLst/dgm:cxn[@type="presOf" or @type="presParOf"]')) as $cxn) {
+            $cxn->parentNode->removeChild($cxn);
+        }
+
+        // Children of the root in their new order.
+        $order = 0;
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[(not(@type) or @type="parOf") and @srcId="'.$rootId.'"]') as $cxn) {
+            $cxn->setAttribute('srcOrd', (string) $order++);
+        }
+
+        return true;
+    }
+
+    /** Drop the stored SmartArt drawing, so PowerPoint draws the changed data anew. */
+    private function dropDiagramDrawing(ZipArchive $zip, DOMXPath $xpath, string $dataPart): void
+    {
+        $ext = null;
+        foreach ($xpath->query('//dgm:extLst/a:ext[@uri="http://schemas.microsoft.com/office/drawing/2008/diagram"]') as $candidate) {
+            $ext = $candidate;
+        }
+        $relId = $ext instanceof DOMElement ? $ext->firstElementChild?->getAttribute('relId') : null;
+        if ($ext instanceof DOMElement) {
+            $list = $ext->parentNode;
+            $list->removeChild($ext);
+            if ($list instanceof DOMElement && $list->childElementCount === 0) {
+                $list->parentNode->removeChild($list);
+            }
+        }
+        if (! $relId) {
+            return;
+        }
+
+        $target = '../diagrams/'.basename($dataPart);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $relsName = (string) $zip->getNameIndex($i);
+            if (! preg_match('#^ppt/slides/_rels/[^/]+\.rels$#', $relsName)) {
+                continue;
+            }
+            $rels = new DOMDocument;
+            if (! $rels->loadXML((string) $zip->getFromName($relsName))) {
+                continue;
+            }
+            $usesData = false;
+            $drawing = null;
+            foreach ($rels->getElementsByTagNameNS(self::NS_REL, 'Relationship') as $rel) {
+                if ($rel->getAttribute('Type') === self::REL_DIAGRAM_DATA && $rel->getAttribute('Target') === $target) {
+                    $usesData = true;
+                }
+                if ($rel->getAttribute('Type') === self::REL_DIAGRAM_DRAWING && $rel->getAttribute('Id') === $relId) {
+                    $drawing = $rel;
+                }
+            }
+            if (! $usesData || $drawing === null) {
+                continue;
+            }
+
+            $drawingPart = 'ppt/diagrams/'.basename($drawing->getAttribute('Target'));
+            $drawing->parentNode->removeChild($drawing);
+            $zip->addFromString($relsName, (string) $rels->saveXML());
+
+            $stillUsed = false;
+            for ($j = 0; $j < $zip->numFiles; $j++) {
+                $other = (string) $zip->getNameIndex($j);
+                if ($other !== $relsName && str_ends_with($other, '.rels')
+                    && str_contains((string) $zip->getFromName($other), '/'.basename($drawingPart).'"')) {
+                    $stillUsed = true;
+                }
+            }
+            if (! $stillUsed) {
+                $zip->deleteName($drawingPart);
+                $zip->deleteName('ppt/diagrams/_rels/'.basename($drawingPart).'.rels');
+                $types = (string) $zip->getFromName('[Content_Types].xml');
+                $types = (string) preg_replace('#<Override PartName="/'.preg_quote($drawingPart, '#').'"[^>]*/>#', '', $types);
+                $zip->addFromString('[Content_Types].xml', $types);
+            }
+        }
+    }
+
+    private static function guid(): string
+    {
+        $hex = strtoupper(bin2hex(random_bytes(16)));
+
+        return '{'.substr($hex, 0, 8).'-'.substr($hex, 8, 4).'-'.substr($hex, 12, 4).'-'.substr($hex, 16, 4).'-'.substr($hex, 20).'}';
     }
 
     /**

@@ -246,6 +246,60 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     #[Test]
+    public function it_repeats_a_smartart_entry_with_its_sub_points_and_lets_powerpoint_redraw(): void
+    {
+        $t = fn (string $text) => '<dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>'.$text.'</a:t></a:r></a:p></dgm:t>';
+        $data = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst>'
+            .'<dgm:pt modelId="{D}" type="doc"><dgm:prSet/></dgm:pt>'
+            .'<dgm:pt modelId="{T}"><dgm:prSet/>'.$t('Teams in {{Veranstaltung}}').'</dgm:pt>'
+            .'<dgm:pt modelId="{N}"><dgm:prSet/>'.$t('{{Challenge.Team.Name}}').'</dgm:pt>'
+            .'<dgm:pt modelId="{C}"><dgm:prSet/>'.$t('{{Challenge.Team.Nummer}}').'</dgm:pt>'
+            .'<dgm:pt modelId="{P1}" type="parTrans" cxnId="{X1}"/><dgm:pt modelId="{S1}" type="sibTrans" cxnId="{X1}"/>'
+            .'<dgm:pt modelId="{P2}" type="parTrans" cxnId="{X2}"/><dgm:pt modelId="{S2}" type="sibTrans" cxnId="{X2}"/>'
+            .'<dgm:pt modelId="{R}" type="pres"><dgm:prSet presAssocID="{N}"/></dgm:pt>'
+            .'</dgm:ptLst><dgm:cxnLst>'
+            .'<dgm:cxn modelId="{X0}" srcId="{D}" destId="{T}" srcOrd="0" destOrd="0"/>'
+            .'<dgm:cxn modelId="{X1}" srcId="{D}" destId="{N}" srcOrd="1" destOrd="0" parTransId="{P1}" sibTransId="{S1}"/>'
+            .'<dgm:cxn modelId="{X2}" srcId="{N}" destId="{C}" srcOrd="0" destOrd="0" parTransId="{P2}" sibTransId="{S2}"/>'
+            .'<dgm:cxn modelId="{X3}" type="presOf" srcId="{N}" destId="{R}" srcOrd="0" destOrd="0"/>'
+            .'</dgm:cxnLst><dgm:bg/><dgm:whole/><dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram">'
+            .'<dsp:dataModelExt xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" relId="rId7"/></a:ext></dgm:extLst></dgm:dataModel>';
+        $template = $this->pptx(['<a:r><a:t>Folie</a:t></a:r>']);
+        $zip = new ZipArchive;
+        $zip->open($template);
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            .'<Override PartName="/ppt/diagrams/drawing1.xml" ContentType="application/vnd.ms-office.drawingml.diagramDrawing+xml"/></Types>');
+        $zip->addFromString('ppt/diagrams/data1.xml', $data);
+        $zip->addFromString('ppt/diagrams/drawing1.xml', '<dsp:drawing xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"/>');
+        $zip->addFromString('ppt/slides/_rels/slide1.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            .'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData" Target="../diagrams/data1.xml"/>'
+            .'<Relationship Id="rId7" Type="http://schemas.microsoft.com/office/2007/relationships/diagramDrawing" Target="../diagrams/drawing1.xml"/></Relationships>');
+        $zip->close();
+
+        $target = $this->tmp();
+        $report = (new PptxTemplateFiller)->fill($template, $target, ['Veranstaltung' => 'Chur'], [
+            'Challenge.Team' => [['Name' => 'Bots', 'Nummer' => '1'], ['Name' => 'Bricks', 'Nummer' => '2']],
+        ]);
+
+        $zip->open($target);
+        $out = (string) $zip->getFromName('ppt/diagrams/data1.xml');
+        $this->assertSame('Teams in ChurBots1Bricks2', $this->text($out));
+        $this->assertStringNotContainsString('type="pres"', $out);
+        $this->assertStringNotContainsString('presOf', $out);
+        $this->assertStringNotContainsString('dataModelExt', $out);
+        $this->assertSame(14, substr_count($out, '<dgm:pt '), 'doc, title, two teams with a sub-point and four transitions each');
+        $this->assertSame(1, substr_count($out, '<dgm:pt modelId="{D}"'));
+        preg_match_all('#<dgm:cxn modelId="[^"]+" srcId="\{D\}" destId="[^"]+" srcOrd="(\d)"#', $out, $orders);
+        $this->assertSame(['0', '1', '2'], $orders[1]);
+        $this->assertFalse($zip->locateName('ppt/diagrams/drawing1.xml'));
+        $this->assertStringNotContainsString('drawing1', (string) $zip->getFromName('[Content_Types].xml'));
+        $this->assertStringNotContainsString('diagramDrawing', (string) $zip->getFromName('ppt/slides/_rels/slide1.xml.rels'));
+        $zip->close();
+        $this->assertSame([], $report['unknown']);
+    }
+
+    #[Test]
     public function it_rejects_a_file_that_is_not_a_presentation(): void
     {
         $path = $this->tmp();
