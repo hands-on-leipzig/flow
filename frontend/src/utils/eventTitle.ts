@@ -50,6 +50,13 @@ export function eventSeasonName(event: unknown): string | null {
   return e?.season_rel?.name || e?.seasonRel?.name || null
 }
 
+/** Season year from an event loaded with its season relation. */
+export function eventSeasonYear(event: unknown): number | null {
+  const e = event as {season_rel?: {year?: number | null}; seasonRel?: {year?: number | null}} | null | undefined
+  const year = e?.season_rel?.year ?? e?.seasonRel?.year
+  return year != null && !Number.isNaN(Number(year)) ? Number(year) : null
+}
+
 /** Season id of an event, whether `season` is the id or the loaded relation. */
 export function eventSeasonId(event: unknown): number | null {
   const season = (event as {season?: number | {id?: number} | null} | null | undefined)?.season

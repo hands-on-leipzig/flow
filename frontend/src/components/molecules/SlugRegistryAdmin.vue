@@ -183,7 +183,7 @@ onMounted(() => {
       <h2 class="text-xl font-bold mb-1">Öffentliche Links</h2>
       <p class="text-sm text-[var(--color-text-muted)]">
         Ein Slug pro Event und Saison — die Adresse, unter der DRAHT, JOIN und die QR-Codes den Plan
-        finden. Die aktuelle Saison antwortet ohne Jahr, ältere Saisons unter ihrem Jahr.
+        finden. Die aktuelle Saison antwortet ohne Jahr, vergangene und kommende Saisons unter ihrem Jahr.
         <span v-if="base"> Basis: <span class="font-mono">{{ base }}</span></span>
       </p>
     </div>

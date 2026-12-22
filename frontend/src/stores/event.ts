@@ -12,6 +12,8 @@ interface EventStoreState {
   readiness: any | null
   staleSeasonCleared: boolean
   currentSeasonId: number | null
+  /** Year of the current season, to tell past from future seasons; null until loaded. */
+  currentSeasonYear: number | null
   /** FLOW events the user can open in the current season; null until loaded. */
   currentSeasonEventCount: number | null
 }
@@ -25,6 +27,7 @@ export const useEventStore = defineStore('event', {
         readiness: null,
         staleSeasonCleared: false,
         currentSeasonId: null,
+        currentSeasonYear: null,
         currentSeasonEventCount: null,
     }),
 
@@ -51,7 +54,8 @@ export const useEventStore = defineStore('event', {
 
             currentSeasonIdRequest = (async () => {
                 try {
-                    const { data } = await axios.get<{ id: number }>('/current-season')
+                    const { data } = await axios.get<{ id: number; year?: number | null }>('/current-season')
+                    this.currentSeasonYear = data.year ?? null
                     this.currentSeasonId = data.id
                     return data.id
                 } catch (error) {
@@ -114,7 +118,7 @@ export const useEventStore = defineStore('event', {
         },
 
         async validateSelectedEventSeason(): Promise<boolean> {
-            // Past seasons are allowed for viewing/switching.
+            // Past and future seasons are allowed for viewing/switching.
             return !!this.selectedEvent
         },
 

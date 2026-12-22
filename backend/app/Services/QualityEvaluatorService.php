@@ -236,9 +236,7 @@ class QualityEvaluatorService
         $event = DB::table('event')->where('name', $EVENT_NAME)->first();
 
         if (!$event) {
-            $seasonId = DB::table('m_season')
-                ->orderByDesc('year')
-                ->value('id');
+            $seasonId = SeasonService::currentSeasonId();
 
             $eventId = DB::table('event')->insertGetId([
                 'name' => $EVENT_NAME,

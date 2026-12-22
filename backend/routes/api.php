@@ -247,7 +247,7 @@ Route::middleware(['keycloak'])->group(function () {
         }
 
         $event = Event::find($eventId);
-        // Past seasons are allowed (view/switch via event modal). Only clear if missing or no access.
+        // Past and future seasons are allowed (view/switch via event modal). Only clear if missing or no access.
         if (! $event || ! $user->hasEventAccess($event->id)) {
             $user->selection_event = null;
             $user->selection_regional_partner = null;
@@ -577,7 +577,12 @@ Route::middleware(['keycloak'])->group(function () {
         return response()->json($seasons);
     });
     Route::get('/current-season', function () {
-        return response()->json(['id' => SeasonService::currentSeasonId()]);
+        $id = SeasonService::currentSeasonId();
+
+        return response()->json([
+            'id' => $id,
+            'year' => DB::table('m_season')->where('id', $id)->value('year'),
+        ]);
     });
 
     Route::get('/draht/events/{eventId}', [DrahtController::class, 'show']);
