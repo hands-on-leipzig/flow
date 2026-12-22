@@ -16,6 +16,11 @@ final class Finale
 {
     public const TEAMS = 16;
 
+    /** Level of the finale event; it always runs on two days. */
+    public const LEVEL = 3;
+
+    public const DAYS = 2;
+
     public const LANES = 3;
 
     public const TABLES = 4;
@@ -33,6 +38,12 @@ final class Finale
 
     /** The finale plan is stored under Challenge; Future reads the same plan. */
     public const FIRST_PROGRAM = FirstProgram::CHALLENGE;
+
+    /** Days of an event: the finale has two, every other event one (DRAHT knows no end date). */
+    public static function daysForLevel(int|string|null $level): int
+    {
+        return (int) $level === self::LEVEL ? self::DAYS : 1;
+    }
 
     /** Game round that a judging round runs alongside. */
     public static function gameRoundForJudgingBlock(int $block): ?int

@@ -14,6 +14,7 @@ use App\Services\DrahtProgramDetachService;
 use App\Services\DrahtTeamEnrichmentService;
 use App\Services\PlanGeneratorService;
 use App\Support\DrahtScheduleData;
+use App\Support\Finale;
 use App\Support\ProgramCatalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -313,7 +314,6 @@ class DrahtController extends Controller
 
                         $regionalPartner = RegionalPartner::where('dolibarr_id', $eventData['region'])->first();
                         $firstProgram = (int) $eventData['first_program'];
-                        $days = 1;
                         $replacedHeader = false;
 
                         $existingEvent = Event::where('season', $seasonId)
@@ -352,7 +352,7 @@ class DrahtController extends Controller
                                 'name' => $header['name'],
                                 'date' => $date,
                                 'enddate' => $enddate,
-                                'days' => $days,
+                                'days' => Finale::daysForLevel($header['level']),
                                 'regional_partner' => $regionalPartner?->id ?? $existingEvent->regional_partner,
                                 'level' => $header['level'],
                             ]);
@@ -364,7 +364,7 @@ class DrahtController extends Controller
                                 'date' => $date,
                                 'enddate' => $enddate,
                                 'season' => $seasonId,
-                                'days' => $days,
+                                'days' => Finale::daysForLevel($eventData['level'] ?? null),
                                 'regional_partner' => $regionalPartner?->id,
                                 'level' => $eventData['level'] ?? null,
                             ]);
@@ -658,7 +658,7 @@ class DrahtController extends Controller
                 'name' => $create['name'],
                 'date' => $create['date'],
                 'season' => $seasonId,
-                'days' => 1,
+                'days' => Finale::daysForLevel($create['level']),
                 'regional_partner' => $create['regional_partner'],
                 'level' => $create['level'],
             ]);
@@ -670,11 +670,13 @@ class DrahtController extends Controller
             if (! $event) {
                 continue;
             }
+            $level = $update['level'] ?? $event->level;
             $event->update([
                 'name' => $update['name'] ?? $event->name,
                 'date' => $update['date'],
                 'regional_partner' => $update['regional_partner'] ?? $event->regional_partner,
-                'level' => $update['level'] ?? $event->level,
+                'level' => $level,
+                'days' => Finale::daysForLevel($level),
             ]);
         }
 
