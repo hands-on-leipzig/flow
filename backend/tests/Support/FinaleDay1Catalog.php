@@ -41,6 +41,9 @@ final class FinaleDay1Catalog
         'f8_j_briefing_day_1' => ['Jury Briefing (Tag 1)', 'Briefing', 98, 'f8_j_with_team', 29, [22], 'Das Jury-Briefing (an Tag 1) sorgt dafür, dass alle nach den selben Kriterien bewerten.'],
     ];
 
+    /** Own activity type, like "Live Challenge": own column and colour in the Überblick. */
+    public const ACTIVITY_TYPE = ['name' => 'Future-Aktivität', 'sequence' => 780, 'first_program' => 8, 'overview_plan_column' => 'Future-Aktivität'];
+
     /** The opening on day 1 becomes joint: column "Allgemein", seen by everyone the joint C+F8 opening reaches. */
     public const JOINT_OPENING = 'c_opening_day_1';
 
@@ -53,9 +56,9 @@ final class FinaleDay1Catalog
         'f8_d1_ready_deliberations' => ['expert', 20, 5, 20, 69, 'Future-Aktivität Tag 1 Wechsel zur Auswertung', 'Dauer des Wechsels vom letzten Team zur Auswertung'],
         'f8_d1_duration_deliberations' => ['expert', 30, 30, 45, 70, 'Future-Aktivität Tag 1 Dauer Auswertung', 'Dauer der Auswertung'],
         'f8_d1_duration_briefing' => ['expert', 45, 15, 60, 66, 'Future-Aktivität Tag 1 Dauer Juror:innen-Briefing', 'Dauer des Briefings der Future-Aktivität Tag 1'],
-        'f8_r_duration_debriefing' => ['expert', 15, 5, 60, 72, 'Future 8+ Dauer Schiedsrichter:innen-Debriefing (Tag 1)', 'Dauer des Debriefings nach der zweiten Testrunde'],
-        'f8_j_duration_briefing_day_1' => ['expert', 60, 15, 90, 73, 'Future 8+ Dauer Jury-Briefing (Tag 1)', 'Dauer des Jury-Briefings am Ende von Tag 1'],
-        'f8_j_ready_briefing_day_1' => ['expert', 15, 5, 30, 74, 'Future 8+ Wechsel zum Jury-Briefing (Tag 1)', 'Zeit vom Ende des Programms bis zum Jury-Briefing an Tag 1'],
+        'f8_r_duration_debriefing' => ['expert', 15, 5, 60, 72, 'Future 8+ Dauer Schiedsrichter:innen-Debriefing Tag 1', 'Dauer des Debriefings nach der zweiten Testrunde'],
+        'f8_j_duration_briefing_day_1' => ['expert', 60, 15, 90, 73, 'Future 8+ Dauer Jury-Briefing Tag 1', 'Dauer des Jury-Briefings am Ende von Tag 1'],
+        'f8_j_ready_briefing_day_1' => ['expert', 15, 5, 30, 74, 'Future 8+ Wechsel zum Jury-Briefing Tag 1', 'Zeit vom Ende des Programms bis zum Jury-Briefing an Tag 1'],
     ];
 
     /** Adds what is missing; returns the roles, codes and names it added. */
@@ -95,6 +98,17 @@ final class FinaleDay1Catalog
                 DB::table('m_visibility')->insert(['activity_type_detail' => $id, 'role' => $seen]);
             }
             $added[] = $code;
+        }
+
+        $type = DB::table('m_activity_type')->where('name', self::ACTIVITY_TYPE['name'])->value('id');
+        if ($type === null) {
+            $type = (int) DB::table('m_activity_type')->max('id') + 1;
+            DB::table('m_activity_type')->insert(['id' => $type] + self::ACTIVITY_TYPE);
+            $added[] = self::ACTIVITY_TYPE['name'];
+        }
+        $moved = DB::table('m_activity_type_detail')->where('code', 'like', 'f8\_d1\_%')->where('activity_type', '!=', $type)->update(['activity_type' => $type]);
+        if ($moved > 0) {
+            $added[] = "{$moved} Typen in Spalte ".self::ACTIVITY_TYPE['overview_plan_column'];
         }
 
         $opening = $atd(self::JOINT_OPENING);

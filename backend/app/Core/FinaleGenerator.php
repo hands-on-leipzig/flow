@@ -142,7 +142,7 @@ class FinaleGenerator
     ];
 
     /** Test round 2 starts with this judging round of the day-1 activity. */
-    private const TEST_ROUND_2_WITH_ROUND = 3;
+    private const TEST_ROUND_2_WITH_ROUND = 4;
 
     /** Most slots a rearranged test round may take. */
     private const TEST_ROUND_MAX_SLOTS = 64;
@@ -155,7 +155,7 @@ class FinaleGenerator
     /**
      * Both programs' day-1 activity, 3 lanes × 6 rounds, side by side from the same start. Test round 1 is game
      * round 1, both programs at the first moment no team is at its activity (with transfer time). Test round 2
-     * starts with judging round 3 of the activity; its teams are placed so none meets its activity, which may
+     * starts with judging round 4 of the activity; its teams are placed so none meets its activity, which may
      * change pairings and tables of game round 2. After test round 2 the referees debrief.
      *
      * @return array<int, \DateTime>  program => end of its day 1

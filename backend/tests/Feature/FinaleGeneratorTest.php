@@ -141,8 +141,8 @@ class FinaleGeneratorTest extends TestCase
         foreach ($testRoundStarts as $testRound => $starts) {
             $this->assertSame($starts[self::C], $starts[self::F8], "Test round {$testRound}: both programs at the same time");
         }
-        $round3 = $day1->where('code', 'lc_with_team')->pluck('start')->unique()->sort()->values()[2];
-        $this->assertSame($round3, $testRoundStarts[2][self::C], 'Test round 2 starts with judging round 3');
+        $round4 = $day1->where('code', 'lc_with_team')->pluck('start')->unique()->sort()->values()[3];
+        $this->assertSame($round4, $testRoundStarts[2][self::C], 'Test round 2 starts with judging round 4');
 
         foreach (['c_opening_day_1', 'c_briefing', 'r_briefing', 'lc_briefing', 'f8_briefing', 'f8_r_briefing', 'f8_d1_briefing', 'r_debriefing', 'f8_r_debriefing', 'j_briefing_day_1', 'f8_j_briefing_day_1'] as $code) {
             $this->assertCount(1, $day1->where('code', $code), "Day 1: one {$code}");
