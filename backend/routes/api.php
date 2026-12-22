@@ -639,6 +639,11 @@ Route::middleware(['keycloak'])->group(function () {
     // PowerPoint probe (FLOW-1627), admins only
     Route::get('/events/{eventId}/powerpoint/placeholders', [PowerPointController::class, 'placeholders']);
     Route::post('/events/{eventId}/powerpoint/fill', [PowerPointController::class, 'fill']);
+    Route::get('/powerpoint/templates', [PowerPointController::class, 'templates']);
+    Route::post('/powerpoint/templates', [PowerPointController::class, 'storeTemplate']);
+    Route::get('/powerpoint/templates/{name}', [PowerPointController::class, 'downloadTemplate']);
+    Route::delete('/powerpoint/templates/{name}', [PowerPointController::class, 'deleteTemplate']);
+    Route::post('/events/{eventId}/powerpoint/templates/{name}/fill', [PowerPointController::class, 'fillTemplate']);
 
     // Quality controller
     Route::prefix('quality')->group(function () {

@@ -8,6 +8,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 use ZipArchive;
@@ -93,6 +94,71 @@ class PowerPointProbeTest extends TestCase
         ])->assertStatus(422);
     }
 
+    public function test_prepared_templates_can_be_stored_replaced_filled_downloaded_and_deleted(): void
+    {
+        Storage::fake('local');
+        $this->actingAsAdmin();
+
+        $this->getJson('/api/powerpoint/templates')->assertOk()
+            ->assertJson(['templates' => [], 'max' => 5]);
+
+        $stored = $this->post('/api/powerpoint/templates', ['template' => $this->upload('{{Datum}}', 'Eröffnung.pptx')])
+            ->assertOk();
+        $this->assertFalse($stored->json('replaced'));
+        $this->assertSame(['Eröffnung.pptx'], array_column($stored->json('templates'), 'name'));
+
+        $replaced = $this->post('/api/powerpoint/templates', ['template' => $this->upload('{{Veranstaltung}}', 'Eröffnung.pptx')])
+            ->assertOk();
+        $this->assertTrue($replaced->json('replaced'));
+        $this->assertCount(1, $replaced->json('templates'));
+
+        $filled = $this->postJson('/api/events/1/powerpoint/templates/'.rawurlencode('Eröffnung.pptx').'/fill')->assertOk();
+        $this->assertStringContainsString('<a:t>Regio Leipzig</a:t>', $this->slideOf($filled->json('file')));
+        $this->assertStringContainsString('Eroeffnung', $filled->json('filename'));
+
+        $download = $this->get('/api/powerpoint/templates/'.rawurlencode('Eröffnung.pptx'))->assertOk();
+        $this->assertStringContainsString('{{Veranstaltung}}', $this->slideOf(base64_encode($download->streamedContent())));
+
+        $this->deleteJson('/api/powerpoint/templates/'.rawurlencode('Eröffnung.pptx'))->assertOk()
+            ->assertJson(['templates' => []]);
+        $this->postJson('/api/events/1/powerpoint/templates/'.rawurlencode('Eröffnung.pptx').'/fill')->assertNotFound();
+    }
+
+    public function test_at_most_five_templates_are_kept(): void
+    {
+        Storage::fake('local');
+        $this->actingAsAdmin();
+
+        foreach (range(1, 5) as $i) {
+            $this->post('/api/powerpoint/templates', ['template' => $this->upload('x', "Vorlage $i.pptx")])->assertOk();
+        }
+
+        $this->post('/api/powerpoint/templates', ['template' => $this->upload('x', 'Vorlage 6.pptx')])->assertStatus(422);
+        $this->post('/api/powerpoint/templates', ['template' => $this->upload('y', 'Vorlage 3.pptx')])->assertOk();
+        $this->assertCount(5, $this->getJson('/api/powerpoint/templates')->json('templates'));
+    }
+
+    public function test_templates_reject_other_files_unsafe_names_and_non_admins(): void
+    {
+        Storage::fake('local');
+        $this->actingAsAdmin();
+
+        $this->post('/api/powerpoint/templates', [
+            'template' => UploadedFile::fake()->createWithContent('plan.pdf', '%PDF'),
+        ])->assertStatus(422);
+        $this->post('/api/powerpoint/templates', [
+            'template' => UploadedFile::fake()->createWithContent('kaputt.pptx', 'kein zip'),
+        ])->assertStatus(422);
+        $this->get('/api/powerpoint/templates/'.rawurlencode('../.env'))->assertNotFound();
+
+        $this->actingAsAdmin(false);
+        $this->getJson('/api/powerpoint/templates')->assertForbidden();
+        $this->post('/api/powerpoint/templates', ['template' => $this->upload('x')])->assertForbidden();
+        $this->deleteJson('/api/powerpoint/templates/x.pptx')->assertForbidden();
+        $this->get('/api/powerpoint/templates/x.pptx')->assertForbidden();
+        $this->postJson('/api/events/1/powerpoint/templates/x.pptx/fill')->assertForbidden();
+    }
+
     public function test_lists_are_offered_with_counts_and_examples(): void
     {
         $this->actingAsAdmin();
@@ -159,7 +225,7 @@ class PowerPointProbeTest extends TestCase
         $this->actingAs($user);
     }
 
-    private function upload(string $text): UploadedFile
+    private function upload(string $text, string $name = 'Eröffnung.pptx'): UploadedFile
     {
         $slide = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -174,7 +240,7 @@ class PowerPointProbeTest extends TestCase
         $zip->addFromString('ppt/slides/slide1.xml', $slide);
         $zip->close();
 
-        return new UploadedFile($path, 'Eröffnung.pptx', null, null, true);
+        return new UploadedFile($path, $name, null, null, true);
     }
 
     private function createSchema(): void
