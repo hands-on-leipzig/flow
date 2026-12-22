@@ -104,20 +104,23 @@ const {place, programs, date, seasonName, seasonState, seasonHint, tooltip} = us
 .sidebar-event--past,
 .sidebar-event--future {
   border: 1px solid var(--season-tone);
-  background: color-mix(in srgb, var(--season-tone) 12%, transparent);
+  background: color-mix(in srgb, var(--season-tone) 16%, transparent);
 }
 
 .sidebar-event--past:hover,
 .sidebar-event--future:hover {
-  background: color-mix(in srgb, var(--season-tone) 20%, transparent);
+  background: color-mix(in srgb, var(--season-tone) 26%, transparent);
 }
 
+/* Past: dusty grey. Future: hazard yellow, with darker text for contrast. */
 .sidebar-event--past {
-  --season-tone: var(--color-warning, #d97706);
+  --season-tone: #9a968c;
+  --season-text: #6b675e;
 }
 
 .sidebar-event--future {
-  --season-tone: #6366f1;
+  --season-tone: #f5c400;
+  --season-text: #8a6a00;
 }
 
 .sidebar-event__hint {
@@ -127,7 +130,7 @@ const {place, programs, date, seasonName, seasonState, seasonHint, tooltip} = us
   text-overflow: ellipsis;
   font-size: 0.7rem;
   font-weight: 600;
-  color: color-mix(in srgb, var(--season-tone) 75%, var(--color-text));
+  color: var(--season-text);
 }
 
 .sidebar-event--collapsed {
