@@ -1,7 +1,7 @@
 import {computed, watch} from 'vue'
 import {useEventStore} from '@/stores/event'
 import {useAuth} from '@/composables/useAuth'
-import {cleanEventName, eventDateRange, eventSeasonId, eventSeasonName, getEventTitleShort} from '@/utils/eventTitle'
+import {cleanEventName, eventDateRange, eventSeasonId, eventSeasonName, eventSeasonYear, getEventTitleShort} from '@/utils/eventTitle'
 import {eventPrograms} from '@/utils/eventPrograms'
 
 /**
@@ -20,7 +20,6 @@ export function useSelectedEventContext() {
   const programs = computed(() => eventPrograms(event.value))
   const date = computed(() => eventDateRange(event.value))
   const seasonName = computed(() => eventSeasonName(event.value))
-  const tooltip = computed(() => [title.value, seasonName.value, date.value].filter(Boolean).join(' · '))
 
   const otherSeason = computed(() => {
     const current = eventStore.currentSeasonId
@@ -28,8 +27,27 @@ export function useSelectedEventContext() {
     return current !== null && own !== null && own !== current
   })
 
+  /**
+   * 'past' or 'future' when the event is outside the current season, else null.
+   * Without both years an other season counts as past, the usual case.
+   */
+  const seasonState = computed<'past' | 'future' | null>(() => {
+    if (!otherSeason.value) return null
+    const own = eventSeasonYear(event.value)
+    const current = eventStore.currentSeasonYear
+    return own !== null && current !== null && own > current ? 'future' : 'past'
+  })
+
+  const seasonHint = computed(() => {
+    if (!seasonState.value) return null
+    const label = seasonState.value === 'future' ? 'Kommende Saison' : 'Vergangene Saison'
+    return seasonName.value ? `${label} · ${seasonName.value}` : label
+  })
+
   // Admins can open every event of the season; no need to count them.
   const severalEvents = computed(() => isAdmin.value || (eventStore.currentSeasonEventCount ?? 0) > 1)
+
+  const tooltip = computed(() => [title.value, seasonHint.value ?? seasonName.value, date.value].filter(Boolean).join(' · '))
 
   const visible = computed(() => !!event.value && (otherSeason.value || severalEvents.value))
 
@@ -43,5 +61,5 @@ export function useSelectedEventContext() {
       {immediate: true},
   )
 
-  return {visible, place, programs, date, seasonName, tooltip}
+  return {visible, place, programs, date, seasonName, seasonState, seasonHint, tooltip}
 }

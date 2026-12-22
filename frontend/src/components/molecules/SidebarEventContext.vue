@@ -8,14 +8,18 @@ const props = defineProps<{
   collapsed?: boolean
 }>()
 
-const {place, programs, date, seasonName, tooltip} = useSelectedEventContext()
+const {place, programs, date, seasonName, seasonState, seasonHint, tooltip} = useSelectedEventContext()
 </script>
 
 <template>
   <RouterLink
       to="/plan/overview"
       class="sidebar-event"
-      :class="{'sidebar-event--collapsed': props.collapsed}"
+      :class="{
+        'sidebar-event--collapsed': props.collapsed,
+        'sidebar-event--past': seasonState === 'past',
+        'sidebar-event--future': seasonState === 'future',
+      }"
       :title="tooltip"
       :aria-label="`Gewählte Veranstaltung: ${tooltip}`"
   >
@@ -36,6 +40,7 @@ const {place, programs, date, seasonName, tooltip} = useSelectedEventContext()
         />
         <span v-if="date" class="sidebar-event__date">{{ date }}</span>
       </span>
+      <span v-if="seasonHint" class="sidebar-event__hint">{{ seasonHint }}</span>
     </span>
   </RouterLink>
 </template>
@@ -93,6 +98,36 @@ const {place, programs, date, seasonName, tooltip} = useSelectedEventContext()
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
+}
+
+/* Outside the current season: a coloured box and a hint line make it obvious. */
+.sidebar-event--past,
+.sidebar-event--future {
+  border: 1px solid var(--season-tone);
+  background: color-mix(in srgb, var(--season-tone) 12%, transparent);
+}
+
+.sidebar-event--past:hover,
+.sidebar-event--future:hover {
+  background: color-mix(in srgb, var(--season-tone) 20%, transparent);
+}
+
+.sidebar-event--past {
+  --season-tone: var(--color-warning, #d97706);
+}
+
+.sidebar-event--future {
+  --season-tone: #6366f1;
+}
+
+.sidebar-event__hint {
+  margin-top: 0.2rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--season-tone) 75%, var(--color-text));
 }
 
 .sidebar-event--collapsed {
