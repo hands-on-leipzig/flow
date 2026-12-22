@@ -4,6 +4,7 @@ namespace App\Core;
 
 use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
+use App\Support\Finale;
 use App\Support\FutureRounds;
 use App\Support\IntegratedExploreState;
 use App\Support\MatchPlanSpec;
@@ -257,8 +258,12 @@ class Future8Generator implements ChallengeShapedLead
             $spec->lanes,
             $spec->tables,
             $spec->gameRounds,
+            $spec->finale,
         );
-        $this->coupling = FutureRounds::coupling($this->judgingRoundCount(), $matchPlan->maxRound());
+        // Finale: two judging rounds per game round, like Challenge; round 4 has no judging.
+        $this->coupling = $spec->finale
+            ? Finale::coupling()
+            : FutureRounds::coupling($this->judgingRoundCount(), $matchPlan->maxRound());
         $this->robotGame = new RobotGameGenerator(
             $this->writer,
             $this->params,
@@ -480,6 +485,16 @@ class Future8Generator implements ChallengeShapedLead
      */
     private function alignJudgingWithRobotGame(int $cBlock, TimeCursor &$jTimeEarliest, mixed $jT4J, ?array $policyBTiming = null): void
     {
+        if ($this->pp('g_finale') && ! Finale::judgedBeforeGameRound($cBlock)) {
+            // Finale, second judging round of a game round: same as Challenge.
+            if ($this->jTime->current() < $jTimeEarliest->current()) {
+                $this->jTime->set($jTimeEarliest->current());
+            }
+            $jTimeEarliest = clone $this->jTime;
+
+            return;
+        }
+
         $rDuration = $this->gameRoundForJudgingBlock($cBlock) === 0
             ? $this->pp('f8_r_duration_test_match')
             : $this->robotGame->scoringMatchDuration();

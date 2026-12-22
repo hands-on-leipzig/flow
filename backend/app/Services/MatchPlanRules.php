@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\FirstProgram;
+use App\Support\Finale;
 use App\Support\FutureRounds;
 
 /**
@@ -26,16 +27,14 @@ class MatchPlanRules
     private const MAX_CHALLENGE_JUDGING_ROUNDS = 6;
 
     /** The finale plan is stored under Challenge; Future reads the same plan. */
-    public const FINALE_FIRST_PROGRAM = FirstProgram::CHALLENGE;
+    public const FINALE_FIRST_PROGRAM = Finale::FIRST_PROGRAM;
 
     /** Finale: game rounds without the test round. */
-    public const FINALE_GAME_ROUNDS = 4;
+    public const FINALE_GAME_ROUNDS = Finale::GAME_ROUNDS;
 
-    /** Finale: judging rounds per game round. */
-    private const FINALE_JUDGING_PER_ROUND = 2;
+    private const FINALE_JUDGING_PER_ROUND = Finale::JUDGING_PER_GAME_ROUND;
 
-    /** Finale: judging rounds; the game rounds after them have no judging. */
-    private const FINALE_JUDGING_ROUNDS = 6;
+    private const FINALE_JUDGING_ROUNDS = Finale::JUDGING_ROUNDS;
 
     private bool $finale = false;
 

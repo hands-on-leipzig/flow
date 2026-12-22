@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Log;
  * Robot-check / alliance follow r_robot_check and f8_r_alliance_meeting.
  * Policy B: prefix immediately before the zip match start (match stays on the grid).
  * Test round overlaps when c+f8_tr_parallel is on (default); otherwise it uses Policy A or B like rounds 1–3.
+ * Finale day 2: no test round, Policy A with Future first; each program's second judging round of a game
+ * round follows its matches (Finale).
  */
 class GameRoundCoordinator
 {
@@ -39,7 +41,8 @@ class GameRoundCoordinator
 
     public function main(bool $explore = false, ?callable $afterRG1Callback = null): void
     {
-        $policyA = (bool) $this->pp('c+f8_flip_after_round', true);
+        $finale = (bool) $this->pp('g_finale', false);
+        $policyA = $finale || (bool) $this->pp('c+f8_flip_after_round', true);
         $trParallel = (bool) $this->pp('c+f8_tr_parallel', true);
 
         Log::info('GameRoundCoordinator::main', [
@@ -62,9 +65,10 @@ class GameRoundCoordinator
         $this->nextJudgingBlock = ['challenge' => 1, 'future' => 1];
         $this->teamOffset = ['challenge' => 0, 'future' => 0];
 
-        $futureFirst = (bool) $this->pp('c+f8_future_first', false);
+        $futureFirst = $finale || (bool) $this->pp('c+f8_future_first', false);
 
-        for ($gameRound = 0; $gameRound <= 3; $gameRound++) {
+        // Finale: the test rounds were on day 1.
+        for ($gameRound = $finale ? 1 : 0; $gameRound <= 3; $gameRound++) {
             if ($gameRound === 0 && $trParallel) {
                 $this->runJudgingUntilGameRound('challenge', 0);
                 $this->runJudgingUntilGameRound('future', 0);
@@ -112,6 +116,10 @@ class GameRoundCoordinator
             $this->program($key)->writeGameRound($gameRound, false);
             if ($key === 'future') {
                 $this->future->gameRoundFinished($gameRound, $this->future->rTime()->current(), $this->jEarliest['future']);
+            }
+            if ($this->pp('g_finale', false)) {
+                // Second judging round of this game round: its teams have just played early.
+                $this->runJudgingUntilGameRound($key, $gameRound);
             }
             $this->syncSharedGameClock();
         }

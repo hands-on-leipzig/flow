@@ -21,6 +21,10 @@ final class FutureRounds
 
     public static function fromParams(PlanParameter $params): int
     {
+        if ($params->get('g_finale', false)) {
+            return Finale::GAME_ROUNDS;
+        }
+
         return self::gameRounds(
             (int) $params->get('f8_teams', 0),
             (int) $params->get('f8_lanes', 0),

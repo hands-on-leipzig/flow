@@ -165,6 +165,7 @@ class AfternoonBlockOrderService
                 $lanes,
                 $tables,
                 FutureRounds::fromParams($params),
+                (bool) $params->get('g_finale', false),
             );
         } catch (\Throwable) {
             return null;

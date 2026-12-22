@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
 use App\Support\IntegratedExploreState;
+use App\Support\Finale;
 use App\Support\MatchPlanSpec;
 use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
@@ -287,13 +288,13 @@ class ChallengeGenerator implements ChallengeShapedLead
     /** Build match list and robot-game writer (shared by solo main and dual coordinator). */
     public function prepareMain(): void
     {
-        // Pairings from m_match. Without a stored plan, and in the finale, the builder makes them.
+        // Pairings from m_match. Without a stored plan the builder makes them. The finale always plays its plan.
         $spec = MatchPlanSpec::for(FirstProgram::CHALLENGE, $this->params);
         $loader = new MatchPlanCatalogLoader;
-        $this->catalogMatchPlan = ! $spec->finale
-            && $loader->has($spec->program, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds);
+        $this->catalogMatchPlan = $spec->finale
+            || $loader->has($spec->program, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds);
         $matchPlan = $this->catalogMatchPlan
-            ? $loader->load($spec->program, $spec->planId, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds)
+            ? $loader->load($spec->program, $spec->planId, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds, $spec->finale)
             : (new MatchPlanBuilder)->build($spec);
         $this->robotGame = new RobotGameGenerator(
             $this->writer,
@@ -336,12 +337,7 @@ class ChallengeGenerator implements ChallengeShapedLead
     public function gameRoundForJudgingBlock(int $cBlock): ?int
     {
         if ($this->pp('g_finale')) {
-            return match ($cBlock) {
-                1 => 1,
-                3 => 2,
-                4 => 3,
-                default => null,
-            };
+            return Finale::gameRoundForJudgingBlock($cBlock);
         }
 
         return match ($cBlock) {
@@ -444,6 +440,17 @@ class ChallengeGenerator implements ChallengeShapedLead
     {
         Log::debug("Before: cBlock: {$cBlock}, jTime: {$this->jTime->current()->format('H:i')}, rTime: {$this->rTime->current()->format('H:i')}, jTimeEarliest: {$jTimeEarliest->current()->format('H:i')}");
 
+        if ($this->pp('g_finale') && ! Finale::judgedBeforeGameRound($cBlock)) {
+            // Finale, second judging round of a game round: its teams played early in that round.
+            // Nothing waits for them afterwards; the next round waits for the next judging round.
+            if ($this->jTime->current() < $jTimeEarliest->current()) {
+                $this->jTime->set($jTimeEarliest->current());
+            }
+            $jTimeEarliest = clone $this->jTime;
+
+            return;
+        }
+
         // -----------------------------------------------------------------------------------
         // Adjust timing between judging and robot game
         // -----------------------------------------------------------------------------------
@@ -545,15 +552,8 @@ class ChallengeGenerator implements ChallengeShapedLead
 
         }
 
-        if ($this->pp('g_finale') && $cBlock == 4) {
-            // Special case finale: Judging round 5 can start as soon as they are ready. No need to wait for robot game.
-            $jTimeEarliest = clone $this->jTime;
-        }
-        else
-        {
-            $jTimeEarliest = clone $this->rTime;
-            $jTimeEarliest->addMinutes($rA4J);
-        }
+        $jTimeEarliest = clone $this->rTime;
+        $jTimeEarliest->addMinutes($rA4J);
 
         Log::debug("After: cBlock: {$cBlock}, jTime: {$this->jTime->current()->format('H:i')}, rTime: {$this->rTime->current()->format('H:i')}, jTimeEarliest: {$jTimeEarliest->current()->format('H:i')}");
     }
@@ -566,23 +566,9 @@ class ChallengeGenerator implements ChallengeShapedLead
     {
         // Robot Game rounds depending on block and config
         if ($this->pp('g_finale')) {
-            // Finale Day 2: TR already on Day 1, start with regular rounds
-            switch ($cBlock) {
-                case 1:
-                    $this->robotGame->insertOneRound(1);  // R1
-                    break;
-                case 2:
-                    // No robot game
-                    break;
-                case 3:
-                    $this->robotGame->insertOneRound(2);  // R2
-                    break;
-                case 4:
-                    $this->robotGame->insertOneRound(3);  // R3
-                    break;
-                case 5:
-                    // No robot game (Finals or Awards will be added separately)
-                    break;
+            // Finale day 2: test rounds were on day 1. The round follows its first judging round.
+            if (Finale::judgedBeforeGameRound($cBlock)) {
+                $this->robotGame->insertOneRound(Finale::gameRoundForJudgingBlock($cBlock));
             }
 
             return;
