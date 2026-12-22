@@ -88,8 +88,10 @@ class FinaleCatalogScopeTest extends TestCase
         $this->assertSame(1, $stored->first()->table_1_team);
         $this->assertTrue((new MatchPlanCatalogLoader)->has(FirstProgram::CHALLENGE, 16, 3, 4, 3));
 
-        $options = app(ParameterController::class)->listLanesOptions()->getData(true);
-        $this->assertCount(1, $options);
+        // The selection gets the regular row, and the finale row marked, once per program.
+        $options = collect(app(ParameterController::class)->listLanesOptions()->getData(true));
+        $this->assertCount(1, $options->where('finale', false));
+        $this->assertSame([3, 8], $options->where('finale', true)->pluck('first_program')->all());
     }
 
     public function test_finale_reads_its_rows_without_the_scope(): void

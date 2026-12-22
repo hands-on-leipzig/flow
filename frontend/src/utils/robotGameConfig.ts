@@ -8,6 +8,8 @@ export type SupportedConfig = {
   game_rounds?: number | null
   note?: string | null
   alert_level?: number | null
+  /** The one finale plan (level 3), offered to Challenge and Future. */
+  finale?: boolean
 }
 
 /** rounds is null where they cannot be chosen. */
