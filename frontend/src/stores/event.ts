@@ -114,7 +114,7 @@ export const useEventStore = defineStore('event', {
         },
 
         async validateSelectedEventSeason(): Promise<boolean> {
-            // Past seasons are allowed for viewing/switching.
+            // Past and future seasons are allowed for viewing/switching.
             return !!this.selectedEvent
         },
 
