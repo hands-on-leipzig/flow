@@ -355,7 +355,11 @@ final class PptxTemplateFiller
             $xpath->registerNamespace('a', self::NS_A);
             $xpath->registerNamespace('dgm', self::NS_DGM);
 
-            $repeated = $this->repeatDiagramEntry($xpath);
+            $map = $this->repeatDiagramEntry($xpath);
+            $repeated = $map !== null;
+            if ($repeated) {
+                $this->repeatDiagramAnimations($zip, $part, $map);
+            }
 
             $general = fn (string $key): ?string => $this->general($key);
             $filled = false;
@@ -370,12 +374,17 @@ final class PptxTemplateFiller
         }
     }
 
-    private function repeatDiagramEntry(DOMXPath $xpath): bool
+    /**
+     * Repeat the SmartArt entry holding a list placeholder: its points, the transitions
+     * between them and their presentation points, with fresh ids, filled per item.
+     *
+     * @return array<string, list<string>>|null old point id => the new ids, one per item
+     */
+    private function repeatDiagramEntry(DOMXPath $xpath): ?array
     {
         $root = $xpath->query('//dgm:ptLst/dgm:pt[@type="doc"]')->item(0);
-        $cxnList = $xpath->query('//dgm:cxnLst')->item(0);
-        if (! $root instanceof DOMElement || ! $cxnList instanceof DOMElement || $this->lists === []) {
-            return false;
+        if (! $root instanceof DOMElement || $this->lists === []) {
+            return null;
         }
 
         $points = [];
@@ -412,51 +421,80 @@ final class PptxTemplateFiller
             }
         }
         if ($entryId === null) {
-            return false;
+            return null;
         }
 
-        // The entry with its descendants: points, the connections below it, their transitions.
+        // Data points of the entry: the entry, its descendants and their transitions.
         $subtree = [$entryId];
-        $cxns = [];
+        $groupCxns = [];
+        foreach ($childCxns[$rootId] ?? [] as $cxn) {
+            if ($cxn->getAttribute('destId') === $entryId) {
+                $groupCxns[] = $cxn;
+            }
+        }
         for ($i = 0; $i < count($subtree); $i++) {
             foreach ($childCxns[$subtree[$i]] ?? [] as $cxn) {
-                $cxns[] = $cxn;
+                $groupCxns[] = $cxn;
                 $subtree[] = $cxn->getAttribute('destId');
             }
         }
-        $entryCxn = null;
-        foreach ($childCxns[$rootId] ?? [] as $cxn) {
-            if ($cxn->getAttribute('destId') === $entryId) {
-                $entryCxn = $cxn;
-            }
-        }
-        $groupCxns = array_merge([$entryCxn], $cxns);
-        $transitions = [];
+        $dataIds = $subtree;
         foreach ($groupCxns as $cxn) {
             foreach (['parTransId', 'sibTransId'] as $attr) {
                 if (isset($points[$cxn->getAttribute($attr)])) {
-                    $transitions[] = $cxn->getAttribute($attr);
+                    $dataIds[] = $cxn->getAttribute($attr);
                 }
             }
         }
-        $groupPoints = array_values(array_filter(
-            array_map(fn ($id) => $points[$id] ?? null, array_merge($subtree, $transitions)),
-        ));
+
+        // Their presentation points, which the layout draws and animations point at.
+        $presIds = [];
+        foreach ($points as $id => $point) {
+            if ($point->getAttribute('type') !== 'pres') {
+                continue;
+            }
+            $prSet = $xpath->query('./dgm:prSet', $point)->item(0);
+            if ($prSet instanceof DOMElement && in_array($prSet->getAttribute('presAssocID'), $dataIds, true)) {
+                $presIds[] = $id;
+            }
+        }
+        $ownIds = array_flip(array_merge($dataIds, $presIds));
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[@type="presOf" or @type="presParOf"]') as $cxn) {
+            if (isset($ownIds[$cxn->getAttribute('destId')]) || ($cxn->getAttribute('type') === 'presOf' && isset($ownIds[$cxn->getAttribute('srcId')]))) {
+                $groupCxns[] = $cxn;
+            }
+        }
+        $groupPoints = array_values(array_filter(array_map(fn ($id) => $points[$id] ?? null, array_keys($ownIds))));
 
         $items = $this->lists[$prefix] ?: [[]];
         $isEmpty = $this->lists[$prefix] === [];
+        $count = count($items);
         $anchorPoint = $points[$entryId];
-        foreach ($items as $item) {
+        $anchorCxn = $groupCxns[0];
+        $map = [];
+        foreach ($items as $index => $item) {
             $ids = [];
-            $newPoints = [];
-            foreach (array_merge($subtree, $transitions) as $old) {
+            foreach (array_keys($ownIds) as $old) {
                 $ids[$old] = self::guid();
+                $map[$old][] = $ids[$old];
             }
+            $newPoints = [];
             foreach ($groupPoints as $point) {
                 $copy = $point->cloneNode(true);
                 $copy->setAttribute('modelId', $ids[$point->getAttribute('modelId')]);
                 if ($copy->hasAttribute('cxnId')) {
                     $copy->setAttribute('cxnId', '');
+                }
+                $prSet = $xpath->query('./dgm:prSet', $copy)->item(0);
+                if ($prSet instanceof DOMElement && $copy->getAttribute('type') === 'pres') {
+                    $assoc = $prSet->getAttribute('presAssocID');
+                    if (isset($ids[$assoc])) {
+                        $prSet->setAttribute('presAssocID', $ids[$assoc]);
+                    }
+                    if ((int) $prSet->getAttribute('presStyleCnt') > 0) {
+                        $prSet->setAttribute('presStyleIdx', (string) $index);
+                        $prSet->setAttribute('presStyleCnt', (string) $count);
+                    }
                 }
                 $anchorPoint->parentNode->insertBefore($copy, $anchorPoint);
                 $type = $copy->getAttribute('type');
@@ -471,14 +509,15 @@ final class PptxTemplateFiller
                 $copy->setAttribute('modelId', $cxnId);
                 foreach (['srcId', 'destId', 'parTransId', 'sibTransId'] as $attr) {
                     $value = $copy->getAttribute($attr);
-                    if (isset($ids[$value])) {
-                        $copy->setAttribute($attr, $ids[$value]);
-                        if ($attr !== 'srcId' && $attr !== 'destId') {
-                            $newPoints[$ids[$value]]->setAttribute('cxnId', $cxnId);
-                        }
+                    if (! isset($ids[$value])) {
+                        continue;
+                    }
+                    $copy->setAttribute($attr, $ids[$value]);
+                    if ($attr === 'parTransId' || $attr === 'sibTransId') {
+                        $newPoints[$ids[$value]]->setAttribute('cxnId', $cxnId);
                     }
                 }
-                $entryCxn->parentNode->insertBefore($copy, $entryCxn);
+                $anchorCxn->parentNode->insertBefore($copy, $anchorCxn);
             }
         }
 
@@ -489,21 +528,89 @@ final class PptxTemplateFiller
             $cxn->parentNode->removeChild($cxn);
         }
 
-        // Presentation points belong to the old layout; PowerPoint makes new ones.
-        foreach (iterator_to_array($xpath->query('//dgm:ptLst/dgm:pt[@type="pres"]')) as $point) {
-            $point->parentNode->removeChild($point);
-        }
-        foreach (iterator_to_array($xpath->query('//dgm:cxnLst/dgm:cxn[@type="presOf" or @type="presParOf"]')) as $cxn) {
-            $cxn->parentNode->removeChild($cxn);
-        }
-
-        // Children of the root in their new order.
-        $order = 0;
-        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[(not(@type) or @type="parOf") and @srcId="'.$rootId.'"]') as $cxn) {
-            $cxn->setAttribute('srcOrd', (string) $order++);
+        // Children in their new order, below the root and below outer presentation points.
+        $orders = [];
+        foreach ($xpath->query('//dgm:cxnLst/dgm:cxn[not(@type) or @type="parOf" or @type="presParOf"]') as $cxn) {
+            $key = $cxn->getAttribute('type').'|'.$cxn->getAttribute('srcId');
+            $cxn->setAttribute('srcOrd', (string) ($orders[$key] = ($orders[$key] ?? -1) + 1));
         }
 
-        return true;
+        return $map;
+    }
+
+    /**
+     * Repeat animation steps aimed at a repeated SmartArt point, one per copy, so an
+     * "one by one" build shows each team on its own click.
+     *
+     * @param  array<string, list<string>>  $map  old point id => new ids
+     */
+    private function repeatDiagramAnimations(ZipArchive $zip, string $dataPart, array $map): void
+    {
+        foreach ($this->slidesUsing($zip, $dataPart) as $slidePart) {
+            $xml = (string) $zip->getFromName($slidePart);
+            if (! str_contains($xml, '<p:timing')) {
+                continue;
+            }
+            $doc = new DOMDocument;
+            if (! $doc->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE)) {
+                continue;
+            }
+            $xpath = new DOMXPath($doc);
+            $xpath->registerNamespace('a', self::NS_A);
+            $xpath->registerNamespace('p', self::NS_P);
+
+            $nextId = 0;
+            foreach ($xpath->query('//p:timing//p:cTn[@id]') as $ctn) {
+                $nextId = max($nextId, (int) $ctn->getAttribute('id'));
+            }
+
+            $changed = false;
+            foreach (iterator_to_array($xpath->query('//p:timing//a:dgm[@id]')) as $target) {
+                $old = $target->getAttribute('id');
+                if (! isset($map[$old]) || ! $target->parentNode) {
+                    continue;
+                }
+                // The click step, or the effect itself if the click holds other targets too.
+                $effect = $xpath->query('ancestor::p:par[p:cTn[@presetClass]][1]', $target)->item(0);
+                $click = $xpath->query('ancestor::p:par[parent::p:childTnLst/parent::p:cTn[@nodeType="mainSeq"]][1]', $target)->item(0);
+                $step = $click instanceof DOMElement && $xpath->query('.//a:dgm[@id!="'.$old.'"]', $click)->length === 0 ? $click : $effect;
+                if (! $step instanceof DOMElement) {
+                    continue;
+                }
+                foreach ($map[$old] as $new) {
+                    $copy = $step->cloneNode(true);
+                    foreach ($xpath->query('.//a:dgm[@id="'.$old.'"]', $copy) as $dgm) {
+                        $dgm->setAttribute('id', $new);
+                    }
+                    foreach ($xpath->query('descendant-or-self::p:cTn[@id]', $copy) as $ctn) {
+                        $ctn->setAttribute('id', (string) ++$nextId);
+                    }
+                    $step->parentNode->insertBefore($copy, $step);
+                }
+                $step->parentNode->removeChild($step);
+                $changed = true;
+            }
+
+            if ($changed) {
+                $zip->addFromString($slidePart, (string) $doc->saveXML());
+            }
+        }
+    }
+
+    /** @return list<string> slide parts whose SmartArt uses the data part */
+    private function slidesUsing(ZipArchive $zip, string $dataPart): array
+    {
+        $slides = [];
+        $target = '../diagrams/'.basename($dataPart);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $relsName = (string) $zip->getNameIndex($i);
+            if (preg_match('#^ppt/slides/_rels/([^/]+)\.rels$#', $relsName, $m)
+                && str_contains((string) $zip->getFromName($relsName), 'Target="'.$target.'"')) {
+                $slides[] = 'ppt/slides/'.$m[1];
+            }
+        }
+
+        return $slides;
     }
 
     /** Drop the stored SmartArt drawing, so PowerPoint draws the changed data anew. */

@@ -272,6 +272,13 @@ class PptxTemplateFillerTest extends TestCase
             .'<Override PartName="/ppt/diagrams/drawing1.xml" ContentType="application/vnd.ms-office.drawingml.diagramDrawing+xml"/></Types>');
         $zip->addFromString('ppt/diagrams/data1.xml', $data);
         $zip->addFromString('ppt/diagrams/drawing1.xml', '<dsp:drawing xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"/>');
+        $slide = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        $step = '<p:par><p:cTn id="3" fill="hold"><p:childTnLst><p:par><p:cTn id="4" presetID="1" presetClass="entr" nodeType="clickEffect">'
+            .'<p:childTnLst><p:set><p:cBhvr><p:cTn id="5" dur="1"/><p:tgtEl><p:spTgt spid="4"><p:graphicEl><a:dgm id="{R}"/></p:graphicEl></p:spTgt></p:tgtEl>'
+            .'</p:cBhvr></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>';
+        $timing = '<p:timing><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>'
+            .$step.'</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
+        $zip->addFromString('ppt/slides/slide1.xml', str_replace('</p:cSld>', '</p:cSld>'.$timing, $slide));
         $zip->addFromString('ppt/slides/_rels/slide1.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             .'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData" Target="../diagrams/data1.xml"/>'
             .'<Relationship Id="rId7" Type="http://schemas.microsoft.com/office/2007/relationships/diagramDrawing" Target="../diagrams/drawing1.xml"/></Relationships>');
@@ -285,13 +292,21 @@ class PptxTemplateFillerTest extends TestCase
         $zip->open($target);
         $out = (string) $zip->getFromName('ppt/diagrams/data1.xml');
         $this->assertSame('Teams in ChurBots1Bricks2', $this->text($out));
-        $this->assertStringNotContainsString('type="pres"', $out);
-        $this->assertStringNotContainsString('presOf', $out);
+        $this->assertSame(2, substr_count($out, 'type="pres"'), 'Presentation points are copied per team.');
+        $this->assertSame(2, substr_count($out, 'type="presOf"'));
         $this->assertStringNotContainsString('dataModelExt', $out);
-        $this->assertSame(14, substr_count($out, '<dgm:pt '), 'doc, title, two teams with a sub-point and four transitions each');
+        $this->assertSame(16, substr_count($out, '<dgm:pt '), 'doc, title, two teams with a sub-point, four transitions and a presentation point each');
         $this->assertSame(1, substr_count($out, '<dgm:pt modelId="{D}"'));
         preg_match_all('#<dgm:cxn modelId="[^"]+" srcId="\{D\}" destId="[^"]+" srcOrd="(\d)"#', $out, $orders);
         $this->assertSame(['0', '1', '2'], $orders[1]);
+        // The click step of the animation is repeated per team, aimed at that team's box.
+        preg_match_all('#<dgm:pt modelId="(\{[^"]+\})" type="pres">#', $out, $presIds);
+        $timing = (string) $zip->getFromName('ppt/slides/slide1.xml');
+        preg_match_all('#<a:dgm id="(\{[^"]+\})"/>#', $timing, $targets);
+        $this->assertSame($presIds[1], $targets[1]);
+        preg_match_all('#<p:cTn id="(\d+)"#', $timing, $ctnIds);
+        $this->assertSame($ctnIds[1], array_values(array_unique($ctnIds[1])), 'Animation ids stay unique.');
+        $this->assertSame(2, substr_count($timing, 'nodeType="clickEffect"'));
         $this->assertFalse($zip->locateName('ppt/diagrams/drawing1.xml'));
         $this->assertStringNotContainsString('drawing1', (string) $zip->getFromName('[Content_Types].xml'));
         $this->assertStringNotContainsString('diagramDrawing', (string) $zip->getFromName('ppt/slides/_rels/slide1.xml.rels'));
