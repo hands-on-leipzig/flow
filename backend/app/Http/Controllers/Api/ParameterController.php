@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\MSupportedPlan;
 use App\Http\Controllers\Controller;
 use App\Models\MParameter;
 use App\Models\MParameterCondition;
@@ -54,7 +55,7 @@ class ParameterController extends Controller
 
     public function listLanesOptions()
     {
-        $options = DB::table('m_supported_plan')->get();
+        $options = MSupportedPlan::query()->get();
         
         // Map database fields to expected frontend format
         $mappedOptions = $options->map(function ($option) {

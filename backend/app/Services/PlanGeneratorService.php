@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MSupportedPlan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
@@ -206,7 +207,7 @@ class PlanGeneratorService
 
     private function checkSupportedPlan(int $firstProgram, int $teams, int $lanes, ?int $tables = null, ?int $gameRounds = null): bool
     {
-        $q = DB::table('m_supported_plan')
+        $q = MSupportedPlan::query()
             ->where('first_program', $firstProgram)
             ->where('teams', $teams)
             ->where('lanes', $lanes);
