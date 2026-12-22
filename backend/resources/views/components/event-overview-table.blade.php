@@ -54,13 +54,15 @@ $futureFieldColumn = \App\Support\OverviewPlanStyle::fieldOverviewColumn(\App\En
 
 <div class="{{ $containerClass }}">
     @foreach($eventsByDay as $dayKey => $dayData)
+        @if($isMultiDay)
+        <details class="{{ $daySectionClass }}" open>
+            <!-- Day Header: one accordion per day -->
+            <summary class="{{ $dayHeaderClass }}">
+                {{ $dayData['date']->locale('de')->isoFormat('dddd, DD.MM.YYYY') }}
+            </summary>
+        @else
         <div class="{{ $daySectionClass }}">
-            @if($isMultiDay)
-                <!-- Day Header -->
-                <div class="{{ $dayHeaderClass }}">
-                    {{ $dayData['date']->locale('de')->isoFormat('dddd, DD.MM.YYYY') }}
-                </div>
-            @endif
+        @endif
 
             <!-- Time Grid Layout -->
             <div class="table-container">
@@ -274,12 +276,40 @@ $futureFieldColumn = \App\Support\OverviewPlanStyle::fieldOverviewColumn(\App\En
                     </tbody>
                 </table>
             </div>
+        @if($isMultiDay)
+        </details>
+        @else
         </div>
+        @endif
     @endforeach
 </div>
 
 @if(!$isPdf)
 <style>
+
+/* Two-day events: one accordion per day, open by default. */
+details.day-section > summary.day-header {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    user-select: none;
+}
+details.day-section > summary.day-header::-webkit-details-marker {
+    display: none;
+}
+details.day-section > summary.day-header::before {
+    content: '\25B8';
+    display: inline-block;
+    transition: transform 0.15s ease;
+}
+details.day-section[open] > summary.day-header::before {
+    transform: rotate(90deg);
+}
+details.day-section:not([open]) > summary.day-header {
+    margin-bottom: 0;
+}
 .event-overview-container {
     font-family: sans-serif;
     line-height: 1.6;

@@ -18,12 +18,14 @@ foreach ($programs as $program) {
         <div class="roles-grid-overlap-warning">Es gibt überlappende Aktivitäten</div>
     @endif
     @foreach($eventsByDay as $dayKey => $dayData)
+        @if($isMultiDay)
+        <details class="roles-grid-day" open>
+            <summary class="roles-grid-day-header">
+                {{ $dayData['date']->locale('de')->isoFormat('dddd, DD.MM.YYYY') }}
+            </summary>
+        @else
         <div class="roles-grid-day">
-            @if($isMultiDay)
-                <div class="roles-grid-day-header">
-                    {{ $dayData['date']->locale('de')->isoFormat('dddd, DD.MM.YYYY') }}
-                </div>
-            @endif
+        @endif
 
             <div class="roles-grid-table-wrap">
                 <table class="roles-grid-table">
@@ -116,7 +118,11 @@ foreach ($programs as $program) {
                     </tbody>
                 </table>
             </div>
+        @if($isMultiDay)
+        </details>
+        @else
         </div>
+        @endif
     @endforeach
 </div>
 @endif
@@ -141,6 +147,29 @@ foreach ($programs as $program) {
     font-size: 13px;
     font-weight: 600;
     border-radius: 3px;
+}
+/* Two-day events: one accordion per day, open by default. */
+details.roles-grid-day > summary.roles-grid-day-header {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    user-select: none;
+}
+details.roles-grid-day > summary.roles-grid-day-header::-webkit-details-marker {
+    display: none;
+}
+details.roles-grid-day > summary.roles-grid-day-header::before {
+    content: '\25B8';
+    display: inline-block;
+    transition: transform 0.15s ease;
+}
+details.roles-grid-day[open] > summary.roles-grid-day-header::before {
+    transform: rotate(90deg);
+}
+details.roles-grid-day:not([open]) > summary.roles-grid-day-header {
+    margin-bottom: 0;
 }
 .roles-grid-day {
     margin-bottom: 1.5rem;
