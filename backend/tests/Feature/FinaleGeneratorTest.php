@@ -90,6 +90,16 @@ class FinaleGeneratorTest extends TestCase
         $this->assertSame(['f81', 'r1', 'f82', 'r2', 'f83', 'r3', 'f84'], array_values(array_intersect(array_keys($rounds), ['f81', 'r1', 'f82', 'r2', 'f83', 'r3', 'f84'])));
         $this->assertArrayNotHasKey('r4', $rounds);
 
+        // Game rounds take turns with the short pause; only a jury that needs longer stretches it. No lunch.
+        $flip = (int) DB::table('m_parameter')->where('name', 'f_duration_flip')->value('value');
+        $order = ['f81', 'r1', 'f82', 'r2', 'f83', 'r3'];
+        foreach (array_slice($order, 1) as $index => $key) {
+            $this->assertGreaterThanOrEqual($flip, $rounds[$key]['start'] - $rounds[$order[$index]]['end'], "{$key}: pause before it");
+        }
+        $this->assertSame($flip, $rounds['r1']['start'] - $rounds['f81']['end'], 'C1 right after F1');
+        $this->assertSame($flip, $rounds['f82']['start'] - $rounds['r1']['end'], 'F2 right after C1');
+        $this->assertSame([], $day2->whereIn('group', ['c_lunch_break'])->values()->all(), 'No lunch in the finale');
+
         foreach ([self::C => ['r', 'j_with_team', 'c_duration_transfer'], self::F8 => ['f8', 'f8_j_with_team', 'f8_duration_transfer']] as $program => [$prefix, $jury, $transfer]) {
             $minutes = (int) DB::table('m_parameter')->where('name', $transfer)->value('value');
             $this->assertTeamsKeepTheRules($planId, $day2, $program, $prefix, $jury, $minutes);

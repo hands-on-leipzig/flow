@@ -117,7 +117,8 @@ class Future8Generator implements ChallengeShapedLead
             }
 
             if ($cBlock < $this->pp('f8_j_rounds')) {
-                $isLunchRound = $this->gameRoundForJudgingBlock($cBlock) === $this->lunchRound();
+                // Finale: no lunch for the jury for now; the game rounds keep their rhythm.
+                $isLunchRound = ! $this->pp('g_finale') && $this->gameRoundForJudgingBlock($cBlock) === $this->lunchRound();
                 $jTime->addMinutes($this->pp($isLunchRound ? 'f8_j_duration_lunch' : 'f8_j_duration_break'));
             }
         });

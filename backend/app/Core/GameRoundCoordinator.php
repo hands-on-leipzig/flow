@@ -2,6 +2,7 @@
 
 namespace App\Core;
 
+use App\Support\Finale;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
 use DateTime;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\Log;
  * Policy B: prefix immediately before the zip match start (match stays on the grid).
  * Test round overlaps when c+f8_tr_parallel is on (default); otherwise it uses Policy A or B like rounds 1–3.
  * Finale day 2: no test round, Policy A with Future first; each program's second judging round of a game
- * round follows its matches (Finale).
+ * round follows its matches (Finale). Game rounds take turns with f_duration_flip between them, also from
+ * one round to the next; no lunch. Where a jury needs longer, its align delays the round.
  */
 class GameRoundCoordinator
 {
@@ -440,7 +442,9 @@ class GameRoundCoordinator
      */
     private function applyFlipPause(): void
     {
-        $minutes = (int) $this->pp('c+f8_duration_flip_after_round', 0);
+        $minutes = (int) ($this->pp('g_finale', false)
+            ? $this->pp('f_duration_flip')
+            : $this->pp('c+f8_duration_flip_after_round', 0));
         if ($minutes <= 0) {
             return;
         }
@@ -460,6 +464,15 @@ class GameRoundCoordinator
         $matchEnd = $this->challenge->rTime()->current();
         if ($this->future->rTime()->current() > $matchEnd) {
             $matchEnd = $this->future->rTime()->current();
+        }
+
+        if ($this->pp('g_finale', false) && $gameRound < Finale::CHALLENGE_GAME_ROUNDS) {
+            // Finale: the next program's round follows after the same short pause as within a round.
+            $this->challenge->rTime()->set($matchEnd);
+            $this->future->rTime()->set($matchEnd);
+            $this->applyFlipPause();
+
+            return;
         }
 
         $this->challenge->rTime()->set($matchEnd);

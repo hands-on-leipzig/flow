@@ -47,7 +47,7 @@ final class FinaleDay1Catalog
     /** The opening on day 1 becomes joint: column "Allgemein", seen by everyone the joint C+F8 opening reaches. */
     public const JOINT_OPENING = 'c_opening_day_1';
 
-    /** name => [context, value, min, max, sequence, ui_label, ui_description]; same values as the Live Challenge. */
+    /** name => [context, value, min, max, sequence, ui_label, ui_description, program (default Future; null = joint)]. */
     public const PARAMETERS = [
         'f8_d1_duration_with_team' => ['protected', 35, 5, 60, 27, 'Future-Aktivität Tag 1 Dauer mit Team', 'Dauer pro Team'],
         'f8_d1_duration_scoring' => ['protected', 5, 5, 60, 28, 'Future-Aktivität Tag 1 Dauer ohne Team', 'Dauer Besprechung nachdem das Team den Raum verlassen hat'],
@@ -58,6 +58,7 @@ final class FinaleDay1Catalog
         'f8_d1_duration_briefing' => ['expert', 45, 15, 60, 66, 'Future-Aktivität Tag 1 Dauer Juror:innen-Briefing', 'Dauer des Briefings der Future-Aktivität Tag 1'],
         'f8_r_duration_debriefing' => ['expert', 15, 5, 60, 72, 'Future 8+ Dauer Schiedsrichter:innen-Debriefing Tag 1', 'Dauer des Debriefings nach der zweiten Testrunde'],
         'f8_j_duration_briefing_day_1' => ['expert', 60, 15, 90, 73, 'Future 8+ Dauer Jury-Briefing Tag 1', 'Dauer des Jury-Briefings am Ende von Tag 1'],
+        'f_duration_flip' => ['expert', 5, 0, 30, 75, 'Pause zwischen Spielrunde und Robot-Game-Runde', 'Am Finale-Tag 2 wechseln sich Spielrunden und Robot-Game-Runden ab, mit dieser Pause dazwischen', null],
         'f8_j_ready_briefing_day_1' => ['expert', 15, 5, 30, 74, 'Future 8+ Wechsel zum Jury-Briefing Tag 1', 'Zeit vom Ende des Programms bis zum Jury-Briefing an Tag 1'],
     ];
 
@@ -126,13 +127,15 @@ final class FinaleDay1Catalog
             $added[] = self::JOINT_OPENING.' (gemeinsam)';
         }
 
-        foreach (self::PARAMETERS as $name => [$context, $value, $min, $max, $sequence, $label, $description]) {
+        foreach (self::PARAMETERS as $name => $parameter) {
+            [$context, $value, $min, $max, $sequence, $label, $description] = $parameter;
+            $program = array_key_exists(7, $parameter) ? $parameter[7] : 8;
             if (DB::table('m_parameter')->where('name', $name)->exists()) {
                 continue;
             }
             DB::table('m_parameter')->insert([
                 'name' => $name, 'context' => $context, 'level' => 3, 'type' => 'integer', 'value' => (string) $value,
-                'min' => (string) $min, 'max' => (string) $max, 'step' => '5', 'first_program' => 8,
+                'min' => (string) $min, 'max' => (string) $max, 'step' => '5', 'first_program' => $program,
                 'sequence' => $sequence, 'ui_label' => $label, 'ui_description' => $description,
             ]);
             $added[] = $name;

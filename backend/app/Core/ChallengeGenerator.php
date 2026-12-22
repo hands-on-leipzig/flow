@@ -127,6 +127,11 @@ class ChallengeGenerator implements ChallengeShapedLead
                                 ($this->pp('j_rounds') > 4 && $cBlock == 3));
             }
             
+            // Finale: no lunch for the jury for now; the game rounds keep their rhythm.
+            if ($this->pp('g_finale')) {
+                $isLunchRound = false;
+            }
+
             if ($isLunchRound) {
                 if ($this->pp('c_duration_lunch_break') == 0) {
                     $jTime->addMinutes($this->pp('j_duration_lunch'));
@@ -629,6 +634,10 @@ class ChallengeGenerator implements ChallengeShapedLead
      */
     private function maybeInsertHardLunch(int $cBlock): void
     {
+        if ($this->pp('g_finale')) {
+            return; // Finale: no lunch for now
+        }
+
         // -----------------------------------------------------------------------------------
         // If a hard lunch break is set, do it here
         // -----------------------------------------------------------------------------------
