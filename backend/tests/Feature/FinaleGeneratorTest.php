@@ -8,15 +8,21 @@ use App\Services\MatchPlanOptimizer;
 use App\Services\PlanGeneratorService;
 use App\Support\Finale;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\FinaleDay1Catalog;
 use Tests\Support\GeneratorSchema;
 use Tests\TestCase;
 
-/** Finale day 2: 16 Challenge and 16 Future teams play the one finale plan, two judging rounds per game round. */
-class FinaleDay2Test extends TestCase
+/**
+ * Finale: 16 Challenge and 16 Future teams play the one finale plan. Day 2 two judging rounds per game round;
+ * day 1 the Live Challenge and the Future activity in the order of the day-2 jury, beside test rounds 1 and 2.
+ */
+class FinaleGeneratorTest extends TestCase
 {
     private const C = FirstProgram::CHALLENGE->value;
 
     private const F8 = FirstProgram::FUTURE_8->value;
+
+    private const DAY_1 = '2027-01-16';
 
     private const DAY_2 = '2027-01-17';
 
@@ -40,6 +46,7 @@ class FinaleDay2Test extends TestCase
         (require database_path('migrations/2026_12_19_120000_add_afternoon_block.php'))->up();
         (require database_path('migrations/2026_12_19_130000_add_separate_rooms_to_extra_block.php'))->up();
         (require database_path('migrations/2026_12_22_100000_add_finale_to_match_catalog.php'))->up();
+        FinaleDay1Catalog::ensure();
 
         $this->plan = $this->app->make(MatchPlanOptimizer::class)->forFinale()
             ->optimize(FirstProgram::CHALLENGE, Finale::TEAMS, Finale::LANES, Finale::TABLES, 1.0, seed: 1);
@@ -86,6 +93,46 @@ class FinaleDay2Test extends TestCase
         foreach ([self::C => ['r', 'j_with_team', 'c_duration_transfer'], self::F8 => ['f8', 'f8_j_with_team', 'f8_duration_transfer']] as $program => [$prefix, $jury, $transfer]) {
             $minutes = (int) DB::table('m_parameter')->where('name', $transfer)->value('value');
             $this->assertTeamsKeepTheRules($planId, $day2, $program, $prefix, $jury, $minutes);
+        }
+    }
+
+    public function test_day_1_follows_the_day_2_jury_beside_both_test_rounds(): void
+    {
+        $planId = $this->finalePlan();
+        PlanGeneratorCore::generate($planId);
+        $day1 = $this->activities($planId, self::DAY_1);
+        $day2 = $this->activities($planId, self::DAY_2);
+
+        $testRoundStarts = [];
+        foreach ([self::C => ['lc', 'j_with_team', 'r', 'c_duration_transfer'], self::F8 => ['f8_d1', 'f8_j_with_team', 'f8', 'f8_duration_transfer']] as $program => [$activity, $jury, $prefix, $transfer]) {
+            $order = fn ($rows) => $rows->sortBy([['start', 'asc'], ['jury_lane', 'asc']])->map(fn ($row) => [$row['jury_lane'], $row['jury_team']])->values()->all();
+            $withTeam = $day1->where('code', "{$activity}_with_team");
+            $this->assertCount(Finale::TEAMS, $withTeam, "{$activity}: each team once");
+            $this->assertSame($order($day2->where('code', $jury)), $order($withTeam), "{$activity}: lanes and order of the day-2 jury");
+            $this->assertCount(Finale::JUDGING_ROUNDS, $withTeam->pluck('start')->unique(), "{$activity}: six rounds");
+            $this->assertCount(1, $day1->where('code', "{$activity}_deliberations"));
+
+            $minutes = (int) DB::table('m_parameter')->where('name', $transfer)->value('value');
+            $groups = $day1->where('group', "{$prefix}_test_round")->where('code', $prefix === 'r' ? 'r_match' : 'f8_r_match')->groupBy('group_id')->values();
+            $this->assertCount(2, $groups, "{$prefix}: two test rounds on day 1");
+            foreach ($groups as $index => $matches) {
+                $round = DB::table('match')->where('plan', $planId)->where('first_program', $program)->where('round', $index + 1)
+                    ->orderBy('match_no')->get()->map(fn ($m) => [(int) $m->table_1_team, (int) $m->table_2_team])->all();
+                $this->assertSame($round, $matches->sortBy('start')->map(fn ($m) => [$m['table_1_team'], $m['table_2_team']])->values()->all(), "{$prefix}: test round ".($index + 1).' is game round '.($index + 1));
+                $slots = $day1->where('group_id', $matches->first()['group_id']);
+                $testRoundStarts[$index + 1][$program] = $slots->min('start'); // with robot check or alliance meeting
+                foreach ($slots as $slot) {
+                    foreach ([$slot['table_1_team'], $slot['table_2_team']] as $team) {
+                        foreach ($withTeam->where('jury_team', $team) as $busy) {
+                            $this->assertTrue($slot['end'] + $minutes <= $busy['start'] || $busy['end'] + $minutes <= $slot['start'], "{$prefix} team {$team}: test round ".($index + 1).' too close to its day-1 activity');
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach ($testRoundStarts as $testRound => $starts) {
+            $this->assertSame($starts[self::C], $starts[self::F8], "Test round {$testRound}: both programs at the same time");
         }
     }
 
@@ -155,15 +202,21 @@ class FinaleDay2Test extends TestCase
 
     private function day2Activities(int $planId)
     {
+        return $this->activities($planId, self::DAY_2);
+    }
+
+    private function activities(int $planId, string $day)
+    {
         return DB::table('activity as a')
             ->join('activity_group as g', 'g.id', '=', 'a.activity_group')
             ->join('m_activity_type_detail as d', 'd.id', '=', 'a.activity_type_detail')
             ->join('m_activity_type_detail as gd', 'gd.id', '=', 'g.activity_type_detail')
             ->where('g.plan', $planId)
-            ->where('a.start', 'like', self::DAY_2.'%')
-            ->get(['d.code', 'gd.code as group', 'a.start', 'a.end', 'a.jury_team', 'a.table_1_team', 'a.table_2_team'])
+            ->where('a.start', 'like', $day.'%')
+            ->get(['d.code', 'gd.code as group', 'g.id as group_id', 'a.start', 'a.end', 'a.jury_lane', 'a.jury_team', 'a.table_1_team', 'a.table_2_team'])
             ->map(fn ($row) => [
                 ...(array) $row,
+                'jury_lane' => (int) $row->jury_lane,
                 'jury_team' => (int) $row->jury_team,
                 'table_1_team' => (int) $row->table_1_team,
                 'table_2_team' => (int) $row->table_2_team,
