@@ -281,6 +281,7 @@ function saveBlob(blob: Blob, filename: string) {
           :disabled="!!busy"
           @click="pickTemplate"
         >
+          <i class="bi bi-shield-lock pptx-page__admin-mark" title="Admin" aria-hidden="true"/>
           <i class="bi bi-plus-lg" aria-hidden="true"/>
           <span>{{ busy === 'store' ? 'Wird abgelegt …' : 'Vorlage ablegen' }}</span>
           <span class="pptx-page__card-meta">
@@ -516,8 +517,17 @@ function saveBlob(blob: Blob, filename: string) {
   text-align: center !important;
   gap: 0.25rem;
 }
-.pptx-page__add .bi {
+.pptx-page__add {
+  position: relative;
+}
+.pptx-page__add .bi-plus-lg {
   font-size: 1.25rem;
+}
+.pptx-page__admin-mark {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.75rem;
+  color: var(--color-text-muted);
 }
 .pptx-page__tabs {
   margin: 0.5rem 0 0.75rem;
