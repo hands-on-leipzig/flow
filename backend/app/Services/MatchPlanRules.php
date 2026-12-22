@@ -11,7 +11,9 @@ use App\Support\FutureRounds;
  *   Without a number it is the one that applies to plans without a choice.
  * - Challenge: always test round + 3; with 5 or 6 judging rounds, round 2 (and 6) has no matches.
  * Round 0 is the test round and repeats round 1: same match, same table, any order.
- * The Challenge finale has its own timing and is not covered.
+ * - Finale (forFinale()): one plan for Challenge and Future, test round + 4. Two judging rounds per game round:
+ *   in round k the teams of judging round 2k−1 (judged first) play at the end, those of judging round 2k
+ *   (judged afterwards) at the start. Round 4 is played by Future only and has no judging.
  *
  * Only source for round count and judging windows; no database access.
  *
@@ -23,9 +25,41 @@ class MatchPlanRules
 {
     private const MAX_CHALLENGE_JUDGING_ROUNDS = 6;
 
+    /** The finale plan is stored under Challenge; Future reads the same plan. */
+    public const FINALE_FIRST_PROGRAM = FirstProgram::CHALLENGE;
+
+    /** Finale: game rounds without the test round. */
+    public const FINALE_GAME_ROUNDS = 4;
+
+    /** Finale: judging rounds per game round. */
+    private const FINALE_JUDGING_PER_ROUND = 2;
+
+    /** Finale: judging rounds; the game rounds after them have no judging. */
+    private const FINALE_JUDGING_ROUNDS = 6;
+
+    private bool $finale = false;
+
+    /** The same rules for the one finale plan both programs share. */
+    public function forFinale(): static
+    {
+        $rules = clone $this;
+        $rules->finale = true;
+
+        return $rules;
+    }
+
+    public function isFinale(): bool
+    {
+        return $this->finale;
+    }
+
     /** Rounds including the test round. */
     public function rounds(FirstProgram $program, int $teams, int $lanes, ?int $gameRounds = null): int
     {
+        if ($this->finale) {
+            return self::FINALE_GAME_ROUNDS + 1;
+        }
+
         return count($this->judgingRoundPerRound($program, $teams, $lanes, $gameRounds));
     }
 
@@ -53,6 +87,11 @@ class MatchPlanRules
     public function problem(FirstProgram $program, int $teams, int $lanes, int $maxScoringRounds, ?int $gameRounds = null): ?string
     {
         $judgingRounds = (int) ceil($teams / $lanes);
+        if ($this->finale) {
+            return $judgingRounds === self::FINALE_JUDGING_ROUNDS
+                ? null
+                : "Das Finale braucht {$judgingRounds} statt ".self::FINALE_JUDGING_ROUNDS.' Juryrunden.';
+        }
         if ($program === FirstProgram::CHALLENGE && $judgingRounds > self::MAX_CHALLENGE_JUDGING_ROUNDS) {
             return "Braucht {$judgingRounds} Juryrunden, erlaubt sind ".self::MAX_CHALLENGE_JUDGING_ROUNDS.'.';
         }
@@ -85,6 +124,21 @@ class MatchPlanRules
         $first = min($perRound, $lanes === 1 ? 1 : max(2, (int) ceil($lanes / 2)));
 
         $rounds = [];
+        if ($this->finale) {
+            foreach (range(0, self::FINALE_GAME_ROUNDS) as $round) {
+                $judged = $round === 0 ? 0 : self::FINALE_JUDGING_PER_ROUND * $round;
+                $now = $judged === 0 || $judged > self::FINALE_JUDGING_ROUNDS ? [] : $this->judgedTeams($teams, $lanes, $judged - 1);
+                $count = count($now) === $lanes ? $last : min($perRound, count($now));
+                $rounds[$round] = [
+                    'now' => $now,
+                    'now_from' => $perRound - $count + 1,
+                    'next' => $now === [] ? [] : $this->judgedTeams($teams, $lanes, $judged),
+                    'next_to' => $first,
+                ];
+            }
+
+            return ['last' => $last, 'first' => $first, 'rounds' => $rounds];
+        }
         $judgingPerRound = $this->judgingRoundPerRound($program, $teams, $lanes, $gameRounds);
         foreach ($judgingPerRound as $round => $judgingRound) {
             $now = $judgingRound === null ? [] : $this->judgedTeams($teams, $lanes, $judgingRound);
@@ -110,7 +164,8 @@ class MatchPlanRules
      */
     public function needsMatchBetweenRounds(FirstProgram $program, int $teams): bool
     {
-        return $program === FirstProgram::CHALLENGE && $this->matchesPerRound($teams) > 3;
+        // In the finale the programs take turns, so a block of the other program lies between two rounds.
+        return ! $this->finale && $program === FirstProgram::CHALLENGE && $this->matchesPerRound($teams) > 3;
     }
 
     /**
@@ -136,7 +191,7 @@ class MatchPlanRules
 
     private function skipsJudgingRound2(FirstProgram $program, int $teams, int $lanes): bool
     {
-        return ($this->judgingRoundPerRound($program, $teams, $lanes)[1] ?? 0) === 3
+        return ! $this->finale && ($this->judgingRoundPerRound($program, $teams, $lanes)[1] ?? 0) === 3
             && $this->needsMatchBetweenRounds($program, $teams);
     }
 

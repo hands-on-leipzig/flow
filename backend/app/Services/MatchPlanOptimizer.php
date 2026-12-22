@@ -79,6 +79,12 @@ class MatchPlanOptimizer
         private readonly MatchPlanPairingQuality $pairingQuality,
     ) {}
 
+    /** The optimizer for the one finale plan both programs share. */
+    public function forFinale(): static
+    {
+        return new static($this->rules->forFinale(), $this->pairingQuality);
+    }
+
     /**
      * @return list<array{round: int, match_no: int, table_1: int, table_2: int, table_1_team: int, table_2_team: int}>
      */

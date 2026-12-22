@@ -50,13 +50,14 @@ class MMatch extends Model
     /**
      * The match plan stored for one combination, in playing order.
      * Rows without game_rounds are the only plan of their combination (column not filled yet).
+     * With $finale the finale plan, which regular events never see.
      *
      * @return Collection<int, self>
      */
-    public static function storedPlan(int $program, int $teams, int $lanes, int $tables, int $gameRounds): Collection
+    public static function storedPlan(int $program, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): Collection
     {
         $rows = static::query()
-            ->forCombination($program, $teams, $lanes, $tables, $gameRounds)
+            ->forCombination($program, $teams, $lanes, $tables, $gameRounds, $finale)
             ->orderBy('round')
             ->orderBy('match_no')
             ->get();
@@ -65,8 +66,11 @@ class MMatch extends Model
         return ($exact->isNotEmpty() ? $exact : $rows)->values();
     }
 
-    public function scopeForCombination(Builder $query, int $program, int $teams, int $lanes, int $tables, int $gameRounds): void
+    public function scopeForCombination(Builder $query, int $program, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): void
     {
+        if ($finale) {
+            $query->withoutGlobalScope(self::FINALE_SCOPE)->where($this->qualifyColumn('finale'), true);
+        }
         $query
             ->where('first_program', $program)
             ->where('teams', $teams)
