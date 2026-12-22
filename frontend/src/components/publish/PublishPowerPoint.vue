@@ -17,6 +17,7 @@ type Group = {title: string, items: Item[]}
 type ListField = {field: string, label: string, example: string}
 type List = {title: string, prefix: string, count: number, fields: ListField[]}
 type ImageSlot = {key: string, label: string, previews: string[]}
+type Condition = {key: string, label: string, holds: boolean}
 
 const router = useRouter()
 const eventStore = useEventStore()
@@ -27,6 +28,7 @@ const eventId = computed(() => eventStore.selectedEvent?.id)
 const groups = ref<Group[]>([])
 const lists = ref<List[]>([])
 const images = ref<ImageSlot[]>([])
+const conditions = ref<Condition[]>([])
 const loadError = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const busy = ref(false)
@@ -45,10 +47,13 @@ async function loadPlaceholders() {
   if (!eventId.value || !showAdminInline.value) return
   loadError.value = ''
   try {
-    const {data} = await axios.get<{groups: Group[], lists: List[], images: ImageSlot[]}>(`/events/${eventId.value}/powerpoint/placeholders`)
+    const {data} = await axios.get<{groups: Group[], lists: List[], images: ImageSlot[], conditions: Condition[]}>(
+      `/events/${eventId.value}/powerpoint/placeholders`,
+    )
     groups.value = data.groups
     lists.value = data.lists
     images.value = data.images
+    conditions.value = data.conditions
   } catch (e: any) {
     loadError.value = e?.response?.data?.error || 'Platzhalter konnten nicht geladen werden.'
   }
@@ -224,6 +229,35 @@ function download(base64: string, filename: string) {
           </tbody>
         </table>
       </div>
+    </section>
+
+    <section v-if="conditions.length" class="glass-card liquid-surface-inner pptx-page__box">
+      <h2 class="pptx-page__group">Folien</h2>
+      <p class="text-sm text-[var(--color-text-muted)] mb-2">
+        <code>{{ placeholder('#Challenge.Team') }}</code> irgendwo auf eine Folie schreiben: Die Folie gibt es dann einmal je
+        Eintrag der Liste, und <code>{{ placeholder('Challenge.Team.Name') }}</code> zeigt darauf den jeweiligen Eintrag.
+        Das geht mit jeder Liste. Ist sie leer, entfällt die Folie.
+      </p>
+      <p class="text-sm text-[var(--color-text-muted)] mb-2">
+        <code>{{ placeholder('?Explore') }}</code> auf einer Folie behält sie nur, wenn die Bedingung zutrifft,
+        <code>{{ placeholder('?!Explore') }}</code> nur, wenn sie nicht zutrifft. Neben den Bedingungen unten geht jeder
+        Platzhalter, jede Liste und jedes Bild: zutreffend, wenn nicht leer, z. B. <code>{{ placeholder('?Logos') }}</code>.
+        Die Markierungen selbst verschwinden aus der Folie.
+      </p>
+      <table class="pptx-page__table">
+        <tbody>
+          <tr v-for="condition in conditions" :key="condition.key">
+            <td>
+              <button type="button" class="pptx-page__key" title="Kopieren" @click="copy(`?${condition.key}`)">
+                {{ placeholder(`?${condition.key}`) }}
+                <i class="bi" :class="copied === `?${condition.key}` ? 'bi-check2' : 'bi-copy'"/>
+              </button>
+            </td>
+            <td>{{ condition.label }}</td>
+            <td :class="{'pptx-page__empty': !condition.holds}">{{ condition.holds ? 'trifft zu' : 'trifft nicht zu' }}</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
   </div>
 </template>

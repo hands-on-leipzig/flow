@@ -46,7 +46,12 @@ class PowerPointController extends Controller
             'previews' => array_column($image['files'], 'preview'),
         ], $this->data->images($event));
 
-        return response()->json(['groups' => $this->data->groups($event), 'lists' => $lists, 'images' => $images]);
+        return response()->json([
+            'groups' => $this->data->groups($event),
+            'lists' => $lists,
+            'images' => $images,
+            'conditions' => $this->data->conditions($event),
+        ]);
     }
 
     public function fill(Request $request, int $eventId): JsonResponse
@@ -75,6 +80,7 @@ class PowerPointController extends Controller
                 $this->data->values($event),
                 $this->data->listValues($event),
                 $this->data->imageValues($event),
+                $this->data->conditionValues($event),
             );
             $content = (string) file_get_contents($target);
         } catch (RuntimeException $e) {

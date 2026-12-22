@@ -19,6 +19,10 @@ use ZipArchive;
  * Lists: a table row holding {{Team.Name}} is repeated once per team. Outside tables
  * the paragraph is repeated, which turns a bullet into a bullet list.
  *
+ * Slides: {{#Team}} on a slide repeats it once per team, list fields like {{Team.Name}}
+ * then take that team's values. {{?Explore}} keeps a slide only when the condition holds,
+ * {{?!Explore}} only when it does not.
+ *
  * Images: a picture whose alt text holds {{Logos}} is swapped for the image(s), each
  * fitted into the picture's frame without distortion. Several images share the frame
  * side by side.
@@ -46,6 +50,9 @@ final class PptxTemplateFiller
 
     private const PLACEHOLDER = '/\{\{\s*([^{}]+?)\s*\}\}/u';
 
+    /** Slide markers: {{#List}} repeats, {{?Condition}} / {{?!Condition}} keeps or drops. */
+    private const MARKER = '/^[#?]/u';
+
     /** Slides, plus layouts and masters so a footer typed there is filled too. */
     private const PART_PATTERN = '#^ppt/(slides|slideLayouts|slideMasters)/[^/]+\.xml$#';
 
@@ -54,6 +61,15 @@ final class PptxTemplateFiller
 
     /** @var array<string, list<array<string, string>>> normalized prefix => items (normalized field => text) */
     private array $lists = [];
+
+    /** @var array<string, bool> normalized condition => holds */
+    private array $conditions = [];
+
+    /** @var array<string, array{prefix: string, item: array<string, string>}> slide part => list entry it shows */
+    private array $slideContexts = [];
+
+    /** @var array{prefix: string, item: array<string, string>}|null entry of the slide being filled */
+    private ?array $slideContext = null;
 
     /** @var array<string, list<string>> normalized key => image bytes */
     private array $images = [];
@@ -76,10 +92,17 @@ final class PptxTemplateFiller
      * @param  array<string, string>  $values  placeholder key => text
      * @param  array<string, list<array<string, string>>>  $lists  list prefix (e.g. "Challenge.Team") => items (field => text)
      * @param  array<string, list<string>>  $images  image key => image file contents (PNG, JPEG or GIF)
+     * @param  array<string, bool>  $conditions  condition => holds, for {{?Condition}}
      * @return array{replaced: list<string>, unknown: list<string>}
      */
-    public function fill(string $templatePath, string $targetPath, array $values, array $lists = [], array $images = []): array
-    {
+    public function fill(
+        string $templatePath,
+        string $targetPath,
+        array $values,
+        array $lists = [],
+        array $images = [],
+        array $conditions = [],
+    ): array {
         if (! copy($templatePath, $targetPath)) {
             throw new RuntimeException('Vorlage konnte nicht kopiert werden.');
         }
@@ -108,11 +131,18 @@ final class PptxTemplateFiller
         foreach ($images as $key => $files) {
             $this->images[self::normalize((string) $key)] = array_values($files);
         }
+        $this->conditions = [];
+        foreach ($conditions as $key => $holds) {
+            $this->conditions[self::normalize((string) $key)] = (bool) $holds;
+        }
         $this->media = [];
         $this->extensions = [];
         $this->zip = $zip;
         $this->replaced = [];
         $this->unknown = [];
+        $this->slideContexts = [];
+
+        $this->restructureSlides($zip);
 
         $parts = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -134,11 +164,13 @@ final class PptxTemplateFiller
                 continue;
             }
 
+            $this->slideContext = $this->slideContexts[$name] ?? null;
             $changed = $this->fillImages($doc, $name);
             if ($this->fillDocument($doc) || $changed) {
                 $zip->addFromString($name, (string) $doc->saveXML());
             }
         }
+        $this->slideContext = null;
 
         $this->declareExtensions($zip);
         $zip->close();
@@ -165,6 +197,145 @@ final class PptxTemplateFiller
         }
 
         return $result['unknown'];
+    }
+
+    /** Event values, plus the list entry of the slide being filled. */
+    private function general(string $key): ?string
+    {
+        $context = $this->slideContext;
+        if ($context !== null && str_starts_with($key, $context['prefix'].'.')) {
+            return $context['item'][substr($key, strlen($context['prefix']) + 1)] ?? null;
+        }
+
+        return $this->values[$key] ?? null;
+    }
+
+    /**
+     * Apply slide markers: drop slides whose condition fails, repeat slides per list entry.
+     * Copies are made first and removals last, so part names are never reused.
+     */
+    private function restructureSlides(ZipArchive $zip): void
+    {
+        if ($zip->locateName('ppt/_rels/presentation.xml.rels') === false) {
+            return;
+        }
+
+        $slides = new PptxSlides($zip);
+        $remove = [];
+        $changed = false;
+
+        foreach ($slides->ordered() as $part) {
+            $markers = $this->markersIn((string) $zip->getFromName($part));
+            if ($markers === []) {
+                continue;
+            }
+
+            $keep = true;
+            $repeat = null;
+            foreach ($markers as $marker) {
+                $name = trim(mb_substr($marker, 1));
+                if ($marker[0] === '?') {
+                    $negate = str_starts_with($name, '!');
+                    $holds = $this->condition(self::normalize(ltrim($name, '!')));
+                    if ($holds === null) {
+                        $this->unknown[] = $marker;
+
+                        continue;
+                    }
+                    $this->replaced[] = $marker;
+                    $keep = $keep && ($negate ? ! $holds : $holds);
+                } elseif ($repeat === null) {
+                    $prefix = self::normalize($name);
+                    if (! array_key_exists($prefix, $this->lists)) {
+                        $this->unknown[] = $marker;
+
+                        continue;
+                    }
+                    $this->replaced[] = $marker;
+                    $repeat = $prefix;
+                }
+            }
+
+            if (! $keep || ($repeat !== null && $this->lists[$repeat] === [])) {
+                $remove[] = $part;
+                $changed = true;
+
+                continue;
+            }
+            if ($repeat === null) {
+                continue;
+            }
+
+            $items = $this->lists[$repeat];
+            $this->slideContexts[$part] = ['prefix' => $repeat, 'item' => $items[0]];
+            $last = $part;
+            foreach (array_slice($items, 1) as $item) {
+                $last = $slides->copyAfter($part, $last);
+                $this->slideContexts[$last] = ['prefix' => $repeat, 'item' => $item];
+                $changed = true;
+            }
+        }
+
+        foreach ($remove as $part) {
+            $slides->remove($part);
+        }
+        if ($changed) {
+            $slides->save();
+        }
+    }
+
+    /**
+     * Slide markers ({{#…}}, {{?…}}) in a slide, in order.
+     *
+     * @return list<string>
+     */
+    private function markersIn(string $xml): array
+    {
+        if (! str_contains($xml, '{')) {
+            return [];
+        }
+        $doc = new DOMDocument;
+        if (! $doc->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE)) {
+            return [];
+        }
+        $xpath = new DOMXPath($doc);
+        $xpath->registerNamespace('a', self::NS_A);
+
+        $markers = [];
+        foreach ($xpath->query('//a:p') as $paragraph) {
+            $joined = '';
+            foreach ($xpath->query('./a:r/a:t', $paragraph) as $t) {
+                $joined .= $t->textContent;
+            }
+            preg_match_all(self::PLACEHOLDER, $joined, $matches);
+            foreach ($matches[1] as $key) {
+                $key = trim($key);
+                if (preg_match(self::MARKER, $key)) {
+                    $markers[] = $key;
+                }
+            }
+        }
+
+        return $markers;
+    }
+
+    /** Explicit condition, else "has a value / entries / images". Null when nothing is known by that name. */
+    private function condition(string $key): ?bool
+    {
+        if (array_key_exists($key, $this->conditions)) {
+            return $this->conditions[$key];
+        }
+        if (array_key_exists($key, $this->values)) {
+            return trim($this->values[$key]) !== '';
+        }
+        if (array_key_exists($key, $this->lists)) {
+            return $this->lists[$key] !== [];
+        }
+        if (array_key_exists($key, $this->images)) {
+            return $this->images[$key] !== [];
+        }
+
+        return null;
     }
 
     /**
@@ -454,7 +625,7 @@ final class PptxTemplateFiller
             $changed = $this->expand($xpath, $paragraph) || $changed;
         }
 
-        $general = fn (string $key): ?string => $this->values[$key] ?? null;
+        $general = fn (string $key): ?string => $this->general($key);
         foreach ($xpath->query('//a:p') as $paragraph) {
             $changed = $this->fillParagraph($xpath, $paragraph, $general) || $changed;
         }
@@ -491,7 +662,7 @@ final class PptxTemplateFiller
                     return $item[$field] ?? null;
                 }
 
-                return $this->values[$key] ?? null;
+                return $this->general($key);
             };
 
             $paragraphs = $copy->localName === 'p' ? [$copy] : iterator_to_array($xpath->query('.//a:p', $copy));
@@ -525,6 +696,9 @@ final class PptxTemplateFiller
                 $key = self::normalize($key);
                 $best = null;
                 foreach (array_keys($this->lists) as $prefix) {
+                    if ($prefix === ($this->slideContext['prefix'] ?? null)) {
+                        continue;
+                    }
                     if (str_starts_with($key, $prefix.'.') && ($best === null || strlen($prefix) > strlen($best))) {
                         $best = $prefix;
                     }
@@ -564,7 +738,7 @@ final class PptxTemplateFiller
         // Back to front, so earlier offsets stay valid.
         foreach (array_reverse($matches) as $match) {
             $key = trim($match[1][0]);
-            $value = $resolve(self::normalize($key));
+            $value = preg_match(self::MARKER, $key) ? '' : $resolve(self::normalize($key));
             if ($value === null) {
                 $this->unknown[] = $key;
 

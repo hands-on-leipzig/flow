@@ -51,6 +51,12 @@ class PowerPointProbeTest extends TestCase
         $this->assertSame('3', $general['Teams.Anzahl']);
         $this->assertSame('09:00', $general['Zeit.Eröffnung']);
 
+        $conditions = collect($this->getJson('/api/events/1/powerpoint/placeholders')->json('conditions'))->pluck('holds', 'key');
+        $this->assertTrue($conditions['Explore']);
+        $this->assertTrue($conditions['Eröffnung.gemeinsam']);
+        $this->assertFalse($conditions['Preisverleihung.gemeinsam']);
+        $this->assertFalse($conditions['Mehrtägig']);
+
         $challenge = collect($groups[2]['items'])->pluck('value', 'key');
         $this->assertSame('2', $challenge['Challenge.Teams.Anzahl']);
         $this->assertSame('16:30', $challenge['Challenge.Zeit.Preisverleihung']);

@@ -186,6 +186,55 @@ final class PptxEventData
     }
 
     /**
+     * Named conditions for {{?…}} slides. Every value, list and image also works as a
+     * condition ("is not empty"), so only what is not already one is listed here.
+     *
+     * @return list<array{key: string, label: string, holds: bool}>
+     */
+    public function conditions(Event $event): array
+    {
+        $attached = array_column($this->programs((int) $event->id), 'id');
+        $planId = (int) (DB::table('plan')->where('event', $event->id)->orderBy('id')->value('id') ?? 0);
+        $times = $planId > 0 ? $this->ceremonyTimes($planId) : [];
+
+        $conditions = [];
+        $catalog = DB::table('m_first_program')->orderBy('sequence')->orderBy('id')->get(['id', 'name', 'display_name']);
+        foreach ($catalog as $row) {
+            $name = (string) ($row->display_name ?: $row->name);
+            $key = preg_replace('/[^\p{L}\p{N}]/u', '', $name) ?: (string) $row->name;
+            $conditions[] = [
+                'key' => $key,
+                'label' => "{$name} ist dabei",
+                'holds' => in_array((int) $row->id, $attached, true),
+            ];
+        }
+
+        $conditions[] = [
+            'key' => 'Eröffnung.gemeinsam',
+            'label' => 'Gemeinsame Eröffnung aller Programme',
+            'holds' => $this->firstTime($times, ['g_opening', 'c+f8_opening']) !== '',
+        ];
+        $conditions[] = [
+            'key' => 'Preisverleihung.gemeinsam',
+            'label' => 'Gemeinsame Preisverleihung',
+            'holds' => $this->firstTime($times, ['g_awards', 'c+f8_awards']) !== '',
+        ];
+        $conditions[] = [
+            'key' => 'Mehrtägig',
+            'label' => 'Veranstaltung über mehrere Tage',
+            'holds' => (int) ($event->days ?? 1) > 1,
+        ];
+
+        return $conditions;
+    }
+
+    /** @return array<string, bool> */
+    public function conditionValues(Event $event): array
+    {
+        return array_column($this->conditions($event), 'holds', 'key');
+    }
+
+    /**
      * Pictures for picture placeholders: a picture whose alt text holds the key.
      *
      * @return list<array{key: string, label: string, files: list<array{path?: string, bytes?: string, preview: string}>}>
