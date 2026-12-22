@@ -43,6 +43,15 @@ final class OverviewPlanStyle
     /**
      * Teams-grid style key for a slot assignment (pale orange fill and border).
      */
+    /** Live Challenge and Future-Aktivität keep their own colour in every grid; other columns follow the program. */
+    public static function ownActivityColumn(?string $overviewColumn): ?string
+    {
+        // The catalog spells it 'Live-Challenge'; the overview column is 'Live Challenge'.
+        $column = $overviewColumn === 'Live-Challenge' ? 'Live Challenge' : $overviewColumn;
+
+        return in_array($column, ['Live Challenge', self::FUTURE_ACTIVITY_COLUMN], true) ? $column : null;
+    }
+
     public static function slotStyleColumn(int $programId): string
     {
         return match ($programId) {

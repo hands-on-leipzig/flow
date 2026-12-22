@@ -23,7 +23,13 @@ function asBool(value: unknown): boolean {
   return value === 1 || value === true || value === '1'
 }
 
+const eventStore = useEventStore()
+
+/** Finale: one room, flip after each round, Future first. Fixed, shown read-only. */
+const finale = computed(() => eventStore.selectedEvent?.level === 3)
+
 function updateByName(name: string, value: boolean) {
+  if (finale.value) return
   emit('update-param', {name, value})
 }
 
@@ -34,7 +40,7 @@ const trParallelParam = computed(() => paramMapByName.value['c+f8_tr_parallel'])
 
 /** false = shared room, true = separate rooms */
 const separateRooms = computed({
-  get: () => asBool(roomsParam.value?.value),
+  get: () => (finale.value ? false : asBool(roomsParam.value?.value)),
   set: (val: boolean) => updateByName('g_separate_rooms', val),
 })
 
@@ -48,6 +54,7 @@ const roomsMode = computed<'shared' | 'separate'>({
 /** true = full round then flip (Policy A), false = within round (Policy B) */
 const perRound = computed({
   get: () => {
+    if (finale.value) return true
     const raw = switchParam.value?.value
     if (raw === undefined || raw === null || raw === '') return true
     return asBool(raw)
@@ -64,7 +71,7 @@ const switchMode = computed<'per_round' | 'within_round'>({
 
 /** false = Challenge first, true = Future first */
 const futureFirst = computed({
-  get: () => asBool(firstParam.value?.value),
+  get: () => finale.value || asBool(firstParam.value?.value),
   set: (val: boolean) => updateByName('c+f8_future_first', val),
 })
 
@@ -74,8 +81,6 @@ const firstMatch = computed<'challenge' | 'future8'>({
     futureFirst.value = val === 'future8'
   },
 })
-
-const eventStore = useEventStore()
 
 const challengeLabel = computed(() => programDisplayName('CHALLENGE'))
 const futureLabel = computed(() => programDisplayName('FUTURE_8'))
@@ -115,7 +120,7 @@ const firstMatchOptions = computed(() => [
         <p v-if="roomsParam.ui_description" class="integration-desc">
           {{ roomsParam.ui_description }}
         </p>
-        <RadioGroup v-model="roomsMode" class="flex flex-col gap-2">
+        <RadioGroup v-model="roomsMode" :disabled="finale" class="flex flex-col gap-2">
           <RadioGroupOption
               v-slot="{ checked }"
               value="shared"
@@ -124,7 +129,7 @@ const firstMatchOptions = computed(() => [
             <button
                 type="button"
                 class="venues-view-btn self-start"
-                :class="{ 'is-active': checked }"
+                :class="{ 'is-active': checked, 'opacity-40 cursor-not-allowed': finale && !checked, 'cursor-default': finale }"
                 :aria-pressed="checked"
                 @click="roomsMode = 'shared'"
             >
@@ -142,7 +147,7 @@ const firstMatchOptions = computed(() => [
                 <p v-if="switchParam.ui_description" class="integration-desc">
                   {{ switchParam.ui_description }}
                 </p>
-                <RadioGroup v-model="switchMode" class="flex gap-1.5 flex-wrap">
+                <RadioGroup v-model="switchMode" :disabled="finale" class="flex gap-1.5 flex-wrap">
                   <RadioGroupOption
                       v-for="opt in [
                         {value: 'per_round', label: 'Nach einer kompletten Runde'},
@@ -156,7 +161,7 @@ const firstMatchOptions = computed(() => [
                     <button
                         type="button"
                         class="venues-view-btn"
-                        :class="{ 'is-active': checked }"
+                        :class="{ 'is-active': checked, 'opacity-40 cursor-not-allowed': finale && !checked, 'cursor-default': finale }"
                         :aria-pressed="checked"
                         @click="switchMode = opt.value"
                     >
@@ -168,7 +173,7 @@ const firstMatchOptions = computed(() => [
             </template>
 
             <div
-                v-if="trParallelParam"
+                v-if="trParallelParam && !finale"
                 class="flex flex-col gap-1.5"
                 :class="switchParam ? 'mt-3' : ''"
             >
@@ -189,7 +194,7 @@ const firstMatchOptions = computed(() => [
               <p v-if="firstParam.ui_description" class="integration-desc">
                 {{ firstParam.ui_description }}
               </p>
-              <RadioGroup v-model="firstMatch" class="flex gap-1.5 flex-wrap">
+              <RadioGroup v-model="firstMatch" :disabled="finale" class="flex gap-1.5 flex-wrap">
                 <RadioGroupOption
                     v-for="opt in firstMatchOptions"
                     :key="'first_' + opt.value"
@@ -200,7 +205,7 @@ const firstMatchOptions = computed(() => [
                   <button
                       type="button"
                       class="venues-view-btn"
-                      :class="{ 'is-active': checked }"
+                      :class="{ 'is-active': checked, 'opacity-40 cursor-not-allowed': finale && !checked, 'cursor-default': finale }"
                       :aria-pressed="checked"
                       @click="firstMatch = opt.value"
                   >
@@ -225,7 +230,7 @@ const firstMatchOptions = computed(() => [
             <button
                 type="button"
                 class="venues-view-btn self-start"
-                :class="{ 'is-active': checked }"
+                :class="{ 'is-active': checked, 'opacity-40 cursor-not-allowed': finale && !checked, 'cursor-default': finale }"
                 :aria-pressed="checked"
                 @click="roomsMode = 'separate'"
             >
@@ -234,6 +239,9 @@ const firstMatchOptions = computed(() => [
           </RadioGroupOption>
         </RadioGroup>
       </div>
+      <p v-if="finale" class="glass-settings-hint !not-italic">
+        Im Finale fest: ein Raum, Wechsel nach jeder kompletten Runde, {{ futureLabel }} zuerst.
+      </p>
     </div>
   </section>
 </template>
