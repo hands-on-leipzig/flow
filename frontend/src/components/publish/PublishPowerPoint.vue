@@ -17,7 +17,7 @@ defineOptions({name: 'PublishPowerPoint'})
 type Item = {key: string, label: string, value: string}
 type Group = {title: string, items: Item[]}
 type ListField = {field: string, label: string, example: string}
-type List = {title: string, prefix: string, count: number, fields: ListField[]}
+type List = {title: string, prefix: string, count: number, columns: boolean, fields: ListField[]}
 type ImageSlot = {key: string, label: string, previews: string[]}
 type Condition = {key: string, label: string, holds: boolean}
 type Template = {name: string, size: number, modified: string}
@@ -46,10 +46,13 @@ const maxTemplates = ref(5)
 const templateError = ref('')
 const activeTab = ref('')
 
+const rowLists = computed(() => lists.value.filter(list => !list.columns))
+const groupLists = computed(() => lists.value.filter(list => list.columns))
 const tabs = computed(() => [
   ...groups.value.map(group => ({id: `group:${group.title}`, label: group.title})),
   ...(images.value.length ? [{id: 'images', label: 'Bilder'}] : []),
-  ...(lists.value.length ? [{id: 'lists', label: 'Listen'}] : []),
+  ...(rowLists.value.length ? [{id: 'lists', label: 'Listen'}] : []),
+  ...(groupLists.value.length ? [{id: 'groups', label: 'Gruppen'}] : []),
   ...(conditions.value.length ? [{id: 'slides', label: 'Folien'}] : []),
 ])
 watch(tabs, list => {
@@ -417,8 +420,40 @@ function saveBlob(blob: Blob, filename: string) {
           <code>{{ placeholder('Team.Name') }}</code> und <code>{{ placeholder('Team.Nummer') }}</code>.
           In normalem Text wird der Absatz wiederholt, so entsteht eine Aufzählung.
         </p>
-        <div v-for="list in lists" :key="list.prefix" class="pptx-page__list">
+        <div v-for="list in rowLists" :key="list.prefix" class="pptx-page__list">
           <h3 class="pptx-page__list-title">{{ list.title }} <span class="pptx-page__count">({{ list.count }} Einträge)</span></h3>
+          <table class="pptx-page__table">
+            <tbody>
+              <tr v-for="field in list.fields" :key="field.field">
+                <td>
+                  <button type="button" class="pptx-page__key" title="Kopieren" @click="copy(`${list.prefix}.${field.field}`)">
+                    {{ placeholder(`${list.prefix}.${field.field}`) }}
+                    <i class="bi" :class="copied === `${list.prefix}.${field.field}` ? 'bi-check2' : 'bi-copy'"/>
+                  </button>
+                </td>
+                <td>{{ field.label }}</td>
+                <td :class="{'pptx-page__empty': !field.example}">{{ field.example ? `z. B. ${field.example}` : 'leer' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div v-if="activeTab === 'groups'">
+        <p class="pptx-page__help">
+          Eine Tabelle mit einer Musterspalte bauen: oben <code>{{ placeholder('Challenge.Jury.Gruppe') }}</code>,
+          darunter ein Aufzählungspunkt mit <code>{{ placeholder('Challenge.Jury.Name') }}</code>. FLOW macht daraus eine
+          Spalte je Gruppe mit den Namen als Aufzählung. Die Tabelle behält ihre Breite, die Spalten teilen sie sich.
+          In normalem Text stehen die Namen durch Komma getrennt.
+        </p>
+        <table class="pptx-page__example" aria-label="Beispiel">
+          <tbody>
+            <tr><td><code>{{ placeholder('Challenge.Jury.Gruppe') }}</code></td><td class="pptx-page__example-arrow" rowspan="2">→</td><td>Jury-Gruppe 1</td><td>Jury-Gruppe 2</td></tr>
+            <tr><td>• <code>{{ placeholder('Challenge.Jury.Name') }}</code></td><td>• Anna Meier<br>• Ben Kurz</td><td>• Carla Roth<br>• Dana Lux</td></tr>
+          </tbody>
+        </table>
+        <div v-for="list in groupLists" :key="list.prefix" class="pptx-page__list">
+          <h3 class="pptx-page__list-title">{{ list.title }} <span class="pptx-page__count">({{ list.count }} Gruppen)</span></h3>
           <table class="pptx-page__table">
             <tbody>
               <tr v-for="field in list.fields" :key="field.field">
@@ -533,6 +568,21 @@ function saveBlob(blob: Blob, filename: string) {
 }
 .pptx-page__tabs {
   margin: 0.5rem 0 0.75rem;
+}
+.pptx-page__example {
+  font-size: 0.8rem;
+  margin: 0 0 0.75rem;
+  border-collapse: collapse;
+}
+.pptx-page__example td {
+  border: 1px solid var(--color-border);
+  padding: 0.3rem 0.5rem;
+  vertical-align: top;
+}
+.pptx-page__example td.pptx-page__example-arrow {
+  border: none;
+  vertical-align: middle;
+  color: var(--color-text-muted);
 }
 .pptx-page__help {
   font-size: 0.875rem;

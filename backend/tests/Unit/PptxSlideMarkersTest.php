@@ -56,6 +56,26 @@ class PptxSlideMarkersTest extends TestCase
     }
 
     #[Test]
+    public function a_slide_per_group_repeats_the_paragraph_naming_members_per_member(): void
+    {
+        $template = $this->package(['{{#Challenge.Jury}}{{Challenge.Jury.Gruppe}}: {{Challenge.Jury.Name}}', 'Ende']);
+
+        [$zip, $report] = $this->fill($template, [], [], [], [], [
+            'Challenge.Jury' => [
+                ['Gruppe' => 'Jury-Gruppe 1', 'Name' => ['Anna', 'Ben']],
+                ['Gruppe' => 'Jury-Gruppe 2', 'Name' => ['Carla']],
+            ],
+        ]);
+
+        $this->assertSame(
+            ['Jury-Gruppe 1: AnnaJury-Gruppe 1: Ben', 'Jury-Gruppe 2: Carla', 'Ende'],
+            $this->slideTexts($zip),
+        );
+        $this->assertSame([], $report['unknown']);
+        $zip->close();
+    }
+
+    #[Test]
     public function conditions_keep_or_drop_slides_and_dropped_slides_leave_no_trace(): void
     {
         $template = $this->package([
@@ -103,10 +123,10 @@ class PptxSlideMarkersTest extends TestCase
     /**
      * @return array{0: ZipArchive, 1: array{replaced: list<string>, unknown: list<string>}}
      */
-    private function fill(string $template, array $values, array $lists = [], array $images = [], array $conditions = []): array
+    private function fill(string $template, array $values, array $lists = [], array $images = [], array $conditions = [], array $groups = []): array
     {
         $target = $this->tmp();
-        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images, $conditions);
+        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images, $conditions, $groups);
         $zip = new ZipArchive;
         $zip->open($target);
 

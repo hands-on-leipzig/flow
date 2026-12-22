@@ -56,7 +56,7 @@ class PowerPointProbeTest extends TestCase
 
         $this->assertSame(['Veranstaltung', 'Explore', 'Challenge'], array_column($groups, 'title'));
         $general = collect($groups[0]['items'])->pluck('value', 'key');
-        $this->assertSame('Regio Leipzig', $general['Veranstaltung']);
+        $this->assertSame('Explore und Challenge Event Regio Leipzig', $general['Veranstaltung']);
         $this->assertSame('14.03.2027', $general['Datum']);
         $this->assertSame('Sonntag, 14. März 2027', $general['Datum.lang']);
         $this->assertSame('Hands on Leipzig', $general['Regionalpartner']);
@@ -72,6 +72,65 @@ class PowerPointProbeTest extends TestCase
         $challenge = collect($groups[2]['items'])->pluck('value', 'key');
         $this->assertSame('2', $challenge['Challenge.Teams.Anzahl']);
         $this->assertSame('16:30', $challenge['Challenge.Zeit.Preisverleihung']);
+    }
+
+    public function test_places_first_actions_and_groups_are_offered(): void
+    {
+        DB::table('m_activity_type_detail')->insert([
+            ['id' => 10, 'code' => 'j_with_team'],
+            ['id' => 11, 'code' => 'r_test_round'],
+            ['id' => 12, 'code' => 'r_match'],
+        ]);
+        DB::table('activity_group')->insert([['id' => 2, 'plan' => 1, 'activity_type_detail' => null], ['id' => 3, 'plan' => 1, 'activity_type_detail' => 11]]);
+        DB::table('room_type_room')->insert([
+            ['event' => 1, 'room_type' => 1, 'room' => 1],
+            ['event' => 1, 'room_type' => 2, 'room' => 2],
+            ['event' => 1, 'room_type' => 3, 'room' => 3],
+        ]);
+        DB::table('room')->insert(['id' => 3, 'event' => 1, 'name' => 'Jury 2']);
+        DB::table('activity')->where('activity_type_detail', 1)->update(['room_type' => 1]);
+        DB::table('activity')->insert([
+            ['activity_group' => 2, 'activity_type_detail' => 10, 'start' => '2027-03-14 10:00:00', 'room_type' => 3],
+            ['activity_group' => 2, 'activity_type_detail' => 10, 'start' => '2027-03-14 10:00:00', 'room_type' => 2],
+            ['activity_group' => 2, 'activity_type_detail' => 10, 'start' => '2027-03-14 11:00:00', 'room_type' => 1],
+            ['activity_group' => 3, 'activity_type_detail' => 12, 'start' => '2027-03-14 10:20:00', 'room_type' => 1],
+            ['activity_group' => 3, 'activity_type_detail' => 12, 'start' => '2027-03-14 10:25:00', 'room_type' => 1],
+        ]);
+        DB::table('m_role')->insert(['id' => 4, 'name' => 'Juror:in', 'first_program' => 3]);
+        DB::table('event_staffing_role')->insert(['id' => 2, 'event' => 1, 'label' => 'Juror:in', 'group_label' => 'Jury-Gruppe', 'm_role' => 4]);
+        DB::table('event_staffing_group')->insert([
+            ['id' => 1, 'event_staffing_role' => 2, 'group_index' => 1, 'surplus' => false],
+            ['id' => 2, 'event_staffing_role' => 2, 'group_index' => 2, 'surplus' => false],
+            ['id' => 3, 'event_staffing_role' => 2, 'group_index' => 3, 'surplus' => true],
+        ]);
+        DB::table('event_staffing_assignment')->insert([
+            ['volunteer_person' => 1, 'event_staffing_role' => 2, 'event_staffing_group' => 1],
+            ['volunteer_person' => 2, 'event_staffing_role' => 2, 'event_staffing_group' => 1],
+        ]);
+        $this->actingAsAdmin();
+
+        $response = $this->getJson('/api/events/1/powerpoint/placeholders')->assertOk();
+        $values = collect($response->json('groups'))->flatMap(fn ($g) => collect($g['items'])->pluck('value', 'key'));
+        $this->assertSame('Aula', $values['Ort.Eröffnung']);
+        $this->assertSame('10:00', $values['Challenge.Zeit.Jury']);
+        $this->assertSame('Jury 1, Jury 2', $values['Challenge.Ort.Jury']);
+        $this->assertSame('10:20', $values['Challenge.Zeit.Testrunde']);
+        $this->assertSame('Aula', $values['Challenge.Ort.Testrunde']);
+        $this->assertSame('', $values['Explore.Zeit.Begutachtung']);
+
+        $jury = collect($response->json('lists'))->firstWhere('prefix', 'Challenge.Jury');
+        $this->assertTrue($jury['columns']);
+        $this->assertSame(2, $jury['count']);
+        $this->assertSame('Anna Adler', collect($jury['fields'])->firstWhere('field', 'Name')['example']);
+
+        $table = '<a:tbl><a:tblGrid><a:gridCol w="900"/></a:tblGrid>'
+            .'<a:tr><a:tc><a:txBody><a:p><a:r><a:t>{{Challenge.Jury.Gruppe}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr>'
+            .'<a:tr><a:tc><a:txBody><a:p><a:r><a:t>{{Challenge.Jury.Name}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>';
+        $slide = $this->slideOf($this->post('/api/events/1/powerpoint/fill', ['template' => $this->upload('', 'Jury.pptx', $table)])
+            ->assertOk()->json('file'));
+        preg_match_all('#<a:t>(.*?)</a:t>#', $slide, $texts);
+        $this->assertSame(['Jury-Gruppe 1', 'Jury-Gruppe 2', 'Anna Adler', 'Zoe Zander', ''], $texts[1]);
+        $this->assertSame(2, substr_count($slide, '<a:gridCol w="450"/>'));
     }
 
     public function test_fill_returns_the_filled_file_and_unknown_placeholders(): void
@@ -93,7 +152,7 @@ class PowerPointProbeTest extends TestCase
         $zip->close();
         unlink($path);
 
-        $this->assertStringContainsString('<a:t>Regio Leipzig am 14.03.2027, 1 Teams {{Quatsch}}</a:t>', $slide);
+        $this->assertStringContainsString('<a:t>Explore und Challenge Event Regio Leipzig am 14.03.2027, 1 Teams {{Quatsch}}</a:t>', $slide);
     }
 
     public function test_fill_rejects_other_files(): void
@@ -124,7 +183,7 @@ class PowerPointProbeTest extends TestCase
         $this->assertCount(1, $replaced->json('templates'));
 
         $filled = $this->postJson('/api/events/1/powerpoint/templates/'.rawurlencode('Eröffnung.pptx').'/fill')->assertOk();
-        $this->assertStringContainsString('<a:t>Regio Leipzig</a:t>', $this->slideOf($filled->json('file')));
+        $this->assertStringContainsString('<a:t>Explore und Challenge Event Regio Leipzig</a:t>', $this->slideOf($filled->json('file')));
         $this->assertStringContainsString('Eroeffnung', $filled->json('filename'));
 
         $download = $this->get('/api/powerpoint/templates/'.rawurlencode('Eröffnung.pptx'))->assertOk();
@@ -187,8 +246,8 @@ class PowerPointProbeTest extends TestCase
         ])->assertOk();
 
         $slide = $this->slideOf($response->json('file'));
-        $this->assertStringContainsString('<a:t>C1 aus Regio Leipzig</a:t>', $slide);
-        $this->assertStringContainsString('<a:t>C2 aus Regio Leipzig</a:t>', $slide);
+        $this->assertStringContainsString('<a:t>C1 aus Explore und Challenge Event Regio Leipzig</a:t>', $slide);
+        $this->assertStringContainsString('<a:t>C2 aus Explore und Challenge Event Regio Leipzig</a:t>', $slide);
         $this->assertSame([], $response->json('unknown'));
     }
 
@@ -229,13 +288,13 @@ class PowerPointProbeTest extends TestCase
         $this->actingAs($user);
     }
 
-    private function upload(string $text, string $name = 'Eröffnung.pptx'): UploadedFile
+    private function upload(string $text, string $name = 'Eröffnung.pptx', string $extra = ''): UploadedFile
     {
         $slide = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
             .'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
             .'<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>'.htmlspecialchars($text, ENT_XML1).'</a:t></a:r></a:p>'
-            .'</p:txBody></p:sp></p:spTree></p:cSld></p:sld>';
+            .'</p:txBody></p:sp>'.$extra.'</p:spTree></p:cSld></p:sld>';
 
         $path = tempnam(sys_get_temp_dir(), 'pptx-in');
         $zip = new ZipArchive;
@@ -311,6 +370,13 @@ class PowerPointProbeTest extends TestCase
         Schema::create('activity_group', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('plan');
+            $t->unsignedBigInteger('activity_type_detail')->nullable();
+        });
+        Schema::create('room_type_room', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('event');
+            $t->unsignedBigInteger('room_type');
+            $t->unsignedBigInteger('room');
         });
         Schema::create('m_activity_type_detail', function (Blueprint $t) {
             $t->id();
@@ -326,6 +392,7 @@ class PowerPointProbeTest extends TestCase
             $t->boolean('public_time')->default(false);
             $t->integer('explore_group')->nullable();
             $t->unsignedBigInteger('extra_block')->nullable();
+            $t->unsignedBigInteger('room_type')->nullable();
         });
         Schema::create('extra_block', function (Blueprint $t) {
             $t->id();
@@ -368,7 +435,9 @@ class PowerPointProbeTest extends TestCase
         });
         Schema::create('event_staffing_group', function (Blueprint $t) {
             $t->id();
+            $t->unsignedBigInteger('event_staffing_role')->nullable();
             $t->integer('group_index')->nullable();
+            $t->boolean('surplus')->default(false);
         });
         Schema::create('event_staffing_assignment', function (Blueprint $t) {
             $t->id();

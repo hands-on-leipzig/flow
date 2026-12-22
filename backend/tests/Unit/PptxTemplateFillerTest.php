@@ -196,6 +196,56 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     #[Test]
+    public function it_repeats_a_table_column_per_group_with_one_paragraph_per_member(): void
+    {
+        $table = '<a:tbl><a:tblGrid><a:gridCol w="1000"/><a:gridCol w="6000"/></a:tblGrid>'
+            .'<a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Gruppe</a:t></a:r></a:p></a:txBody></a:tc>'
+            .'<a:tc><a:txBody><a:p><a:r><a:t>{{Challenge.Jury.Gruppe}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr>'
+            .'<a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Wer</a:t></a:r></a:p></a:txBody></a:tc>'
+            .'<a:tc><a:txBody><a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:t>{{Challenge.Jury.Name}}</a:t></a:r></a:p>'
+            .'<a:p><a:r><a:t>{{Veranstaltung}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>';
+        $template = $this->pptx([], $table);
+
+        [$xml, $report] = $this->fill($template, ['Veranstaltung' => 'Chur'], [], [], [
+            'Challenge.Jury' => [
+                ['Gruppe' => 'Jury-Gruppe 1', 'Name' => ['Anna Meier', 'Ben Kurz']],
+                ['Gruppe' => 'Jury-Gruppe 2', 'Name' => ['Carla Roth']],
+                ['Gruppe' => 'Jury-Gruppe 3', 'Name' => []],
+            ],
+        ]);
+
+        $this->assertSame(1, substr_count($xml, '<a:gridCol w="1000"/>'));
+        $this->assertSame(3, substr_count($xml, '<a:gridCol w="2000"/>'));
+        $this->assertSame(
+            'GruppeJury-Gruppe 1Jury-Gruppe 2Jury-Gruppe 3'
+            .'WerAnna MeierBen KurzChurCarla RothChurChur',
+            $this->text($xml),
+        );
+        // Three members keep the bullet, the empty group keeps one blank bullet.
+        $this->assertSame(4, preg_match_all('#<a:buChar char="•"/>#', $xml));
+        $this->assertSame([], $report['unknown']);
+    }
+
+    #[Test]
+    public function it_joins_members_with_commas_outside_tables_and_keeps_one_blank_column_for_no_groups(): void
+    {
+        $table = '<a:tbl><a:tblGrid><a:gridCol w="3000"/></a:tblGrid>'
+            .'<a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>{{Explore.Gutachter.Gruppe}}</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>';
+        $template = $this->pptx(['<a:r><a:t>{{Challenge.Jury.Gruppe}}: {{Challenge.Jury.Name}}</a:t></a:r>'], $table);
+
+        [$xml] = $this->fill($template, [], [], [], [
+            'Challenge.Jury' => [
+                ['Gruppe' => 'Jury-Gruppe 1', 'Name' => ['Anna Meier', 'Ben Kurz']],
+                ['Gruppe' => 'Jury-Gruppe 2', 'Name' => ['Carla Roth']],
+            ],
+            'Explore.Gutachter' => [],
+        ]);
+
+        $this->assertSame('Jury-Gruppe 1: Anna Meier, Ben KurzJury-Gruppe 2: Carla Roth', $this->text($xml));
+        $this->assertSame(1, substr_count($xml, '<a:gridCol w="3000"/>'));
+    }
+
+    #[Test]
     public function it_rejects_a_file_that_is_not_a_presentation(): void
     {
         $path = $this->tmp();
@@ -209,10 +259,10 @@ class PptxTemplateFillerTest extends TestCase
      * @param  array<string, string>  $values
      * @return array{0: string, 1: array{replaced: list<string>, unknown: list<string>}}
      */
-    private function fill(string $template, array $values, array $lists = [], array $images = []): array
+    private function fill(string $template, array $values, array $lists = [], array $images = [], array $groups = []): array
     {
         $target = $this->tmp();
-        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images);
+        $report = (new PptxTemplateFiller)->fill($template, $target, $values, $lists, $images, [], $groups);
 
         $zip = new ZipArchive;
         $zip->open($target);

@@ -59,8 +59,16 @@ final class PptxTemplateFiller
     /** @var array<string, string> normalized key => text */
     private array $values = [];
 
-    /** @var array<string, list<array<string, string>>> normalized prefix => items (normalized field => text) */
+    /**
+     * Normalized prefix => items (normalized field => text). Items of group lists also hold
+     * a list of texts for their members.
+     *
+     * @var array<string, list<array<string, string|list<string>>>>
+     */
     private array $lists = [];
+
+    /** @var array<string, true> prefixes of group lists, which repeat a table column */
+    private array $columnLists = [];
 
     /** @var array<string, bool> normalized condition => holds */
     private array $conditions = [];
@@ -93,6 +101,8 @@ final class PptxTemplateFiller
      * @param  array<string, list<array<string, string>>>  $lists  list prefix (e.g. "Challenge.Team") => items (field => text)
      * @param  array<string, list<string>>  $images  image key => image file contents (PNG, JPEG or GIF)
      * @param  array<string, bool>  $conditions  condition => holds, for {{?Condition}}
+     * @param  array<string, list<array<string, string|list<string>>>>  $groups  group list prefix (e.g. "Challenge.Jury")
+     *                                                                           => groups (field => text, or texts per member)
      * @return array{replaced: list<string>, unknown: list<string>}
      */
     public function fill(
@@ -102,6 +112,7 @@ final class PptxTemplateFiller
         array $lists = [],
         array $images = [],
         array $conditions = [],
+        array $groups = [],
     ): array {
         if (! copy($templatePath, $targetPath)) {
             throw new RuntimeException('Vorlage konnte nicht kopiert werden.');
@@ -117,15 +128,24 @@ final class PptxTemplateFiller
             $this->values[self::normalize((string) $key)] = (string) $value;
         }
         $this->lists = [];
-        foreach ($lists as $prefix => $items) {
-            $this->lists[self::normalize((string) $prefix)] = array_map(function (array $item) {
-                $normalized = [];
-                foreach ($item as $field => $value) {
-                    $normalized[self::normalize((string) $field)] = (string) $value;
-                }
+        $this->columnLists = [];
+        $normalizeItems = fn (array $items) => array_map(function (array $item) {
+            $normalized = [];
+            foreach ($item as $field => $value) {
+                $normalized[self::normalize((string) $field)] = is_array($value)
+                    ? array_map('strval', array_values($value))
+                    : (string) $value;
+            }
 
-                return $normalized;
-            }, array_values($items));
+            return $normalized;
+        }, array_values($items));
+        foreach ($lists as $prefix => $items) {
+            $this->lists[self::normalize((string) $prefix)] = $normalizeItems($items);
+        }
+        foreach ($groups as $prefix => $items) {
+            $key = self::normalize((string) $prefix);
+            $this->lists[$key] = $normalizeItems($items);
+            $this->columnLists[$key] = true;
         }
         $this->images = [];
         foreach ($images as $key => $files) {
@@ -204,7 +224,7 @@ final class PptxTemplateFiller
     {
         $context = $this->slideContext;
         if ($context !== null && str_starts_with($key, $context['prefix'].'.')) {
-            return $context['item'][substr($key, strlen($context['prefix']) + 1)] ?? null;
+            return self::text($context['item'][substr($key, strlen($context['prefix']) + 1)] ?? null);
         }
 
         return $this->values[$key] ?? null;
@@ -617,12 +637,24 @@ final class PptxTemplateFiller
 
         $changed = false;
 
-        // Lists first: table rows, then paragraphs outside tables.
+        // Lists first: group columns, table rows, then paragraphs outside tables.
+        foreach (iterator_to_array($xpath->query('//a:tbl')) as $table) {
+            while ($this->expandColumn($xpath, $table)) {
+                $changed = true;
+            }
+        }
         foreach (iterator_to_array($xpath->query('//a:tr')) as $row) {
             $changed = $this->expand($xpath, $row) || $changed;
         }
         foreach (iterator_to_array($xpath->query('//a:p[not(ancestor::a:tbl)]')) as $paragraph) {
             $changed = $this->expand($xpath, $paragraph) || $changed;
+        }
+
+        // A slide repeated per group: a paragraph naming members repeats per member.
+        $context = $this->slideContext;
+        if ($context !== null && isset($this->columnLists[$context['prefix']])) {
+            $paragraphs = iterator_to_array($xpath->query('//a:p'));
+            $changed = $this->fillWithItem($xpath, $paragraphs, $context['prefix'], $context['item'], false, true) || $changed;
         }
 
         $general = fn (string $key): ?string => $this->general($key);
@@ -659,7 +691,7 @@ final class PptxTemplateFiller
                         return '';
                     }
 
-                    return $item[$field] ?? null;
+                    return self::text($item[$field] ?? null);
                 }
 
                 return $this->general($key);
@@ -676,8 +708,146 @@ final class PptxTemplateFiller
         return true;
     }
 
+    /**
+     * Repeat the table column that holds a group list placeholder once per group. The
+     * columns share the width of the pattern column, so the table keeps its width.
+     * Inside a cell, a paragraph naming members repeats once per member.
+     */
+    private function expandColumn(DOMXPath $xpath, DOMElement $table): bool
+    {
+        if ($this->columnLists === []) {
+            return false;
+        }
+
+        $rows = iterator_to_array($xpath->query('./a:tr', $table));
+        $found = null;
+        foreach ($rows as $row) {
+            foreach (iterator_to_array($xpath->query('./a:tc', $row)) as $index => $cell) {
+                $prefix = $this->listPrefixIn($xpath, $cell, $this->columnLists);
+                if ($prefix !== null) {
+                    $found = [$index, $prefix];
+                    break 2;
+                }
+            }
+        }
+        if ($found === null) {
+            return false;
+        }
+        [$index, $prefix] = $found;
+
+        $items = $this->lists[$prefix] ?: [[]];
+        $isEmpty = $this->lists[$prefix] === [];
+        $count = count($items);
+
+        $gridCol = $xpath->query('./a:tblGrid/a:gridCol', $table)->item($index);
+        if ($gridCol instanceof DOMElement) {
+            $width = intdiv((int) $gridCol->getAttribute('w'), $count);
+            for ($i = 0; $i < $count; $i++) {
+                $copy = $gridCol->cloneNode(true);
+                $copy->setAttribute('w', (string) $width);
+                $gridCol->parentNode->insertBefore($copy, $gridCol);
+            }
+            $gridCol->parentNode->removeChild($gridCol);
+        }
+
+        foreach ($rows as $row) {
+            $cell = $xpath->query('./a:tc', $row)->item($index);
+            if (! $cell instanceof DOMElement) {
+                continue;
+            }
+            foreach ($items as $item) {
+                $copy = $cell->cloneNode(true);
+                $cell->parentNode->insertBefore($copy, $cell);
+                $this->fillWithItem($xpath, iterator_to_array($xpath->query('.//a:p', $copy)), $prefix, $item, $isEmpty, false);
+            }
+            $cell->parentNode->removeChild($cell);
+        }
+
+        return true;
+    }
+
+    /**
+     * Fill paragraphs with one list item. A paragraph naming a field that holds several
+     * texts (the members of a group) is repeated once per text; with none it stays blank.
+     *
+     * @param  list<DOMElement>  $paragraphs
+     * @param  array<string, string|list<string>>  $item
+     */
+    private function fillWithItem(DOMXPath $xpath, array $paragraphs, string $prefix, array $item, bool $isEmpty, bool $onlyMultiple): bool
+    {
+        $changed = false;
+        foreach ($paragraphs as $paragraph) {
+            $multiple = null;
+            foreach ($this->keysIn($xpath, $paragraph) as $key) {
+                if (str_starts_with($key, $prefix.'.') && is_array($item[substr($key, strlen($prefix) + 1)] ?? null)) {
+                    $multiple = substr($key, strlen($prefix) + 1);
+                    break;
+                }
+            }
+            if ($multiple === null && $onlyMultiple) {
+                continue;
+            }
+
+            $resolver = fn (?string $override) => function (string $key) use ($prefix, $item, $isEmpty, $multiple, $override): ?string {
+                if (! str_starts_with($key, $prefix.'.')) {
+                    return $this->general($key);
+                }
+                $field = substr($key, strlen($prefix) + 1);
+                if ($isEmpty) {
+                    return '';
+                }
+                if ($field === $multiple) {
+                    return $override;
+                }
+
+                return self::text($item[$field] ?? null);
+            };
+
+            if ($multiple === null) {
+                $changed = $this->fillParagraph($xpath, $paragraph, $resolver(null)) || $changed;
+
+                continue;
+            }
+
+            foreach ($item[$multiple] ?: [''] as $text) {
+                $copy = $paragraph->cloneNode(true);
+                $paragraph->parentNode->insertBefore($copy, $paragraph);
+                $this->fillParagraph($xpath, $copy, $resolver($text));
+            }
+            $paragraph->parentNode->removeChild($paragraph);
+            $changed = true;
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Normalized placeholder keys in a paragraph.
+     *
+     * @return list<string>
+     */
+    private function keysIn(DOMXPath $xpath, DOMElement $paragraph): array
+    {
+        $joined = '';
+        foreach ($xpath->query('./a:r/a:t', $paragraph) as $t) {
+            $joined .= $t->textContent;
+        }
+        preg_match_all(self::PLACEHOLDER, $joined, $matches);
+
+        return array_map(fn (string $key) => self::normalize($key), $matches[1]);
+    }
+
+    /** @param  string|list<string>|null  $value */
+    private static function text(string|array|null $value): ?string
+    {
+        return is_array($value) ? implode(', ', $value) : $value;
+    }
+
     /** The longest list prefix used by the first list placeholder in the element, if any. */
-    private function listPrefixIn(DOMXPath $xpath, DOMElement $element): ?string
+    /**
+     * @param  array<string, true>|null  $only  restrict to these prefixes
+     */
+    private function listPrefixIn(DOMXPath $xpath, DOMElement $element, ?array $only = null): ?string
     {
         if ($this->lists === []) {
             return null;
@@ -696,7 +866,7 @@ final class PptxTemplateFiller
                 $key = self::normalize($key);
                 $best = null;
                 foreach (array_keys($this->lists) as $prefix) {
-                    if ($prefix === ($this->slideContext['prefix'] ?? null)) {
+                    if ($prefix === ($this->slideContext['prefix'] ?? null) || ($only !== null && ! isset($only[$prefix]))) {
                         continue;
                     }
                     if (str_starts_with($key, $prefix.'.') && ($best === null || strlen($prefix) > strlen($best))) {
