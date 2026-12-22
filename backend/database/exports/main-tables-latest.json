@@ -2562,28 +2562,56 @@
             "help_topic": 2,
             "title": "Was bedeuten gr\u00fcn, gelb und rot nach dem F\u00fcllen?",
             "sort_order": 92,
-            "body": "Gr\u00fcn: Alle Platzhalter wurden erkannt und gef\u00fcllt.\nGelb: Einige Platzhalter sind unbekannt. Sie werden aufgelistet. Meist ist es ein Tippfehler.\nRot: Es gab einen Fehler, zum Beispiel weil die Datei zu gro\u00df ist."
+            "body": "Gr\u00fcn: Alle Platzhalter wurden erkannt und gef\u00fcllt.\nGelb: Einige Platzhalter sind unbekannt. Sie werden aufgelistet, meist ist es ein Tippfehler. Platzhalter von Programmen, die bei deiner Veranstaltung nicht dabei sind, werden nicht gemeldet.\nRot: Es gab einen Fehler, zum Beispiel weil die Datei zu gro\u00df ist."
         },
         {
             "id": 96,
             "help_topic": 2,
             "title": "Wie baue ich Platzhalter in meine Folien ein?",
             "sort_order": 93,
-            "body": "Ein Platzhalter ist ein Wort in doppelten geschweiften Klammern. Gro\u00df- und Kleinschreibung ist egal, die Formatierung bleibt erhalten.\nText: {{Veranstaltung}} in ein Textfeld oder eine Tabellenzelle tippen.\nBild: Ein Textfeld, in dem nur {{Logos}} steht. Daf\u00fcr \u201eGr\u00f6\u00dfe nicht automatisch anpassen\u201c w\u00e4hlen, sonst bleibt das Bild eine Zeile hoch. Mehrere Bilder stehen nebeneinander auf der Fl\u00e4che. Alternativ den Platzhalter in den Alternativtext eines Bildes schreiben.\nListe: Eine Tabellenzeile oder ein Absatz mit {{Team.Name}} wird f\u00fcr jeden Eintrag wiederholt.\nFolien: {{#Challenge.Team}} macht eine Folie je Team. {{?Explore}} beh\u00e4lt eine Folie nur, wenn Explore dabei ist, {{?!Explore}} nur, wenn nicht."
+            "body": "Ein Platzhalter ist ein Wort in doppelten geschweiften Klammern. Gro\u00df- und Kleinschreibung ist egal, die Formatierung bleibt erhalten.\nText: {{Veranstaltung}} in ein Textfeld oder eine Tabellenzelle tippen.\nBild: Ein Textfeld, in dem nur {{Logos}} steht. Daf\u00fcr \u201eGr\u00f6\u00dfe nicht automatisch anpassen\u201c w\u00e4hlen, sonst bleibt das Bild eine Zeile hoch. Mehrere Bilder stehen nebeneinander auf der Fl\u00e4che. Alternativ den Platzhalter in den Alternativtext eines Bildes schreiben.\nListe: Eine Tabellenzeile oder ein Absatz mit {{Team.Name}} wird f\u00fcr jeden Eintrag wiederholt.\nFolien: {{#Challenge.Team}} macht eine Folie je Team. {{?Explore}} beh\u00e4lt eine Folie nur, wenn Explore dabei ist, {{?!Explore}} nur, wenn nicht.\nGruppen und SmartArt: Siehe die Fragen dazu weiter unten."
         },
         {
             "id": 97,
             "help_topic": 2,
             "title": "Welche Platzhalter gibt es?",
             "sort_order": 94,
-            "body": "Alle stehen in der Box unter den Vorlagen, geordnet in den Reitern Veranstaltung, je Programm, Bilder, Listen und Folien. Ein Klick auf einen Platzhalter kopiert ihn."
+            "body": "Alle stehen in der Box unter den Vorlagen, geordnet in den Reitern Veranstaltung, je Programm, Gruppen, Bilder, Listen und Folien. Ein Klick auf einen Platzhalter kopiert ihn."
         },
         {
             "id": 98,
             "help_topic": 2,
             "title": "Was kann das F\u00fcllen nicht?",
             "sort_order": 95,
-            "body": "Lange Listen laufen \u00fcber den Folienrand, und langer Text kann \u00fcberlaufen. Diagramme, SmartArt und Notizen werden nicht gef\u00fcllt. Schau dir die fertige PowerPoint deshalb immer an, bevor du sie einsetzt."
+            "body": "Lange Listen laufen \u00fcber den Folienrand, und langer Text kann \u00fcberlaufen. Diagramme und Notizen werden nicht gef\u00fcllt. Listen in einer SmartArt werden gef\u00fcllt. Keynote, Google Slides und die Browser-Vorschau zeigen eine SmartArt erst, wenn du die Datei einmal in PowerPoint gespeichert hast. Schau dir die fertige PowerPoint deshalb immer an, bevor du sie einsetzt."
+        },
+        {
+            "id": 99,
+            "help_topic": 2,
+            "title": "Welche Zeiten und Orte kann ich einsetzen?",
+            "sort_order": 96,
+            "body": "Den langen Namen der Veranstaltung liefert {{Veranstaltung}}, zum Beispiel \u201eExplore, Challenge und Future Edition 8+ Event Chur\u201c.\nOrte stehen neben den Zeiten: {{Ort.Er\u00f6ffnung}} und {{Ort.Preisverleihung}} gelten f\u00fcr alle Programme, {{Challenge.Ort.Er\u00f6ffnung}} und so weiter je Programm.\nDirekt nach der Er\u00f6ffnung: Bei Challenge und Future Edition 8+ der Beginn von Jury-Runde 1 und der Testrunde, zum Beispiel {{Challenge.Zeit.Jury}} und {{Challenge.Ort.Jury}}. Bei Explore der Beginn der Begutachtung, {{Explore.Zeit.Begutachtung}} und {{Explore.Ort.Begutachtung}}.\nEin Ort ist der Raum, den du in FLOW zugeordnet hast. Ohne Zuordnung bleibt er leer."
+        },
+        {
+            "id": 100,
+            "help_topic": 2,
+            "title": "Wie zeige ich die Einteilung von Jury, Schiedsrichter:innen und Gutachter:innen?",
+            "sort_order": 97,
+            "body": "Im Reiter \u201eGruppen\u201c gibt es die Einteilung getrennt je Programm und Rolle. In einer Tabelle steht {{Challenge.Jury.Gruppe}} oben und darunter {{Challenge.Jury.Name}}. Die Spalte wird f\u00fcr jede Gruppe wiederholt, die Namen stehen als Aufz\u00e4hlung darunter. Die Tabelle beh\u00e4lt ihre Breite. In normalem Text stehen die Namen mit Komma getrennt."
+        },
+        {
+            "id": 101,
+            "help_topic": 2,
+            "title": "Wie zeige ich alle Teams in einer SmartArt?",
+            "sort_order": 98,
+            "body": "Schreibe {{Challenge.Team.Name}} in einen Eintrag der SmartArt. Der Eintrag wird mit seinen Unterpunkten f\u00fcr jedes Team wiederholt. PowerPoint ordnet die SmartArt beim \u00d6ffnen neu an und passt die Gr\u00f6\u00dfe an. Hat die SmartArt die Animation \u201eEinzeln\u201c, kommt mit jedem Klick ein Team dazu. Tipp: Eine Blockliste bricht in Zeilen um und passt f\u00fcr viele Teams besser als eine waagerechte Aufz\u00e4hlung."
+        },
+        {
+            "id": 102,
+            "help_topic": 2,
+            "title": "Kann ich eine Vorlage f\u00fcr alle Programm-Kombinationen nutzen?",
+            "sort_order": 99,
+            "body": "Ja. Platzhalter von Programmen, die bei deiner Veranstaltung nicht dabei sind, bleiben leer, und Folien nur f\u00fcr diese Programme entfallen. Setze {{?Explore}} auf Folien, die nur f\u00fcr Explore gedacht sind. Gemeldet werden nur noch echte Tippfehler."
         }
     ],
     "m_help_action_screen": [
@@ -3191,6 +3219,26 @@
             "id": 124,
             "help_action": 98,
             "help_screen": 27
+        },
+        {
+            "id": 125,
+            "help_action": 99,
+            "help_screen": 27
+        },
+        {
+            "id": 126,
+            "help_action": 100,
+            "help_screen": 27
+        },
+        {
+            "id": 127,
+            "help_action": 101,
+            "help_screen": 27
+        },
+        {
+            "id": 128,
+            "help_action": 102,
+            "help_screen": 27
         }
     ],
     "m_help_screen": [
@@ -3441,7 +3489,7 @@
             "route_path": "\/plan\/publish\/powerpoint",
             "description": "Hier l\u00e4sst du PowerPoint-Vorlagen mit den Daten deiner Veranstaltung f\u00fcllen, zum Beispiel f\u00fcr Er\u00f6ffnung oder Preisverleihung.",
             "must_do": "Nichts. Die Seite ist ein Angebot.",
-            "can_do": "Eine vorbereitete Vorlage f\u00fcllen oder zum Bearbeiten herunterladen.\nEine eigene PowerPoint hochladen und gef\u00fcllt zur\u00fcckbekommen.\nPlatzhalter nachschlagen und kopieren.",
+            "can_do": "Eine vorbereitete Vorlage f\u00fcllen oder zum Bearbeiten herunterladen.\nEine eigene PowerPoint hochladen und gef\u00fcllt zur\u00fcckbekommen.\nPlatzhalter nachschlagen und kopieren.\nZeiten und Orte der Veranstaltung und die Einteilung der Gruppen einsetzen.",
             "sort_order": 22
         }
     ],
@@ -135561,7 +135609,7 @@
             "pdf_export": 1,
             "public_plan": 1,
             "staffable": 1,
-            "group_label": "Gutachter:innengruppe"
+            "group_label": "Gutachter:innen-Gruppe"
         },
         {
             "id": 10,
@@ -143109,7 +143157,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-22T17:51:14.863142Z",
+        "exported_at": "2026-12-22T20:17:46.527878Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
