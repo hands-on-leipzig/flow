@@ -9,6 +9,7 @@ export const HELP_SCREEN_KEY_BY_PATH: Record<string, string> = {
   '/plan/publish': 'publish-distribution',
   '/plan/publish/wlan': 'publish-wlan',
   '/plan/publish/digital': 'publish-digital',
+  '/plan/publish/powerpoint': 'publish-powerpoint',
   '/plan/publish/logos': 'publish-logos',
   '/plan/publish/analog': 'publish-analog',
   '/plan/publish/namensschilder': 'publish-namensschilder',

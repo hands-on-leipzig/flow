@@ -10,6 +10,7 @@ import {useEventStore} from '@/stores/event'
 import {useAuth} from '@/composables/useAuth'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import PageTabs from '@hands-on/glass/page-tabs'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 
 defineOptions({name: 'PublishPowerPoint'})
 
@@ -229,6 +230,7 @@ function saveBlob(blob: Blob, filename: string) {
       <div>
         <div class="vol-page__title-row">
           <h1 class="vol-page__title">PowerPoint</h1>
+          <ScreenHelpButton/>
         </div>
         <p class="vol-page__sub">Vorlagen mit den Daten der gewählten Veranstaltung füllen lassen.</p>
       </div>
