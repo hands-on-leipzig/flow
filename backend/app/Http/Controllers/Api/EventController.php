@@ -158,7 +158,7 @@ class EventController extends Controller
         $seasonId = $request->query('season');
         $season = $seasonId
             ? MSeason::find($seasonId)
-            : MSeason::latest('year')->first();
+            : MSeason::find(SeasonService::currentSeasonId());
 
         if (!$season) {
             return response()->json([]);

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use App\Services\EventAccessService;
+use App\Services\SeasonService;
 use Closure;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -291,7 +292,7 @@ class KeycloakJwtMiddleware
         try {
             // This will be called if no test regional partners exist
             // We'll create minimal test data
-            $latestSeason = DB::table('m_season')->orderBy('year', 'desc')->first();
+            $latestSeason = DB::table('m_season')->where('id', SeasonService::currentSeasonId())->first();
             $level = DB::table('m_level')->first();
 
             if (!$latestSeason || !$level) {
