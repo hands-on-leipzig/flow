@@ -43,6 +43,7 @@ use App\Http\Controllers\Api\PlanParameterController;
 use App\Http\Controllers\Api\PlanPreviewController;
 use App\Http\Controllers\Api\PlanQualityController;
 use App\Http\Controllers\Api\PlanRoomTypeController;
+use App\Http\Controllers\Api\PowerPointController;
 use App\Http\Controllers\Api\PrintGesamtplanController;
 use App\Http\Controllers\Api\PrintGotenbergTestController;
 use App\Http\Controllers\Api\PrintMatchPlanScoreController;
@@ -634,6 +635,15 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/match-teams/{planId}/{round}', [PlanExportController::class, 'matchTeams']);
         Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf']);
     });
+
+    // PowerPoint (FLOW-1627); storing and deleting templates is for admins only
+    Route::get('/events/{eventId}/powerpoint/placeholders', [PowerPointController::class, 'placeholders']);
+    Route::post('/events/{eventId}/powerpoint/fill', [PowerPointController::class, 'fill']);
+    Route::get('/powerpoint/templates', [PowerPointController::class, 'templates']);
+    Route::post('/powerpoint/templates', [PowerPointController::class, 'storeTemplate']);
+    Route::get('/powerpoint/templates/{name}', [PowerPointController::class, 'downloadTemplate']);
+    Route::delete('/powerpoint/templates/{name}', [PowerPointController::class, 'deleteTemplate']);
+    Route::post('/events/{eventId}/powerpoint/templates/{name}/fill', [PowerPointController::class, 'fillTemplate']);
 
     // Quality controller
     Route::prefix('quality')->group(function () {
