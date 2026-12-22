@@ -2535,6 +2535,55 @@
             "title": "Wo gebe ich die WLAN-Daten ein?",
             "sort_order": 88,
             "body": "Unter Ausgabe \u2192 WLAN vor Ort. Aus Netzwerkname und Passwort entsteht ein QR-Code, der auf den PDFs erscheint. Schon erzeugte PDFs danach neu herunterladen."
+        },
+        {
+            "id": 92,
+            "help_topic": 2,
+            "title": "Wie bekomme ich eine PowerPoint mit den Daten meiner Veranstaltung?",
+            "sort_order": 89,
+            "body": "Eine vorbereitete Vorlage w\u00e4hlen und \u201eF\u00fcllen\u201c dr\u00fccken. Du bekommst die fertige PowerPoint als Download. Gef\u00fcllt wird mit den Daten der Veranstaltung, die oben gew\u00e4hlt ist."
+        },
+        {
+            "id": 93,
+            "help_topic": 2,
+            "title": "Wie passe ich eine Vorlage an?",
+            "sort_order": 90,
+            "body": "\u201eHerunterladen\u201c liefert die leere Vorlage mit den Platzhaltern. Die kannst du in PowerPoint bearbeiten. Danach l\u00e4dst du sie unter \u201eEigene Datei f\u00fcllen\u201c hoch und bekommst sie gef\u00fcllt zur\u00fcck."
+        },
+        {
+            "id": 94,
+            "help_topic": 2,
+            "title": "Kann ich eine eigene PowerPoint f\u00fcllen lassen?",
+            "sort_order": 91,
+            "body": "Ja. Unter \u201eEigene Datei f\u00fcllen\u201c eine .pptx hochladen, in der du Platzhalter eingebaut hast. Du bekommst sie gef\u00fcllt zur\u00fcck. FLOW speichert deine Datei nicht."
+        },
+        {
+            "id": 95,
+            "help_topic": 2,
+            "title": "Was bedeuten gr\u00fcn, gelb und rot nach dem F\u00fcllen?",
+            "sort_order": 92,
+            "body": "Gr\u00fcn: Alle Platzhalter wurden erkannt und gef\u00fcllt.\nGelb: Einige Platzhalter sind unbekannt. Sie werden aufgelistet. Meist ist es ein Tippfehler.\nRot: Es gab einen Fehler, zum Beispiel weil die Datei zu gro\u00df ist."
+        },
+        {
+            "id": 96,
+            "help_topic": 2,
+            "title": "Wie baue ich Platzhalter in meine Folien ein?",
+            "sort_order": 93,
+            "body": "Ein Platzhalter ist ein Wort in doppelten geschweiften Klammern. Gro\u00df- und Kleinschreibung ist egal, die Formatierung bleibt erhalten.\nText: {{Veranstaltung}} in ein Textfeld oder eine Tabellenzelle tippen.\nBild: Ein Textfeld, in dem nur {{Logos}} steht. Daf\u00fcr \u201eGr\u00f6\u00dfe nicht automatisch anpassen\u201c w\u00e4hlen, sonst bleibt das Bild eine Zeile hoch. Mehrere Bilder stehen nebeneinander auf der Fl\u00e4che. Alternativ den Platzhalter in den Alternativtext eines Bildes schreiben.\nListe: Eine Tabellenzeile oder ein Absatz mit {{Team.Name}} wird f\u00fcr jeden Eintrag wiederholt.\nFolien: {{#Challenge.Team}} macht eine Folie je Team. {{?Explore}} beh\u00e4lt eine Folie nur, wenn Explore dabei ist, {{?!Explore}} nur, wenn nicht."
+        },
+        {
+            "id": 97,
+            "help_topic": 2,
+            "title": "Welche Platzhalter gibt es?",
+            "sort_order": 94,
+            "body": "Alle stehen in der Box unter den Vorlagen, geordnet in den Reitern Veranstaltung, je Programm, Bilder, Listen und Folien. Ein Klick auf einen Platzhalter kopiert ihn."
+        },
+        {
+            "id": 98,
+            "help_topic": 2,
+            "title": "Was kann das F\u00fcllen nicht?",
+            "sort_order": 95,
+            "body": "Lange Listen laufen \u00fcber den Folienrand, und langer Text kann \u00fcberlaufen. Diagramme, SmartArt und Notizen werden nicht gef\u00fcllt. Schau dir die fertige PowerPoint deshalb immer an, bevor du sie einsetzt."
         }
     ],
     "m_help_action_screen": [
@@ -3107,6 +3156,41 @@
             "id": 117,
             "help_action": 91,
             "help_screen": 24
+        },
+        {
+            "id": 118,
+            "help_action": 92,
+            "help_screen": 27
+        },
+        {
+            "id": 119,
+            "help_action": 93,
+            "help_screen": 27
+        },
+        {
+            "id": 120,
+            "help_action": 94,
+            "help_screen": 27
+        },
+        {
+            "id": 121,
+            "help_action": 95,
+            "help_screen": 27
+        },
+        {
+            "id": 122,
+            "help_action": 96,
+            "help_screen": 27
+        },
+        {
+            "id": 123,
+            "help_action": 97,
+            "help_screen": 27
+        },
+        {
+            "id": 124,
+            "help_action": 98,
+            "help_screen": 27
         }
     ],
     "m_help_screen": [
@@ -3349,6 +3433,16 @@
             "must_do": "Nichts.",
             "can_do": "Die eigenen Regionalpartner und Veranstaltungen ansehen.\nKontaktpersonen aus der Anmeldung k\u00f6nnen weitere Personen zu einer Veranstaltung einladen und den Zugang wieder entfernen.",
             "sort_order": 21
+        },
+        {
+            "id": 27,
+            "key": "publish-powerpoint",
+            "name": "PowerPoint",
+            "route_path": "\/plan\/publish\/powerpoint",
+            "description": "Hier l\u00e4sst du PowerPoint-Vorlagen mit den Daten deiner Veranstaltung f\u00fcllen, zum Beispiel f\u00fcr Er\u00f6ffnung oder Preisverleihung.",
+            "must_do": "Nichts. Die Seite ist ein Angebot.",
+            "can_do": "Eine vorbereitete Vorlage f\u00fcllen oder zum Bearbeiten herunterladen.\nEine eigene PowerPoint hochladen und gef\u00fcllt zur\u00fcckbekommen.\nPlatzhalter nachschlagen und kopieren.",
+            "sort_order": 22
         }
     ],
     "m_help_topic": [
@@ -143015,7 +143109,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-22T12:29:59.726175Z",
+        "exported_at": "2026-12-22T17:51:14.863142Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
