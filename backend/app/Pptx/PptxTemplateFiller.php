@@ -180,6 +180,8 @@ final class PptxTemplateFiller
         $changed = false;
         $rels = null;
 
+        $this->textBoxesToPictures($doc, $xpath);
+
         foreach (iterator_to_array($xpath->query('//p:pic')) as $pic) {
             $props = $xpath->query('./p:nvPicPr/p:cNvPr', $pic)->item(0);
             if (! $props instanceof DOMElement) {
@@ -258,6 +260,67 @@ final class PptxTemplateFiller
         }
 
         return $changed;
+    }
+
+    /**
+     * A text box holding nothing but one image placeholder becomes a picture with that
+     * placeholder as alt text, in the box's frame. Typing {{Logos}} is easier than alt text.
+     */
+    private function textBoxesToPictures(DOMDocument $doc, DOMXPath $xpath): void
+    {
+        if ($this->images === []) {
+            return;
+        }
+
+        foreach (iterator_to_array($xpath->query('//p:sp[p:txBody]')) as $shape) {
+            $text = '';
+            foreach ($xpath->query('./p:txBody//a:t', $shape) as $t) {
+                $text .= $t->textContent;
+            }
+            if (! preg_match('/^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/u', $text, $match)) {
+                continue;
+            }
+            if (! array_key_exists(self::normalize($match[1]), $this->images)) {
+                continue;
+            }
+
+            $xfrm = $xpath->query('./p:spPr/a:xfrm', $shape)->item(0);
+            $props = $xpath->query('./p:nvSpPr/p:cNvPr', $shape)->item(0);
+            if (! $xfrm instanceof DOMElement || ! $props instanceof DOMElement) {
+                continue;
+            }
+
+            $pic = $doc->createElementNS(self::NS_P, 'p:pic');
+            $nv = $pic->appendChild($doc->createElementNS(self::NS_P, 'p:nvPicPr'));
+            $cNvPr = $nv->appendChild($doc->createElementNS(self::NS_P, 'p:cNvPr'));
+            $cNvPr->setAttribute('id', $props->getAttribute('id'));
+            $cNvPr->setAttribute('name', $props->getAttribute('name') ?: 'Bild');
+            $cNvPr->setAttribute('descr', '{{'.trim($match[1]).'}}');
+            $cNvPicPr = $nv->appendChild($doc->createElementNS(self::NS_P, 'p:cNvPicPr'));
+            $locks = $cNvPicPr->appendChild($doc->createElementNS(self::NS_A, 'a:picLocks'));
+            $locks->setAttribute('noChangeAspect', '1');
+            $nv->appendChild($doc->createElementNS(self::NS_P, 'p:nvPr'));
+
+            $fill = $pic->appendChild($doc->createElementNS(self::NS_P, 'p:blipFill'));
+            $fill->appendChild($doc->createElementNS(self::NS_A, 'a:blip'));
+            $stretch = $fill->appendChild($doc->createElementNS(self::NS_A, 'a:stretch'));
+            $stretch->appendChild($doc->createElementNS(self::NS_A, 'a:fillRect'));
+
+            $spPr = $pic->appendChild($doc->createElementNS(self::NS_P, 'p:spPr'));
+            $newXfrm = $spPr->appendChild($doc->createElementNS(self::NS_A, 'a:xfrm'));
+            foreach (['off' => ['x', 'y'], 'ext' => ['cx', 'cy']] as $tag => $attrs) {
+                $source = $xpath->query('./a:'.$tag, $xfrm)->item(0);
+                $node = $newXfrm->appendChild($doc->createElementNS(self::NS_A, 'a:'.$tag));
+                foreach ($attrs as $attr) {
+                    $node->setAttribute($attr, $source instanceof DOMElement ? $source->getAttribute($attr) : '0');
+                }
+            }
+            $geom = $spPr->appendChild($doc->createElementNS(self::NS_A, 'a:prstGeom'));
+            $geom->setAttribute('prst', 'rect');
+            $geom->appendChild($doc->createElementNS(self::NS_A, 'a:avLst'));
+
+            $shape->parentNode->replaceChild($pic, $shape);
+        }
     }
 
     /** @return array{bytes: string, width: int, height: int, ext: string, type: string}|null */

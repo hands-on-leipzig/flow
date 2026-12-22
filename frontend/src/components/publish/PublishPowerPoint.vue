@@ -175,9 +175,11 @@ function download(base64: string, filename: string) {
     <section v-if="images.length" class="glass-card liquid-surface-inner pptx-page__box">
       <h2 class="pptx-page__group">Bilder</h2>
       <p class="text-sm text-[var(--color-text-muted)] mb-2">
-        Ein beliebiges Bild als Platzhalter einfügen, Rechtsklick → Alternativtext bearbeiten, dort z. B.
-        <code>{{ placeholder('Logos') }}</code> eintragen. FLOW tauscht das Bild und passt es ohne Verzerrung in die Fläche ein.
-        Mehrere Bilder teilen sich die Fläche nebeneinander. Gibt es kein Bild, verschwindet der Platzhalter.
+        Ein Textfeld aufziehen und nur z. B. <code>{{ placeholder('Logos') }}</code> hineinschreiben. FLOW ersetzt das
+        Textfeld durch das Bild und passt es ohne Verzerrung in die Fläche ein. Damit die Fläche größer als eine Zeile wird,
+        in PowerPoint „Größe nicht automatisch anpassen“ wählen. Alternativ ein Bild einfügen und den Platzhalter in
+        dessen Alternativtext schreiben. Mehrere Bilder teilen sich die Fläche nebeneinander. Gibt es kein Bild,
+        verschwindet der Platzhalter.
       </p>
       <table class="pptx-page__table">
         <tbody>

@@ -159,6 +159,29 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     #[Test]
+    public function a_text_box_holding_only_an_image_placeholder_becomes_the_image(): void
+    {
+        $box = '<p:sp><p:nvSpPr><p:cNvPr id="12" name="Textfeld 11"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+            .'<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="400" cy="100"/></a:xfrm></p:spPr>'
+            .'<p:txBody><a:bodyPr/><a:p><a:r><a:t>{{</a:t></a:r><a:r><a:t>Logos.Programme</a:t></a:r><a:r><a:t>}}</a:t></a:r></a:p></p:txBody></p:sp>'
+            .'<p:sp><p:nvSpPr><p:cNvPr id="13" name="Textfeld 12"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+            .'<p:spPr><a:xfrm><a:off x="0" y="500"/><a:ext cx="400" cy="100"/></a:xfrm></p:spPr>'
+            .'<p:txBody><a:bodyPr/><a:p><a:r><a:t>Logos: {{Logos.Programme}}</a:t></a:r></a:p></p:txBody></p:sp>';
+        $template = $this->pptxWithPicture('Automatisch generierte Beschreibung', 0, 0, 10, 10, $box);
+
+        [$xml, $report] = $this->fill($template, [], [], ['Logos.Programme' => [$this->png(100, 50), $this->png(50, 50)]]);
+
+        // The box becomes two pictures; the original picture (no placeholder) stays.
+        $this->assertSame(3, substr_count($xml, '<p:pic>'));
+        $this->assertStringNotContainsString('Textfeld 11"><', $xml);
+        $this->assertStringContainsString('<a:off x="8" y="4"/><a:ext cx="184" cy="92"/>', $xml);
+        // Text around the placeholder keeps the box: reported, not swapped.
+        $this->assertStringContainsString('Logos: {{Logos.Programme}}', $xml);
+        $this->assertSame(['Logos.Programme'], $report['unknown']);
+        $this->assertSame(['Logos.Programme'], $report['replaced']);
+    }
+
+    #[Test]
     public function a_picture_without_image_is_removed_and_an_unknown_one_stays(): void
     {
         $empty = $this->pptxWithPicture('{{QR.WLAN}}', 0, 0, 100, 100);
@@ -227,7 +250,7 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     /** A slide with one cropped picture whose alt text is $altText. */
-    private function pptxWithPicture(string $altText, int $x, int $y, int $cx, int $cy): string
+    private function pptxWithPicture(string $altText, int $x, int $y, int $cx, int $cy, string $extraShapes = ''): string
     {
         $slide = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -238,6 +261,7 @@ class PptxTemplateFillerTest extends TestCase
             .'<p:blipFill><a:blip r:embed="rId2"/><a:srcRect l="10"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
             .'<p:spPr><a:xfrm><a:off x="'.$x.'" y="'.$y.'"/><a:ext cx="'.$cx.'" cy="'.$cy.'"/></a:xfrm>'
             .'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+            .$extraShapes
             .'</p:spTree></p:cSld></p:sld>';
         $rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
