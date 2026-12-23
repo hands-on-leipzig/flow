@@ -153,6 +153,50 @@ class ImportantTimesServiceTest extends TestCase
         $this->assertSame(['17:00 Ende der Veranstaltung ca.'], $ends[FirstProgram::CHALLENGE->value]);
     }
 
+    public function test_all_days_shows_both_days_and_explore_only_on_day_two(): void
+    {
+        $planId = $this->seedPlan(withExplore: true, days: 2);
+        $this->insertActivity($planId, 101, '2026-03-15 12:00:00', true);
+        $this->insertActivity($planId, 101, '2026-03-16 09:00:00', true);
+        $this->insertActivity($planId, 104, '2026-03-16 13:00:00', true);
+        $this->insertActivity($planId, 101, '2026-03-17 09:00:00', true);
+
+        $lanes = collect($this->service->buildPayload($planId, '2026-03-15 08:00:00', allDays: true)['lanes']);
+
+        $this->assertSame(['2026-03-15 12:00:00', '2026-03-16 09:00:00'], array_column($lanes->firstWhere('program_id', FirstProgram::CHALLENGE->value)['times'], 'value'));
+        $this->assertSame(['2026-03-16 13:00:00'], array_column($lanes->firstWhere('program_id', FirstProgram::EXPLORE->value)['times'], 'value'));
+    }
+
+    public function test_without_all_days_only_the_first_day_counts(): void
+    {
+        $planId = $this->seedPlan(withExplore: true, days: 2);
+        $this->insertActivity($planId, 101, '2026-03-15 12:00:00', true);
+        $this->insertActivity($planId, 104, '2026-03-16 13:00:00', true);
+
+        $lanes = $this->service->buildPayload($planId, '2026-03-15 08:00:00')['lanes'];
+
+        $this->assertCount(1, $lanes);
+        $this->assertSame(FirstProgram::CHALLENGE->value, $lanes[0]['program_id']);
+    }
+
+    public function test_only_the_first_briefing_of_a_kind_counts(): void
+    {
+        $planId = $this->seedPlan(days: 2);
+        $this->insertActivity($planId, 105, '2026-03-15 11:00:00', true);
+        $this->insertActivity($planId, 105, '2026-03-16 08:30:00', true);
+        $this->insertActivity($planId, 110, '2026-03-15 18:35:00', true);
+        $this->insertActivity($planId, 109, '2026-03-16 08:00:00', true);
+        $this->insertActivity($planId, 111, '2026-03-15 16:35:00', true);
+        $this->insertActivity($planId, 111, '2026-03-16 16:35:00', true);
+
+        $times = $this->service->buildPayload($planId, '2026-03-15 08:00:00', allDays: true)['lanes'][0]['times'];
+
+        $this->assertSame(
+            ['2026-03-15 11:00:00 Challenge briefing', '2026-03-15 16:35:00 Referee debriefing', '2026-03-15 18:35:00 Jury briefing day 1', '2026-03-16 16:35:00 Referee debriefing'],
+            array_map(fn (array $time): string => $time['value'].' '.$time['label'], $times),
+        );
+    }
+
     /** @return array<int, list<string>> */
     private function endsByProgram(int $planId): array
     {
@@ -174,6 +218,7 @@ class ImportantTimesServiceTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->id();
             $table->date('date')->nullable();
+            $table->unsignedInteger('days')->default(1);
         });
 
         Schema::create('plan', function (Blueprint $table) {
@@ -243,13 +288,16 @@ class ImportantTimesServiceTest extends TestCase
             ['id' => 105, 'code' => 'c_briefing', 'name' => 'Challenge briefing', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => false],
             ['id' => 106, 'code' => 'g_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => null, 'public_time' => true],
             ['id' => 107, 'code' => 'e_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => FirstProgram::EXPLORE->value, 'public_time' => true],
+            ['id' => 109, 'code' => 'j_briefing', 'name' => 'Jury briefing', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
+            ['id' => 110, 'code' => 'j_briefing_day_1', 'name' => 'Jury briefing day 1', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
+            ['id' => 111, 'code' => 'r_debriefing', 'name' => 'Referee debriefing', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
             ['id' => 108, 'code' => 'c_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
         ]);
     }
 
-    private function seedPlan(bool $withExplore = false): int
+    private function seedPlan(bool $withExplore = false, int $days = 1): int
     {
-        DB::table('event')->insert(['id' => 1, 'date' => '2026-03-15']);
+        DB::table('event')->insert(['id' => 1, 'date' => '2026-03-15', 'days' => $days]);
         DB::table('plan')->insert(['id' => 1, 'event' => 1, 'last_change' => now()]);
         DB::table('event_program')->insert([
             ['event' => 1, 'first_program' => FirstProgram::CHALLENGE->value],
