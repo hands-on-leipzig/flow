@@ -167,6 +167,27 @@ class ImportantTimesServiceTest extends TestCase
         $this->assertSame(['2026-03-16 13:00:00'], array_column($lanes->firstWhere('program_id', FirstProgram::EXPLORE->value)['times'], 'value'));
     }
 
+    public function test_joint_times_only_reach_the_programs_they_are_for(): void
+    {
+        $planId = $this->seedPlan(withExplore: true, days: 2);
+        $this->insertActivity($planId, 103, '2026-03-15 12:00:00', true);   // joint, day 1: Explore is not there
+        $this->insertActivity($planId, 101, '2026-03-15 11:00:00', true);
+        $this->insertActivity($planId, 112, '2026-03-16 09:00:00', true);   // named for Challenge and Future 8+
+        $this->insertActivity($planId, 104, '2026-03-16 13:00:00', true);
+        $this->insertActivity($planId, 103, '2026-03-16 09:30:00', true);   // joint, day 2: everyone
+
+        $lanes = collect($this->service->buildPayload($planId, '2026-03-15 08:00:00', allDays: true)['lanes']);
+
+        $this->assertSame(
+            ['2026-03-16 09:30:00 Joint opening', '2026-03-16 13:00:00 Explore awards'],
+            array_map(fn (array $time): string => $time['value'].' '.$time['label'], $lanes->firstWhere('program_id', FirstProgram::EXPLORE->value)['times']),
+        );
+        $this->assertContains(
+            '2026-03-16 09:00:00 Challenge and Future opening',
+            array_map(fn (array $time): string => $time['value'].' '.$time['label'], $lanes->firstWhere('program_id', FirstProgram::CHALLENGE->value)['times']),
+        );
+    }
+
     public function test_without_all_days_only_the_first_day_counts(): void
     {
         $planId = $this->seedPlan(withExplore: true, days: 2);
@@ -291,6 +312,7 @@ class ImportantTimesServiceTest extends TestCase
             ['id' => 109, 'code' => 'j_briefing', 'name' => 'Jury briefing', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
             ['id' => 110, 'code' => 'j_briefing_day_1', 'name' => 'Jury briefing day 1', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
             ['id' => 111, 'code' => 'r_debriefing', 'name' => 'Referee debriefing', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
+            ['id' => 112, 'code' => 'c+f8_opening', 'name' => 'Challenge and Future opening', 'name_preview' => null, 'first_program' => null, 'public_time' => true],
             ['id' => 108, 'code' => 'c_end', 'name' => 'Ende der Veranstaltung ca.', 'name_preview' => null, 'first_program' => FirstProgram::CHALLENGE->value, 'public_time' => true],
         ]);
     }

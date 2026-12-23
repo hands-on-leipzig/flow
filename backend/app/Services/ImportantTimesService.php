@@ -53,6 +53,8 @@ final class ImportantTimesService
         $laneShells = $this->buildLaneShells($attachedProgramIds);
         $laneTimes = array_fill_keys(array_keys($laneShells), []);
 
+        $programsByDay = $allDays ? $this->programsByDay($planId) : [];
+
         foreach ($this->fetchPublicActivities($planId, $eventId, $allDays) as $row) {
             $firstProgram = $row->first_program !== null ? (int) $row->first_program : FirstProgram::JOINT->value;
             $isJoint = $firstProgram === FirstProgram::JOINT->value;
@@ -69,7 +71,7 @@ final class ImportantTimesService
             }
 
             $targetIds = $isJoint
-                ? array_keys($laneShells)
+                ? ($allDays ? $this->jointTargets((string) $row->code, substr((string) $row->start, 0, 10), array_keys($laneShells), $programsByDay) : array_keys($laneShells))
                 : (isset($laneShells[$firstProgram]) ? [$firstProgram] : []);
 
             foreach ($targetIds as $programId) {
@@ -103,6 +105,65 @@ final class ImportantTimesService
             'last_change' => $lastChange,
             'lanes' => $lanes,
         ];
+    }
+
+    /**
+     * Which lanes a joint activity belongs to: a joint code names its programs (c+f8_opening is for
+     * Challenge and Future 8+ only), and a program only gets joint times on days it has something on
+     * (the finale: Explore is there on day 2 only).
+     *
+     * @param  list<int>  $laneIds
+     * @param  array<string, array<int, true>>  $programsByDay
+     * @return list<int>
+     */
+    private function jointTargets(string $code, string $day, array $laneIds, array $programsByDay): array
+    {
+        $targets = $laneIds;
+
+        if (preg_match('/^([a-z0-9]+(?:\+[a-z0-9]+)+)_/', $code, $match) === 1) {
+            $named = [];
+            foreach (explode('+', $match[1]) as $prefix) {
+                $program = match ($prefix) {
+                    'e' => FirstProgram::EXPLORE->value,
+                    'c' => FirstProgram::CHALLENGE->value,
+                    'f8' => FirstProgram::FUTURE_8->value,
+                    default => null,
+                };
+                if ($program !== null) {
+                    $named[] = $program;
+                }
+            }
+            $targets = array_values(array_intersect($targets, $named));
+        }
+
+        if (isset($programsByDay[$day])) {
+            $onTheDay = array_values(array_filter($targets, fn (int $id): bool => isset($programsByDay[$day][$id])));
+            $targets = $onTheDay !== [] ? $onTheDay : $targets;
+        }
+
+        return $targets;
+    }
+
+    /**
+     * @return array<string, array<int, true>> day => programs with any activity on that day
+     */
+    private function programsByDay(int $planId): array
+    {
+        $rows = DB::table('activity as a')
+            ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
+            ->join('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
+            ->leftJoin('extra_block as peb', 'peb.id', '=', 'a.extra_block')
+            ->where('ag.plan', $planId)
+            ->get(['a.start', DB::raw('COALESCE(peb.first_program, atd.first_program) as first_program')]);
+
+        $byDay = [];
+        foreach ($rows as $row) {
+            if ($row->first_program !== null && (int) $row->first_program > 0) {
+                $byDay[substr((string) $row->start, 0, 10)][(int) $row->first_program] = true;
+            }
+        }
+
+        return $byDay;
     }
 
     /**
