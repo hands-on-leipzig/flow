@@ -130,6 +130,27 @@ class SeasonPlanBulkServiceTest extends TestCase
         $this->assertSame(1, $result['errors'][0]['plan_id']);
     }
 
+    public function test_plans_of_the_quality_test_events_stay_out(): void
+    {
+        $this->seedSeasonsAndPlans();
+        DB::table('event')->insert(['id' => 20, 'season' => 2, 'name' => '!!! QPlan Event Future - nur für den Qualitätstest verwendet !!!']);
+        DB::table('plan')->insert([
+            ['id' => 20, 'event' => 20, 'locked' => 0, 'generator_status' => 'done'],
+            ['id' => 21, 'event' => 20, 'locked' => 0, 'generator_status' => 'done'],
+        ]);
+        DB::table('activity_group')->insert([['plan' => 1], ['plan' => 20]]);
+
+        $this->assertSame(3, app(SeasonPlanBulkService::class)->summary(2)['plans']);
+
+        $this->generator->shouldReceive('isSupported')->times(3)->andReturn(['supported' => true]);
+        $this->generator->shouldReceive('prepare')->times(3);
+        $this->generator->shouldReceive('run')->times(3);
+        $this->assertSame(3, app(SeasonPlanBulkService::class)->regenerate(2)['regenerated']);
+
+        app(SeasonPlanBulkService::class)->empty(2);
+        $this->assertSame(1, DB::table('activity_group')->where('plan', 20)->count());
+    }
+
     public function test_summary_throws_for_unknown_season(): void
     {
         $this->expectException(RuntimeException::class);
@@ -149,6 +170,7 @@ class SeasonPlanBulkServiceTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->id();
             $table->unsignedInteger('season');
+            $table->string('name')->nullable();
             $table->boolean('calendar_stale')->default(true);
         });
 

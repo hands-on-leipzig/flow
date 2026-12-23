@@ -216,11 +216,14 @@ class QualityEvaluatorService
     /**
      * One Q-event per program with only that program attached, so the plans are pure Challenge or pure Future.
      */
+    /** Name start of the events that hold the mass test plans. */
+    public const QUALITY_EVENT_NAME_PREFIX = '!!! QPlan Event ';
+
     private function getOrCreateQualityEventId(int $firstProgramId): int
     {
         $RP_NAME = '!!! QPlan RP - nur für den Qualitätstest verwendet !!!';
         $program = $firstProgramId === FirstProgram::FUTURE_8->value ? 'Future' : 'Challenge';
-        $EVENT_NAME = "!!! QPlan Event {$program} - nur für den Qualitätstest verwendet !!!";
+        $EVENT_NAME = self::QUALITY_EVENT_NAME_PREFIX."{$program} - nur für den Qualitätstest verwendet !!!";
 
         $regionalPartner = DB::table('regional_partner')->where('name', $RP_NAME)->first();
 
@@ -1039,8 +1042,15 @@ class QualityEvaluatorService
             && (bool) PlanParameter::load($planId)->get('g_finale', false);
     }
 
+    /** The finale runs over two days for both programs (g_finale). */
+    private function isFinale(int $planId): bool
+    {
+        return (bool) PlanParameter::load($planId)->get('g_finale', false);
+    }
+
     /**
-     * Finale Q4: TR1 (day 1) is compared with round 1, TR2 with round 2.
+     * Finale Q4: TR1 (day 1) is compared with round 1, TR2 with round 2. Both must be the same table
+     * and the same opponent; the order of the matches does not matter.
      * The test rounds exist only as activities, not in the match list.
      *
      * @param  array<string, mixed>  $pairing
@@ -1048,47 +1058,56 @@ class QualityEvaluatorService
      */
     public function applyFinaleTestRounds(array $pairing, int $planId, int $firstProgram): array
     {
-        if (! $this->isChallengeFinale($planId, $firstProgram)) {
+        if (! $this->isFinale($planId)) {
             return $pairing;
         }
 
+        $future = $firstProgram === FirstProgram::FUTURE_8->value;
         $testRounds = DB::table('activity as a')
             ->join('activity_group as ag', 'a.activity_group', '=', 'ag.id')
             ->join('m_activity_type_detail as gd', 'gd.id', '=', 'ag.activity_type_detail')
             ->join('m_activity_type_detail as ad', 'ad.id', '=', 'a.activity_type_detail')
             ->where('ag.plan', $planId)
-            ->where('gd.code', 'r_test_round')
-            ->where('ad.code', 'r_match')
+            ->where('gd.code', $future ? 'f8_test_round' : 'r_test_round')
+            ->where('ad.code', $future ? 'f8_r_match' : 'r_match')
             ->orderBy('a.start')
             ->orderBy('a.id')
             ->get(['a.activity_group', 'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team'])
             ->groupBy('activity_group')
             ->values()
             ->map(function ($matches) {
-                $tables = [];
+                $places = [];
                 foreach ($matches as $match) {
-                    $tables[(int) $match->table_1_team] = (int) $match->table_1;
-                    $tables[(int) $match->table_2_team] = (int) $match->table_2;
+                    $places[(int) $match->table_1_team] = ['table' => (int) $match->table_1, 'opponent' => (int) $match->table_2_team];
+                    $places[(int) $match->table_2_team] = ['table' => (int) $match->table_2, 'opponent' => (int) $match->table_1_team];
                 }
 
-                return $tables;
+                return $places;
             });
 
         $okCount = 0;
         foreach ($pairing['match_summary'] as &$entry) {
             $team = (int) $entry['team'];
-            $entry['tr_table'] = $testRounds[0][$team] ?? null;
-            $entry['tr2_table'] = $testRounds[1][$team] ?? null;
-            $entry['q4_ok'] = $entry['tr_table'] !== null
-                && $entry['tr2_table'] !== null
-                && $entry['tr_table'] === ($entry['r1_table'] ?? null)
-                && $entry['tr2_table'] === ($entry['r2_table'] ?? null);
+            $entry['tr_table'] = $testRounds[0][$team]['table'] ?? null;
+            $entry['tr_opponent'] = $testRounds[0][$team]['opponent'] ?? null;
+            $entry['tr2_table'] = $testRounds[1][$team]['table'] ?? null;
+            $entry['tr2_opponent'] = $testRounds[1][$team]['opponent'] ?? null;
+            $entry['tr_ok'] = $this->sameTablePlace($entry['tr_table'], $entry['tr_opponent'], $entry['r1_table'] ?? null, $entry['r1_opponent'] ?? null);
+            $entry['tr2_ok'] = $this->sameTablePlace($entry['tr2_table'], $entry['tr2_opponent'], $entry['r2_table'] ?? null, $entry['r2_opponent'] ?? null);
+            $entry['q4_ok'] = $entry['tr_ok'] && $entry['tr2_ok'];
             $okCount += $entry['q4_ok'] ? 1 : 0;
         }
         unset($entry);
         $pairing['q4_ok_count'] = $okCount;
 
         return $pairing;
+    }
+
+    private function sameTablePlace(?int $table, ?int $opponent, ?int $roundTable, ?int $roundOpponent): bool
+    {
+        return $table !== null && $roundTable !== null
+            && $table === $roundTable
+            && $opponent === $roundOpponent;
     }
 
     /**

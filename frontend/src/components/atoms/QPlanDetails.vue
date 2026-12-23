@@ -51,11 +51,19 @@ watch(() => [props.planId, props.firstProgram, props.qPlanId], loadDetails, { im
 
 const okIcon = (val) => (val == 1 || val === '1') ? '✓' : '⚠️'
 const okClass = (val) => (val == 1 || val === '1') ? 'text-gray-300' : 'text-yellow-500 font-semibold'
-const mismatchClass = (a, b) => a !== b ? 'text-red-500 font-semibold' : ''
-/** Test round must be the same match at the same place as round 1; the finale only compares tables. */
+/** Test round must be the same match at the same place as the round: same table and same opponent. */
 const testRoundClass = (row) => {
-  if (details.value?.is_two_day_event) return mismatchClass(row.tr_table, row.r1_table)
+  if (details.value?.is_two_day_event) return row.tr_ok ? '' : 'text-red-500 font-semibold'
   return row.q4_ok ? '' : 'text-red-500 font-semibold'
+}
+const testRound2Class = (row) => (row.tr2_ok ? '' : 'text-red-500 font-semibold')
+/** Finale: where the test round differs, say how (table and opponent of both). */
+const testRoundTitle = (row, n) => {
+  if (!details.value?.is_two_day_event) return undefined
+  const tr = n === 1 ? 'tr' : 'tr2'
+  const round = n === 1 ? 'r1' : 'r2'
+  if (row[`${tr}_ok`]) return undefined
+  return `TR${n}: ${tablesWord.value} ${row[`${tr}_table`] ?? '–'}, gegen ${row[`${tr}_opponent`] ?? '–'}; R${n}: ${tablesWord.value} ${row[`${round}_table`] ?? '–'}, gegen ${row[`${round}_opponent`] ?? '–'}`
 }
 
 const scoringRounds = computed(() => details.value?.scoring_rounds ?? [1, 2, 3])
@@ -215,13 +223,14 @@ const transferRows = computed(() => {
             <tbody>
               <tr v-for="row in details.match_summary" :key="row.team" class="border-t">
                 <td class="px-2 py-1">{{ formatTeam(row.team) }}</td>
-                <td class="text-center" :class="testRoundClass(row)">
+                <td class="text-center" :class="testRoundClass(row)" :title="testRoundTitle(row, 1)">
                   {{ row.tr_table ?? '–' }}
                 </td>
                 <td
                   v-if="details.is_two_day_event"
                   class="text-center"
-                  :class="mismatchClass(row.tr2_table, row.r2_table)"
+                  :class="testRound2Class(row)"
+                  :title="testRoundTitle(row, 2)"
                 >
                   {{ row.tr2_table ?? '–' }}
                 </td>
@@ -231,7 +240,7 @@ const transferRows = computed(() => {
                   class="text-center"
                   :class="r === 1
                     ? testRoundClass(row)
-                    : r === 2 && details.is_two_day_event ? mismatchClass(row.tr2_table, row.r2_table) : ''"
+                    : r === 2 && details.is_two_day_event ? testRound2Class(row) : ''"
                 >
                   {{ row[`r${r}_table`] ?? '–' }}
                 </td>
