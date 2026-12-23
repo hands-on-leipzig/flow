@@ -304,6 +304,34 @@ class PublicPlanServiceTest extends TestCase
         $this->assertSame('free', $payload['groups'][0]['activities'][0]['extra_block_type']);
     }
 
+    public function test_get_schedule_keeps_the_future_day_one_activity_for_its_team_only(): void
+    {
+        $row = (object) [
+            'activity_id' => 10, 'activity_group_id' => 1,
+            'start_time' => '2026-03-15 12:30:00', 'end_time' => '2026-03-15 13:25:00',
+            'activity_name' => 'Future-Aktion', 'activity_atd_name' => 'Future-Aktion',
+            'activity_type_detail_id' => 97, 'activity_type_code' => 'f8_d1_with_team',
+            'activity_presence' => 'punctual', 'activity_first_program_id' => 8, 'activity_first_program_name' => 'Future 8+',
+            'activity_description' => null,
+            'group_atd_name' => 'Future-Aktion', 'group_first_program_id' => 8, 'group_first_program_name' => 'Future 8+',
+            'group_description' => null, 'group_activity_type_code' => 'f8_d1_package', 'group_presence' => 'punctual',
+            'lane' => 1, 'team' => 1,
+            'table_1' => null, 'table_1_name' => null, 'table_1_team' => null,
+            'table_2' => null, 'table_2_name' => null, 'table_2_team' => null,
+            'program_name' => 'Future 8+', 'jury_team_name' => null, 'table_1_team_name' => null, 'table_2_team_name' => null,
+            'room_type_id' => null, 'room_type_name' => null, 'room_id' => null, 'room_name' => null,
+            'room_navigation' => null, 'room_is_accessible' => 0, 'extra_block_id' => null, 'extra_block_type' => null,
+        ];
+        $fetcher = Mockery::mock(ActivityFetcherService::class);
+        $fetcher->shouldReceive('fetchActivities')->andReturn(collect([$row]));
+        $this->app->instance(ActivityFetcherService::class, $fetcher);
+
+        $service = app(PublicPlanService::class);
+
+        $this->assertCount(1, $service->getSchedule(1, ['role' => 21, 'team' => 1, 'expired' => 'yes'])['groups']);
+        $this->assertCount(0, $service->getSchedule(1, ['role' => 21, 'team' => 2, 'expired' => 'yes'])['groups']);
+    }
+
     public function test_get_schedule_keeps_only_this_future_teams_matches(): void
     {
         $fetcher = Mockery::mock(ActivityFetcherService::class);

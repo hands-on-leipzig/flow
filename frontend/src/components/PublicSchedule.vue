@@ -738,6 +738,59 @@ const parsedGroups = computed(() => {
       .sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
 })
 
+/** Berlin calendar day of an instant, "YYYY-MM-DD". */
+function berlinDayKey(ms: number): string {
+  return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin'}).format(new Date(ms))
+}
+
+/** The days of a multi-day event (finale) in order; empty for one-day events and the print view. */
+const eventDays = computed((): string[] => {
+  if (props.printFit) return []
+  const keys = [...new Set(parsedGroups.value.map((item) => berlinDayKey(item.startMs)))].sort()
+  return keys.length > 1 ? keys : []
+})
+
+const selectedDay = ref<string | null>(null)
+
+/** Before the event and on day 1: day 1. From day 2 on: the latest day that has begun. */
+function defaultEventDay(days: string[]): string {
+  const today = berlinDayKey(Date.now())
+  const begun = days.filter((day) => day <= today)
+  return begun.length ? begun[begun.length - 1] : days[0]
+}
+
+watch(eventDays, (days) => {
+  if (!days.length) {
+    selectedDay.value = null
+  } else if (selectedDay.value == null || !days.includes(selectedDay.value)) {
+    selectedDay.value = defaultEventDay(days)
+  }
+}, {immediate: true})
+
+const dayTabs = computed(() => eventDays.value.map((day) => {
+  const ms = parseBerlinWallTime(`${day} 12:00:00`) ?? Date.now()
+  const part = (options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat('de-DE', {timeZone: 'Europe/Berlin', ...options}).format(new Date(ms))
+  return {
+    key: day,
+    weekday: part({weekday: 'long'}),
+    date: part({day: 'numeric', month: 'long'}),
+  }
+}))
+
+/** The groups of the chosen day; all of them for one-day events. */
+const dayGroups = computed(() => {
+  if (!eventDays.value.length || selectedDay.value == null) return parsedGroups.value
+  return parsedGroups.value.filter((item) => berlinDayKey(item.startMs) === selectedDay.value)
+})
+
+async function selectDay(day: string) {
+  if (day === selectedDay.value) return
+  selectedDay.value = day
+  selectedBlockId.value = null
+  await scrollToNow()
+}
+
 /**
  * „Jetzt“ mit echtem Datum: vor dem Event ist alles kommend, danach alles vergangen.
  */
@@ -745,7 +798,7 @@ const scheduleNowMs = computed(() => nowMs.value)
 
 const timedGroups = computed((): TimedGroup[] => {
   const now = scheduleNowMs.value
-  let sorted = parsedGroups.value.map((item) => ({
+  let sorted = dayGroups.value.map((item) => ({
     ...item,
     current: !props.printFit && item.startMs <= now && now <= item.endMs,
     past: !props.printFit && item.endMs < now,
@@ -767,7 +820,7 @@ const timedGroups = computed((): TimedGroup[] => {
 const hiddenPastCount = computed(() => {
   if (includeExpired.value || props.printFit) return 0
   const now = scheduleNowMs.value
-  return parsedGroups.value.filter((item) => item.endMs < now).length
+  return dayGroups.value.filter((item) => item.endMs < now).length
 })
 
 const dayRange = computed(() => {
@@ -2116,6 +2169,28 @@ watch(
             </div>
           </div>
         </header>
+
+        <div
+            v-if="dayTabs.length && !entityInfo"
+            class="public-schedule__days"
+            :style="{'--accent': roleAccent}"
+            role="tablist"
+            aria-label="Tag wählen"
+        >
+          <button
+              v-for="tab in dayTabs"
+              :key="tab.key"
+              type="button"
+              role="tab"
+              class="public-schedule__day"
+              :class="{'public-schedule__day--active': tab.key === selectedDay}"
+              :aria-selected="tab.key === selectedDay"
+              @click="selectDay(tab.key)"
+          >
+            <span class="public-schedule__day-weekday">{{ tab.weekday }}</span>
+            <span class="public-schedule__day-date">{{ tab.date }}</span>
+          </button>
+        </div>
 
         <div ref="planScrollEl" class="public-schedule__plan-scroll">
           <div
@@ -3506,6 +3581,42 @@ watch(
 .public-schedule__filter {
   position: relative;
   align-self: center;
+}
+
+.public-schedule__days {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem 0.25rem;
+}
+
+.public-schedule__day {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  padding: 0.4rem 0.5rem;
+  border: 2px solid color-mix(in srgb, var(--accent, #666) 35%, transparent);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.public-schedule__day--active {
+  border-color: var(--accent, #666);
+  background: var(--accent, #666);
+  color: #fff;
+}
+
+.public-schedule__day-weekday {
+  font-weight: 700;
+}
+
+.public-schedule__day-date {
+  font-size: 0.85em;
+  opacity: 0.9;
 }
 
 .public-schedule__role-panel {
