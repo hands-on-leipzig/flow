@@ -26,7 +26,7 @@ class EventTitleService
             // title_long is reserved for later (branded / HTML). Equal to title_short for now.
             'title_long' => $short,
             'title_short' => $short,
-            // Leftover for parked PlanExport PdfLayoutService only. Do not put on the API.
+            // Internal only. Do not put on the API.
             'title_type' => $type,
             'title_place' => $place,
         ];

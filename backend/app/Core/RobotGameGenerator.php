@@ -2,6 +2,7 @@
 
 namespace App\Core;
 
+use App\Support\FutureRounds;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
 use App\Support\IntegratedExploreState;
@@ -176,11 +177,11 @@ class RobotGameGenerator
         return $param !== null && (bool) $this->pp($param);
     }
 
-    /** Future catalog 5+ judging rounds: soft lunch after RG2, not RG1. */
+    /** Future with more than 3 game rounds: soft lunch after RG2, not RG1. */
     private function futureSoftLunchAfterRg2(): bool
     {
         return $this->write->durationTransfer !== null
-            && (int) $this->pp('f8_j_rounds', 0) > 4;
+            && FutureRounds::lunchRound($this->matchPlan->maxRound()) === 2;
     }
 
     /** Shared-stage A/B: Challenge owns field lunch; Future only uses the transfer-floored break. */
@@ -415,7 +416,7 @@ class RobotGameGenerator
 
             case 3:
                 // Challenge: after RG3 is handled in PlanGeneratorCore::afternoon().
-                // Future catalog 1:1 may still have later morning rounds.
+                // Future may still have later morning rounds.
                 $this->maybeAddCatalogContinuationBreak($round);
                 break;
 
@@ -509,11 +510,11 @@ class RobotGameGenerator
         }
     }
     
-    public function insertFinalRound(int $teamCount, bool $skipPause = false): void
+    public function insertFinalRound(int $teamCount): void
     {
         switch ($teamCount) {
             case 16:
-                $this->writer->withGroup('r_final_16', function () use ($skipPause) {
+                $this->writer->withGroup('r_final_16', function () {
                     // 4 tables alternating
                     for ($i = 0; $i < 4; $i++) {
                         $this->insertOneMatch($this->rTime, $this->pp("r_duration_match"), 1, 0, 2, 0, $this->pp("r_robot_check_16"));
@@ -526,15 +527,11 @@ class RobotGameGenerator
                     if ($this->pp("r_robot_check_16")) {
                         $this->rTime->addMinutes($this->pp("r_duration_robot_check"));
                     }
-
-                    if (!$skipPause) {
-                        $this->rTime->addMinutes($this->pp("r_duration_results"));
-                    }
                 });
                 break;
 
             case 8:
-                $this->writer->withGroup('r_final_8', function () use ($skipPause) {
+                $this->writer->withGroup('r_final_8', function () {
                     if ($this->pp("r_tables") == 2) {
                         for ($i = 0; $i < 4; $i++) {
                             $this->insertOneMatch($this->rTime, $this->pp("r_duration_match"), 1, 0, 2, 0, $this->pp("r_robot_check_8"));
@@ -553,16 +550,11 @@ class RobotGameGenerator
                     if ($this->pp("r_robot_check_8")) {
                         $this->rTime->addMinutes($this->pp("r_duration_robot_check"));
                     }
-
-                    if (!$skipPause) {
-                        $this->rTime->addMinutes($this->pp("r_duration_results"));
-                    }
-                    
                 });
                 break;
 
             case 4:
-                $this->writer->withGroup('r_final_4', function () use ($skipPause) {
+                $this->writer->withGroup('r_final_4', function () {
                     if ($this->pp("r_final_8")) {
                         // TODO texts: QF1..QF4
                         if ($this->pp("r_tables") == 2) {
@@ -596,15 +588,11 @@ class RobotGameGenerator
                     if ($this->pp("r_robot_check_4")) {
                         $this->rTime->addMinutes($this->pp("r_duration_robot_check"));
                     }
-
-                    if (!$skipPause) {
-                        $this->rTime->addMinutes($this->pp("r_duration_results"));
-                    }
                 });
                 break;
 
             case 2:
-                $this->writer->withGroup('r_final_2', function () use ($skipPause) {
+                $this->writer->withGroup('r_final_2', function () {
                     $this->insertOneMatch($this->rTime, $this->pp("r_duration_match"), 1, 0, 2, 0, $this->pp("r_robot_check_2"));
                     $this->rTime->addMinutes($this->pp("r_duration_match"));
 
@@ -614,10 +602,6 @@ class RobotGameGenerator
 
                     $this->insertOneMatch($this->rTime, $this->pp("r_duration_match"), 1, 0, 2, 0, false);
                     $this->rTime->addMinutes($this->pp("r_duration_match"));
-
-                    if (!$skipPause) {
-                        $this->rTime->addMinutes($this->pp("c_ready_awards"));
-                    }
                 });
                 break;
         }

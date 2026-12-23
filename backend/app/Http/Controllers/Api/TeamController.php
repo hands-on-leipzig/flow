@@ -6,7 +6,11 @@ use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Export\Teams\TeamsPeopleSpreadsheetSource;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Enums\FirstProgram;
+use App\Support\PlanParameter;
 use App\Support\ProgramCatalog;
+use App\Support\ProgramPresence;
+use App\Support\TeamSlotSchedule;
 use App\Support\ProgramSlugsFilter;
 use App\Support\TeamNumbersFilter;
 use App\Support\SpreadsheetExportVariant;
@@ -194,6 +198,37 @@ class TeamController extends Controller
         return response()->json(['message' => 'Team created successfully', 'team' => $team]);
     }
 
+    /**
+     * Team activities per plan slot and the transfer time, per program on the plan.
+     * The Reihenfolge page uses it to flag coaches whose teams overlap or are too close.
+     */
+    public function slotSchedule(Event $event)
+    {
+        $plan = Plan::where('event', $event->id)->first();
+        if (! $plan) {
+            return response()->json(['programs' => []]);
+        }
+
+        $params = PlanParameter::load((int) $plan->id);
+        $presence = ProgramPresence::forPlan((int) $plan->id, $params);
+
+        $programs = [];
+        foreach ([FirstProgram::EXPLORE->value, FirstProgram::CHALLENGE->value, FirstProgram::FUTURE_8->value] as $programId) {
+            try {
+                $transfer = TeamSlotSchedule::transferMinutes($params, $presence, $programId);
+            } catch (\InvalidArgumentException) {
+                continue;
+            }
+            $programs[] = [
+                'first_program' => $programId,
+                'transfer_minutes' => $transfer,
+                'slots' => (object) TeamSlotSchedule::bySlot((int) $plan->id, $programId),
+            ];
+        }
+
+        return response()->json(['programs' => $programs]);
+    }
+
     public function updateOrder(Request $request, Event $event)
     {
         $validated = $request->validate([
@@ -214,27 +249,31 @@ class TeamController extends Controller
             return response()->json(['error' => 'No plan found for this event'], 404);
         }
 
-        DB::transaction(function () use ($validated, $plan, $program) {
-            // Get existing room assignments before deletion
+        DB::transaction(function () use ($validated, $plan) {
             $teamIds = collect($validated['order'])->pluck('team_id');
-            $existingAssignments = TeamPlan::where('plan', $plan->id)
+            $existingRows = TeamPlan::where('plan', $plan->id)
                 ->whereIn('team', $teamIds)
-                ->pluck('room', 'team')
-                ->toArray();
+                ->get(['team', 'room', 'noshow']);
+            $roomByTeam = [];
+            $noshowByTeam = [];
+            foreach ($existingRows as $row) {
+                $roomByTeam[$row->team] = $row->room;
+                $noshowByTeam[$row->team] = (bool) $row->noshow;
+            }
 
             // Delete existing team_plan entries for this plan and program
             TeamPlan::where('plan', $plan->id)
                 ->whereIn('team', $teamIds)
                 ->delete();
 
-            // Insert new team order with preserved room assignments
+            // Insert new team order with preserved room assignments and no-show flags
             foreach ($validated['order'] as $item) {
                 TeamPlan::create([
                     'team' => $item['team_id'],
                     'plan' => $plan->id,
                     'team_number_plan' => $item['order'],
-                    'room' => $existingAssignments[$item['team_id']] ?? null, // Preserve existing room assignment
-                    'noshow' => false // Default to false
+                    'room' => $roomByTeam[$item['team_id']] ?? null,
+                    'noshow' => $noshowByTeam[$item['team_id']] ?? false,
                 ]);
             }
         });

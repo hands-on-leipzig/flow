@@ -219,6 +219,7 @@ class TeamFieldApiTest extends TestCase
                 $table->json('options')->nullable();
                 $table->unsignedSmallInteger('sequence')->default(0);
                 $table->boolean('public_form')->default(false);
+                $table->boolean('check_in_show')->default(false);
                 $table->timestamps();
             });
         }

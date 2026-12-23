@@ -184,7 +184,7 @@ class ScorSheetServiceTest extends TestCase
         ]);
 
         $this->assertCount(2, $saved['awards']['trophies']);
-        $this->assertSame(1, $saved['awards']['coaching']);
+        $this->assertSame([1], $saved['awards']['coaching']);
         $this->assertCount(2, $saved['awards']['nominations']);
     }
 
@@ -198,7 +198,21 @@ class ScorSheetServiceTest extends TestCase
             'coaching' => 2,
         ]);
 
-        $this->assertSame(2, $saved['awards']['coaching']);
+        $this->assertSame([2], $saved['awards']['coaching']);
+    }
+
+    public function test_coaching_covers_every_team_of_the_chosen_coach(): void
+    {
+        $this->createAwardTable();
+
+        $saved = $this->sheets->saveAwards($this->user(), 1, [
+            'trophies' => [],
+            'nominations' => [],
+            'coaching' => [2, 1, 1],
+        ]);
+
+        $this->assertSame([1, 2], $saved['awards']['coaching']);
+        $this->assertSame(2, DB::table('scor_award')->where('category', 'coaching')->count());
     }
 
     public function test_closed_event_blocks_sheets_and_playground_is_wiped_the_day_before(): void
@@ -415,6 +429,47 @@ class ScorSheetServiceTest extends TestCase
         $wiped = $life->resetEvaluations($this->user(), 1);
         $this->assertFalse($wiped['closed']);
         $this->assertSame(0, DB::table('scor_sheet')->count());
+    }
+
+    public function test_event_admin_downloads_one_jury_pdf_per_future_team_before_and_after_release(): void
+    {
+        Schema::create('scor_event', function (Blueprint $table) {
+            $table->unsignedInteger('event')->primary();
+            $table->timestamp('closed_at')->nullable();
+            $table->timestamp('released_at')->nullable();
+            $table->timestamp('playground_reset_at')->nullable();
+            $table->text('mail_body')->nullable();
+        });
+        DB::table('team')->insert([
+            'id' => 3, 'name' => 'Explore', 'event' => 1, 'first_program' => FirstProgram::EXPLORE->value, 'team_number_hot' => 103,
+        ]);
+
+        $names = function (): array {
+            $file = $this->sheets->juryArchive($this->user(), 1);
+            $this->assertSame('Jurybewertungen_Future_Cup.zip', $file['filename']);
+            $path = tempnam(sys_get_temp_dir(), 'scor-test-');
+            file_put_contents($path, $file['content']);
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($path) === true);
+            $names = [];
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $names[] = $zip->getNameIndex($i);
+                $this->assertStringStartsWith('%PDF', (string) $zip->getFromIndex($i));
+            }
+            $zip->close();
+            unlink($path);
+
+            return $names;
+        };
+
+        $this->assertSame(['Jurybewertung_101_Alpha.pdf', 'Jurybewertung_102_Beta.pdf'], $names());
+
+        DB::table('scor_event')->insert(['event' => 1, 'closed_at' => now(), 'released_at' => now()]);
+        $this->assertCount(2, $names());
+
+        DB::table('event_user_access')->where('user', 1)->update(['can_scor_admin' => false]);
+        $this->expectException(\App\Scor\ScorAccessException::class);
+        $this->sheets->juryArchive($this->user(), 1);
     }
 
     public function test_noteworthy_teams_can_be_sent_on_stage_only_up_to_the_flow_count(): void

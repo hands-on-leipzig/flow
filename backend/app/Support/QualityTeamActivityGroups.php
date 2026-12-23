@@ -50,9 +50,11 @@ final class QualityTeamActivityGroups
     {
         $required = self::required($firstProgram);
         if ($firstProgram === FirstProgram::FUTURE_8->value) {
-            return [...$required, 'f8_round_4', 'f8_round_5'];
+            // Finale day 1: the Future-Aktivität counts for transfer times (only the finale writes it).
+            return [...$required, 'f8_round_4', 'f8_round_5', 'f8_d1_package'];
         }
 
-        return $required;
+        // Finale day 1: Live Challenge counts for transfer times (only the finale writes it).
+        return [...$required, 'lc_package'];
     }
 }

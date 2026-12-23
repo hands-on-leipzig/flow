@@ -82,6 +82,32 @@ class NoticeApiTest extends TestCase
         $this->assertTrue($payload['dots']['teams_by_program']['explore']);
     }
 
+    public function test_teams_notice_on_teamdaten_screen_jumps_to_teamdaten(): void
+    {
+        DB::table('m_help_screen')->insert(
+            ['id' => 2, 'key' => 'teams-data', 'name' => 'Teamdaten', 'route_path' => '/plan/teams/data', 'sort_order' => 2],
+        );
+        DB::table('m_notice')->where('key', 'teams_discrepancy')->update(['help_screen' => 2]);
+        $this->seedEvent(date: '2026-11-20', programs: [
+            ['id' => 1, 'name' => 'EXPLORE', 'display_name' => 'Explore'],
+        ]);
+        $this->mockDraht([
+            [
+                'first_program' => 1,
+                'name' => 'EXPLORE',
+                'teams' => [['ref' => '10', 'name' => 'Draht Explore']],
+            ],
+        ]);
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $teams = collect($payload['messages'])->where('key', 'teams_discrepancy')->values();
+
+        $this->assertCount(1, $teams);
+        $this->assertSame('teams-data', $teams[0]['screen_key']);
+        $this->assertSame('/plan/teams/data', $teams[0]['jump_path']);
+        $this->assertSame('explore', $teams[0]['program']);
+    }
+
     public function test_no_plan_turns_schedule_off_and_rooms_on(): void
     {
         $this->seedEvent(date: '2026-11-20', withPlan: false);
@@ -129,6 +155,47 @@ class NoticeApiTest extends TestCase
         $this->assertTrue($payload['dots']['schedule']);
         $this->assertCount(1, $schedule);
         $this->assertSame('Teamzahlen oder Kapazitäten prüfen.', $schedule->first()['body']);
+    }
+
+    public function test_count_mismatch_on_teams_screen_is_one_notice_per_program(): void
+    {
+        DB::table('m_notice')->where('key', 'schedule_counts')->update(['help_screen' => 3]);
+        $this->seedEvent(date: '2026-11-20', programs: [
+            ['id' => 1, 'name' => 'EXPLORE', 'display_name' => 'Explore'],
+            ['id' => 2, 'name' => 'CHALLENGE', 'display_name' => 'Challenge'],
+        ]);
+        DB::table('m_parameter')->insert([
+            ['id' => 1, 'name' => 'e_teams'],
+            ['id' => 2, 'name' => 'c_teams'],
+            ['id' => 3, 'name' => 'f8_teams'],
+        ]);
+        DB::table('plan_param_value')->insert([
+            ['plan' => 1, 'parameter' => 1, 'set_value' => '5'],
+            ['plan' => 1, 'parameter' => 2, 'set_value' => '1'],
+            ['plan' => 1, 'parameter' => 3, 'set_value' => '0'],
+        ]);
+        $this->mockDraht([
+            [
+                'first_program' => 1,
+                'name' => 'EXPLORE',
+                'teams' => [['ref' => '1', 'name' => 'A']],
+            ],
+            [
+                'first_program' => 2,
+                'name' => 'CHALLENGE',
+                'teams' => [['ref' => '9', 'name' => 'C']],
+            ],
+        ]);
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $schedule = collect($payload['messages'])->where('key', 'schedule_counts')->values();
+
+        $this->assertCount(1, $schedule);
+        $this->assertSame('explore', $schedule[0]['program']);
+        $this->assertSame('/plan/teams/explore', $schedule[0]['jump_path']);
+        $this->assertTrue($payload['dots']['schedule']);
+        $this->assertTrue($payload['dots']['schedule_counts_by_program']['explore']);
+        $this->assertFalse($payload['dots']['schedule_counts_by_program']['challenge']);
     }
 
     public function test_unattached_program_does_not_affect_schedule_counts(): void
@@ -282,6 +349,198 @@ class NoticeApiTest extends TestCase
         $this->assertNotContains('time_publish_three_days', collect($payload['messages'])->pluck('key')->all());
     }
 
+    public function test_reihenfolge_counts_notice_names_planned_and_registered(): void
+    {
+        $this->addNotice('schedule_counts_reihenfolge', 'red_dot', 'schedule_counts', 3, 'Der Ablauf für {program} ist für {planned} Teams geplant, angemeldet sind {registered}.', 7);
+        $this->seedEvent(date: '2026-11-20');
+        DB::table('m_parameter')->insert(['id' => 1, 'name' => 'e_teams']);
+        DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => 1, 'set_value' => '3']);
+        $this->mockDraht([
+            ['first_program' => 1, 'name' => 'EXPLORE', 'teams' => [['ref' => '10', 'name' => 'A'], ['ref' => '11', 'name' => 'B']]],
+        ]);
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $row = collect($payload['messages'])->firstWhere('key', 'schedule_counts_reihenfolge');
+
+        $this->assertSame('Der Ablauf für Explore ist für 3 Teams geplant, angemeldet sind 2.', $row['body']);
+        $this->assertSame('explore', $row['program']);
+        $this->assertSame('/plan/teams/explore', $row['jump_path']);
+        $this->assertTrue($payload['dots']['schedule_counts_by_program']['explore']);
+    }
+
+    public function test_coach_with_overlapping_teams_gets_no_red_dot(): void
+    {
+        $this->addNotice('coach_conflicts', 'red_dot', 'coach_conflicts', 3, 'Bei {program} hat mindestens ein Coach zwei Teams zur gleichen Zeit.', 8);
+        $this->seedEvent(date: '2026-11-20');
+        $this->seedSlotActivities([
+            1 => ['2026-11-20 10:00:00', '2026-11-20 10:30:00'],
+            2 => ['2026-11-20 10:15:00', '2026-11-20 10:45:00'],
+            3 => ['2026-11-20 12:00:00', '2026-11-20 12:30:00'],
+        ]);
+        DB::table('team')->insert([
+            ['id' => 1, 'name' => 'A', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 10],
+            ['id' => 2, 'name' => 'B', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 11],
+        ]);
+        DB::table('team_plan')->insert([
+            ['team' => 1, 'plan' => 1, 'team_number_plan' => 1],
+            ['team' => 2, 'plan' => 1, 'team_number_plan' => 2],
+        ]);
+        $coach = ['firstname' => 'Kim', 'name' => 'Coach', 'email' => 'kim@example.org'];
+        $this->mockDraht([], [101 => [
+            '10' => ['name' => 'A', 'coaches' => [$coach]],
+            '11' => ['name' => 'B', 'coaches' => [$coach]],
+        ]]);
+
+        // Slots 1 and 2 overlap; the Reihenfolge page still marks the coach, but no dot or notice.
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertArrayNotHasKey('coach_conflicts_by_program', $payload['dots']);
+        $this->assertNotContains('coach_conflicts', collect($payload['messages'])->pluck('key')->all());
+    }
+
+    public function test_pending_hero_inquiry_lights_volunteers_until_decided(): void
+    {
+        $this->seedEvent(date: '2026-11-20');
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($payload['dots']['volunteer_inquiries']);
+
+        DB::table('volunteer_inquiry')->insert([
+            ['id' => 1, 'event' => 1, 'role' => 'Schiedsrichter', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.org', 'status' => 'pending'],
+            ['id' => 2, 'event' => 1, 'role' => 'Jury', 'first_name' => 'Kim', 'last_name' => 'Coach', 'email' => 'kim@example.org', 'status' => 'declined'],
+        ]);
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertTrue($payload['dots']['volunteer_inquiries']);
+
+        DB::table('volunteer_inquiry')->where('id', 1)->update(['status' => 'accepted']);
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($payload['dots']['volunteer_inquiries']);
+    }
+
+    public function test_incomplete_teams_light_teamdaten_only_after_deadline(): void
+    {
+        $this->addTeamDataScreen();
+        $this->addNotice('team_data_incomplete', 'red_dot', 'team_data_incomplete', 2, 'Bei {teams} fehlt noch „Teamdaten vollständig“.', 9);
+        $this->seedEvent(date: '2026-11-20');
+        DB::table('team')->insert([
+            ['id' => 1, 'name' => 'A', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 10],
+            ['id' => 2, 'name' => 'B', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 11],
+            ['id' => 3, 'name' => 'C', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 12],
+        ]);
+        DB::table('team_plan')->insert(['team' => 3, 'plan' => 1, 'team_number_plan' => 3, 'noshow' => true]);
+        $people = fn (string $deadline) => [101 => [
+            'team_data_deadline' => $deadline,
+            '10' => ['name' => 'A', 'players_complete' => true],
+            '11' => ['name' => 'B', 'players_complete' => false],
+            '12' => ['name' => 'C', 'players_complete' => false],
+        ]];
+
+        // Deadline is today: not passed yet.
+        $this->mockDraht([], $people('2026-11-15'));
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($payload['dots']['team_data']);
+        $this->assertNotContains('team_data_incomplete', collect($payload['messages'])->pluck('key')->all());
+
+        // Passed: team B counts, no-show team C does not.
+        $this->mockDraht([], $people('2026-11-14'));
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $row = collect($payload['messages'])->firstWhere('key', 'team_data_incomplete');
+        $this->assertTrue($payload['dots']['team_data']);
+        $this->assertSame('Bei 1 Team fehlt noch „Teamdaten vollständig“.', $row['body']);
+        $this->assertSame('teams-data', $row['screen_key']);
+    }
+
+    public function test_missing_deadline_hint_shows_in_window_until_a_deadline_is_set(): void
+    {
+        $this->addTeamDataScreen();
+        $this->addNotice('team_data_no_deadline', 'time', 'team_data_no_deadline', 2, 'Noch keine Frist gesetzt.', 18, -42, -7);
+        $this->seedEvent(date: '2026-12-01');
+
+        $this->mockDraht([], [101 => ['10' => ['name' => 'A']]]);
+        $this->assertContains('team_data_no_deadline', $this->messageKeys());
+
+        $this->mockDraht([], [101 => ['team_data_deadline' => '2026-11-25']]);
+        $this->assertNotContains('team_data_no_deadline', $this->messageKeys());
+
+        // Without an answer from DRAHT nothing is claimed.
+        $this->mockDraht([]);
+        $this->assertNotContains('team_data_no_deadline', $this->messageKeys());
+    }
+
+    private function addTeamDataScreen(): void
+    {
+        DB::table('m_help_screen')->insert(
+            ['id' => 2, 'key' => 'teams-data', 'name' => 'Teamdaten', 'route_path' => '/plan/teams/data', 'sort_order' => 2],
+        );
+    }
+
+    private function addNotice(string $key, string $kind, string $condition, int $screen, string $body, int $sort, ?int $relStart = null, ?int $relEnd = null): void
+    {
+        DB::table('m_notice')->insert([
+            'key' => $key,
+            'kind' => $kind,
+            'condition_key' => $condition,
+            'help_screen' => $screen,
+            'title' => null,
+            'body' => $body,
+            'sort_order' => $sort,
+            'time_mode' => $relStart === null ? null : 'relative',
+            'rel_start_days' => $relStart,
+            'rel_end_days' => $relEnd,
+        ]);
+    }
+
+    /**
+     * One Explore jury activity per plan slot.
+     *
+     * @param  array<int, array{0: string, 1: string}>  $bySlot
+     */
+    private function seedSlotActivities(array $bySlot): void
+    {
+        Schema::create('activity_group', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->unsignedInteger('plan');
+        });
+        Schema::create('m_activity_type_detail', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->string('name')->nullable();
+            $table->string('code')->nullable();
+            $table->unsignedInteger('first_program')->nullable();
+        });
+        Schema::create('extra_block', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->string('name')->nullable();
+        });
+        Schema::create('m_visibility', function (Blueprint $table) {
+            $table->unsignedInteger('activity_type_detail');
+            $table->unsignedInteger('role');
+        });
+        Schema::create('activity', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('activity_group');
+            $table->unsignedInteger('activity_type_detail');
+            $table->unsignedInteger('extra_block')->nullable();
+            $table->dateTime('start');
+            $table->dateTime('end');
+            $table->unsignedInteger('jury_team')->nullable();
+            $table->unsignedInteger('table_1_team')->nullable();
+            $table->unsignedInteger('table_2_team')->nullable();
+            $table->unsignedInteger('slot_team')->nullable();
+        });
+
+        DB::table('activity_group')->insert(['id' => 1, 'plan' => 1]);
+        DB::table('m_activity_type_detail')->insert(['id' => 1, 'name' => 'Jury', 'code' => 'e_jury', 'first_program' => 1]);
+        DB::table('m_visibility')->insert(['activity_type_detail' => 1, 'role' => 8]);
+        foreach ($bySlot as $slot => [$start, $end]) {
+            DB::table('activity')->insert([
+                'activity_group' => 1,
+                'activity_type_detail' => 1,
+                'start' => $start,
+                'end' => $end,
+                'jury_team' => $slot,
+            ]);
+        }
+    }
+
     /**
      * @return list<string>
      */
@@ -307,12 +566,20 @@ class NoticeApiTest extends TestCase
     /**
      * @param  list<array{first_program: int, name: string, teams: list<array<string, string>>}>  $programs
      */
-    private function mockDraht(array $programs): void
+    /**
+     * @param  array<int, array<string, mixed>>  $people  DRAHT event id => people payload
+     */
+    private function mockDraht(array $programs, array $people = []): void
     {
-        $this->mock(DrahtController::class, function ($mock) use ($programs) {
+        $this->mock(DrahtController::class, function ($mock) use ($programs, $people) {
             $mock->shouldReceive('show')->andReturn(response()->json([
                 'programs' => $programs,
             ]));
+            $mock->shouldReceive('getPeople')->andReturnUsing(
+                fn (int $drahtId) => isset($people[$drahtId])
+                    ? response()->json($people[$drahtId])
+                    : response()->json(['error' => 'not found'], 404)
+            );
         });
     }
 
@@ -464,6 +731,7 @@ class NoticeApiTest extends TestCase
             $table->unsignedInteger('plan');
             $table->unsignedInteger('team_number_plan');
             $table->unsignedInteger('room')->nullable();
+            $table->boolean('noshow')->default(false);
         });
 
         Schema::create('room', function (Blueprint $table) {
@@ -513,6 +781,16 @@ class NoticeApiTest extends TestCase
             $table->unsignedInteger('event_staffing_role')->nullable();
             $table->unsignedInteger('event_staffing_group')->nullable();
             $table->unsignedInteger('volunteer_person')->nullable();
+        });
+
+        Schema::create('volunteer_inquiry', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('role', 255);
+            $table->string('first_name', 100);
+            $table->string('last_name', 100);
+            $table->string('email', 255);
+            $table->string('status', 20)->default('pending');
         });
     }
 }

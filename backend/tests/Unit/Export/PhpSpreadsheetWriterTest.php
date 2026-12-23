@@ -9,6 +9,7 @@ use App\Export\Spreadsheet\SpreadsheetDocument;
 use App\Export\Spreadsheet\SpreadsheetSheet;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -71,6 +72,16 @@ class PhpSpreadsheetWriterTest extends TestCase
             $this->assertSame(3.0, (float) $people->getCell('B2')->getValue());
             $this->assertSame('Ada', $people->getCell('A3')->getValue());
 
+            $setup = $people->getPageSetup();
+            $this->assertSame(PageSetup::PAPERSIZE_A4, $setup->getPaperSize());
+            $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $setup->getOrientation());
+            $this->assertSame('A1:B3', $setup->getPrintArea());
+            $this->assertTrue($setup->getFitToPage());
+            $this->assertSame(1, $setup->getFitToWidth());
+            $this->assertSame(0, $setup->getFitToHeight());
+            $this->assertSame([1, 1], $setup->getRowsToRepeatAtTop());
+            $this->assertSame('A1:A2', $loaded->getSheet(1)->getPageSetup()->getPrintArea());
+
             $meta = $loaded->getSheet(1);
             $this->assertSame('Meta', $meta->getTitle());
             $this->assertSame('ok', $meta->getCell('A2')->getValue());
@@ -86,7 +97,7 @@ class PhpSpreadsheetWriterTest extends TestCase
             $this->assertGreaterThan(0, $meta->getColumnDimension('A')->getWidth());
 
             $props = $loaded->getProperties();
-            $this->assertSame('People', $props->getTitle());
+            $this->assertSame('People – Demo Event', $props->getTitle());
             $this->assertSame('Demo Event', $props->getSubject());
             $this->assertSame('FLOW', $props->getCreator());
             $this->assertSame('HANDS on TECHNOLOGY e.V.', $props->getCompany());
@@ -123,7 +134,10 @@ class PhpSpreadsheetWriterTest extends TestCase
         file_put_contents($tmp, $binary);
 
         try {
-            $sheet = IOFactory::load($tmp)->getActiveSheet();
+            $loaded = IOFactory::load($tmp);
+            // no event name: title stays the sheet name
+            $this->assertSame('Dates', $loaded->getProperties()->getTitle());
+            $sheet = $loaded->getActiveSheet();
             $cell = $sheet->getCell('A2');
             $this->assertSame(DataType::TYPE_NUMERIC, $cell->getDataType());
             $this->assertSame('DD.MM.YYYY HH:MM', $cell->getStyle()->getNumberFormat()->getFormatCode());

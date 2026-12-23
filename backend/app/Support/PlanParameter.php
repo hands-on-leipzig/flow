@@ -129,7 +129,23 @@ class PlanParameter
                 'type'  => $row->type,
             ];
         }
+
+        if ((int) $event->level === 3) {
+            // Finale: Challenge and Future 8+ are wired fixed (one room, flip after each round, Future first).
+            foreach (self::FINALE_FIXED as $name => $value) {
+                if (isset($this->params[$name])) {
+                    $this->params[$name]['value'] = $value;
+                }
+            }
+        }
     }
+
+    /** Integration values the finale always uses, whatever is stored. */
+    public const FINALE_FIXED = [
+        'g_separate_rooms' => false,
+        'c+f8_flip_after_round' => true,
+        'c+f8_future_first' => true,
+    ];
 
     /**
      * Validates parameter constraints (min, max, step).

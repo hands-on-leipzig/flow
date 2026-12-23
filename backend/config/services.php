@@ -55,6 +55,11 @@ return [
         'timeout' => (int) env('NOMINATIM_TIMEOUT', 8),
     ],
 
+    // Pages that may call /geocode and /geocode-cities: these domains and their subdomains.
+    'own_apps' => [
+        'domains' => array_filter(array_map('trim', explode(',', (string) env('OWN_APP_DOMAINS', 'hands-on-technology.org,handson.tools')))),
+    ],
+
     'keycloak' => [
         'public_key_path' => env('KEYCLOAK_PUBLIC_KEY_PATH'),
     ],

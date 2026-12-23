@@ -10,6 +10,13 @@ const props = defineProps<{
   /** Catalog ceiling used when capacity is unset. */
   maxTeams: number
   onUpdate: (value: number) => void
+  /** Shown only, e.g. in the finale: no dragging, no keys. */
+  locked?: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'drag-start'): void
+  (e: 'drag-end'): void
 }>()
 
 const trackRef = ref<HTMLElement | null>(null)
@@ -73,9 +80,10 @@ watch(
 )
 
 function onPointerDown(event: PointerEvent) {
-  if (event.button !== 0) return
+  if (props.locked || event.button !== 0) return
   event.preventDefault()
   dragging.value = true
+  emit('drag-start')
   ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
   commit(valueFromClientX(event.clientX))
 }
@@ -86,18 +94,21 @@ function onPointerMove(event: PointerEvent) {
 }
 
 function onPointerUp() {
+  if (dragging.value) emit('drag-end')
   dragging.value = false
 }
 
 function onTrackPointerDown(event: PointerEvent) {
-  if (event.button !== 0) return
+  if (props.locked || event.button !== 0) return
   event.preventDefault()
   dragging.value = true
+  emit('drag-start')
   ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
   commit(valueFromClientX(event.clientX))
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (props.locked) return
   if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
     event.preventDefault()
     commit(clampPlan(props.planTeams - 1))
@@ -115,7 +126,7 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="plan-bar">
+  <div class="plan-bar" :class="{ 'plan-bar--locked': locked }">
     <div
         ref="trackRef"
         class="plan-bar__track liquid-surface-inner"
@@ -138,7 +149,8 @@ function onKeydown(event: KeyboardEvent) {
         :class="{ 'is-dragging': dragging, 'is-flipped': labelOnLeft }"
         :style="{ left: handlePct + '%' }"
         role="slider"
-        tabindex="0"
+        :tabindex="locked ? -1 : 0"
+        :aria-readonly="locked"
         :aria-valuemin="minTeams"
         :aria-valuemax="dragMax"
         :aria-valuenow="planTeams"
@@ -166,6 +178,11 @@ function onKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.plan-bar--locked .plan-bar__track,
+.plan-bar--locked .plan-bar__handle {
+  cursor: default;
+}
+
 .plan-bar {
   position: relative;
   padding-top: 1.35rem;

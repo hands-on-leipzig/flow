@@ -2,10 +2,10 @@
 
 namespace App\Scor;
 
+use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\DrahtController;
 use App\Mail\ScorJuryResultMail;
 use App\Models\User;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -145,17 +145,18 @@ final class ScorLifecycle
 
         $sent = 0;
         $missing = [];
-        $event = DB::table('event')->where('id', $eventId)->first();
-        $eventName = (string) ($event->name ?? 'Veranstaltung');
-        foreach (DB::table('team')->where('event', $eventId)->get() as $team) {
+        $eventName = $this->eventName($eventId);
+        $live = ScorMailRoute::production();
+        foreach ($this->juryTeams($eventId) as $team) {
             $emails = $this->coachEmails($eventId, (int) $team->id);
-            if ($emails === []) {
+            $deliverTo = ScorMailRoute::recipients($emails);
+            if ($deliverTo === []) {
                 $missing[] = trim($team->team_number_hot.' '.$team->name);
                 continue;
             }
-            $pdf = Pdf::loadHTML($this->pdfHtml($eventName, $team))->output();
-            $message = Mail::to($emails);
-            if (is_string($user->email) && $user->email !== '') {
+            $pdf = $this->juryPdf($eventId, $team, $eventName);
+            $message = Mail::to($deliverTo);
+            if ($live && is_string($user->email) && $user->email !== '') {
                 $message->cc($user->email);
             }
             $message->send(new ScorJuryResultMail(
@@ -168,6 +169,52 @@ final class ScorLifecycle
         }
 
         return ['sent' => $sent, 'missing' => $missing];
+    }
+
+    /**
+     * The same filled jury PDFs the coaches get by mail, one per team, in one ZIP.
+     * Open before and after the release.
+     *
+     * @return array{filename: string, content: string}
+     */
+    public function juryArchive(User $user, int $eventId): array
+    {
+        $this->assertEventAdmin($user, $eventId);
+        $teams = $this->juryTeams($eventId);
+        if ($teams === []) {
+            throw new ScorAccessException('Diese Veranstaltung hat keine Future-Teams.', 422);
+        }
+        $eventName = $this->eventName($eventId);
+
+        $path = tempnam(sys_get_temp_dir(), 'scor-jury-');
+        if ($path === false) {
+            throw new ScorAccessException('Das ZIP konnte nicht angelegt werden.', 500);
+        }
+        try {
+            $zip = new \ZipArchive();
+            if ($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                throw new ScorAccessException('Das ZIP konnte nicht angelegt werden.', 500);
+            }
+            $used = [];
+            foreach ($teams as $team) {
+                $name = $this->fileName('Jurybewertung '.$team->team_number_hot.' '.$team->name);
+                $file = $name.'.pdf';
+                for ($i = 2; isset($used[$file]); $i++) {
+                    $file = $name.'_'.$i.'.pdf';
+                }
+                $used[$file] = true;
+                $zip->addFromString($file, $this->juryPdf($eventId, $team, $eventName));
+            }
+            $zip->close();
+            $content = (string) file_get_contents($path);
+        } finally {
+            @unlink($path);
+        }
+
+        return [
+            'filename' => $this->fileName('Jurybewertungen '.$eventName).'.zip',
+            'content' => $content,
+        ];
     }
 
     /**
@@ -276,6 +323,42 @@ final class ScorLifecycle
     }
 
     /**
+     * @return list<object>
+     */
+    private function juryTeams(int $eventId): array
+    {
+        return DB::table('team')
+            ->where('event', $eventId)
+            ->where('first_program', FirstProgram::FUTURE_8->value)
+            ->orderBy('team_number_hot')
+            ->get()
+            ->all();
+    }
+
+    private function juryPdf(int $eventId, object $team, string $eventName): string
+    {
+        try {
+            return app(JuryResultPdf::class)->forTeam($eventId, $team, $eventName);
+        } catch (\RuntimeException $e) {
+            throw new ScorAccessException($e->getMessage(), 503);
+        }
+    }
+
+    private function eventName(int $eventId): string
+    {
+        return (string) (DB::table('event')->where('id', $eventId)->value('name') ?? 'Veranstaltung');
+    }
+
+    private function fileName(string $text): string
+    {
+        $text = strtr($text, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss']);
+        $text = (string) preg_replace('/\s+/', '_', trim($text));
+        $text = (string) preg_replace('/[^A-Za-z0-9_-]/', '', $text);
+
+        return trim($text, '_-') !== '' ? $text : 'Jurybewertung';
+    }
+
+    /**
      * @return list<string>
      */
     private function coachEmails(int $eventId, int $teamId): array
@@ -304,27 +387,6 @@ final class ScorLifecycle
         }
 
         return array_values(array_unique($emails));
-    }
-
-    private function pdfHtml(string $eventName, object $team): string
-    {
-        $sheet = Schema::hasTable('scor_sheet')
-            ? DB::table('scor_sheet')->where('event', $team->event)->where('kind', 'jury')->where('team', $team->id)->where('match', 0)->first()
-            : null;
-        $answers = [];
-        if ($sheet && $sheet->answers) {
-            $decoded = json_decode((string) $sheet->answers, true);
-            $answers = is_array($decoded) ? ($decoded['texts'] ?? []) : [];
-        }
-        $lines = '';
-        foreach ($answers as $text) {
-            $lines .= '<p>'.e((string) $text).'</p>';
-        }
-        $points = (int) ($sheet->points ?? 0);
-        $core = (int) ($sheet->core_points ?? 0);
-
-        return '<h1>'.e($eventName).'</h1><h2>'.e(trim($team->team_number_hot.' '.$team->name)).'</h2>'
-            .'<p>Jury: '.$points.' Punkte, davon Grundwerte '.$core.'.</p>'.$lines;
     }
 
     private function defaultMail(): string

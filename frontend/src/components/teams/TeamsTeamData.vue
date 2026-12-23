@@ -11,12 +11,15 @@ import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffing
 import TeamDataTable from '@/components/teams/TeamDataTable.vue'
 import TeamDataCountPopover from '@/components/teams/TeamDataCountPopover.vue'
 import TeamsEmailOutreach from '@/components/teams/TeamsEmailOutreach.vue'
+import TeamsRegistrationStats from '@/components/teams/TeamsRegistrationStats.vue'
+import TeamsMultiTeamCoaches from '@/components/teams/TeamsMultiTeamCoaches.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import {useVolunteerMealOptions} from '@/composables/useVolunteerMealOptions'
 import {usePublicTeamDataEntry} from '@/composables/usePublicTeamDataEntry'
 import {eventPrograms, programDisplayName, programSlug} from '@/utils/eventPrograms'
+import {visibleDrahtTeams, mergeTeams, hasSyncWork, syncButtonLabel} from '@/utils/teamSync'
 import {
   isTeamDataUnconfirmed,
   isTeamParticipantListIncomplete,
@@ -34,6 +37,10 @@ defineOptions({name: 'TeamsTeamData'})
 
 const eventStore = useEventStore()
 const eventId = computed(() => eventStore.selectedEvent?.id)
+const publicEventUrl = computed(() => {
+  const link = (eventStore.selectedEvent as {link?: string | null} | null)?.link
+  return typeof link === 'string' ? link.trim() : ''
+})
 
 const teams = ref<TeamDataRow[]>([])
 const columns = ref<TeamDataColumn[]>([])
@@ -47,11 +54,27 @@ const showOnlyPhotoUnset = ref(false)
 const showOnlyParticipantListIncomplete = ref(false)
 const showOnlyUnconfirmed = ref(false)
 const deadline = ref('')
+/** Last allowed participant deadline: the day before the event, so names are settled before SCORE. */
+const deadlineMax = computed(() => {
+  const date = String(eventStore.selectedEvent?.date ?? '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined
+  const day = new Date(`${date}T12:00:00`)
+  day.setDate(day.getDate() - 1)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+})
+const deadlineTooLate = computed(() =>
+  !!deadlineMax.value && deadlineDraft.value !== '' && deadlineDraft.value > deadlineMax.value,
+)
 const deadlineDraft = ref('')
 const deadlineSaving = ref(false)
 const nameFilter = ref('')
 const activeProgramFilters = ref<Set<number>>(new Set())
-const sortKey = ref<'team_number_hot' | 'name' | 'organization'>('name')
+type SortKey = 'program' | 'team_number_hot' | 'name' | 'organization'
+
+const sortKey = ref<SortKey>('name')
+const remoteByProgram = ref<Record<number, Record<string, unknown>[]>>({})
+const remoteTeamsLoaded = ref(false)
+const syncingProgramId = ref<number | null>(null)
 const sortDir = ref<'asc' | 'desc'>('asc')
 
 const countEditTeam = ref<TeamDataRow | null>(null)
@@ -80,6 +103,18 @@ async function onTeamDataEntryToggle(next: boolean) {
   }
 }
 
+function textOrNull(value: unknown): string | null {
+  const text = String(value ?? '').trim()
+  return text === '' ? null : text
+}
+
+function remoteTeamFor(row: TeamDataRow): Record<string, unknown> | undefined {
+  const programId = Number(row.first_program ?? 0)
+  const number = Number(row.team_number_hot ?? 0)
+  if (!programId || !number) return undefined
+  return (remoteByProgram.value[programId] ?? []).find((team) => Number(team.number) === number)
+}
+
 const programFilters = computed(() => {
   const programs = eventPrograms(eventStore.selectedEvent)
   const idsWithTeams = new Set(teams.value.map((row) => row.first_program).filter(Boolean) as number[])
@@ -91,7 +126,14 @@ const filteredTeams = computed(() => {
     return []
   }
 
-  let rows = [...teams.value]
+  let rows = [...teams.value].map((row) => {
+    const remote = remoteTeamFor(row)
+    return {
+      ...row,
+      organization: textOrNull(row.organization) ?? textOrNull(remote?.organization) ?? null,
+      location: textOrNull(row.location) ?? textOrNull(remote?.location) ?? null,
+    }
+  })
   rows = rows.filter((row) => row.first_program != null && activeProgramFilters.value.has(row.first_program))
 
   const query = nameFilter.value.trim().toLowerCase()
@@ -122,10 +164,14 @@ const filteredTeams = computed(() => {
     rows = rows.filter((row) => isTeamDataUnconfirmed(row))
   }
 
+  const programOrder = new Map(programFilters.value.map((program, index) => [Number(program.first_program), index]))
   const dir = sortDir.value === 'asc' ? 1 : -1
   const key = sortKey.value
   rows.sort((a, b) => {
-    if (key === 'team_number_hot') {
+    if (key === 'program') {
+      const programDelta = (programOrder.get(Number(a.first_program)) ?? 99) - (programOrder.get(Number(b.first_program)) ?? 99)
+      if (programDelta !== 0) return programDelta * dir
+    } else if (key === 'team_number_hot') {
       const an = a.team_number_hot
       const bn = b.team_number_hot
       if (an == null && bn == null) {
@@ -194,7 +240,82 @@ function toggleProgramFilter(programId: number) {
   activeProgramFilters.value = next
 }
 
-function toggleSort(key: 'team_number_hot' | 'name' | 'organization') {
+const syncByProgram = computed(() => {
+  const map: Record<number, {
+    label: string
+    pending: Array<{key: string, label: string, number: string, name: string, organization: string}>
+    missingIds: number[]
+    buttonLabel: string
+  }> = {}
+  if (!remoteTeamsLoaded.value) return map
+  for (const program of eventPrograms(eventStore.selectedEvent)) {
+    const programId = Number(program.first_program)
+    if (!programId) continue
+    const local = teams.value.filter((row) => row.first_program === programId)
+    const remote = remoteByProgram.value[programId] ?? []
+    const merged = mergeTeams(local as unknown as Record<string, unknown>[], remote)
+    if (!hasSyncWork(merged)) continue
+    const missingIds: number[] = []
+    const pending: Array<{key: string, label: string, number: string, name: string, organization: string}> = []
+    for (const row of merged) {
+      if (row.status === 'missing' && row.local?.id != null) {
+        missingIds.push(Number(row.local.id))
+      }
+      if (row.draht && (row.status === 'new' || row.status === 'conflict')) {
+        const draht = row.draht
+        pending.push({
+          key: `${row.status}-${draht.id ?? draht.number ?? pending.length}`,
+          label: row.status === 'conflict' ? 'Umbenannt' : 'Neu',
+          number: draht.number != null ? String(draht.number) : '–',
+          name: String(draht.name || '–'),
+          organization: String(draht.organization || ''),
+        })
+      }
+    }
+    map[programId] = {
+      label: programDisplayName(program),
+      pending,
+      missingIds,
+      buttonLabel: syncButtonLabel(merged),
+    }
+  }
+  return map
+})
+
+const syncBubbles = computed(() =>
+  Object.entries(syncByProgram.value).map(([id, sync]) => ({
+    programId: Number(id),
+    label: sync.label,
+    action: sync.buttonLabel.replace(/^Abgleichen:\s*/, ''),
+    title: sync.pending.map((item) => `${item.label}: ${item.number} ${item.name}`).join(', ') || sync.buttonLabel,
+  })),
+)
+
+const missingTeamIds = computed(() =>
+  new Set(Object.values(syncByProgram.value).flatMap((sync) => sync.missingIds)),
+)
+
+async function onSyncProgram(programId: number) {
+  if (!eventId.value || syncingProgramId.value != null) return
+  const program = eventPrograms(eventStore.selectedEvent).find((row) => Number(row.first_program) === programId)
+  if (!program) return
+  syncingProgramId.value = programId
+  try {
+    await axios.post(`/events/${eventId.value}/teams/sync`, {
+      program: programSlug(program.name),
+    })
+    await load()
+    await eventStore.updateTeamDiscrepancyStatus()
+    await eventStore.refreshReadiness(eventId.value)
+    showGlassToast('Abgleich abgeschlossen', 'success')
+  } catch (e: unknown) {
+    showGlassToast(apiError(e, 'Abgleich fehlgeschlagen'), 'error')
+  } finally {
+    syncingProgramId.value = null
+  }
+}
+
+function toggleSort(key: SortKey) {
   if (sortKey.value === key) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
   } else {
@@ -244,6 +365,7 @@ async function load() {
       setMealOptions(data.meal_options)
     }
     syncProgramFilters()
+    await loadRemoteTeams()
   } catch (e: unknown) {
     showGlassToast(apiError(e, 'Laden fehlgeschlagen'), 'error')
   } finally {
@@ -254,13 +376,54 @@ async function load() {
 const answersDeadline = ref('')
 const answersDeadlineDraft = ref('')
 
+function teamListFromDraht(teams: unknown): unknown[] {
+  if (Array.isArray(teams)) return teams
+  if (teams && typeof teams === 'object') return Object.values(teams)
+  return []
+}
+
+async function loadRemoteTeams() {
+  if (!eventId.value) {
+    remoteByProgram.value = {}
+    remoteTeamsLoaded.value = false
+    return
+  }
+  try {
+    const {data} = await axios.get(`/events/${eventId.value}/draht-data`)
+    const programs = Array.isArray(data?.programs) ? data.programs : []
+    const next: Record<number, Record<string, unknown>[]> = {}
+    for (const program of eventPrograms(eventStore.selectedEvent)) {
+      const programId = Number(program.first_program)
+      if (!programId) continue
+      const match = programs.find((row: {first_program?: number, name?: string}) =>
+        Number(row.first_program) === programId
+        || String(row.name || '').toUpperCase() === String(program.name || '').toUpperCase(),
+      ) as {teams?: unknown} | undefined
+      next[programId] = visibleDrahtTeams(teamListFromDraht(match?.teams).map((team) => {
+        const row = team as {ref?: unknown, number?: unknown, team_number_hot?: unknown, name?: string, organization?: string, id?: unknown}
+        return {
+          number: row.ref ?? row.number ?? row.team_number_hot ?? null,
+          name: row.name || '',
+          organization: row.organization || '',
+          id: row.id ?? null,
+        }
+      }))
+    }
+    remoteByProgram.value = next
+    remoteTeamsLoaded.value = true
+  } catch {
+    remoteByProgram.value = {}
+    remoteTeamsLoaded.value = false
+  }
+}
+
 const deadlineUnchanged = computed(() =>
   (deadlineDraft.value === '' || deadlineDraft.value === deadline.value)
   && (answersDeadlineDraft.value === '' || answersDeadlineDraft.value === answersDeadline.value),
 )
 
 async function saveDeadline() {
-  if (!eventId.value || deadlineSaving.value || deadlineUnchanged.value) return
+  if (!eventId.value || deadlineSaving.value || deadlineUnchanged.value || deadlineTooLate.value) return
   deadlineSaving.value = true
   try {
     const {data} = await axios.put(`/events/${eventId.value}/team-data-deadline`, {
@@ -271,6 +434,8 @@ async function saveDeadline() {
     deadlineDraft.value = deadline.value
     answersDeadline.value = data.answers_deadline ?? answersDeadlineDraft.value
     answersDeadlineDraft.value = answersDeadline.value
+    // The deadline decides the "no deadline yet" hint and the incomplete-teams dot.
+    void eventStore.refreshReadiness(eventId.value)
     if (data.changed) {
       showGlassToast('Frist gespeichert. Die Info-Mail ist raus.')
     } else {
@@ -325,7 +490,7 @@ onActivated(() => {
           <h1 class="vol-page__title">Teamdaten</h1>
           <ScreenHelpButton/>
         </div>
-        <p class="vol-page__sub">Bitte prüfe, ob die Teamdaten vollständig sind.</p>
+        <p class="vol-page__sub">Verwalten der Teams, ihrer Mitglieder und der Angaben für diese Veranstaltung</p>
       </div>
       <div class="vol-page__actions">
         <button
@@ -365,8 +530,8 @@ onActivated(() => {
 
     <NoticePane/>
 
-    <div class="vol-roster-toolbar vol-roster-toolbar--solo">
-      <section class="glass-card liquid-surface-inner vol-tile vol-roster-publish">
+    <div class="teams-overview">
+      <section class="glass-card liquid-surface-inner vol-sidebar-tile vol-roster-publish">
         <div class="vol-roster-publish__row">
           <span class="vol-roster-publish__label">Dateneingabe durch Coaches</span>
           <ToggleSwitch
@@ -376,41 +541,74 @@ onActivated(() => {
           />
         </div>
         <p class="glass-settings-hint vol-roster-publish__hint">
-          Coach:innen können über die öffentliche Seite Daten zu ihren Teams eingeben.
+          Dateneingabe erfolgt im Coach-Login in JOIN.
+          <a
+              v-if="publicEventUrl"
+              :href="publicEventUrl"
+              class="vol-roster-publish__link"
+              target="_blank"
+              rel="noopener"
+          >Die öffentliche Seite des Events</a><template v-else>Die öffentliche Seite des Events</template>
+          führt dahin, wenn du sie einschaltest.
         </p>
-        <div class="vol-roster-publish__row">
-          <label class="vol-roster-publish__label" for="team-data-deadline">Frist Teilnehmende</label>
-          <input
-              id="team-data-deadline"
-              v-model="deadlineDraft"
-              type="date"
-              class="glass-input glass-input--sm"
-              :disabled="!eventId || deadlineSaving"
-          >
-          <label class="vol-roster-publish__label" for="answers-deadline">Frist übrige Angaben</label>
-          <input
-              id="answers-deadline"
-              v-model="answersDeadlineDraft"
-              type="date"
-              class="glass-input glass-input--sm"
-              :disabled="!eventId || deadlineSaving"
-          >
+        <div class="vol-roster-publish__deadlines">
+          <div class="vol-roster-publish__deadline">
+            <label for="team-data-deadline">Frist Teilnehmende</label>
+            <input
+                id="team-data-deadline"
+                v-model="deadlineDraft"
+                type="date"
+                :max="deadlineMax"
+                :title="deadlineMax ? 'Spätestens am Tag vor der Veranstaltung' : undefined"
+                class="glass-input glass-input--sm vol-roster-publish__date"
+                :disabled="!eventId || deadlineSaving"
+            >
+          </div>
+          <div class="vol-roster-publish__deadline">
+            <label for="answers-deadline">Frist übrige Angaben</label>
+            <input
+                id="answers-deadline"
+                v-model="answersDeadlineDraft"
+                type="date"
+                class="glass-input glass-input--sm vol-roster-publish__date"
+                :disabled="!eventId || deadlineSaving"
+            >
+          </div>
           <button
               type="button"
-              class="glass-btn-secondary"
-              :disabled="!eventId || deadlineSaving || deadlineUnchanged"
+              class="glass-btn-secondary vol-roster-publish__deadline-save"
+              :disabled="!eventId || deadlineSaving || deadlineUnchanged || deadlineTooLate"
               @click="saveDeadline"
           >
             {{ deadlineSaving ? 'Speichern…' : 'Fristen speichern' }}
           </button>
+          <p v-if="deadlineTooLate" class="vol-roster-publish__deadline-error" role="alert">
+            Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.
+          </p>
         </div>
-        <p class="glass-settings-hint !mb-0 vol-roster-publish__hint">
-          Teilnehmende: Name, Geschlecht, Geburtsdatum. Übrige Angaben: Foto und Essen pro Person. Gleiches Datum ist der Standard. Eine Änderung der Teilnehmenden-Frist geht an info@hands-on-technology.org und an Coaches, die „Teilnehmende komplett“ noch nicht bestätigt haben.
-        </p>
       </section>
+      <TeamsRegistrationStats/>
+      <TeamsMultiTeamCoaches/>
     </div>
 
     <section class="glass-card liquid-surface-inner vol-tile vol-roster-table-tile">
+      <div v-if="syncBubbles.length && !loading" class="team-data-sync-bubbles">
+        <span class="team-data-sync-bubbles__title">Änderungen aus der Anmeldung</span>
+        <button
+            v-for="bubble in syncBubbles"
+            :key="bubble.programId"
+            type="button"
+            class="team-data-sync-bubble no-touch-min"
+            :title="bubble.title"
+            :disabled="syncingProgramId != null"
+            @click="onSyncProgram(bubble.programId)"
+        >
+          <i class="bi bi-arrow-repeat" aria-hidden="true"/>
+          <span>{{ bubble.label }}</span>
+          <span>{{ syncingProgramId === bubble.programId ? 'Abgleichen…' : bubble.action }}</span>
+        </button>
+      </div>
+
       <VolunteerStaffingFilterBar
           v-if="teams.length && !loading"
       >
@@ -435,8 +633,8 @@ onActivated(() => {
               v-for="program in programFilters"
               :key="program.first_program"
               type="button"
-              class="vol-staffing-filter"
-              :class="{'vol-staffing-filter--active': activeProgramFilters.has(Number(program.first_program))}"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': activeProgramFilters.has(Number(program.first_program))}"
               :aria-pressed="activeProgramFilters.has(Number(program.first_program))"
               @click="toggleProgramFilter(Number(program.first_program))"
           >
@@ -444,9 +642,9 @@ onActivated(() => {
                 :program="program"
                 size="chip"
                 decorative
-                class="vol-staffing-filter__logo"
+                class="glass-filter-chip__logo"
             />
-            <span class="vol-staffing-filter__label">{{ programDisplayName(program) }}</span>
+            <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
           </button>
           </template>
         </template>
@@ -454,46 +652,46 @@ onActivated(() => {
           <span class="vol-staffing-filters__sep" aria-hidden="true"/>
           <button
               type="button"
-              class="vol-staffing-filter"
-              :class="{'vol-staffing-filter--active': showOnlyPhotoUnset}"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': showOnlyPhotoUnset}"
               :aria-pressed="showOnlyPhotoUnset"
               title="Nur Teams mit fehlender Fotoerlaubnis anzeigen"
               @click="showOnlyPhotoUnset = !showOnlyPhotoUnset"
           >
-            <i class="bi bi-camera vol-staffing-filter__icon" aria-hidden="true"/>
-            <span class="vol-staffing-filter__label">Fotoerlaubnis fehlt</span>
+            <i class="bi bi-camera glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Fotoerlaubnis fehlt</span>
           </button>
           <button
               type="button"
-              class="vol-staffing-filter"
-              :class="{'vol-staffing-filter--active': showOnlyIncomplete}"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': showOnlyIncomplete}"
               :aria-pressed="showOnlyIncomplete"
               @click="showOnlyIncomplete = !showOnlyIncomplete"
           >
-            <i class="bi bi-exclamation-circle vol-staffing-filter__icon" aria-hidden="true"/>
-            <span class="vol-staffing-filter__label">Antworten unvollständig</span>
+            <i class="bi bi-exclamation-circle glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Antworten unvollständig</span>
           </button>
           <button
               type="button"
-              class="vol-staffing-filter"
-              :class="{'vol-staffing-filter--active': showOnlyParticipantListIncomplete}"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': showOnlyParticipantListIncomplete}"
               :aria-pressed="showOnlyParticipantListIncomplete"
               title="Nur Teams ohne Teilnehmer:innen in der Anmeldung anzeigen"
               @click="showOnlyParticipantListIncomplete = !showOnlyParticipantListIncomplete"
           >
-            <i class="bi bi-people vol-staffing-filter__icon" aria-hidden="true"/>
-            <span class="vol-staffing-filter__label">Teilnehmerliste unvollständig</span>
+            <i class="bi bi-people glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Teilnehmerliste unvollständig</span>
           </button>
           <button
               type="button"
-              class="vol-staffing-filter"
-              :class="{'vol-staffing-filter--active': showOnlyUnconfirmed}"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': showOnlyUnconfirmed}"
               :aria-pressed="showOnlyUnconfirmed"
               title="Nur Teams ohne Bestätigung „Teilnehmende komplett“ anzeigen"
               @click="showOnlyUnconfirmed = !showOnlyUnconfirmed"
           >
-            <i class="bi bi-check2-square vol-staffing-filter__icon" aria-hidden="true"/>
-            <span class="vol-staffing-filter__label">Bestätigung fehlt</span>
+            <i class="bi bi-check2-square glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Bestätigung fehlt</span>
           </button>
           <span class="vol-toolbar__count vol-staffing-filters__count">
             {{ filteredTeams.length }} / {{ teams.length }}
@@ -514,6 +712,8 @@ onActivated(() => {
           :columns="columns"
           :sort-key="sortKey"
           :sort-dir="sortDir"
+          :show-program="programFilters.length > 1"
+          :missing-ids="missingTeamIds"
           @toggle-sort="toggleSort"
           @open-count="openCountPopover"
           @updated="onTeamUpdated"
@@ -553,4 +753,131 @@ onActivated(() => {
 
   </div>
 </template>
+
+<style scoped>
+.team-data-sync-bubbles {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.65rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #e07a2f;
+  border-radius: 0.85rem;
+  background: #fff1e4;
+}
+
+.team-data-sync-bubbles__title {
+  margin-right: 0.35rem;
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: #9a3412;
+}
+
+.team-data-sync-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.4rem 0.85rem;
+  border: none;
+  border-radius: 999px;
+  background: #e86a1a;
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgba(122, 45, 8, 0.25);
+}
+
+.team-data-sync-bubble:hover:not(:disabled) {
+  background: #cf5510;
+}
+
+.team-data-sync-bubble:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.teams-overview {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.teams-overview :deep(.glass-card) {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.teams-overview :deep(.vol-sidebar-heading) {
+  margin-bottom: 0.45rem;
+}
+
+.teams-overview :deep(.vol-roster-publish__deadlines) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.teams-overview :deep(.vol-roster-publish__deadline) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+
+.teams-overview :deep(input.vol-roster-publish__date.glass-input) {
+  width: 9.5rem;
+  min-width: 9.5rem;
+  max-width: 9.5rem;
+  height: 1.85rem;
+  min-height: 1.85rem;
+  max-height: 1.85rem;
+  flex: none;
+  padding: 0 0.35rem 0 0.5rem;
+}
+
+.vol-roster-publish__deadline-error {
+  flex-basis: 100%;
+  margin: 0.25rem 0 0;
+  color: #b91c1c;
+  font-size: 0.8rem;
+}
+
+.teams-overview :deep(.vol-roster-publish__deadline-save) {
+  margin-left: 0;
+  margin-top: 0.1rem;
+}
+
+.teams-overview :deep(.teams-multi-team-coaches) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The list must not set the row height: it fills whatever the neighbouring tiles leave and scrolls. */
+.teams-overview :deep(.teams-multi-team-coaches__scroll) {
+  flex: 1 1 auto;
+  position: relative;
+  min-height: 7.5rem;
+}
+
+.teams-overview :deep(.teams-multi-team-coaches__list) {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+@media (max-width: 768px) {
+  .teams-overview {
+    flex-direction: column;
+  }
+}
+</style>
 

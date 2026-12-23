@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Http\Controllers\Api\EventTeamFieldController;
+use App\Http\Controllers\Api\EventTeamNameController;
+use App\Http\Controllers\Api\EventTeamPhotoConsentController;
 use App\Http\Controllers\Api\EventTeamPlayersController;
 use App\Http\Controllers\Api\EventVolunteerCollectController;
 use App\Http\Controllers\Api\EventVolunteerFieldController;
@@ -41,12 +43,14 @@ use App\Http\Controllers\Api\PlanParameterController;
 use App\Http\Controllers\Api\PlanPreviewController;
 use App\Http\Controllers\Api\PlanQualityController;
 use App\Http\Controllers\Api\PlanRoomTypeController;
+use App\Http\Controllers\Api\PowerPointController;
 use App\Http\Controllers\Api\PrintGesamtplanController;
 use App\Http\Controllers\Api\PrintGotenbergTestController;
 use App\Http\Controllers\Api\PrintMatchPlanScoreController;
 use App\Http\Controllers\Api\PrintOverviewSheetController;
 use App\Http\Controllers\Api\PrintRoleSheetController;
 use App\Http\Controllers\Api\PrintRoomSheetController;
+use App\Http\Controllers\Api\PrintTeamSignController;
 use App\Http\Controllers\Api\PrintTeamlisteController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\PublicEventLinkController;
@@ -114,8 +118,11 @@ Route::get('/public/sharepoint/documents-file-stream', [SharepointController::cl
 Route::get('/public/event-links', [PublicEventLinkController::class, 'index']); // JOIN: public links of a season, addressed with DRAHT ids
 Route::get('/plans/public/{eventId}', [PlanController::class, 'getOrCreatePlanForEvent']); // Public plan lookup by event ID
 Route::get('/events/{eventId}/logos', [LogoController::class, 'getEventLogos']); // Public logos for event
-Route::get('/geocode', [EventController::class, 'geocodeAddress']); // Public geocoding endpoint
-Route::post('/geocode-cities', [EventController::class, 'geocodeCities']);
+// Public geocoding for the maps of FLOW, HERO and JOIN (glass venue map); other websites are turned away.
+Route::middleware(['own.apps', 'throttle:60,1'])->group(function () {
+    Route::get('/geocode', [EventController::class, 'geocodeAddress']);
+    Route::post('/geocode-cities', [EventController::class, 'geocodeCities']);
+});
 Route::post('/one-link-access', [PublishController::class, 'logOneLinkAccess']); // Public one-link access logging
 Route::post('/surface-access', [UsageCaptureController::class, 'surface']);
 Route::post('/display-heartbeat', [UsageCaptureController::class, 'heartbeat']);
@@ -207,6 +214,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/print/{eventId}/room-sheets', [PrintRoomSheetController::class, 'download']);
     Route::post('/print/{eventId}/gesamtplan', [PrintGesamtplanController::class, 'download']);
     Route::post('/print/{eventId}/teamliste', [PrintTeamlisteController::class, 'download']);
+    Route::post('/print/{eventId}/team-signs', [PrintTeamSignController::class, 'download']);
     Route::post('/print/{eventId}/match-plan-score', [PrintMatchPlanScoreController::class, 'download']);
     Route::post('/print/{eventId}/overview-sheet', [PrintOverviewSheetController::class, 'start']);
     Route::get('/print/{eventId}/overview-sheet/{jobId}', [PrintOverviewSheetController::class, 'show']);
@@ -240,7 +248,7 @@ Route::middleware(['keycloak'])->group(function () {
         }
 
         $event = Event::find($eventId);
-        // Past seasons are allowed (view/switch via event modal). Only clear if missing or no access.
+        // Past and future seasons are allowed (view/switch via event modal). Only clear if missing or no access.
         if (! $event || ! $user->hasEventAccess($event->id)) {
             $user->selection_event = null;
             $user->selection_regional_partner = null;
@@ -325,9 +333,6 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/{planId}/generate-lite', [PlanGeneratorController::class, 'generateLite']);
     });
 
-    // PlanExport controller
-    Route::get('/export/pdf/{planId}', [PlanExportController::class, 'exportPdf']);
-
     // PlanParameter controller
     // Route::get('/plans/{id}/copy-default', [PlanParameterController::class, 'insertParamsFirst']);
     Route::get('/plans/{planId}/ceremony-times', [PlanCeremonyTimesController::class, 'show']);
@@ -378,6 +383,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/events/{event}/teams', [TeamController::class, 'index']);
     Route::put('/events/{event}/teams', [TeamController::class, 'update']);
     Route::post('/events/{event}/teams/update-order', [TeamController::class, 'updateOrder']);
+    Route::get('/events/{event}/teams/slot-schedule', [TeamController::class, 'slotSchedule']);
     Route::delete('/teams/{team}', [TeamController::class, 'destroy']);
 
     Route::get('/events/{event}/team-fields', [EventTeamFieldController::class, 'index']);
@@ -391,6 +397,8 @@ Route::middleware(['keycloak'])->group(function () {
     Route::patch('/events/{event}/teams/{team}/team-data', [EventTeamDataController::class, 'update']);
     Route::get('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'show']);
     Route::put('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'update']);
+    Route::put('/events/{event}/teams/{team}/photo-consents', [EventTeamPhotoConsentController::class, 'update']);
+    Route::put('/events/{event}/teams/{team}/name', [EventTeamNameController::class, 'update']);
     Route::get('/events/{event}/team-data/export', [EventTeamDataController::class, 'exportXlsx']);
 
     // Volunteer staffing (pool + roster)
@@ -470,6 +478,8 @@ Route::middleware(['keycloak'])->group(function () {
     });
     Route::get('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'blocks']);
     Route::put('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'updateOrder']);
+    Route::get('/plans/{planId}/afternoon/own-blocks', [AfternoonController::class, 'ownBlocks']);
+    Route::put('/plans/{planId}/afternoon/own-blocks/{code}', [AfternoonController::class, 'updateOwnBlock']);
 
     Route::prefix('mparams')->group(function () {
         Route::get('/', [MParameterController::class, 'listMparameter']);
@@ -485,6 +495,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/admin/event-admin/{eventId}/reset-scores', [ScorEventAdminController::class, 'resetScores']);
     Route::get('/admin/scor/events/{eventId}/helpers', [ScorAdminController::class, 'helpers']);
     Route::post('/admin/scor/events/{eventId}/helpers', [ScorAdminController::class, 'grantHelper']);
+    Route::put('/admin/scor/events/{eventId}/local-accounts-mode', [ScorAdminController::class, 'setLocalAccountsMode']);
     Route::get('/admin/scor/log', [ScorAdminController::class, 'log']);
     Route::get('/admin/scor-forms', [ScorFormAdminController::class, 'show']);
     Route::put('/admin/scor-forms/{form}', [ScorFormAdminController::class, 'update']);
@@ -505,6 +516,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/events/{eventId}/mock-data', [ScorController::class, 'mockData']);
         Route::post('/events/{eventId}/reopen', [ScorController::class, 'reopenEvent']);
         Route::post('/events/{eventId}/coach-mail', [ScorController::class, 'sendResults']);
+        Route::get('/events/{eventId}/jury-pdfs', [ScorController::class, 'juryPdfs']);
         Route::get('/events/{eventId}/rounds/{round}/teams/{team}', [ScorController::class, 'referee']);
         Route::put('/events/{eventId}/rounds/{round}/teams/{team}', [ScorController::class, 'saveReferee']);
         Route::post('/events/{eventId}/rounds/{round}/teams/{team}/confirm', [ScorController::class, 'confirmReferee']);
@@ -548,11 +560,12 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('admin/match-plans')->group(function () {
         Route::get('/programs', [MatchPlanCatalogController::class, 'programs']);
-        Route::get('/keys', [MatchPlanCatalogController::class, 'keys']);
+        Route::get('/supported', [MatchPlanCatalogController::class, 'supported']);
         Route::get('/', [MatchPlanCatalogController::class, 'show']);
         Route::put('/', [MatchPlanCatalogController::class, 'save']);
         Route::delete('/', [MatchPlanCatalogController::class, 'destroy']);
         Route::post('/quality', [MatchPlanCatalogController::class, 'quality']);
+        Route::post('/propose', [MatchPlanCatalogController::class, 'propose']);
     });
 
     Route::get('/seasons', function () {
@@ -565,7 +578,12 @@ Route::middleware(['keycloak'])->group(function () {
         return response()->json($seasons);
     });
     Route::get('/current-season', function () {
-        return response()->json(['id' => SeasonService::currentSeasonId()]);
+        $id = SeasonService::currentSeasonId();
+
+        return response()->json([
+            'id' => $id,
+            'year' => DB::table('m_season')->where('id', $id)->value('year'),
+        ]);
     });
 
     Route::get('/draht/events/{eventId}', [DrahtController::class, 'show']);
@@ -613,21 +631,19 @@ Route::middleware(['keycloak'])->group(function () {
     });
 
     Route::prefix('export')->group(function () {
-        Route::get('/pdf_preview/{eventId}', [PublishController::class, 'preview']);    // PDF mit Vorschau holen
         Route::get('/ready/{eventId}', [PlanExportController::class, 'dataReadiness']);
-        Route::get('/available-roles/{eventId}', [PlanExportController::class, 'availableRoles']);
-        Route::get('/available-team-programs/{eventId}', [PlanExportController::class, 'availableTeamPrograms']);
         Route::get('/match-teams/{planId}/{round}', [PlanExportController::class, 'matchTeams']);
-        Route::get('/match-plan/{planId}', [PlanExportController::class, 'matchPlanPdf']);
-        Route::get('/moderator-match-plan/{planId}', [PlanExportController::class, 'moderatorMatchPlanPdf']);
-        Route::get('/slot-assignments/{planId}', [PlanExportController::class, 'slotAssignmentsPdf']);
-        Route::get('/team-list/{planId}', [PlanExportController::class, 'teamListPdf']);
-        Route::get('/event-overview/{planId}', [PlanExportController::class, 'eventOverviewPdf']);
-        Route::match(['get', 'post'], '/pdf_download/{type}/{eventId}', [PlanExportController::class, 'download']);
-        Route::get('/worker-shifts/{eventId}', [PlanExportController::class, 'workerShifts']);
-        Route::get('/csv/room-utilization/{eventId}', [PlanExportController::class, 'roomUtilizationCsv']);
         Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf']);
     });
+
+    // PowerPoint (FLOW-1627); storing and deleting templates is for admins only
+    Route::get('/events/{eventId}/powerpoint/placeholders', [PowerPointController::class, 'placeholders']);
+    Route::post('/events/{eventId}/powerpoint/fill', [PowerPointController::class, 'fill']);
+    Route::get('/powerpoint/templates', [PowerPointController::class, 'templates']);
+    Route::post('/powerpoint/templates', [PowerPointController::class, 'storeTemplate']);
+    Route::get('/powerpoint/templates/{name}', [PowerPointController::class, 'downloadTemplate']);
+    Route::delete('/powerpoint/templates/{name}', [PowerPointController::class, 'deleteTemplate']);
+    Route::post('/events/{eventId}/powerpoint/templates/{name}/fill', [PowerPointController::class, 'fillTemplate']);
 
     // Quality controller
     Route::prefix('quality')->group(function () {

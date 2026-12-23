@@ -17,10 +17,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\TeamPhotoConsentSchema;
 use Tests\TestCase;
 
 class TeamDataApiTest extends TestCase
 {
+    use TeamPhotoConsentSchema;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -69,9 +72,15 @@ class TeamDataApiTest extends TestCase
         $this->assertArrayHasKey('players_count', $indexPayload['teams'][0]);
         $this->assertNull($indexPayload['teams'][0]['players_count']);
 
+        $photoPatch = $controller->update(
+            Request::create('/', 'PATCH', ['photo_consent' => ['unknown' => 1, 'yes' => 2, 'no' => 0]]),
+            $event,
+            $team,
+        );
+        $this->assertSame(422, $photoPatch->getStatusCode(), 'Fotoerlaubnis is kept per person now.');
+
         $patch = $controller->update(
             Request::create('/', 'PATCH', [
-                'photo_consent' => ['unknown' => 1, 'yes' => 2, 'no' => 0],
                 'meals' => ['standard' => 2, 'vegetarisch' => 1, 'vegan' => 0, 'keine' => 0],
                 'custom' => ['flag' => true],
             ]),
@@ -83,10 +92,10 @@ class TeamDataApiTest extends TestCase
         $this->assertArrayHasKey('players_count', $row);
         $this->assertNull($row['players_count']);
         $this->assertSame(2, $row['meals']['standard']);
-        $this->assertTrue($row['touched']['photo']);
+        $this->assertFalse($row['touched']['photo']);
         $this->assertTrue($row['touched']['meal']);
         $this->assertTrue($row['touched']['custom']['flag']);
-        $this->assertSame(['unknown' => 1, 'yes' => 2, 'no' => 0], $row['photo_consent']);
+        $this->assertSame(['unknown' => 0, 'yes' => 0, 'no' => 0], $row['photo_consent']);
         $this->assertTrue($row['custom']['flag']);
 
         $this->assertSame(3, TeamMealCounts::mapForTeamWithCatalog(1, 1)['standard'] + TeamMealCounts::mapForTeamWithCatalog(1, 1)['vegetarisch']);
@@ -290,6 +299,8 @@ class TeamDataApiTest extends TestCase
     private function truncateData(): void
     {
         foreach ([
+            'event_team_photo_consent',
+            'event_team_roster_snapshot',
             'event_team_photo_count',
             'event_team_meal_count',
             'event_team_field_value',
@@ -308,6 +319,7 @@ class TeamDataApiTest extends TestCase
 
     private function createSchema(): void
     {
+        $this->createPhotoConsentTables();
         if (! Schema::hasTable('event')) {
             Schema::create('event', function (Blueprint $table) {
                 $table->unsignedInteger('id')->primary();

@@ -57,7 +57,8 @@ final class TeamDataColumns
                 'key' => 'photo_consent',
                 'label' => 'Fotoerlaubnis',
                 'kind' => 'photo',
-                'editor' => 'count_set',
+                // Kept per person (TeamPhotoConsents); the cell shows how many people answered.
+                'editor' => 'person_consent',
                 'boolean_keys' => TeamPhotoCounts::BUCKETS,
                 'sortable' => false,
             ],

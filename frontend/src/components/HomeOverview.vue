@@ -1,14 +1,13 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref, watch} from 'vue'
 import axios from 'axios'
-import dayjs from 'dayjs'
 import {useEventStore} from '@/stores/event'
 import {schedulePlanPrefetch, usePlanCacheStore} from '@/stores/planCache'
 import SharePointDocumentsBox from '@/components/molecules/SharePointDocumentsBox.vue'
 import EventMap from '@/components/molecules/EventMap.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import {seasonLogoAlt, seasonLogoSrc} from '@/utils/images'
-import {getEventTitleShort} from '@/utils/eventTitle'
+import {getEventTitleShort, eventDateRange, eventSeasonName} from '@/utils/eventTitle'
 import {eventPrograms, programDisplayName, teamPathFor, programCompact} from '@/utils/eventPrograms'
 import {staffingSummaryFromReadiness, type StaffingScopeSummary} from '@/utils/volunteerStaffingSummary'
 import VolunteerStaffingSummary from '@/components/volunteers/VolunteerStaffingSummary.vue'
@@ -16,6 +15,7 @@ import EventSelectModal from '@/components/molecules/EventSelectModal.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import PublicLinkStrip from '@/components/molecules/PublicLinkStrip.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import AdminDbIdsBox from '@/components/molecules/AdminDbIdsBox.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
@@ -43,22 +43,9 @@ const staffingSummary = computed<StaffingScopeSummary[]>(() =>
   staffingSummaryFromReadiness(readiness.value?.staffing_summary, programList.value),
 )
 
-const seasonName = computed(() =>
-    (event.value as any)?.season_rel?.name
-    || (event.value as any)?.seasonRel?.name
-    || null
-)
+const seasonName = computed(() => eventSeasonName(event.value))
 const headingTitle = computed(() => getEventTitleShort(event.value) || 'Veranstaltung')
-const headingDate = computed(() => {
-  if (!event.value?.date) return ''
-  const start = dayjs(event.value.date)
-  if (!start.isValid()) return ''
-  if ((event.value.days || 1) > 1) {
-    const end = start.add(event.value.days - 1, 'day')
-    return `${start.format('DD.MM.YYYY')}–${end.format('DD.MM.YYYY')}`
-  }
-  return start.format('DD.MM.YYYY')
-})
+const headingDate = computed(() => eventDateRange(event.value))
 
 function programHasDiscrepancy(programName: string): boolean {
   return !!event.value?.discrepancyByProgram?.[programCompact(programName)]
@@ -177,6 +164,7 @@ watch(
           <i class="bi bi-arrow-left-right" aria-hidden="true"/>
           <span class="hidden sm:inline">Wechseln</span>
         </button>
+        <ScreenHelpButton/>
         <AdminDbIdsBox/>
       </div>
     </div>

@@ -7,6 +7,7 @@ use App\Models\QRun;
 use App\Models\MSupportedPlan;
 use App\Enums\FirstProgram;
 use App\Support\ChallengeShapedParamMap;
+use App\Support\FutureRounds;
 use App\Support\PlanParameter;
 use App\Support\ProgramPresence;
 use Carbon\Carbon;
@@ -141,6 +142,8 @@ class QualityController extends Controller
                 'selection.tables.*' => 'integer|in:2,4',
                 'selection.jury_rounds' => 'required|array|min:1',
                 'selection.jury_rounds.*' => 'integer|min:3|max:6',
+                'selection.modes' => 'sometimes|array|min:1',
+                'selection.modes.*' => 'integer|min:-3|max:1',
                 'selection.robot_check' => 'required|array|min:1',
                 'selection.robot_check.*' => 'string|in:on,off',
             ]);
@@ -263,6 +266,17 @@ class QualityController extends Controller
             ->orderBy('r_robot_check')
             ->get();
 
+        $chosen = DB::table('plan_param_value as ppv')
+            ->join('m_parameter as mp', 'mp.id', '=', 'ppv.parameter')
+            ->where('mp.name', 'f8_r_rounds')
+            ->whereIn('ppv.plan', $plans->pluck('plan')->filter())
+            ->pluck('ppv.set_value', 'ppv.plan');
+        foreach ($plans as $plan) {
+            $plan->game_rounds = (int) $plan->first_program === FirstProgram::FUTURE_8->value
+                ? FutureRounds::gameRounds((int) $plan->c_teams, (int) $plan->j_lanes, (int) ($chosen[$plan->plan] ?? 0))
+                : null;
+        }
+
         return response()->json($plans);
     }
 
@@ -295,6 +309,8 @@ class QualityController extends Controller
             $c_teams,
             (int) $qplan->r_tables
         );
+        $pairing = app(\App\Services\QualityEvaluatorService::class)
+            ->applyFinaleTestRounds($pairing, (int) $planId, $firstProgram);
 
         $matchPlanRounds = [];
 

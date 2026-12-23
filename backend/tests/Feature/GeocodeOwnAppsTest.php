@@ -1,0 +1,68 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * /geocode is public, but only pages of our own apps may use it.
+ */
+class GeocodeOwnAppsTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        config([
+            'services.nominatim.min_interval' => 0,
+            'services.own_apps.domains' => ['hands-on-technology.org', 'handson.tools'],
+        ]);
+        Http::fake(fn () => Http::response([[
+            'lat' => '54.33',
+            'lon' => '10.18',
+            'display_name' => 'Sokratesplatz, Kiel, 24149, Deutschland',
+        ]]));
+    }
+
+    private function geocode(array $headers)
+    {
+        return $this->withHeaders($headers)->getJson('/api/geocode?'.http_build_query([
+            'address' => "Sokratesplatz 3\n24149 Kiel",
+            'country' => 'de',
+        ]));
+    }
+
+    public function test_our_apps_may_call_it(): void
+    {
+        foreach ([
+            ['Origin' => 'https://join.hands-on-technology.org'],
+            ['Origin' => 'https://test.hero.hands-on-technology.org'],
+            ['Origin' => 'https://handson.tools'],
+            ['Origin' => 'http://localhost:5173'],
+            ['Origin' => 'http://192.168.178.20:5174'],
+            ['Referer' => 'https://flow.hands-on-technology.org/event/12'],
+            ['Sec-Fetch-Site' => 'same-origin'],
+        ] as $headers) {
+            $this->geocode($headers)->assertOk()->assertJsonPath('precision', 'street');
+        }
+    }
+
+    public function test_other_websites_are_turned_away(): void
+    {
+        foreach ([
+            ['Origin' => 'https://example.com'],
+            ['Origin' => 'https://hands-on-technology.org.example.com'],
+            ['Origin' => 'https://evilhands-on-technology.org'],
+            ['Referer' => 'https://example.com/map'],
+            ['Sec-Fetch-Site' => 'cross-site'],
+            [],
+        ] as $headers) {
+            $this->geocode($headers)->assertForbidden();
+        }
+
+        Http::assertNothingSent();
+    }
+}

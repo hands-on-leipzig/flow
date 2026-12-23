@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\EventTeamNameController;
 use App\Http\Controllers\Api\EventTeamPlayersController;
 use App\Models\Event;
 use App\Models\Team;
+use App\Models\User;
+use App\Scor\ScorLifecycle;
 use App\Support\TeamDataIndex;
+use App\Support\TeamNameLock;
 use App\Support\TeamPeopleCounts;
 use App\Support\TeamPlayers;
 use Carbon\Carbon;
@@ -14,16 +18,21 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Mail\TeamDataDeadlineMail;
+use App\Mail\TeamNameChangedMail;
 use App\Mail\TeamPlayersChangedMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Mockery;
+use Tests\Support\TeamPhotoConsentSchema;
 use Tests\TestCase;
 
 class TeamPlayersApiTest extends TestCase
 {
+    use TeamPhotoConsentSchema;
+
     private const CHALLENGE_RULE = ['minAge' => 9, 'maxAge' => 16, 'referenceDate' => '2026-01-01'];
 
     protected function setUp(): void
@@ -66,11 +75,21 @@ class TeamPlayersApiTest extends TestCase
     public function test_show_returns_players_with_age_flags(): void
     {
         Http::fake([
-            'http://draht.test/handson/flow/500/people' => Http::response($this->peoplePayload([
-                ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'f', 'birthday' => $this->ts('2014-05-05')],
-                ['firstname' => 'Ben', 'name' => 'B', 'gender' => 'M', 'birthday' => $this->ts('2008-06-01')],
-                ['firstname' => 'Cem', 'name' => 'C', 'gender' => '', 'birthday' => null],
-            ])),
+            'http://draht.test/handson/flow/500/people' => Http::response((function () {
+                $people = $this->peoplePayload([
+                    ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'f', 'birthday' => $this->ts('2014-05-05')],
+                    ['firstname' => 'Ben', 'name' => 'B', 'gender' => 'M', 'birthday' => $this->ts('2008-06-01')],
+                    ['firstname' => 'Cem', 'name' => 'C', 'gender' => '', 'birthday' => null],
+                ]);
+                $people['10']['coaches'][] = [
+                    'firstname' => 'Bea',
+                    'name' => 'Co',
+                    'email' => 'bea@example.test',
+                    'phone' => '0123',
+                ];
+
+                return $people;
+            })()),
         ]);
 
         $response = app(EventTeamPlayersController::class)->show(Event::findOrFail(1), Team::findOrFail(1));
@@ -81,16 +100,53 @@ class TeamPlayersApiTest extends TestCase
         $this->assertSame(self::CHALLENGE_RULE, $data['player_age_rule']);
         $this->assertSame(
             [
-                ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'F', 'birthday' => '2014-05-05', 'photo' => '', 'meal' => '', 'age_out_of_range' => null],
-                ['firstname' => 'Ben', 'name' => 'B', 'gender' => 'M', 'birthday' => '2008-06-01', 'photo' => '', 'meal' => '', 'age_out_of_range' => 17],
-                ['firstname' => 'Cem', 'name' => 'C', 'gender' => '', 'birthday' => null, 'photo' => '', 'meal' => '', 'age_out_of_range' => null],
+                ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'F', 'birthday' => '2014-05-05', 'age_out_of_range' => null, 'person_key' => 'p:ada|a|2014-05-05', 'photo_consent' => null],
+                ['firstname' => 'Ben', 'name' => 'B', 'gender' => 'M', 'birthday' => '2008-06-01', 'age_out_of_range' => 17, 'person_key' => 'p:ben|b|2008-06-01', 'photo_consent' => null],
+                ['firstname' => 'Cem', 'name' => 'C', 'gender' => '', 'birthday' => null, 'age_out_of_range' => null, 'person_key' => 'p:cem|c|', 'photo_consent' => null],
             ],
             $data['players'],
+        );
+        $this->assertSame(
+            [
+                ['role' => 'coach', 'firstname' => 'C', 'name' => 'Coach', 'email' => '', 'phone' => '', 'person_key' => 'c:c|coach', 'photo_consent' => null],
+                ['role' => 'co_coach', 'firstname' => 'Bea', 'name' => 'Co', 'email' => 'bea@example.test', 'phone' => '0123', 'person_key' => 'c:bea@example.test', 'photo_consent' => null],
+            ],
+            $data['coaches'],
         );
 
         $row = TeamDataIndex::teamPayload(Event::findOrFail(1), Team::findOrFail(1));
         $this->assertSame(3, $row['players_count']);
         $this->assertSame(1, $row['players_age_out_of_range']);
+    }
+
+    public function test_regional_partner_sets_and_reassigns_photo_consent(): void
+    {
+        $ada = ['firstname' => 'Ada', 'name' => 'A', 'gender' => 'F', 'birthday' => $this->ts('2014-05-05')];
+        $max = ['firstname' => 'Max', 'name' => 'M', 'gender' => 'M', 'birthday' => $this->ts('2015-02-02')];
+        Http::fakeSequence('http://draht.test/handson/flow/500/people')
+            ->push($this->peoplePayload([$ada]))
+            ->push($this->peoplePayload([$ada]))
+            ->whenEmpty(Http::response($this->peoplePayload([$max])));
+        $controller = app(\App\Http\Controllers\Api\EventTeamPhotoConsentController::class);
+        $event = Event::findOrFail(1);
+        $team = Team::findOrFail(1);
+
+        $set = $controller->update(Request::create('/', 'PUT', ['key' => 'p:ada|a|2014-05-05', 'status' => 'granted']), $event, $team);
+        $this->assertSame(200, $set->getStatusCode());
+        $this->assertSame('rp', $set->getData(true)['persons'][0]['photo_consent']['source']);
+
+        // DRAHT now lists Max where Ada was: Ada's consent must not move to him.
+        $show = app(EventTeamPlayersController::class)->show($event, $team)->getData(true);
+        $this->assertNull($show['players'][0]['photo_consent']);
+        $this->assertSame('Ada A', $show['photo_orphans'][0]['label']);
+
+        $assigned = $controller->update(
+            Request::create('/', 'PUT', ['orphan_key' => 'p:ada|a|2014-05-05', 'assign_to' => 'p:max|m|2015-02-02']),
+            $event,
+            $team,
+        )->getData(true);
+        $this->assertSame('granted', $assigned['persons'][0]['photo_consent']['status']);
+        $this->assertSame([], $assigned['photo_orphans']);
     }
 
     public function test_roster_equality_ignores_blank_rows_and_gender_case(): void
@@ -287,6 +343,38 @@ class TeamPlayersApiTest extends TestCase
         });
     }
 
+    public function test_participant_deadline_must_be_before_event_day(): void
+    {
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/team-data-deadline' => Http::response([
+                'deadline' => '2026-11-13', 'previous' => '2026-11-13', 'changed' => false, 'coaches' => [],
+            ]),
+        ]);
+
+        foreach (['2026-11-14', '2026-11-15'] as $tooLate) {
+            try {
+                app(EventTeamDataController::class)->updateDeadline(
+                    Request::create('/', 'PUT', ['deadline' => $tooLate]),
+                    Event::findOrFail(1),
+                );
+                $this->fail("Deadline {$tooLate} on or after the event day must be refused.");
+            } catch (ValidationException $e) {
+                $this->assertSame(
+                    'Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.',
+                    $e->errors()['deadline'][0],
+                );
+            }
+        }
+        Http::assertNothingSent();
+
+        $response = app(EventTeamDataController::class)->updateDeadline(
+            Request::create('/', 'PUT', ['deadline' => '2026-11-13']),
+            Event::findOrFail(1),
+        );
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
     public function test_unchanged_deadline_does_not_mail(): void
     {
         Mail::fake();
@@ -306,6 +394,222 @@ class TeamPlayersApiTest extends TestCase
 
         $this->assertFalse($response->getData(true)['changed']);
         Mail::assertNothingSent();
+    }
+
+    public function test_rename_writes_draht_then_flow(): void
+    {
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($this->peoplePayload([])),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => '  Robo Kids ']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('Robo Kids', $response->getData(true)['name']);
+        $this->assertSame('Robo Kids', Team::findOrFail(1)->name);
+        Http::assertSent(fn (HttpRequest $request) => $request->method() === 'PUT'
+            && $request->url() === 'http://draht.test/handson/flow/500/teams/10/name'
+            && $request->data() === ['name' => 'Robo Kids']);
+    }
+
+    public function test_rename_mails_coaches_with_old_and_new_name(): void
+    {
+        Mail::fake();
+        config(['app.public_url' => 'https://handson.tools']);
+        $people = $this->peoplePayload([]);
+        $people['10']['coaches'] = [
+            ['email' => 'Coach@Example.test', 'firstname' => 'Ada', 'name' => 'Coach'],
+            ['email' => 'cocoach@example.test', 'firstname' => 'Bea', 'name' => 'Co'],
+            ['firstname' => 'Ohne Mail'],
+        ];
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($people),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Robo Kids']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(2, $response->getData(true)['mailed']);
+        Mail::assertSent(TeamNameChangedMail::class, 2);
+        Mail::assertSent(TeamNameChangedMail::class, function (TeamNameChangedMail $mail) {
+            $html = preg_replace('/data:image\/[^"\']+/', '', $mail->render()) ?? '';
+
+            return $mail->hasTo('coach@example.test')
+                && $mail->envelope()->subject === 'Teamname geändert: Robo Kids'
+                && str_contains($html, 'Team A')
+                && str_contains($html, 'Robo Kids')
+                && str_contains($html, 'Regionalpartner')
+                && str_contains($html, $mail->flowUrl);
+        });
+    }
+
+    public function test_unchanged_name_does_not_mail(): void
+    {
+        Mail::fake();
+        $people = $this->peoplePayload([]);
+        $people['10']['coaches'] = [['email' => 'coach@example.test', 'firstname' => 'Ada']];
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Team A', 'previous' => 'Team A', 'changed' => false,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($people),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Team A']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(0, $response->getData(true)['mailed']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_rename_keeps_flow_name_when_draht_refuses(): void
+    {
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response(
+                ['error' => ['code' => 404, 'message' => 'Team not found in event']],
+                404,
+            ),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            Request::create('/', 'PUT', ['name' => 'Robo Kids']),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('Team not found in event', $response->getData(true)['error']);
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+    }
+
+    public function test_rename_rejects_blank_name_without_calling_draht(): void
+    {
+        Http::fake();
+
+        try {
+            app(EventTeamNameController::class)->update(
+                Request::create('/', 'PUT', ['name' => '   ']),
+                Event::findOrFail(1),
+                Team::findOrFail(1),
+            );
+            $this->fail('Blank name must not pass validation.');
+        } catch (ValidationException) {
+            // 422 over HTTP
+        }
+
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+        Http::assertNothingSent();
+    }
+
+    public function test_fixed_name_is_refused_without_calling_draht(): void
+    {
+        $this->fixChallengeNames();
+        Http::fake();
+
+        $response = app(EventTeamNameController::class)->update(
+            $this->renameRequest('Robo Kids', admin: false),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(TeamNameLock::CHALLENGE, $response->getData(true)['error']);
+        $this->assertSame('Team A', Team::findOrFail(1)->name);
+        Http::assertNothingSent();
+    }
+
+    public function test_flow_admin_may_still_change_a_fixed_name(): void
+    {
+        $this->fixChallengeNames();
+        Mail::fake();
+        Http::fake([
+            'http://draht.test/handson/flow/500/teams/10/name' => Http::response([
+                'id' => 77, 'ref' => '10', 'name' => 'Robo Kids', 'previous' => 'Team A', 'changed' => true,
+            ]),
+            'http://draht.test/handson/flow/500/people' => Http::response($this->peoplePayload([])),
+        ]);
+
+        $response = app(EventTeamNameController::class)->update(
+            $this->renameRequest('Robo Kids', admin: true),
+            Event::findOrFail(1),
+            Team::findOrFail(1),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('Robo Kids', Team::findOrFail(1)->name);
+        $this->assertSame(TeamNameLock::CHALLENGE, $response->getData(true)['team']['name_lock']);
+    }
+
+    public function test_team_payload_shows_no_lock_while_names_are_open(): void
+    {
+        $this->assertNull(TeamDataIndex::teamPayload(Event::findOrFail(1), Team::findOrFail(1))['name_lock']);
+    }
+
+    public function test_future_names_fix_with_the_first_saved_sheet_after_the_playground(): void
+    {
+        DB::table('m_first_program')->insert(['id' => 8, 'name' => 'FUTURE_8', 'sequence' => 3]);
+        DB::table('event_program')->insert(['event' => 1, 'first_program' => 8, 'draht_id' => 501]);
+        Schema::create('scor_sheet', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('kind', 16);
+            $table->unsignedInteger('team');
+            $table->unsignedInteger('match')->default(0);
+        });
+        $lock = app(TeamNameLock::class);
+        $event = fn () => Event::findOrFail(1);
+
+        // Event day, nothing saved yet: open.
+        Carbon::setTestNow('2026-11-14 08:00');
+        $this->assertNull($lock->reasonFor($event(), 8));
+
+        // Saved during the playground the day before: still open.
+        Carbon::setTestNow('2026-11-13 18:00');
+        DB::table('scor_sheet')->insert(['event' => 1, 'kind' => 'referee', 'team' => 1, 'match' => 1]);
+        $this->assertNull($lock->reasonFor($event(), 8));
+
+        // Event day with a saved sheet: fixed, for Future only.
+        Carbon::setTestNow('2026-11-14 09:00');
+        $this->assertSame(TeamNameLock::FUTURE, $lock->reasonFor($event(), 8));
+        $this->assertSame([8 => TeamNameLock::FUTURE], $lock->reasonsForEvent($event()));
+    }
+
+    private function fixChallengeNames(): void
+    {
+        $this->app->bind(TeamNameLock::class, fn ($app) => new class($app->make(ScorLifecycle::class)) extends TeamNameLock
+        {
+            protected function challengeCreated(Event $event): bool
+            {
+                return true;
+            }
+        });
+    }
+
+    private function renameRequest(string $name, bool $admin): Request
+    {
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $request = Request::create('/', 'PUT', ['name' => $name]);
+        $request->setUserResolver(fn () => $user);
+
+        return $request;
     }
 
     public function test_team_without_draht_link_is_not_found(): void
@@ -372,6 +676,7 @@ class TeamPlayersApiTest extends TestCase
 
     private function createSchema(): void
     {
+        $this->createPhotoConsentTables();
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');

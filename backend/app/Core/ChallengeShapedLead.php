@@ -11,11 +11,14 @@ interface ChallengeShapedLead
 
     public function main(bool $explore = false, ?callable $afterRG1Callback = null): void;
 
+    public function rTime(): TimeCursor;
+
+    /** Nachmittag pieces move rTime by their own duration only; AfternoonPauses decides the pauses. */
     public function beginAfternoon(): void;
 
-    public function presentations(bool $skipReadyBefore = false, bool $skipReadyAfter = false): void;
+    public function presentations(): void;
 
-    public function endAfternoon(): void;
+    public function endAfternoon(int $pause): void;
 
     public function awards(string $prefix): void;
 }

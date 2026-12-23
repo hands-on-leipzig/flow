@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\FirstProgram;
+use App\Models\MSupportedPlan;
 use App\Http\Controllers\Controller;
 use App\Models\MParameter;
 use App\Models\MParameterCondition;
 use App\Models\SupportedPlan;
+use App\Support\Finale;
 use App\Support\ProgramCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ParameterController extends Controller
 {
@@ -52,25 +56,41 @@ class ParameterController extends Controller
         return response()->json();
     }
 
+    /**
+     * Supported combinations for the selection on the schedule screen. Regular rows, plus the finale row
+     * once per program (marked finale): Challenge and Future share the one finale plan.
+     */
     public function listLanesOptions()
     {
-        $options = DB::table('m_supported_plan')->get();
-        
-        // Map database fields to expected frontend format
-        $mappedOptions = $options->map(function ($option) {
-            return [
-                'first_program' => $option->first_program,
-                'teams' => $option->teams,
-                'lanes' => $option->lanes,
-                'tables' => $option->tables,
-                'note' => $option->note,
-                'alert_level' => $option->alert_level ?? 0,
-                'recommended' => $option->alert_level === 1, // alert_level 1 = recommended
-                'suggested' => $option->alert_level === 1, // alert_level 1 = suggested
-            ];
-        });
-        
-        return response()->json($mappedOptions);
+        $row = fn (MSupportedPlan $option, int $program, bool $finale) => [
+            'first_program' => $program,
+            'teams' => $option->teams,
+            'lanes' => $option->lanes,
+            'tables' => $option->tables,
+            'game_rounds' => $option->game_rounds,
+            'note' => $option->note,
+            'alert_level' => $option->alert_level ?? 0,
+            'recommended' => $option->alert_level === 1, // alert_level 1 = recommended
+            'suggested' => $option->alert_level === 1, // alert_level 1 = suggested
+            'finale' => $finale,
+        ];
+
+        $regular = MSupportedPlan::query()->get()
+            ->map(fn (MSupportedPlan $option) => $row($option, (int) $option->first_program, false));
+
+        $finale = Schema::hasColumn('m_supported_plan', 'finale')
+            ? MSupportedPlan::query()
+                ->withoutGlobalScope(MSupportedPlan::FINALE_SCOPE)
+                ->where('finale', true)
+                ->where('first_program', Finale::FIRST_PROGRAM->value)
+                ->get()
+                ->flatMap(fn (MSupportedPlan $option) => [
+                    $row($option, FirstProgram::CHALLENGE->value, true),
+                    $row($option, FirstProgram::FUTURE_8->value, true),
+                ])
+            : collect();
+
+        return response()->json($regular->concat($finale)->values());
     }
 
     public function afternoonPrograms(): JsonResponse

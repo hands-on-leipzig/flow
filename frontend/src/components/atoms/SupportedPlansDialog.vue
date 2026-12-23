@@ -6,6 +6,7 @@ export type SupportedPlanRow = {
   teams?: number | null
   lanes?: number | null
   tables?: number | null
+  game_rounds?: number | null
   note?: string | null
   alert_level?: number | null
 }
@@ -19,16 +20,22 @@ const props = withDefaults(
       plans: SupportedPlanRow[]
       /** Drives Explore-specific labels/columns. */
       program?: 'explore' | 'challenge' | 'future8'
+      /** Rows with the chosen number of teams can be clicked to apply them. */
+      current?: SupportedPlanRow | null
     }>(),
     {
       program: 'challenge',
     }
 )
 
+const emit = defineEmits<{
+  (e: 'choose', row: SupportedPlanRow): void
+}>()
+
 const isExplore = computed(() => props.program === 'explore')
 const showFields = computed(() => !isExplore.value)
 const juryGroupLabel = computed(() =>
-    isExplore.value ? 'Gutachter:innengruppen' : 'Jurygruppen'
+    isExplore.value ? 'Gutachter:innen-Gruppen' : 'Jurygruppen'
 )
 const fieldColumns = computed(() => (showFields.value ? [...FIELD_COLUMNS] : []))
 const fieldsGroupLabel = computed(() =>
@@ -42,13 +49,38 @@ const triggerRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
 
+type MergedRow = SupportedPlanRow & { rounds: Set<number> }
+
+/**
+ * Rows that differ only in their game rounds share a line; a recommendation keeps its own.
+ * Rows that can be clicked are never merged, so each stands for exactly one choice.
+ */
+const mergedPlans = computed<MergedRow[]>(() => {
+  const merged = new Map<string, MergedRow>()
+  for (const row of props.plans) {
+    const key = [row.teams, row.lanes, row.tables, isChoosable(row) ? row.game_rounds : `level ${row.alert_level || 0}`].join('|')
+    const line = merged.get(key) ?? {...row, rounds: new Set<number>()}
+    if (row.game_rounds != null) line.rounds.add(Number(row.game_rounds))
+    merged.set(key, line)
+  }
+  return [...merged.values()]
+})
+
+const roundColumns = computed(() =>
+  props.program === 'future8'
+    ? [...new Set(mergedPlans.value.flatMap((row) => [...row.rounds]))].sort((a, b) => a - b)
+    : []
+)
+
 const sortedPlans = computed(() => {
-  return [...props.plans].sort((a, b) => {
+  return [...mergedPlans.value].sort((a, b) => {
     const teams = Number(a.teams || 0) - Number(b.teams || 0)
     if (teams !== 0) return teams
     const lanes = Number(a.lanes || 0) - Number(b.lanes || 0)
     if (lanes !== 0) return lanes
-    return Number(a.tables || 0) - Number(b.tables || 0)
+    const tables = Number(a.tables || 0) - Number(b.tables || 0)
+    if (tables !== 0) return tables
+    return Math.min(...a.rounds) - Math.min(...b.rounds)
   })
 })
 
@@ -60,6 +92,24 @@ const juryColumns = computed(() => {
   const n = Math.min(MAX_JURY_COLUMNS, maxInData)
   return Array.from({length: n}, (_, i) => i + 1)
 })
+
+function isChoosable(row: SupportedPlanRow): boolean {
+  return !!props.current?.teams && row.teams === props.current.teams
+}
+
+function isCurrent(row: SupportedPlanRow): boolean {
+  const current = props.current
+  return isChoosable(row)
+    && row.lanes === current?.lanes
+    && row.tables === current?.tables
+    && (current?.game_rounds == null || row.game_rounds === current.game_rounds)
+}
+
+function choose(row: SupportedPlanRow) {
+  if (!isChoosable(row)) return
+  emit('choose', row)
+  closeDialog()
+}
 
 function hasJury(row: SupportedPlanRow, n: number): boolean {
   return Number(row.lanes || 0) === n
@@ -86,10 +136,13 @@ function updatePanelPosition() {
   const trigger = triggerRef.value
   if (!trigger) return
   const rect = trigger.getBoundingClientRect()
+  const aboveTrigger = window.innerHeight - rect.top + GAP_PX
+  // Never beyond the top edge of the window.
+  const highest = window.innerHeight - (panelRef.value?.offsetHeight ?? 0) - GAP_PX
   const accent = getComputedStyle(trigger).getPropertyValue('--program-accent').trim()
   panelStyle.value = {
     left: `${Math.round(rect.right + GAP_PX)}px`,
-    bottom: `${Math.round(window.innerHeight - rect.top + GAP_PX)}px`,
+    bottom: `${Math.round(Math.max(GAP_PX, Math.min(aboveTrigger, highest)))}px`,
     ...(accent ? {'--program-accent': accent} : {}),
   }
 }
@@ -102,6 +155,10 @@ async function openDialog() {
   open.value = true
   await nextTick()
   updatePanelPosition()
+  const wrap = panelRef.value?.querySelector<HTMLElement>('.supported-plans__table-wrap')
+  const row = wrap?.querySelector<HTMLElement>('.supported-plans__row--choosable')
+  const head = wrap?.querySelector<HTMLElement>('thead')
+  if (wrap && row && head) wrap.scrollTop = row.offsetTop - head.offsetHeight
 }
 
 function toggle() {
@@ -197,6 +254,13 @@ onBeforeUnmount(() => {
                 >
                   {{ fieldsGroupLabel }}
                 </th>
+                <th
+                    v-if="roundColumns.length"
+                    :colspan="roundColumns.length"
+                    class="supported-plans__group-head"
+                >
+                  Spielrunden
+                </th>
               </tr>
               <tr>
                 <th
@@ -213,13 +277,29 @@ onBeforeUnmount(() => {
                 >
                   {{ n }}
                 </th>
+                <th
+                    v-for="n in roundColumns"
+                    :key="'round_h_' + n"
+                    class="supported-plans__num-head"
+                >
+                  {{ n }}
+                </th>
               </tr>
             </thead>
             <tbody>
               <tr
                   v-for="(row, idx) in sortedPlans"
                   :key="idx"
-                  :class="alertRowClass(row)"
+                  :class="[
+                    alertRowClass(row),
+                    isChoosable(row) ? 'supported-plans__row--choosable' : '',
+                    isCurrent(row) ? 'supported-plans__row--current' : '',
+                  ]"
+                  :tabindex="isChoosable(row) ? 0 : undefined"
+                  :aria-current="isCurrent(row) || undefined"
+                  :title="isChoosable(row) ? 'Diese Werte übernehmen' : undefined"
+                  @click="choose(row)"
+                  @keydown.enter="choose(row)"
               >
                 <td class="supported-plans__teams">{{ row.teams ?? '—' }}</td>
                 <td
@@ -240,6 +320,17 @@ onBeforeUnmount(() => {
                 >
                   <i
                       v-if="hasFields(row, n)"
+                      class="bi bi-check-lg"
+                      aria-label="ja"
+                  />
+                </td>
+                <td
+                    v-for="n in roundColumns"
+                    :key="'round_' + idx + '_' + n"
+                    class="supported-plans__mark"
+                >
+                  <i
+                      v-if="row.rounds.has(n)"
                       class="bi bi-check-lg"
                       aria-label="ja"
                   />
@@ -370,6 +461,21 @@ onBeforeUnmount(() => {
 .supported-plans__mark .bi {
   font-size: 1rem;
   line-height: 1;
+}
+
+.supported-plans__row--choosable {
+  cursor: pointer;
+}
+
+.supported-plans__row--choosable:hover td,
+.supported-plans__row--choosable:focus-visible td {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.supported-plans__row--current td {
+  font-weight: 700;
+  border-top: 1px solid var(--color-accent);
+  border-bottom-color: var(--color-accent);
 }
 
 /* Same palette as program-note in Explore/Challenge/Future8 settings */

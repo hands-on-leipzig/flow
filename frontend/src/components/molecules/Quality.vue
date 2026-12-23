@@ -5,6 +5,7 @@ import QRunConfigForm from '@/components/atoms/QRunConfigForm.vue'
 import QRunList from '@/components/atoms/QRunList.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { usePlanCacheStore } from '@/stores/planCache'
+import { FUTURE_MODE_OPTIONS, JURY_ROUND_OPTIONS } from '@/utils/qualityRounds'
 
 /** Challenge = 3, Future 8+ = 8 */
 const FIRST_PROGRAM = {
@@ -39,6 +40,8 @@ const juryRounds = ref({
   rounds_5: true,
   rounds_6: true,
 })
+
+const modes = ref(Object.fromEntries(FUTURE_MODE_OPTIONS.map((m) => [m.value, true])))
 
 const robotCheck = ref({
   rc_off: true,
@@ -95,6 +98,10 @@ function applyProgramBounds() {
 
 watch(firstProgram, () => {
   applyProgramBounds()
+  // Future: alliance talk separate by default; Challenge: robot check off
+  robotCheck.value = firstProgram.value === FIRST_PROGRAM.FUTURE_8
+    ? { rc_off: false, rc_on: true }
+    : { rc_off: true, rc_on: false }
 })
 
 onMounted(async () => {
@@ -108,19 +115,28 @@ onMounted(async () => {
   }
 })
 
+const selectedJuryRounds = computed(() =>
+  JURY_ROUND_OPTIONS.filter((round) => juryRounds.value[`rounds_${round}`]),
+)
+
+const selectedModes = computed(() =>
+  FUTURE_MODE_OPTIONS.map((m) => m.value).filter((m) => modes.value[m]),
+)
+
 const isValid = computed(() => {
   const bounds = programBounds.value
   if (!bounds) return false
   const atLeastOneLane = Object.values(juryLanes.value).some(v => v)
   const atLeastOneTable = Object.values(tables.value).some(v => v)
-  const atLeastOneRound = Object.values(juryRounds.value).some(v => v)
+  const atLeastOneRound = selectedJuryRounds.value.length > 0
   const validTeamRange =
     minTeams.value >= bounds.minTeams &&
     maxTeams.value <= bounds.maxTeams &&
     minTeams.value <= maxTeams.value
   const hasName = qrunName.value.trim().length > 0
   const robotCheckOk = Object.values(robotCheck.value).some(v => v)
-  return atLeastOneLane && atLeastOneTable && atLeastOneRound && robotCheckOk && validTeamRange && hasName
+  const modeOk = firstProgram.value !== 8 || selectedModes.value.length > 0
+  return atLeastOneLane && atLeastOneTable && atLeastOneRound && robotCheckOk && modeOk && validTeamRange && hasName
 })
 
 const startVolumeTest = () => {
@@ -134,9 +150,8 @@ const startVolumeTest = () => {
     tables: Object.entries(tables.value)
       .filter(([_, v]) => v)
       .map(([k]) => Number(k.split('_')[1])),
-    jury_rounds: Object.entries(juryRounds.value)
-      .filter(([_, v]) => v)
-      .map(([k]) => Number(k.split('_')[1])),
+    jury_rounds: selectedJuryRounds.value,
+    ...(firstProgram.value === 8 ? { modes: selectedModes.value } : {}),
     robot_check: Object.entries(robotCheck.value)
       .filter(([_, v]) => v)
       .map(([k]) => k.split('_')[1]),
@@ -186,6 +201,7 @@ const startVolumeTest = () => {
         v-model:jury-lanes="juryLanes"
         v-model:tables="tables"
         v-model:jury-rounds="juryRounds"
+        v-model:modes="modes"
         v-model:robot-check="robotCheck"
         v-model:qrun-name="qrunName"
         v-model:qrun-comment="qrunComment"

@@ -1,13 +1,14 @@
 <script setup>
-import {computed, ref, onMounted} from 'vue'
+import {computed, ref, onMounted, watch} from 'vue'
+import {RouterLink} from 'vue-router'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
+import {useNoticeStore} from '@/stores/notice'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import SavingToast from '@/components/atoms/SavingToast.vue'
 import TeamsSyncTables from '@/components/teams/TeamsSyncTables.vue'
-import {showGlassToast} from '@/composables/useGlassToast'
 import {drahtIdFor, programDisplayName, programMatchesSlug} from '@/utils/eventPrograms'
-import {visibleDrahtTeams} from '@/utils/teamSync'
+import {hasSyncWork, mergeTeams, visibleDrahtTeams} from '@/utils/teamSync'
 import {
   applyJuryLanesForPlanSlots,
   buildJuryLaneByPlanSlot,
@@ -17,7 +18,11 @@ const props = defineProps({
   program: {type: String, required: true},
   remoteTeams: {type: Array, default: () => []},
   remoteCapacity: {type: Number, default: 0},
+  /** Coach clashes by team number, from the coach tile. */
+  coachConflicts: {type: Object, default: () => ({})},
 })
+
+const emit = defineEmits(['teams-changed'])
 
 const isExplore = computed(() => programMatchesSlug(props.program, 'explore'))
 const isChallenge = computed(() => programMatchesSlug(props.program, 'challenge'))
@@ -26,15 +31,20 @@ const isFuture8 = computed(() => programMatchesSlug(props.program, 'future_8'))
 const programLabel = computed(() => programDisplayName(props.program))
 
 const eventStore = useEventStore()
+const noticeStore = useNoticeStore()
 const event = computed(() => eventStore.selectedEvent)
 
+/** No-shows feed the team-data dot. */
+function refreshNotices() {
+  if (event.value?.id) void noticeStore.refresh(event.value.id)
+}
+
 const teamList = ref([])
+watch(teamList, (list) => emit('teams-changed', list))
 const juryLaneByPlanSlot = ref({})
 const savingToast = ref(null)
-const syncing = ref(false)
 
 const peopleData = ref({})
-const expandedTeams = ref(new Set())
 
 const planParams = ref({
   c_teams: 0,
@@ -58,6 +68,11 @@ const venueCapacity = computed(() => Number(props.remoteCapacity || 0))
 
 const teamsBeyondCapacity = computed(() => teamList.value.length > planCapacity.value)
 
+const teamsLoaded = ref(false)
+const registrationChanged = computed(() =>
+  teamsLoaded.value && hasSyncWork(mergeTeams(teamList.value, visibleRemoteTeams.value)),
+)
+
 const hasTwoExploreGroups = computed(() =>
   isExplore.value && (planParams.value.e_mode === 5 || planParams.value.e_mode === 8),
 )
@@ -75,6 +90,7 @@ async function reloadTeams() {
   const teams = normalizeTeamsResponse(dbRes.data)
   juryLaneByPlanSlot.value = buildJuryLaneByPlanSlot(teams)
   teamList.value = teams
+  teamsLoaded.value = true
 }
 
 const onSort = async () => {
@@ -117,31 +133,9 @@ const updateTeamNoshow = async (team) => {
       noshow: team.noshow ? 1 : 0,
     })
     await eventStore.updateTeamDiscrepancyStatus()
+    refreshNotices()
   } catch (e) {
     if (import.meta.env.DEV) console.error(`Failed to update team noshow for ${team.id}`, e)
-  }
-}
-
-async function runSync() {
-  if (syncing.value) return
-  syncing.value = true
-  savingToast?.value?.show()
-  try {
-    await axios.post(`/events/${event.value?.id}/teams/sync`, {program: props.program})
-    await reloadTeams()
-    await eventStore.updateTeamDiscrepancyStatus()
-    if (event.value?.id) {
-      await eventStore.refreshReadiness(event.value.id)
-    }
-    showGlassToast('Abgleich abgeschlossen', 'success')
-  } catch (e) {
-    showGlassToast(
-      'Abgleich fehlgeschlagen: ' + (e.response?.data?.error || e.message),
-      'error',
-    )
-  } finally {
-    syncing.value = false
-    savingToast?.value?.hide()
   }
 }
 
@@ -196,18 +190,6 @@ function getCoachNames(team) {
     .filter(Boolean)
 }
 
-function toggleTeamExpansion(team) {
-  const teamNumber = getDrahtTeamNumber(team)
-  if (!teamNumber) return
-  if (expandedTeams.value.has(teamNumber)) expandedTeams.value.delete(teamNumber)
-  else expandedTeams.value.add(teamNumber)
-}
-
-function isTeamExpanded(team) {
-  const teamNumber = getDrahtTeamNumber(team)
-  return teamNumber && expandedTeams.value.has(teamNumber)
-}
-
 async function reloadPeople() {
   const drahtEventId = drahtIdFor(event.value, props.program)
   if (!drahtEventId) return
@@ -219,21 +201,6 @@ async function reloadPeople() {
     }
   } catch (peopleErr) {
     if (import.meta.env.DEV) console.error('Failed to fetch people data', peopleErr)
-  }
-}
-
-function formatBirthday(timestamp) {
-  if (!timestamp || timestamp === false) return 'N/A'
-  return new Date(timestamp * 1000).toLocaleDateString('de-DE')
-}
-
-async function copyToClipboard(text, type) {
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-    showGlassToast(`${type} kopiert!`, 'success')
-  } catch {
-    showGlassToast('Zwischenablage nicht verfügbar', 'error')
   }
 }
 
@@ -304,31 +271,28 @@ onMounted(async () => {
       </p>
     </div>
 
+    <p v-if="registrationChanged" class="team-list__registration-hint">
+      <i class="bi bi-arrow-repeat" aria-hidden="true"/>
+      Die Anmeldung hat Änderungen, die noch nicht in FLOW sind. Bitte übernimm sie zuerst in den
+      <RouterLink to="/plan/teams/data">Teamdaten</RouterLink>.
+    </p>
+
     <TeamsSyncTables
         v-model:team-list="teamList"
         :program="program"
-        :remote-teams="remoteTeams"
         :plan-capacity="planCapacity"
         :teams-beyond-capacity="teamsBeyondCapacity"
         :has-two-explore-groups="hasTwoExploreGroups"
         :e1-teams="planParams.e1_teams"
         :show-jury="true"
-        :syncing="syncing"
         :get-coach-count="getCoachCount"
         :get-member-count="getMemberCount"
         :get-coach-names="getCoachNames"
-        :get-team-people-data="getTeamPeopleData"
-        :is-team-expanded="isTeamExpanded"
+        :coach-conflicts="coachConflicts"
         :get-team-border-style="getTeamBorderStyle"
         :get-team-group="getTeamGroup"
-        :format-birthday="formatBirthday"
-        :event-id="event?.id ?? null"
         @sort="onSort"
-        @players-saved="reloadPeople"
         @update-noshow="updateTeamNoshow"
-        @toggle="toggleTeamExpansion"
-        @copy="copyToClipboard"
-        @sync="runSync"
     />
   </div>
 </template>
@@ -368,6 +332,25 @@ onMounted(async () => {
   gap: 0.75rem;
   margin-top: 0.35rem;
   font-size: 0.875rem;
+}
+
+.team-list__registration-hint {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #e07a2f;
+  border-radius: 0.75rem;
+  background: #fff1e4;
+  color: #9a3412;
+  font-size: 0.84rem;
+}
+
+.team-list__registration-hint a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .team-list__note {

@@ -16,6 +16,7 @@ use App\Services\EventSlugService;
 use App\Services\EventTitleService;
 use App\Support\PlanParameter;
 use App\Support\TableFieldLabels;
+use App\Support\WifiQrContent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -157,7 +158,7 @@ class EventController extends Controller
         $seasonId = $request->query('season');
         $season = $seasonId
             ? MSeason::find($seasonId)
-            : MSeason::latest('year')->first();
+            : MSeason::find(SeasonService::currentSeasonId());
 
         if (!$season) {
             return response()->json([]);
@@ -257,11 +258,7 @@ class EventController extends Controller
                 // Passwort entschlüsseln (oder unverschlüsselt übernehmen)
                 $wifiPassword = Event::decryptWifiPassword($event->wifi_password);
 
-                if ($wifiPassword !== '') {
-                    $wifiQrContent = "WIFI:T:WPA;S:{$event->wifi_ssid};P:{$wifiPassword};;";
-                } else {
-                    $wifiQrContent = "WIFI:T:nopass;S:{$event->wifi_ssid};;";
-                }
+                $wifiQrContent = WifiQrContent::make((string) $event->wifi_ssid, $wifiPassword);
 
                 $wifiQr = new \Endroid\QrCode\QrCode(
                     $wifiQrContent,

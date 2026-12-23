@@ -29,6 +29,7 @@ class MatchPlanCatalogLoaderTest extends TestCase
             $table->unsignedInteger('teams');
             $table->unsignedInteger('lanes');
             $table->unsignedInteger('tables');
+            $table->unsignedInteger('game_rounds')->nullable();
             $table->unsignedInteger('round');
             $table->unsignedInteger('match_no');
             $table->unsignedInteger('table_1');
@@ -55,7 +56,7 @@ class MatchPlanCatalogLoaderTest extends TestCase
         $this->insertCatalogRow(8, 2, 4, 0, 1, 1, 2, 8, 3);
         $this->insertCatalogRow(8, 2, 4, 1, 1, 3, 4, 1, 2);
 
-        $plan = (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 10, 8, 2, 4);
+        $plan = (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 10, 8, 2, 4, 4);
 
         $this->assertCount(2, $plan->entries);
         $this->assertSame([
@@ -69,7 +70,7 @@ class MatchPlanCatalogLoaderTest extends TestCase
         $this->assertSame(1, $plan->entries[1]['round']);
         $this->assertSame(1, $plan->entries[1]['team_1']);
         $this->assertSame(1, $plan->maxRound());
-        $this->assertSame(2, $plan->judgingRoundCount());
+        $this->assertSame(1, $plan->maxRound());
 
         $live = MatchEntry::where('plan', 10)->where('first_program', FirstProgram::FUTURE_8->value)->get();
         $this->assertCount(2, $live);
@@ -81,7 +82,7 @@ class MatchPlanCatalogLoaderTest extends TestCase
     {
         $this->insertCatalogRow(8, 2, 4, 0, 1, 1, 2, 1, 8);
 
-        $plan = (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 11, 7, 2, 4);
+        $plan = (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 11, 7, 2, 4, 4);
 
         $this->assertSame(0, $plan->entries[0]['team_2']);
         $this->assertSame(1, $plan->entries[0]['team_1']);
@@ -94,7 +95,7 @@ class MatchPlanCatalogLoaderTest extends TestCase
         $this->expectExceptionMessage('Teams=9, Jurygruppen=2, Felder=4');
         $this->expectExceptionMessage('Teams+1=10');
 
-        (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 1, 9, 2, 4);
+        (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 1, 9, 2, 4, 4);
     }
 
     public function test_replaces_existing_live_rows_for_plan_and_program(): void
@@ -122,31 +123,38 @@ class MatchPlanCatalogLoaderTest extends TestCase
             'table_2_team' => 2,
         ]);
 
-        (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 5, 8, 2, 4);
+        (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 5, 8, 2, 4, 4);
 
         $this->assertSame(1, MatchEntry::where('plan', 5)->where('first_program', FirstProgram::FUTURE_8->value)->count());
         $this->assertSame(1, MatchEntry::where('plan', 5)->where('first_program', FirstProgram::CHALLENGE->value)->count());
         $this->assertSame(1, (int) MatchEntry::where('plan', 5)->where('first_program', FirstProgram::FUTURE_8->value)->value('table_1_team'));
     }
 
-    public function test_rejects_challenge_program(): void
+    public function test_challenge_loads_only_the_exact_combination(): void
     {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Challenge stays on MatchPlanBuilder');
+        $this->insertCatalogRow(8, 2, 4, 0, 1, 1, 2, 8, 3, FirstProgram::CHALLENGE);
+        $loader = new MatchPlanCatalogLoader;
 
-        (new MatchPlanCatalogLoader)->load(FirstProgram::CHALLENGE, 1, 8, 2, 4);
+        $this->assertTrue($loader->has(FirstProgram::CHALLENGE, 8, 2, 4, 4));
+        $this->assertFalse($loader->has(FirstProgram::FUTURE_8, 8, 2, 4, 4));
+        $this->assertCount(1, $loader->load(FirstProgram::CHALLENGE, 1, 8, 2, 4, 4)->entries);
+
+        // No fallback to teams + 1 as for Future
+        $this->assertFalse($loader->has(FirstProgram::CHALLENGE, 7, 2, 4, 4));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Kein Challenge Matchplan in m_match für Teams=7');
+        $loader->load(FirstProgram::CHALLENGE, 1, 7, 2, 4, 4);
     }
 
-    public function test_judging_round_count_follows_catalog_max_round(): void
+    public function test_max_round_comes_from_the_stored_plan(): void
     {
         for ($round = 0; $round <= 4; $round++) {
             $this->insertCatalogRow(8, 2, 4, $round, 1, 1, 2, 1, 2);
         }
 
-        $plan = (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 12, 8, 2, 4);
+        $plan = (new MatchPlanCatalogLoader)->load(FirstProgram::FUTURE_8, 12, 8, 2, 4, 4);
 
         $this->assertSame(4, $plan->maxRound());
-        $this->assertSame(5, $plan->judgingRoundCount());
     }
 
     public function test_peek_max_round_does_not_persist(): void
@@ -156,7 +164,7 @@ class MatchPlanCatalogLoaderTest extends TestCase
         }
 
         $loader = new MatchPlanCatalogLoader;
-        $this->assertSame(4, $loader->peekMaxRound(FirstProgram::FUTURE_8, 8, 2, 4));
+        $this->assertSame(4, $loader->peekMaxRound(FirstProgram::FUTURE_8, 8, 2, 4, 4));
         $this->assertSame(0, MatchEntry::where('plan', 99)->count());
     }
 
@@ -164,13 +172,43 @@ class MatchPlanCatalogLoaderTest extends TestCase
     {
         $this->insertCatalogRow(8, 2, 4, 5, 1, 1, 2, 1, 2);
 
-        $this->assertSame(5, (new MatchPlanCatalogLoader)->peekMaxRound(FirstProgram::FUTURE_8, 7, 2, 4));
+        $this->assertSame(5, (new MatchPlanCatalogLoader)->peekMaxRound(FirstProgram::FUTURE_8, 7, 2, 4, 4));
     }
 
     public function test_peek_max_round_miss_returns_null(): void
     {
-        $this->assertNull((new MatchPlanCatalogLoader)->peekMaxRound(FirstProgram::FUTURE_8, 9, 2, 4));
-        $this->assertNull((new MatchPlanCatalogLoader)->peekMaxRound(FirstProgram::CHALLENGE, 8, 2, 4));
+        $this->assertNull((new MatchPlanCatalogLoader)->peekMaxRound(FirstProgram::FUTURE_8, 9, 2, 4, 4));
+        $this->assertNull((new MatchPlanCatalogLoader)->peekMaxRound(FirstProgram::CHALLENGE, 8, 2, 4, 4));
+    }
+
+    public function test_number_of_game_rounds_is_part_of_the_key(): void
+    {
+        foreach ([3, 4] as $gameRounds) {
+            for ($round = 0; $round <= $gameRounds; $round++) {
+                $this->insertCatalogRow(8, 2, 4, $round, 1, 1, 2, $gameRounds, 8);
+            }
+            DB::table('m_match')->whereNull('game_rounds')->update(['game_rounds' => $gameRounds]);
+        }
+        $loader = new MatchPlanCatalogLoader;
+
+        foreach ([3, 4] as $gameRounds) {
+            $plan = $loader->load(FirstProgram::FUTURE_8, 20, 8, 2, 4, $gameRounds);
+            $this->assertSame($gameRounds, $plan->maxRound());
+            $this->assertSame([$gameRounds], array_values(array_unique(array_column($plan->entries, 'team_1'))));
+            $this->assertCount($gameRounds + 1, $plan->entries);
+        }
+        $this->assertFalse($loader->has(FirstProgram::FUTURE_8, 8, 2, 4, 5));
+    }
+
+    public function test_rows_without_a_number_give_way_to_exact_ones(): void
+    {
+        $this->insertCatalogRow(8, 2, 4, 0, 1, 1, 2, 1, 2);
+        DB::table('m_match')->update(['game_rounds' => 4]);
+        $this->insertCatalogRow(8, 2, 4, 0, 1, 1, 2, 5, 6);
+
+        $loader = new MatchPlanCatalogLoader;
+        $this->assertSame([1], array_column($loader->load(FirstProgram::FUTURE_8, 21, 8, 2, 4, 4)->entries, 'team_1'));
+        $this->assertSame([5], array_column($loader->load(FirstProgram::FUTURE_8, 21, 8, 2, 4, 3)->entries, 'team_1'));
     }
 
     private function insertCatalogRow(
@@ -183,9 +221,10 @@ class MatchPlanCatalogLoaderTest extends TestCase
         int $table2,
         int $team1,
         int $team2,
+        FirstProgram $program = FirstProgram::FUTURE_8,
     ): void {
         DB::table('m_match')->insert([
-            'first_program' => FirstProgram::FUTURE_8->value,
+            'first_program' => $program->value,
             'teams' => $teams,
             'lanes' => $lanes,
             'tables' => $tables,

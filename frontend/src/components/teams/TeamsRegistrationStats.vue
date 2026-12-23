@@ -12,11 +12,10 @@ type ProgramStats = {
   members: number
 }
 
-const PEOPLE_TOTAL_KEYS = new Set(['total_players', 'total_coaches'])
-
+/** Teams are the object entries; totals and deadlines sit beside them as plain values. */
 function countTeamsFromPeople(data: Record<string, unknown> | null | undefined): number {
   if (!data || typeof data !== 'object') return 0
-  return Object.keys(data).filter((key) => !PEOPLE_TOTAL_KEYS.has(key)).length
+  return Object.values(data).filter((value) => value !== null && typeof value === 'object' && !Array.isArray(value)).length
 }
 
 const eventStore = useEventStore()

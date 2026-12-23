@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ExcludesFinaleCatalog;
 use Illuminate\Database\Eloquent\Model;
 
 class MSupportedPlan extends Model
 {
+    use ExcludesFinaleCatalog;
+
     protected $table = 'm_supported_plan';
     public $timestamps = false;
 
@@ -14,6 +17,7 @@ class MSupportedPlan extends Model
         'teams',
         'lanes',
         'tables',
+        'game_rounds',
         'calibration',
         'note',
         'alert_level',

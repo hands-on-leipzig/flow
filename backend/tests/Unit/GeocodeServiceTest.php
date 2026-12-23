@@ -34,15 +34,77 @@ class GeocodeServiceTest extends TestCase
                 && ($data['street'] ?? '') === 'Messeallee 1'
                 && ($data['countrycodes'] ?? '') === 'de';
 
-            return Http::response($matched ? $this->hit() : []);
+            return Http::response($matched ? [[
+                'lat' => '51.39',
+                'lon' => '12.40',
+                'display_name' => 'Messeallee 1, Leipzig, Sachsen, 04356, Deutschland',
+            ]] : []);
         });
 
         $result = app(GeocodeService::class)->address("Leipziger Messe, Halle 5\nMesseallee 1\n04356 Leipzig");
 
         $this->assertNotNull($result);
         $this->assertSame('Messeallee 1, 04356', $result['query']);
+        $this->assertSame('street', $result['precision']);
         $this->assertSame('de', $queries[0]['countrycodes'] ?? null);
         $this->assertArrayNotHasKey('q', $queries[0]);
+    }
+
+    public function test_address_prefers_the_street_over_a_building_line(): void
+    {
+        $streets = [];
+        Http::fake(function (Request $request) use (&$streets) {
+            $data = $request->data();
+            if (isset($data['street'])) {
+                $streets[] = $data['street'];
+            }
+            if (($data['street'] ?? '') === 'Sokratesplatz 3' && ($data['postalcode'] ?? '') === '24149') {
+                return Http::response([[
+                    'lat' => '54.3336122',
+                    'lon' => '10.1815225',
+                    'display_name' => 'Audimax - HAW Kiel (C18), 3, Sokratesplatz, Kiel, Schleswig-Holstein, 24149, Deutschland',
+                ]]);
+            }
+
+            return Http::response([]);
+        });
+
+        $address = "HAW Kiel - University of Applied Sciences\nSokratesplatz 3\nGebäude C-18\n24149 Kiel";
+        $result = app(GeocodeService::class)->address($address, 'de');
+
+        $this->assertNotNull($result);
+        $this->assertSame(54.3336122, $result['lat']);
+        $this->assertSame(['Sokratesplatz 3'], $streets);
+    }
+
+    public function test_address_skips_a_hit_with_another_postal_code(): void
+    {
+        Http::fake(function (Request $request) {
+            $data = $request->data();
+            if (isset($data['street'])) {
+                // Nominatim's answer for "Gebäude C-18" in 24149: a building in Elsfleth.
+                return Http::response([[
+                    'lat' => '53.2423634',
+                    'lon' => '8.4663539',
+                    'display_name' => 'Zugang zur Hochschule Gebäude Weserstraße, Elsfleth, Niedersachsen, 26931, Deutschland',
+                ]]);
+            }
+            if (($data['postalcode'] ?? '') === '24149') {
+                return Http::response([[
+                    'lat' => '54.3336785',
+                    'lon' => '10.1921470',
+                    'display_name' => '24149, Neumühlen-Dietrichsdorf, Kiel, Schleswig-Holstein, Deutschland',
+                ]]);
+            }
+
+            return Http::response([]);
+        });
+
+        $result = app(GeocodeService::class)->address("HAW Kiel\nGebäude C-18\n24149 Kiel", 'de');
+
+        $this->assertNotNull($result);
+        $this->assertSame(54.3336785, $result['lat']);
+        $this->assertSame('postal', $result['precision']);
     }
 
     public function test_address_falls_back_to_the_bare_city(): void

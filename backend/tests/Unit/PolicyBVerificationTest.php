@@ -83,6 +83,7 @@ class PolicyBVerificationTest extends TestCase
             $table->unsignedInteger('teams');
             $table->unsignedInteger('lanes');
             $table->unsignedInteger('tables')->nullable();
+            $table->unsignedInteger('game_rounds')->nullable();
         });
 
         DB::table('m_first_program')->insert([
@@ -248,13 +249,11 @@ class PolicyBVerificationTest extends TestCase
         $this->assertFalse(GameRoundCoordinator::policyBChallengeCompressSkipsAlign('future', 2, 6));
     }
 
-    public function test_future_two_lane_early_index_is_second_catalog_match(): void
+    public function test_stored_plan_may_use_two_early_matches_for_two_lanes(): void
     {
         $this->assertSame(2, Future8Generator::catalogEarlyMatchesForNextJudging(2, 4));
-        $this->assertSame(1, GameRoundCoordinator::policyBEarlyMatchIndex('future', 2, 4));
-        $this->assertSame(0, GameRoundCoordinator::policyBEarlyMatchIndex('challenge', 2, 4));
-        $this->assertSame(1, GameRoundCoordinator::policyBEarlyMatchIndex('challenge', 4, 4));
-        $this->assertSame(1, GameRoundCoordinator::policyBEarlyMatchIndex('future', 4, 4));
+        $this->assertSame(2, Future8Generator::catalogEarlyMatchesForNextJudging(4, 4));
+        $this->assertSame(1, Future8Generator::catalogEarlyMatchesForNextJudging(1, 4));
     }
 
     /**

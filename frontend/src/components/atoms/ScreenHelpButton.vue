@@ -310,6 +310,12 @@ function screenHref(screen: ActionScreen): string {
               </div>
             </details>
           </section>
+          <p v-if="screenKey === 'schedule-general'">
+            <RouterLink to="/plan/help/generator" class="screen-help-panel__page" @click="open = false">
+              So funktioniert der Generator
+              <i class="bi bi-arrow-right" aria-hidden="true"/>
+            </RouterLink>
+          </p>
           <p class="screen-help-panel__catalog">
             <RouterLink to="/plan/help" class="screen-help-panel__page" @click="open = false">
               Alle Hilfe-Themen

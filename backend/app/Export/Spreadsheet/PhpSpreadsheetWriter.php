@@ -8,6 +8,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Table;
 use PhpOffice\PhpSpreadsheet\Worksheet\Table\TableStyle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -52,6 +53,7 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
                 $lastRow = max(1, $rowNumber - 1);
                 $this->applyTable($worksheet, $title, $colCount, $lastRow);
                 $this->autoSizeColumns($worksheet, $colCount);
+                $this->applyPageSetup($worksheet, $colCount, $lastRow);
             }
         }
 
@@ -87,8 +89,14 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
 
     private function applyDocumentProperties(Spreadsheet $spreadsheet, SpreadsheetDocument $document): void
     {
+        // "Teams – <event>"; exports without an event keep the sheet name
+        $title = $spreadsheet->getActiveSheet()->getTitle();
+        if ($document->subject !== '') {
+            $title .= ' – '.$document->subject;
+        }
+
         $spreadsheet->getProperties()
-            ->setTitle($spreadsheet->getActiveSheet()->getTitle())
+            ->setTitle($title)
             ->setSubject($document->subject)
             ->setCreator('FLOW')
             ->setCompany('HANDS on TECHNOLOGY e.V.')
@@ -111,6 +119,23 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
             $letter = Coordinate::stringFromColumnIndex($columnIndex);
             $worksheet->getColumnDimension($letter)->setAutoSize(true);
         }
+    }
+
+    /** A4 landscape, one page wide, header row repeated on every page. */
+    private function applyPageSetup(Worksheet $worksheet, int $colCount, int $lastRow): void
+    {
+        $setup = $worksheet->getPageSetup();
+        $setup->setPaperSize(PageSetup::PAPERSIZE_A4);
+        $setup->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
+        $setup->setPrintArea('A1:'.Coordinate::stringFromColumnIndex($colCount).$lastRow);
+        $setup->setFitToWidth(1);
+        // 0 = as many pages as needed
+        $setup->setFitToHeight(0);
+        $setup->setRowsToRepeatAtTopByStartAndEnd(1, 1);
+
+        $margins = $worksheet->getPageMargins();
+        $margins->setLeft(0.4)->setRight(0.4)->setTop(0.5)->setBottom(0.6)->setFooter(0.3);
+        $worksheet->getHeaderFooter()->setOddFooter('&CSeite &P von &N');
     }
 
     private function uniqueTableName(string $sheetTitle): string

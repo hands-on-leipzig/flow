@@ -164,7 +164,7 @@ onUnmounted(() => {
                 <div class="print-overview__qr-slot">
                   <img v-if="chrome.wifiQr" :src="chrome.wifiQr" alt="" class="print-overview__qr-img"/>
                 </div>
-                <span class="print-overview__qr-caption">WLAN</span>
+                <span v-if="chrome.wifiQr" class="print-overview__qr-caption">WLAN</span>
               </div>
               <div class="print-overview__qr">
                 <div class="print-overview__qr-slot">
@@ -175,7 +175,7 @@ onUnmounted(() => {
                       class="print-overview__qr-img"
                   />
                 </div>
-                <span class="print-overview__qr-caption">Online-Plan</span>
+                <span v-if="chrome.onlinePlanQr" class="print-overview__qr-caption">Online-Plan</span>
               </div>
             </div>
           </div>

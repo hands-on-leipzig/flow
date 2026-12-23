@@ -27,14 +27,20 @@ class ExtraBlock extends Model
         'active',
         'type',
         'public_time',
+        'buffer_before',
+        'buffer_after',
+        'separate_rooms',
     ];
 
     protected $casts = [
         'duration' => 'integer',
+        'buffer_before' => 'integer',
+        'buffer_after' => 'integer',
         'start' => 'datetime',
         'end' => 'datetime',
         'active' => 'boolean',
         'public_time' => 'boolean',
+        'separate_rooms' => 'boolean',
     ];
 
     public function plan()

@@ -26,7 +26,14 @@ class GeocodeService
      * A free-text search of the venue name is not used: "Chur" inside Germany
      * is a bus stop in Mönchengladbach.
      *
-     * @return array{lat: float, lon: float, display_name: string, query: string}|null
+     * Nominatim does not insist on the postal code: for "Gebäude C-18" with
+     * 24149 (Kiel) it answers with a building in Elsfleth, 26931. A hit counts
+     * only when it carries the postal code that was asked for.
+     *
+     * `precision` says how close the hit is: street, postal (centre of the
+     * postal code), city or text (free-text search).
+     *
+     * @return array{lat: float, lon: float, display_name: string, query: string, precision: string}|null
      */
     public function address(string $address, ?string $country = null): ?array
     {
@@ -41,8 +48,11 @@ class GeocodeService
             if ($attempt['city'] !== null && ! $this->displayContains($result['display_name'], $attempt['city'])) {
                 continue;
             }
+            if ($attempt['postal'] !== null && ! $this->displayHasPostal($result['display_name'], $attempt['postal'])) {
+                continue;
+            }
 
-            return $result + ['query' => $attempt['label']];
+            return $result + ['query' => $attempt['label'], 'precision' => $attempt['precision']];
         }
 
         return null;
@@ -74,7 +84,7 @@ class GeocodeService
 
     /**
      * @param  array{street: string, postal: ?string, city: ?string, lines: list<string>}  $parsed
-     * @return list<array{key: string, label: string, city: ?string, query: array<string, string>}>
+     * @return list<array{key: string, label: string, city: ?string, postal: ?string, precision: string, query: array<string, string>}>
      */
     private function addressAttempts(array $parsed, ?string $country): array
     {
@@ -92,6 +102,8 @@ class GeocodeService
                         'key' => 'street:'.$code.':'.$postal.':'.$street,
                         'label' => $street.', '.$postal,
                         'city' => $mustMatchCity ? $city : null,
+                        'postal' => $postal,
+                        'precision' => 'street',
                         'query' => [
                             'street' => $street,
                             'postalcode' => $postal,
@@ -103,6 +115,8 @@ class GeocodeService
                     'key' => 'postal:'.$code.':'.$postal.':'.($mustMatchCity ? (string) $city : ''),
                     'label' => $postal.($city ? ' '.$city : ''),
                     'city' => $mustMatchCity ? $city : null,
+                    'postal' => $postal,
+                    'precision' => 'postal',
                     'query' => [
                         'postalcode' => $postal,
                         'countrycodes' => $code,
@@ -113,6 +127,8 @@ class GeocodeService
                         'key' => 'city:'.$code.':'.$postal.':'.$city,
                         'label' => $city,
                         'city' => $mustMatchCity ? $city : null,
+                        'postal' => null,
+                        'precision' => 'city',
                         'query' => [
                             'city' => $city,
                             'countrycodes' => $code,
@@ -138,6 +154,8 @@ class GeocodeService
                 'key' => 'q:'.$code.':'.$candidate,
                 'label' => $candidate,
                 'city' => null,
+                'postal' => null,
+                'precision' => 'text',
                 'query' => $query,
             ];
         }
@@ -183,21 +201,7 @@ class GeocodeService
             break;
         }
 
-        $street = '';
-        if ($postalIndex !== null && $postalIndex > 0 && $this->looksLikeStreet($lines[$postalIndex - 1])) {
-            // The venue name often sits above the street and may contain a digit ("Halle 5").
-            $street = $lines[$postalIndex - 1];
-        } else {
-            foreach ($lines as $i => $line) {
-                if ($i === $postalIndex) {
-                    continue;
-                }
-                if ($this->looksLikeStreet($line)) {
-                    $street = $line;
-                    break;
-                }
-            }
-        }
+        $street = $this->pickStreet($lines, $postalIndex);
 
         return [
             'street' => $street,
@@ -231,6 +235,57 @@ class GeocodeService
         $city = $this->collapseWhitespace($match[2]);
 
         return ['postal' => $code, 'city' => $city];
+    }
+
+    /**
+     * The street line of the address. Lines such as "Gebäude C-18" or
+     * "Halle 5" also hold a letter and a digit, so a line that ends in a house
+     * number ("Sokratesplatz 3", "Am Markt 5a") or names a street wins. On a
+     * tie the line right above the postal code wins, then the first one.
+     *
+     * @param  list<string>  $lines
+     */
+    private function pickStreet(array $lines, ?int $postalIndex): string
+    {
+        $order = [];
+        if ($postalIndex !== null && $postalIndex > 0) {
+            $order[] = $postalIndex - 1;
+        }
+        foreach (array_keys($lines) as $i) {
+            if ($i !== $postalIndex && ! in_array($i, $order, true)) {
+                $order[] = $i;
+            }
+        }
+
+        $best = '';
+        $bestScore = -1;
+        foreach ($order as $i) {
+            $line = $lines[$i];
+            if (! $this->looksLikeStreet($line)) {
+                continue;
+            }
+            $score = $this->streetScore($line);
+            if ($score > $bestScore) {
+                $best = $line;
+                $bestScore = $score;
+            }
+        }
+
+        return $best;
+    }
+
+    private function streetScore(string $line): int
+    {
+        $score = 0;
+        // Words, then a house number at the end: "Sokratesplatz 3", "Hauptstr. 12-14", "Am Markt 5a".
+        if (preg_match('/^\p{L}[\p{L}\p{M}.\'’ \-]*\s\d+\s?[a-z]?(?:\s?[-\/]\s?\d+\s?[a-z]?)?$/iu', $line) === 1) {
+            $score += 2;
+        }
+        if (preg_match('/(?:stra(?:ß|ss)e|weg|platz|allee|gasse|ring|damm|ufer|chaussee|markt|steig|pfad)\b|str\./iu', $line) === 1) {
+            $score += 1;
+        }
+
+        return $score;
     }
 
     private function looksLikeStreet(string $line): bool
@@ -276,6 +331,11 @@ class GeocodeService
         }
 
         return null;
+    }
+
+    private function displayHasPostal(string $displayName, string $postal): bool
+    {
+        return preg_match('/(?<!\d)'.preg_quote($postal, '/').'(?!\d)/u', $displayName) === 1;
     }
 
     private function displayContains(string $displayName, ?string $city): bool

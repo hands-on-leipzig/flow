@@ -5,28 +5,46 @@ export type PlayerAgeRule = {
   referenceDate: string
 }
 
+/** Fotoerlaubnis of one person, kept in FLOW. No consent (null) means open. */
+export type PhotoConsent = {
+  status: 'granted' | 'denied'
+  source: 'coach' | 'rp' | 'import' | 'document'
+  has_document: boolean
+  updated_at: string | null
+}
+
 export type TeamPlayer = {
   firstname: string
   name: string
   gender: string
   birthday: string | null
-  photo: '' | 'yes' | 'no'
-  meal: '' | 'standard' | 'vegetarisch' | 'vegan' | 'keine'
+  /** Set for rows loaded from the server; new rows get one when saved. */
+  person_key?: string
+  photo_consent?: PhotoConsent | null
 }
 
-export const PLAYER_PHOTO_OPTIONS = [
+/** A Fotoerlaubnis whose person is no longer in the team. */
+export type PhotoConsentOrphan = {
+  key: string
+  kind: 'player' | 'coach'
+  label: string
+  photo_consent: PhotoConsent | null
+}
+
+export const PHOTO_CONSENT_OPTIONS = [
   {value: '', label: 'Offen'},
-  {value: 'yes', label: 'Ja'},
-  {value: 'no', label: 'Nein'},
+  {value: 'granted', label: 'Liegt vor'},
+  {value: 'denied', label: 'Nicht erteilt'},
 ] as const
 
-export const PLAYER_MEAL_OPTIONS = [
-  {value: '', label: 'Offen'},
-  {value: 'standard', label: 'Standard'},
-  {value: 'vegetarisch', label: 'Vegetarisch'},
-  {value: 'vegan', label: 'Vegan'},
-  {value: 'keine', label: 'Keine'},
-] as const
+export function photoConsentSourceLabel(consent: PhotoConsent | null | undefined): string {
+  if (!consent) return 'Noch keine Angabe'
+  if (consent.has_document) return 'Erlaubnisdokument liegt vor'
+  if (consent.source === 'coach') return 'Vom Coach in JOIN angegeben'
+  if (consent.source === 'rp') return 'Vom Regionalpartner angegeben'
+  if (consent.source === 'import') return 'Aus der früheren Angabe übernommen'
+  return ''
+}
 
 export const PLAYER_GENDER_OPTIONS = [
   {value: '', label: '—'},

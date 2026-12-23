@@ -1,7 +1,6 @@
 <script lang="ts" setup>
-import {computed, onDeactivated, ref, UnwrapRef, watch, watchEffect} from 'vue'
+import {computed, onDeactivated, ref} from 'vue'
 import {RadioGroup, RadioGroupOption} from '@headlessui/vue'
-import type {LanesIndex} from '@/utils/lanesIndex'
 import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import TeamPlanBar from "@/components/molecules/TeamPlanBar.vue";
 import CapacityOverrideDialog from '@/components/atoms/CapacityOverrideDialog.vue'
@@ -9,15 +8,18 @@ import SupportedPlansDialog from '@/components/atoms/SupportedPlansDialog.vue'
 import {useEventStore} from '@/stores/event'
 import ProgramSection from '@/components/atoms/ProgramSection.vue'
 import {parameterAnchorAttr} from '@/utils/parameterAnchor'
+import {useRobotGameConfig} from '@/composables/useRobotGameConfig'
 
 const PROGRAM_ID = 3
+const LANE_CHOICES = [1, 2, 3, 4, 5]
 
 const eventStore = useEventStore()
 const event = computed(() => eventStore.selectedEvent)
+/** Level 3: one fixed plan, shown only. */
+const finale = computed(() => event.value?.level === 3)
 
 const props = defineProps<{
   parameters: any[]
-  lanesIndex?: LanesIndex | UnwrapRef<LanesIndex> | null
   supportedPlanData?: any[] | null
 }>()
 
@@ -36,177 +38,50 @@ function updateByName(name: string, value: any) {
   emit('update-param', {name, value})
 }
 
-// Inputs
-const cTeams = computed(() => Number(paramMapByName.value['c_teams']?.value || 0))
-const rTables = computed(() => Number(paramMapByName.value['r_tables']?.value || 0) || 0)
-
-// ---- Allowed TABLE VARIANTS (2 / 4) for the current team count ----
-const tableVariantsForTeams = computed<number[]>(() => {
-  const idx = props.lanesIndex?.challenge ?? {}
-  const t = cTeams.value
-
-  // If no teams selected yet, allow both table options
-  if (!t) return [2, 4]
-
-  const variants: number[] = []
-  if (idx[`${t}|2`]?.length) variants.push(2)
-  if (idx[`${t}|4`]?.length) variants.push(4)
-  return variants
+const {
+  teams: planTeams,
+  lanes,
+  tables,
+  programPlans,
+  allowedLanes,
+  allowedTables,
+  matchingPlan,
+  setTeams,
+  setLanes,
+  setTables,
+  choosePlan,
+  currentPlan,
+  startDrag,
+  endDrag,
+} = useRobotGameConfig({
+  programId: PROGRAM_ID,
+  names: {teams: 'c_teams', lanes: 'j_lanes', tables: 'r_tables'},
+  params: () => paramMapByName.value,
+  supported: () => props.supportedPlanData,
+  update: updateByName,
+  finale: () => finale.value,
 })
 
-// ---- Allowed LANES for current selection (merge if tables not chosen yet) ----
-const allowedJuryLanes = computed<number[]>(() => {
-  const idx = props.lanesIndex?.challenge ?? {}
-  const t = cTeams.value
-
-  // If no teams selected yet, allow common jury group options (1-6)
-  if (!t) return [1, 2, 3, 4, 5, 6]
-
-  const variants = rTables.value ? [rTables.value] : [2, 4]
-  const merged = variants.flatMap(tb => idx[`${t}|${tb}`] || [])
-  return Array.from(new Set(merged)).sort((a, b) => a - b)
-})
-
-// Proxies
-const jLanesProxy = computed<number>({
-  get: () => Number(paramMapByName.value['j_lanes']?.value || 0),
-  set: (val) => updateByName('j_lanes', val)
-})
-
-function ensureJuryLanesForSelection(tablesOverride?: number) {
-  const t = cTeams.value
-  if (!t || !props.lanesIndex) return
-
-  const tables = tablesOverride ?? rTables.value
-  const allowed = tables
-      ? (props.lanesIndex.challenge[`${t}|${tables}`] || []).slice().sort((a: number, b: number) => a - b)
-      : allowedJuryLanes.value
-
-  if (!allowed.length) return
-
-  const curLane = Number(paramMapByName.value['j_lanes']?.value || 0)
-  if (!allowed.includes(curLane)) {
-    updateByName('j_lanes', allowed[0])
-  }
-}
-
-function selectTables(tables: number) {
-  updateByName('r_tables', tables)
-  ensureJuryLanesForSelection(tables)
-}
-
-// ---- Invariant keeper: keep a valid (tables, lanes) combo at all times ----
-watchEffect(() => {
-  const t = cTeams.value
-  if (!t || !props.lanesIndex) return
-
-  const variants = tableVariantsForTeams.value
-  // If no variants for this team count, nothing to choose from
-  if (variants.length === 0) return
-
-  const currentTables = rTables.value
-
-  // 1) If tables unset and exactly one variant exists -> snap to it
-  if (currentTables === 0 && variants.length === 1) {
-    updateByName('r_tables', variants[0])
-    ensureJuryLanesForSelection(variants[0])
-    return
-  }
-
-  // 2) If current tables invalid -> move to first valid variant and set a valid lane
-  if (currentTables !== 0 && !variants.includes(currentTables)) {
-    const nextTables = variants[0]
-    updateByName('r_tables', nextTables)
-    ensureJuryLanesForSelection(nextTables)
-    return
-  }
-
-  // 3) Ensure current lane is valid for the (possibly merged) allowed set
-  ensureJuryLanesForSelection()
-})
-
-// If allowed set changes (due to teams/tables), snap lanes if invalid
-watch(allowedJuryLanes, (opts) => {
-  const cur = Number(paramMapByName.value['j_lanes']?.value || 0)
-  if (opts.length && !opts.includes(cur)) updateByName('j_lanes', opts[0])
-})
-
-// When lanes index arrives after Challenge was already enabled, fill missing j_lanes
-watch(
-    () => props.lanesIndex,
-    (idx) => {
-      if (!idx || !cTeams.value) return
-      ensureJuryLanesForSelection()
-    }
-)
-
-// Helpers
-const isLaneAllowed = (n: number) => allowedJuryLanes.value.includes(n)
-
-// For display, you can cap to 1..7; lanesIndex usually dictates the set anyway
-const lanePalette = computed(() => {
-  // Show a consistent row (e.g. 1..7) and disable those not allowed:
-  const max = Math.max(5, ...allowedJuryLanes.value)
-  return Array.from({length: Math.min(7, max)}, (_, i) => i + 1)
-})
-
-const rTablesProxy = computed<number>({
-  get: () => Number(paramMapByName.value['r_tables']?.value || 0),
-  set: (val) => updateByName('r_tables', val)
-})
-
-// Note for the current EXACT combo from database data
-const currentLaneNote = computed<string | undefined>(() => {
-  if (!props.supportedPlanData || !cTeams.value || !rTables.value || !jLanesProxy.value) return
-
-  const matchingPlan = props.supportedPlanData.find(plan =>
-      plan.first_program === PROGRAM_ID &&
-      plan.teams === cTeams.value &&
-      plan.tables === rTables.value &&
-      plan.lanes === jLanesProxy.value
-  )
-
-  return matchingPlan?.note
-})
-
-// Get current configuration alert level from database data
-const currentConfigAlertLevel = computed<number>(() => {
-  if (!props.supportedPlanData || !cTeams.value || !rTables.value || !jLanesProxy.value) return 0
-
-  const matchingPlan = props.supportedPlanData.find(plan =>
-      plan.first_program === PROGRAM_ID &&
-      plan.teams === cTeams.value &&
-      plan.tables === rTables.value &&
-      plan.lanes === jLanesProxy.value
-  )
-
-  return matchingPlan?.alert_level || 0
-})
-
+const currentLaneNote = computed(() => matchingPlan.value?.note)
+const currentConfigAlertLevel = computed(() => matchingPlan.value?.alert_level || 0)
 
 // Calculate min/max team counts from supported plan data
 const challengeTeamLimits = computed(() => {
-  if (!props.supportedPlanData) return {min: 1, max: 50}
+  if (programPlans.value.length === 0) return {min: 1, max: 50}
 
-  const challengePlans = props.supportedPlanData.filter(plan => plan.first_program === PROGRAM_ID)
-  if (challengePlans.length === 0) return {min: 1, max: 50}
-
-  const teamCounts = challengePlans.map(plan => plan.teams)
+  const teamCounts = programPlans.value.map(plan => plan.teams)
   return {
     min: Math.min(...teamCounts),
     max: Math.max(...teamCounts)
   }
 })
 
-const programPlans = computed(() =>
-    (props.supportedPlanData || []).filter((plan: any) => plan.first_program === PROGRAM_ID)
-)
-
-const planTeams = computed(() => Number(paramMapByName.value['c_teams']?.value || 0))
 const registeredTeams = computed(() => Number(event.value?.drahtTeamsChallenge || 0))
 const drahtCapacity = computed(() => Number(event.value?.drahtCapacityChallenge || 0))
 const capacityOverride = ref<number | null>(null)
-const effectiveCapacity = computed(() => capacityOverride.value ?? drahtCapacity.value)
+const effectiveCapacity = computed(() =>
+  finale.value ? planTeams.value : capacityOverride.value ?? drahtCapacity.value,
+)
 /** Slider ceiling: effective capacity (DRAHT or override); catalog max if unset. */
 const planMax = computed(() => {
   const cap = Number(effectiveCapacity.value)
@@ -223,11 +98,9 @@ onDeactivated(() => {
 })
 
 const teamsPerJuryHint = computed(() => {
-  const teams = Number(paramMapByName.value['c_teams']?.value ?? 0)
-  const lanes = Number(paramMapByName.value['j_lanes']?.value ?? 1) // garantiert >0
-
-  const lo = Math.floor(teams / lanes)
-  const hi = Math.ceil(teams / lanes)
+  const groups = lanes.value || 1
+  const lo = Math.floor(planTeams.value / groups)
+  const hi = Math.ceil(planTeams.value / groups)
 
   return lo === hi
       ? `${lo} Teams pro Gruppe`
@@ -240,6 +113,7 @@ const teamsPerJuryHint = computed(() => {
   <ProgramSection program="challenge">
     <template #actions>
       <CapacityOverrideDialog
+          v-if="!finale"
           :capacity="effectiveCapacity"
           :min="challengeTeamLimits.min"
           :max="challengeTeamLimits.max"
@@ -253,7 +127,10 @@ const teamsPerJuryHint = computed(() => {
         :capacity="effectiveCapacity"
         :min-teams="challengeTeamLimits.min"
         :max-teams="planMax"
-        :on-update="(value) => updateByName('c_teams', value)"
+        :on-update="setTeams"
+        :locked="finale"
+        @drag-start="startDrag"
+        @drag-end="endDrag"
     />
 
       <!-- Jury lanes -->
@@ -263,12 +140,12 @@ const teamsPerJuryHint = computed(() => {
           <InfoPopover :text="paramMapByName['j_lanes']?.ui_description"/>
         </div>
         <div class="glass-settings-row">
-          <RadioGroup v-model="jLanesProxy" class="flex gap-1.5 flex-wrap shrink-0">
+          <RadioGroup :model-value="lanes" class="flex gap-1.5 flex-wrap shrink-0" @update:model-value="setLanes">
             <RadioGroupOption
-                v-for="n in lanePalette"
+                v-for="n in LANE_CHOICES"
                 :key="'j_lane_' + n"
                 v-slot="{ checked, disabled }"
-                :disabled="!isLaneAllowed(n)"
+                :disabled="finale || !allowedLanes.includes(n)"
                 :value="n"
                 as="template"
             >
@@ -281,7 +158,6 @@ const teamsPerJuryHint = computed(() => {
                   ]"
                   :aria-pressed="checked"
                   type="button"
-                  @click="!disabled && updateByName('j_lanes', n)"
               >
                 {{ n }}
               </button>
@@ -292,7 +168,7 @@ const teamsPerJuryHint = computed(() => {
           </span>
         </div>
 
-        <p v-if="cTeams && allowedJuryLanes.length === 0" class="glass-settings-hint mt-1.5 !not-italic">
+        <p v-if="planTeams && programPlans.length > 0 && allowedLanes.length === 0" class="glass-settings-hint mt-1.5 !not-italic">
           Keine gültigen Spurenzahlen für die aktuelle Teamanzahl.
         </p>
       </div>
@@ -305,12 +181,12 @@ const teamsPerJuryHint = computed(() => {
           <InfoPopover :text="paramMapByName['r_tables']?.ui_description"/>
         </div>
         <div class="glass-settings-row">
-          <RadioGroup v-model="rTablesProxy" class="flex gap-1.5 flex-wrap">
+          <RadioGroup :model-value="tables" class="flex gap-1.5 flex-wrap" @update:model-value="setTables">
             <RadioGroupOption
                 v-for="tb in [2,4]"
                 :key="'tables_' + tb"
                 v-slot="{ checked, disabled }"
-                :disabled="tableVariantsForTeams.length > 0 && !tableVariantsForTeams.includes(tb)"
+                :disabled="finale || !allowedTables.includes(tb)"
                 :value="tb"
                 as="template"
             >
@@ -323,15 +199,25 @@ const teamsPerJuryHint = computed(() => {
                   ]"
                   :aria-pressed="checked"
                   type="button"
-                  @click="!disabled && selectTables(tb)"
               >
                 {{ tb }}
               </button>
             </RadioGroupOption>
           </RadioGroup>
-          <SupportedPlansDialog class="ml-auto" program="challenge" :plans="programPlans"/>
+          <SupportedPlansDialog
+            v-if="!finale"
+            class="ml-auto"
+            program="challenge"
+            :plans="programPlans"
+            :current="currentPlan"
+            @choose="choosePlan"
+        />
         </div>
       </div>
+
+    <p v-if="finale" class="glass-settings-hint !not-italic">
+      Im Finale fest: {{ planTeams }} Teams, {{ lanes }} Jurygruppen, {{ tables }} Tische.
+    </p>
 
       <!-- Alert message banner -->
       <div

@@ -9,9 +9,11 @@ import {useAuth} from '@/composables/useAuth'
 import {useApps} from '@/composables/useApps'
 import {useScheduleWorkspace} from '@/composables/useScheduleWorkspace'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
-import {imageUrl, programLogoSrc} from '@/utils/images'
+import {imageUrl} from '@/utils/images'
 import AppSwitcher from '@/components/AppSwitcher.vue'
-import {eventPrograms, programDisplayName, teamPathFor, firstTeamsPath, programCompact, hasAfternoon} from '@/utils/eventPrograms'
+import SidebarEventContext from '@/components/molecules/SidebarEventContext.vue'
+import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
+import {eventPrograms, teamPathFor, firstTeamsPath, programCompact, hasAfternoon} from '@/utils/eventPrograms'
 import {
   ADMIN_SECTIONS,
   ADMIN_OPS_NAV,
@@ -69,6 +71,8 @@ type NavChild = {
   iconSrc?: string
   disabled?: boolean
   title?: string
+  /** Further paths that count as this child (one page across several programs). */
+  alsoPaths?: string[]
 }
 
 type NavEntry = {
@@ -81,15 +85,12 @@ type NavEntry = {
 }
 
 const teamNavChildren = computed<NavChild[]>(() => {
-  const programs = eventPrograms(eventStore.selectedEvent).map((program) => ({
-    name: programDisplayName(program),
-    path: teamPathFor(program),
-    icon: 'bi-people',
-    iconSrc: programLogoSrc(program),
-  }))
+  const programPaths = eventPrograms(eventStore.selectedEvent).map(teamPathFor)
   return [
     {name: 'Teamdaten', path: '/plan/teams/data', icon: 'bi-table'},
-    ...programs,
+    ...(programPaths.length
+      ? [{name: 'Reihenfolge', path: programPaths[0], icon: 'bi-sort-numeric-down', alsoPaths: programPaths.slice(1)}]
+      : []),
   ]
 })
 
@@ -149,6 +150,7 @@ const navEntries = computed<NavEntry[]>(() => [
       {name: 'Logos', path: '/plan/publish/logos', icon: 'bi-images'},
       {name: 'WLAN vor Ort', path: '/plan/publish/wlan', icon: 'bi-wifi'},
       {name: 'Digital', path: '/plan/publish/digital', icon: 'bi-display'},
+      {name: 'PowerPoint', path: '/plan/publish/powerpoint', icon: 'bi-file-earmark-slides'},
       {name: 'Drucksachen', path: '/plan/publish/analog', icon: 'bi-printer'},
       {name: 'Namensschilder', path: '/plan/publish/namensschilder', icon: 'bi-person-badge'},
     ],
@@ -167,11 +169,15 @@ const navEntries = computed<NavEntry[]>(() => [
 const isAdminMode = computed(() => route.path.startsWith('/plan/admin'))
 const isScorMode = computed(() => isScorePath(route.path))
 const showBackToOverview = computed(() => isAdminMode.value)
+const {visible: selectedEventContextVisible} = useSelectedEventContext()
+const showEventContext = computed(() =>
+    canFlow.value && !isAdminMode.value && !isScorMode.value && selectedEventContextVisible.value,
+)
 
 const scorNavEntries = computed<NavEntry[]>(() => [
   {name: 'Veranstaltungen', path: scorePath(), icon: 'bi-calendar-event'},
   ...(isAdmin.value
-    ? [{name: 'SCORE-Administration', path: '/plan/admin/event-admin', icon: 'bi-shield-lock'}]
+    ? [{name: 'Ergebnisse', path: '/plan/admin/event-admin', icon: 'bi-shield-lock'}]
     : []),
 ])
 
@@ -310,9 +316,21 @@ const adminEntwicklungNavEntries = computed<NavEntry[]>(() => mapAdminNav(ADMIN_
 
 const currentNavEntries = computed(() => (isAdminMode.value ? adminOpsNavEntries.value : navEntries.value))
 
+function childPaths(child: NavChild): string[] {
+  return [child.path, ...(child.alsoPaths ?? [])]
+}
+
+function childActive(child: NavChild): boolean {
+  return childPaths(child).some(isActive)
+}
+
+function childWarning(child: NavChild): boolean {
+  return childPaths(child).some(hasWarning)
+}
+
 function entryWarning(entry: NavEntry): boolean {
   if (entry.children?.length) {
-    return entry.children.some((child) => hasWarning(child.path))
+    return entry.children.some(childWarning)
   }
   return !!entry.path && hasWarning(entry.path)
 }
@@ -320,7 +338,7 @@ function entryWarning(entry: NavEntry): boolean {
 /** Parents with children: only highlight via active child (not own default path). */
 function entryActive(entry: NavEntry): boolean {
   if (entry.children?.length) {
-    return entry.children.some((child) => isActive(child.path))
+    return entry.children.some(childActive)
   }
   return !!entry.path && isActive(entry.path)
 }
@@ -332,8 +350,8 @@ function childNavProps(child: NavChild) {
     icon: child.icon,
     iconSrc: child.iconSrc,
     path: child.path,
-    active: isActive(child.path),
-    warning: hasWarning(child.path),
+    active: childActive(child),
+    warning: childWarning(child),
     disabled: !!child.disabled,
     title: child.title,
   }
@@ -380,10 +398,14 @@ function hasWarning(tabPath: string): boolean {
   const dots = noticeStore.dots
   const path = normalizePlanPath(tabPath)
 
-  if (path.startsWith('/plan/teams')) {
-    const slug = path.replace(/^\/plan\/teams\/?/, '')
-    if (!slug || slug === 'data') return false
-    return !!dots.teams_by_program?.[programCompact(slug)]
+  // Teamdaten: registration changes to sync, or teams incomplete after the deadline.
+  // Reihenfolge: planned ≠ registered counts. Coach overlaps stay on the page, without a dot.
+  if (path === '/plan/teams/data') {
+    return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data
+  }
+  if (path.startsWith('/plan/teams/')) {
+    const compact = programCompact(path.replace(/^\/plan\/teams\//, ''))
+    return !!dots.schedule_counts_by_program?.[compact]
   }
 
   switch (path) {
@@ -391,6 +413,8 @@ function hasWarning(tabPath: string): boolean {
       return !!dots.schedule
     case '/plan/rooms':
       return !!dots.rooms
+    case '/plan/volunteers':
+      return !!dots.volunteer_inquiries
     case '/plan/volunteers/staffing':
       return !!dots.volunteers_staffing
     default:
@@ -599,6 +623,9 @@ function logout() {
           icon="bi-arrow-left"
           @select="goToPath('/plan/overview')"
         />
+    </template>
+    <template v-else-if="showEventContext" #nav-pinned="{ collapsed: pinnedCollapsed }">
+      <SidebarEventContext :collapsed="!!pinnedCollapsed"/>
     </template>
 
     <template #nav="{ collapsed: navCollapsed }">

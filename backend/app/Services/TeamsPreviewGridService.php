@@ -64,6 +64,7 @@ class TeamsPreviewGridService
             plan: $planId,
             roles: $this->previewRoleIds($rolesByProgram),
             includeActivityMeta: true,
+            includeGroupMeta: true,
             freeBlocks: false,
         );
 
@@ -457,7 +458,8 @@ class TeamsPreviewGridService
                 continue;
             }
 
-            $programStyle = $this->styleColumnForProgram($programId);
+            $programStyle = OverviewPlanStyle::ownActivityColumn($a->group_overview_plan_column ?? null)
+                ?? $this->styleColumnForProgram($programId);
 
             $team = (int) ($a->team ?? 0);
             $lane = (int) ($a->lane ?? 0);

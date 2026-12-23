@@ -17,7 +17,6 @@ use App\Support\StaffingAssignmentLabel;
 use App\Support\TeamDataCustomFields;
 use App\Support\TeamMealCounts;
 use App\Support\TeamPeopleCounts;
-use App\Support\TeamPhotoCounts;
 use App\Support\VolunteerCollectOptions;
 use App\Support\VolunteerMealOptions;
 use App\Support\VolunteerRosterCustomFields;
@@ -842,8 +841,8 @@ class CheckInService
         $label = trim((string) ($row->name ?? ''));
         $peopleBreakdown = TeamPeopleCounts::breakdownForTeam($event, $teamId);
         $photoPayload = PhotoConsentStatus::forTeam(
-            TeamPhotoCounts::mapForTeamWithDefaults($teamId),
-            $peopleBreakdown['total'] ?? null,
+            $peopleBreakdown['photo_buckets'] ?? ['unknown' => 0, 'yes' => 0, 'no' => 0],
+            isset($peopleBreakdown['persons']) ? count($peopleBreakdown['persons']) : null,
         );
 
         return array_merge([

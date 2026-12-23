@@ -2,12 +2,11 @@
 import {ref, computed, onMounted} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import axios from 'axios'
-import dayjs from 'dayjs'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {imageUrl} from '@/utils/images'
 import {eventPrograms, programDisplayName, resolveProgramRef} from '@/utils/eventPrograms'
-import {getEventTitleLong} from '@/utils/eventTitle'
+import {getEventTitleLong, eventDateRange} from '@/utils/eventTitle'
 import {formatBerlinDateTimeFromUtc, formatBerlinTimeOnly, parseBerlinWallTime} from '@/utils/dateTimeFormat'
 import EventMap from '@/components/molecules/EventMap.vue'
 import PublicSchedule from '@/components/PublicSchedule.vue'
@@ -28,16 +27,7 @@ const contaoResultLinks = ref([])
 
 
 const headingTitle = computed(() => getEventTitleLong(event.value) || event.value?.name || 'Veranstaltung')
-const headingDate = computed(() => {
-  if (!event.value?.date) return ''
-  const start = dayjs(event.value.date)
-  if (!start.isValid()) return ''
-  if ((event.value.days || 1) > 1) {
-    const end = start.add(event.value.days - 1, 'day')
-    return `${start.format('DD.MM.YYYY')}–${end.format('DD.MM.YYYY')}`
-  }
-  return start.format('DD.MM.YYYY')
-})
+const headingDate = computed(() => eventDateRange(event.value))
 
 const heroTitle = computed(() => {
   const parts = [headingTitle.value]
@@ -166,8 +156,32 @@ function laneProgramRef(lane) {
   return resolveProgramRef(event.value, lane.program_id)
 }
 
+const isMultiDay = computed(() => Number(scheduleInfo.value?.days ?? 1) > 1)
+
+function dayHeading(timestamp) {
+  return new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'Europe/Berlin',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(timestamp))
+}
+
+function dayKey(timestamp) {
+  return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin'}).format(new Date(timestamp))
+}
+
+/** Several event days: the first time of each day carries the day heading. */
 function laneTimelineItems(lane) {
-  return mapTimelineItems(lane?.times)
+  const items = mapTimelineItems(lane?.times)
+  if (!isMultiDay.value) return items
+  let lastDay = null
+  return items.map(item => {
+    const day = dayKey(item.timestamp)
+    const heading = day === lastDay ? null : dayHeading(item.timestamp)
+    lastDay = day
+    return {...item, dayHeading: heading}
+  })
 }
 
 function teamMeta(team) {
@@ -561,17 +575,19 @@ onMounted(async () => {
               </header>
 
               <ol class="pe-lane-list">
-                <li
+                <template
                     v-for="(item, index) in laneTimelineItems(lane)"
                     :key="`${lane.program_id}-${index}`"
-                    class="pe-lane-item"
                 >
-                  <time class="pe-lane-item__key">{{ item.timeDisplay }}</time>
-                  <span class="pe-lane-item__body">
-                    <span class="pe-lane-item__label">{{ item.label }}</span>
-                    <span v-if="item.description" class="pe-lane-item__meta">{{ item.description }}</span>
-                  </span>
-                </li>
+                  <li v-if="item.dayHeading" class="pe-lane-day">{{ item.dayHeading }}</li>
+                  <li class="pe-lane-item">
+                    <time class="pe-lane-item__key">{{ item.timeDisplay }}</time>
+                    <span class="pe-lane-item__body">
+                      <span class="pe-lane-item__label">{{ item.label }}</span>
+                      <span v-if="item.description" class="pe-lane-item__meta">{{ item.description }}</span>
+                    </span>
+                  </li>
+                </template>
               </ol>
             </article>
           </div>
@@ -1606,6 +1622,19 @@ onMounted(async () => {
   flex-direction: column;
 }
 
+.pe-lane-day {
+  margin: 0.6rem 0 0.15rem;
+  padding: 0.2rem 0.1rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--pe-program);
+  border-bottom: 2px solid color-mix(in srgb, var(--pe-program) 40%, transparent);
+}
+
+.pe-lane-list > .pe-lane-day:first-child {
+  margin-top: 0;
+}
+
 .pe-lane-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1613,6 +1642,10 @@ onMounted(async () => {
   align-items: start;
   padding: 0.55rem 0.15rem;
   border-top: 1px solid color-mix(in srgb, var(--color-border-strong) 28%, transparent);
+}
+
+.pe-lane-day + .pe-lane-item {
+  border-top: none;
 }
 
 .pe-lane-item:first-child {

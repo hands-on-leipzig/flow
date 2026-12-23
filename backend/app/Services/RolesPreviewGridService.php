@@ -23,8 +23,6 @@ class RolesPreviewGridService
 {
     private const SLOT_MINUTES = 5;
 
-    /** Live Challenge Jury — out of scope for this grid. */
-    private const LC_ROLE_ID = 16;
 
     public function __construct(
         private ActivityFetcherService $activities,
@@ -69,6 +67,7 @@ class RolesPreviewGridService
             plan: $planId,
             roles: $previewRoleIds,
             includeActivityMeta: true,
+            includeGroupMeta: true,
             freeBlocks: false,
         );
 
@@ -161,12 +160,8 @@ class RolesPreviewGridService
                 if ($fp === null || ! isset($programIdSet[$fp])) {
                     return false;
                 }
-                if ((int) $role->id === self::LC_ROLE_ID) {
-                    return false;
-                }
-                $short = strtoupper(trim((string) ($role->name_short ?? '')));
 
-                return ! str_starts_with($short, 'LC');
+                return true;
             });
 
         return $roles->groupBy(fn ($r) => (int) $r->first_program)->all();
@@ -376,7 +371,8 @@ class RolesPreviewGridService
             $visibleRoles = $visibleRolesByAtd[$atdId] ?? [];
 
             $programRoles = $rolesByProgram[$programId];
-            $styleColumn = $this->styleColumnForProgram($programId);
+            $styleColumn = OverviewPlanStyle::ownActivityColumn($a->group_overview_plan_column ?? null)
+                ?? $this->styleColumnForProgram($programId);
             $tableStyle = OverviewPlanStyle::fieldOverviewColumn($programId);
 
             $lane = (int) ($a->lane ?? 0);

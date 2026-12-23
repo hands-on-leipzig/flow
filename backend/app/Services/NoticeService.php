@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\PlanRoomTypeController;
 use App\Models\Event;
 use App\Models\EventNoticeHidden;
 use App\Models\MNotice;
+use App\Models\VolunteerInquiry;
 use App\Support\ProgramCatalog;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -25,16 +26,16 @@ class NoticeService
     {
         $event->loadMissing('programs.firstProgram');
 
-        $conditions = $this->evaluateConditions($event);
+        $today = ($today ?? Carbon::today(config('app.timezone')))->copy()->startOfDay();
+        $eventDate = $this->eventDate($event);
+
+        $conditions = $this->evaluateConditions($event, $today);
         $hiddenIds = EventNoticeHidden::query()
             ->where('event', $event->id)
             ->pluck('notice')
             ->map(fn ($id) => (int) $id)
             ->all();
         $hiddenSet = array_fill_keys($hiddenIds, true);
-
-        $today = ($today ?? Carbon::today(config('app.timezone')))->copy()->startOfDay();
-        $eventDate = $this->eventDate($event);
 
         $catalog = MNotice::query()
             ->with('helpScreen')
@@ -60,6 +61,11 @@ class NoticeService
             }
 
             if (! $this->inTimeWindow($row, $today, $eventDate)) {
+                continue;
+            }
+
+            // A time notice with a condition only shows while that condition holds.
+            if ($row->condition_key && ! ($conditions[$row->condition_key] ?? false)) {
                 continue;
             }
 
@@ -104,16 +110,22 @@ class NoticeService
      *     teams_by_program: array<string, bool>,
      *     teams_meta: array<string, array{slug: string, display: string, name: string}>,
      *     schedule_counts: bool,
+     *     schedule_counts_by_program: array<string, bool>,
      *     rooms_activities: bool,
      *     rooms_teams: bool,
      *     staffing_below_min: array<string, string>,
-     *     staffing_surplus: bool
+     *     staffing_surplus: bool,
+     *     schedule_counts_detail: array<string, array{planned: int, registered: int}>,
+     *     team_data_incomplete: int,
+     *     team_data_no_deadline: bool,
+     *     volunteer_inquiries_pending: bool
      * }
      */
-    private function evaluateConditions(Event $event): array
+    private function evaluateConditions(Event $event, Carbon $today): array
     {
         $plan = DB::table('plan')->where('event', $event->id)->first();
         $draht = $this->drahtData($event);
+        $people = $this->peopleByProgram($event);
 
         $teamsByProgram = [];
         $teamsMeta = [];
@@ -127,15 +139,25 @@ class NoticeService
             ];
             $teamsByProgram[$compact] = $this->programHasDiscrepancy($event, $program, $draht);
         }
+        $countsDetail = $this->scheduleCountsByProgram($event, $plan, $draht);
+        $countsByProgram = array_map(
+            fn (array $counts) => $counts['planned'] !== $counts['registered'],
+            $countsDetail,
+        );
 
         return [
+            'schedule_counts_detail' => $countsDetail,
+            'team_data_incomplete' => $this->incompleteTeamsAfterDeadline($event, $plan, $people, $today),
+            'team_data_no_deadline' => $this->noTeamDataDeadline($people),
             'teams_by_program' => $teamsByProgram,
             'teams_meta' => $teamsMeta,
-            'schedule_counts' => $this->scheduleCountsMismatch($event, $plan, $draht),
+            'schedule_counts' => in_array(true, $countsByProgram, true),
+            'schedule_counts_by_program' => $countsByProgram,
             'rooms_activities' => ! $this->roomsActivitiesOk($plan),
             'rooms_teams' => ! $this->roomsTeamsOk($event, $plan),
             'staffing_below_min' => $this->staffingBelowMinScopes($event),
             'staffing_surplus' => $this->hasStaffingSurplus((int) $event->id),
+            'volunteer_inquiries_pending' => $this->hasPendingVolunteerInquiries((int) $event->id),
         ];
     }
 
@@ -149,9 +171,8 @@ class NoticeService
 
         return match ($key) {
             'teams_discrepancy' => $this->teamsMessages($row, $conditions),
-            'schedule_counts' => ($conditions['schedule_counts'] ?? false)
-                ? [$this->singletonMessage($row, hideable: false)]
-                : [],
+            'schedule_counts' => $this->scheduleCountsMessages($row, $conditions),
+            'team_data_incomplete' => $this->teamDataIncompleteMessages($row, $conditions),
             'rooms_activities' => ($conditions['rooms_activities'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
                 : [],
@@ -172,9 +193,51 @@ class NoticeService
      */
     private function teamsMessages(MNotice $row, array $conditions): array
     {
+        return $this->perProgramMessages($row, $conditions['teams_by_program'] ?? [], $conditions);
+    }
+
+    /**
+     * One notice per program on the per-program teams screen, else one for the whole event.
+     *
+     * @param  array<string, mixed>  $conditions
+     * @return list<array<string, mixed>>
+     */
+    private function scheduleCountsMessages(MNotice $row, array $conditions): array
+    {
+        if ($this->isPerProgramScreen($row)) {
+            $placeholders = [];
+            foreach ($conditions['schedule_counts_detail'] ?? [] as $compact => $counts) {
+                $placeholders[$compact] = [
+                    '{planned}' => (string) $counts['planned'],
+                    '{registered}' => (string) $counts['registered'],
+                ];
+            }
+
+            return $this->perProgramMessages($row, $conditions['schedule_counts_by_program'] ?? [], $conditions, $placeholders);
+        }
+
+        return ($conditions['schedule_counts'] ?? false)
+            ? [$this->singletonMessage($row, hideable: false)]
+            : [];
+    }
+
+    private function isPerProgramScreen(MNotice $row): bool
+    {
+        return $row->helpScreen?->route_path === '/plan/teams/:program';
+    }
+
+    /**
+     * @param  array<string, bool>  $byProgram
+     * @param  array<string, mixed>  $conditions
+     * @param  array<string, array<string, string>>  $placeholders  program compact => extra {placeholder} => value
+     * @return list<array<string, mixed>>
+     */
+    private function perProgramMessages(MNotice $row, array $byProgram, array $conditions, array $placeholders = []): array
+    {
         $messages = [];
-        $byProgram = $conditions['teams_by_program'] ?? [];
         $meta = $conditions['teams_meta'] ?? [];
+        // Only the per-program screen has a program in its path; any other screen uses its own route.
+        $perProgramScreen = $this->isPerProgramScreen($row);
 
         foreach ($byProgram as $compact => $on) {
             if (! $on) {
@@ -183,8 +246,8 @@ class NoticeService
             $info = $meta[$compact] ?? ['slug' => $compact, 'display' => $compact, 'name' => $compact];
             $messages[] = $this->message($row, [
                 'id' => $row->id.':'.$compact,
-                'body' => str_replace('{program}', (string) $info['display'], (string) $row->body),
-                'jump_path' => '/plan/teams/'.$info['slug'],
+                'body' => strtr((string) $row->body, ['{program}' => (string) $info['display']] + ($placeholders[$compact] ?? [])),
+                'jump_path' => $perProgramScreen ? '/plan/teams/'.$info['slug'] : null,
                 'hideable' => false,
                 'program' => $info['slug'],
                 'scope' => null,
@@ -213,6 +276,25 @@ class NoticeService
         }
 
         return $messages;
+    }
+
+    /**
+     * @param  array<string, mixed>  $conditions
+     * @return list<array<string, mixed>>
+     */
+    private function teamDataIncompleteMessages(MNotice $row, array $conditions): array
+    {
+        $count = (int) ($conditions['team_data_incomplete'] ?? 0);
+        if ($count <= 0) {
+            return [];
+        }
+
+        return [$this->message($row, [
+            'body' => str_replace('{teams}', $count === 1 ? '1 Team' : $count.' Teams', (string) $row->body),
+            'hideable' => false,
+            'program' => null,
+            'scope' => null,
+        ])];
     }
 
     private function singletonMessage(MNotice $row, bool $hideable): array
@@ -256,9 +338,11 @@ class NoticeService
     private function dots(Event $event, array $conditions): array
     {
         $teamsByProgram = [];
+        $countsByProgram = [];
         foreach ($event->programs as $program) {
             $compact = $this->programCompact((string) $program->name);
             $teamsByProgram[$compact] = (bool) ($conditions['teams_by_program'][$compact] ?? false);
+            $countsByProgram[$compact] = (bool) ($conditions['schedule_counts_by_program'][$compact] ?? false);
         }
 
         $roomsActivities = (bool) ($conditions['rooms_activities'] ?? false);
@@ -273,6 +357,9 @@ class NoticeService
             'rooms_teams' => $roomsTeams,
             'volunteers_staffing' => $belowMin !== [] || $surplus,
             'teams_by_program' => $teamsByProgram,
+            'schedule_counts_by_program' => $countsByProgram,
+            'team_data' => (int) ($conditions['team_data_incomplete'] ?? 0) > 0,
+            'volunteer_inquiries' => (bool) ($conditions['volunteer_inquiries_pending'] ?? false),
         ];
     }
 
@@ -322,6 +409,124 @@ class NoticeService
 
             return ['programs' => []];
         }
+    }
+
+    /**
+     * DRAHT people data (coaches, completeness, deadlines) per program; data is null when DRAHT gave none.
+     *
+     * @return array<string, array{first_program: int, data: array<string, mixed>|null}>
+     */
+    private function peopleByProgram(Event $event): array
+    {
+        $result = [];
+        foreach ($event->programs as $program) {
+            $compact = $this->programCompact((string) $program->name);
+            $drahtId = (int) ($program->draht_id ?? 0);
+            $data = null;
+            if ($drahtId > 0) {
+                try {
+                    $response = app(DrahtController::class)->getPeople($drahtId);
+                    if ($response->getStatusCode() === 200) {
+                        $payload = $response->getData(true);
+                        $data = is_array($payload) ? $payload : null;
+                    }
+                } catch (\Throwable $e) {
+                    Log::error('NoticeService DRAHT people fetch failed for event '.$event->id.': '.$e->getMessage());
+                }
+            }
+            $result[$compact] = ['first_program' => (int) $program->first_program, 'data' => $data];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Team entries of a DRAHT people payload, keyed by team number (team_number_hot).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<int, array<string, mixed>>
+     */
+    private function peopleTeams(array $data): array
+    {
+        $teams = [];
+        foreach ($data as $key => $team) {
+            if (! is_array($team) || (int) $key <= 0) {
+                continue;
+            }
+            $teams[(int) $key] = $team;
+        }
+
+        return $teams;
+    }
+
+    /**
+     * Teams whose coach has not yet clicked "Teamdaten vollständig" in JOIN although the deadline has passed.
+     * No-show teams don't count.
+     *
+     * @param  array<string, array{first_program: int, data: array<string, mixed>|null}>  $people
+     */
+    private function incompleteTeamsAfterDeadline(Event $event, mixed $plan, array $people, Carbon $today): int
+    {
+        $noshow = [];
+        if ($plan) {
+            $noshow = DB::table('team_plan')
+                ->where('plan', $plan->id)
+                ->where('noshow', true)
+                ->pluck('team')
+                ->map(fn ($id) => (int) $id)
+                ->flip()
+                ->all();
+        }
+
+        $count = 0;
+        foreach ($people as $entry) {
+            $data = $entry['data'];
+            $deadline = is_array($data) ? ($data['team_data_deadline'] ?? null) : null;
+            if (! is_string($deadline) || $deadline === '') {
+                continue;
+            }
+            if ($today->lte(Carbon::parse($deadline, config('app.timezone'))->startOfDay())) {
+                continue;
+            }
+
+            $peopleTeams = $this->peopleTeams($data);
+            $teams = DB::table('team')
+                ->where('event', $event->id)
+                ->where('first_program', $entry['first_program'])
+                ->get(['id', 'team_number_hot']);
+            foreach ($teams as $team) {
+                if (isset($noshow[(int) $team->id])) {
+                    continue;
+                }
+                $teamData = $peopleTeams[(int) $team->team_number_hot] ?? null;
+                if (is_array($teamData) && array_key_exists('players_complete', $teamData) && ! $teamData['players_complete']) {
+                    $count++;
+                }
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * DRAHT answered for at least one program and none of them has a team data deadline yet.
+     *
+     * @param  array<string, array{first_program: int, data: array<string, mixed>|null}>  $people
+     */
+    private function noTeamDataDeadline(array $people): bool
+    {
+        $answered = array_filter($people, fn (array $entry) => is_array($entry['data']));
+        if ($answered === []) {
+            return false;
+        }
+        foreach ($answered as $entry) {
+            $deadline = $entry['data']['team_data_deadline'] ?? null;
+            if (is_string($deadline) && $deadline !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function programHasDiscrepancy(Event $event, $program, array $draht): bool
@@ -406,10 +611,15 @@ class NoticeService
         return false;
     }
 
-    private function scheduleCountsMismatch(Event $event, mixed $plan, array $draht): bool
+    /**
+     * Planned team count (plan parameter) differs from the registration, per program.
+     *
+     * @return array<string, array{planned: int, registered: int}> program compact => team counts
+     */
+    private function scheduleCountsByProgram(Event $event, mixed $plan, array $draht): array
     {
         if (! $plan) {
-            return false;
+            return [];
         }
 
         $paramIds = DB::table('m_parameter')
@@ -422,9 +632,7 @@ class NoticeService
             ->pluck('set_value', 'parameter')
             ->map(fn ($v) => (int) $v);
 
-        $plannedChallengeTeams = $values[$paramIds['c_teams'] ?? null] ?? 0;
-        $plannedExploreTeams = $values[$paramIds['e_teams'] ?? null] ?? 0;
-        $plannedFutureTeams = $values[$paramIds['f8_teams'] ?? null] ?? 0;
+        $planned = fn (string $param): int => $values[$paramIds[$param] ?? null] ?? 0;
 
         $drahtPrograms = collect($draht['programs'] ?? []);
         $countFor = function (callable $match) use ($drahtPrograms): int {
@@ -434,25 +642,28 @@ class NoticeService
             return is_array($teams) ? count($teams) : 0;
         };
 
-        $registeredExploreTeams = $countFor(
-            fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::EXPLORE) === 0
-        );
-        $registeredChallengeTeams = $countFor(
-            fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::CHALLENGE) === 0
-        );
-        $registeredFutureTeams = $countFor(
-            fn ($p) => ProgramCatalog::isFuture($p['name'] ?? null)
-        );
+        $byProgram = [];
+        foreach ($event->programs as $program) {
+            $name = (string) $program->name;
+            if (strcasecmp($name, ProgramCatalog::EXPLORE) === 0) {
+                $param = 'e_teams';
+                $match = fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::EXPLORE) === 0;
+            } elseif (strcasecmp($name, ProgramCatalog::CHALLENGE) === 0) {
+                $param = 'c_teams';
+                $match = fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::CHALLENGE) === 0;
+            } elseif (ProgramCatalog::isFuture($name)) {
+                $param = 'f8_teams';
+                $match = fn ($p) => ProgramCatalog::isFuture($p['name'] ?? null);
+            } else {
+                continue;
+            }
+            $byProgram[$this->programCompact($name)] = [
+                'planned' => $planned($param),
+                'registered' => $countFor($match),
+            ];
+        }
 
-        $hasExplore = ProgramCatalog::hasExplore($event);
-        $hasChallenge = ProgramCatalog::hasChallenge($event);
-        $hasFuture = ProgramCatalog::hasFuture($event);
-
-        $exploreOk = $hasExplore ? ($plannedExploreTeams === $registeredExploreTeams) : true;
-        $challengeOk = $hasChallenge ? ($plannedChallengeTeams === $registeredChallengeTeams) : true;
-        $futureOk = $hasFuture ? ($plannedFutureTeams === $registeredFutureTeams) : true;
-
-        return ! ($exploreOk && $challengeOk && $futureOk);
+        return $byProgram;
     }
 
     private function roomsActivitiesOk(mixed $plan): bool
@@ -524,6 +735,15 @@ class NoticeService
         }
 
         return $scopes;
+    }
+
+    /** HERO inquiries for an open role that nobody has accepted or declined yet. */
+    private function hasPendingVolunteerInquiries(int $eventId): bool
+    {
+        return VolunteerInquiry::query()
+            ->where('event', $eventId)
+            ->where('status', VolunteerInquiry::STATUS_PENDING)
+            ->exists();
     }
 
     private function hasStaffingSurplus(int $eventId): bool

@@ -19,7 +19,7 @@ class PublicPlanService
 
     private const TABLE_MATCH_CODES = ['r_match', 'f8_r_match'];
 
-    private const WITH_TEAM_CODES = ['e_with_team', 'j_with_team', 'f8_j_with_team', 'lc_with_team'];
+    private const WITH_TEAM_CODES = ['e_with_team', 'j_with_team', 'f8_j_with_team', 'lc_with_team', 'f8_d1_with_team'];
 
     private const TABLE_SIDE_CODES = ['r_check', 'f8_r_alliance'];
 

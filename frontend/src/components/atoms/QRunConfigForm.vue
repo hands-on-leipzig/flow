@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { programLogoSrc, programLogoAlt } from '@/utils/images'
 import { getProgramTheme } from '@/utils/programTheme'
 import { tableFieldPlural } from '@/utils/tableFieldLabels'
+import { checkOptionLabel, FUTURE_MODE_OPTIONS, JURY_ROUND_OPTIONS } from '@/utils/qualityRounds'
 
 const FIRST_PROGRAM = {
   CHALLENGE: 3,
@@ -21,6 +22,7 @@ const props = defineProps({
   juryLanes: Object,
   tables: Object,
   juryRounds: Object,
+  modes: Object,
   qrunName: String,
   qrunComment: String,
   isValid: Boolean,
@@ -37,6 +39,7 @@ const emit = defineEmits([
   'update:juryLanes',
   'update:tables',
   'update:juryRounds',
+  'update:modes',
   'update:robotCheck',
   'update:qrunName',
   'update:qrunComment',
@@ -46,6 +49,7 @@ const emit = defineEmits([
 
 const isFuture8 = computed(() => props.firstProgram === FIRST_PROGRAM.FUTURE_8)
 const tablesLabel = computed(() => tableFieldPlural(Number(props.firstProgram || FIRST_PROGRAM.CHALLENGE)))
+
 
 function themeFor(key) {
   return getProgramTheme(key)
@@ -163,37 +167,38 @@ function selectProgram(id) {
       <div class="qrun-config__field">
         <label class="qrun-config__label">Jury-Runden</label>
         <div class="qrun-config__checks">
-          <label class="qrun-config__check">
+          <label
+            v-for="round in JURY_ROUND_OPTIONS"
+            :key="'round_' + round"
+            class="qrun-config__check"
+          >
             <input
               type="checkbox"
-              :checked="juryRounds.rounds_3"
-              @change="emit('update:juryRounds', { ...juryRounds, rounds_3: $event.target.checked })"
+              :checked="juryRounds['rounds_' + round]"
+              @change="emit('update:juryRounds', {
+                ...juryRounds,
+                ['rounds_' + round]: $event.target.checked
+              })"
             />
-            3
+            {{ round }}
           </label>
-          <label class="qrun-config__check">
+        </div>
+      </div>
+
+      <div v-if="isFuture8" class="qrun-config__field">
+        <label class="qrun-config__label">Modus</label>
+        <div class="qrun-config__checks">
+          <label
+            v-for="mode in FUTURE_MODE_OPTIONS"
+            :key="'mode_' + mode.value"
+            class="qrun-config__check"
+          >
             <input
               type="checkbox"
-              :checked="juryRounds.rounds_4"
-              @change="emit('update:juryRounds', { ...juryRounds, rounds_4: $event.target.checked })"
+              :checked="modes[mode.value]"
+              @change="emit('update:modes', { ...modes, [mode.value]: $event.target.checked })"
             />
-            4
-          </label>
-          <label class="qrun-config__check">
-            <input
-              type="checkbox"
-              :checked="juryRounds.rounds_5"
-              @change="emit('update:juryRounds', { ...juryRounds, rounds_5: $event.target.checked })"
-            />
-            5
-          </label>
-          <label class="qrun-config__check">
-            <input
-              type="checkbox"
-              :checked="juryRounds.rounds_6"
-              @change="emit('update:juryRounds', { ...juryRounds, rounds_6: $event.target.checked })"
-            />
-            6
+            {{ mode.label }}
           </label>
         </div>
       </div>
@@ -207,7 +212,7 @@ function selectProgram(id) {
               :checked="robotCheck.rc_off"
               @change="emit('update:robotCheck', { ...robotCheck, rc_off: $event.target.checked })"
             />
-            Aus
+            {{ checkOptionLabel(Number(firstProgram), false) }}
           </label>
           <label class="qrun-config__check">
             <input
@@ -215,7 +220,7 @@ function selectProgram(id) {
               :checked="robotCheck.rc_on"
               @change="emit('update:robotCheck', { ...robotCheck, rc_on: $event.target.checked })"
             />
-            An
+            {{ checkOptionLabel(Number(firstProgram), true) }}
           </label>
         </div>
       </div>

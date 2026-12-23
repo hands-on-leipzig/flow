@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
             <p class="event-modal__eyebrow">FLOW</p>
             <h2 id="event-select-title" class="event-modal__title">Veranstaltung wählen</h2>
             <p class="event-modal__sub">
-              Aktuelle und vergangene Saisons — tippen zum Wechseln.
+              Vergangene, aktuelle und kommende Saisons — tippen zum Wechseln.
             </p>
           </div>
         </div>

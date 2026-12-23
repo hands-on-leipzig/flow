@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { checkOptionLabel } from '@/utils/qualityRounds'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import QPlanDetails from '@/components/atoms/QPlanDetails.vue'
 import { useQualityMetrics } from '@/composables/useQualityMetrics'
@@ -83,7 +84,7 @@ function onRowClick() {
         <div>{{ qplan.r_tables }}</div>
         <div>{{ qplan.j_rounds }}</div>
         <div>{{ qplan.r_asym ? 'Ja' : 'Nein' }}</div>
-        <div>{{ qplan.r_robot_check ? 'An' : 'Aus' }}</div>
+        <div>{{ checkOptionLabel(program.first_program, !!qplan.r_robot_check) }}</div>
         <div>{{ formatDuration(qplan.q6_duration) }}</div>
         <div class="flex items-center gap-1">
           <span>{{ ampelfarbeQ1Q4(qplan.q1_ok_count, qplan.c_teams) }}</span>
@@ -94,18 +95,18 @@ function onRowClick() {
           <span>{{ qplan.q4_ok_count ?? '–' }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <span>{{ ampelfarbeQ2(qplan.q2_1_count, qplan.q2_2_count, qplan.r_tables) }}</span>
+          <span>{{ ampelfarbeQ2(qplan.q2_ok_count, qplan.q2_1_count, qplan.c_teams) }}</span>
           <span class="text-xs">{{ formatDistribution(qplan.q2_1_count, qplan.q2_2_count, qplan.q2_3_count, qplan.q2_score_avg) }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <span>{{ ampelfarbeQ3(qplan.q3_1_count, qplan.q3_2_count) }}</span>
+          <span>{{ ampelfarbeQ3(qplan.q3_ok_count, qplan.q3_2_count, qplan.c_teams) }}</span>
           <span class="text-xs">{{ formatDistribution(qplan.q3_1_count, qplan.q3_2_count, qplan.q3_3_count, qplan.q3_score_avg) }}</span>
         </div>
         <div class="flex items-center gap-2">
           <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Idle(qplan.q5_idle_avg, qplan.c_teams) }" />
-          <span>{{ qplan.q5_idle_avg ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
-          <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Stddev(qplan.q5_idle_stddev) }" />
-          <span>{{ qplan.q5_idle_stddev ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
+          <span>{{ qplan.q5_idle_avg != null ? qplan.q5_idle_avg.toFixed(2) : '–' }}</span>
+          <div class="w-3 h-3 rounded-sm" :style="{ backgroundColor: farbeQ5Stddev(qplan.q5_idle_stddev, qplan.c_teams) }" />
+          <span>{{ qplan.q5_idle_stddev != null ? qplan.q5_idle_stddev.toFixed(2) : '–' }}</span>
         </div>
       </template>
 

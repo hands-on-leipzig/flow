@@ -12,6 +12,7 @@ use App\Scor\ScorSheetService;
 use App\Support\ScorGrant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class ScorController extends Controller
 {
@@ -54,9 +55,16 @@ class ScorController extends Controller
     public function localAccounts(Request $request, int $eventId): JsonResponse
     {
         return $this->respond(function () use ($request, $eventId) {
-            app(ScorLocalAccounts::class)->assertManager($request->user(), $eventId);
+            $accounts = app(ScorLocalAccounts::class);
+            $user = $request->user();
+            $accounts->assertManager($user, $eventId);
 
-            return ['accounts' => app(ScorLocalAccounts::class)->list($eventId)];
+            return [
+                'accounts' => $accounts->list($eventId),
+                'central' => $accounts->isCentral($eventId),
+                'can_create' => $accounts->canCreate($user, $eventId),
+                'can_configure' => $user->isFlowAdmin(),
+            ];
         });
     }
 
@@ -154,6 +162,22 @@ class ScorController extends Controller
             $eventId,
             $request->exists('mail_body') ? (string) $request->input('mail_body') : null,
         ));
+    }
+
+    public function juryPdfs(Request $request, int $eventId): Response|JsonResponse
+    {
+        try {
+            $file = $this->sheets->juryArchive($request->user(), $eventId);
+        } catch (ScorAccessException $e) {
+            return response()->json(['error' => $e->getMessage()], $e->status);
+        }
+
+        return response($file['content'], 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => 'attachment; filename="'.$file['filename'].'"',
+            'X-Filename' => $file['filename'],
+            'Access-Control-Expose-Headers' => 'X-Filename',
+        ]);
     }
 
     public function saveAwards(Request $request, int $eventId): JsonResponse

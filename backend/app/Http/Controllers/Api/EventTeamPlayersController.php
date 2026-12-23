@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Team;
 use App\Support\ProgramCatalog;
 use App\Support\TeamDataIndex;
+use App\Support\TeamPhotoConsents;
 use App\Support\TeamPlayers;
 use App\Support\TeamPlayersChangeMailer;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +43,7 @@ class EventTeamPlayersController extends Controller
             return response()->json(['error' => 'Team ist in DRAHT nicht für diese Veranstaltung angemeldet.'], 404);
         }
 
-        return response()->json($this->payload($team, $teamData));
+        return response()->json($this->payload($event, $team, $teamData));
     }
 
     public function update(Request $request, Event $event, Team $team): JsonResponse
@@ -58,9 +59,15 @@ class EventTeamPlayersController extends Controller
             'players.*.name' => ['nullable', 'string', 'max:255'],
             'players.*.gender' => ['nullable', 'string', Rule::in(TeamPlayers::GENDERS)],
             'players.*.birthday' => ['nullable', 'date_format:Y-m-d', 'before:today'],
-            'players.*.photo' => ['nullable', 'string', Rule::in(TeamPlayers::PHOTOS)],
-            'players.*.meal' => ['nullable', 'string', Rule::in(TeamPlayers::MEALS)],
         ]);
+
+        $before = $this->currentRoster($event, $team, $resolved);
+        // Photo and meal answers are kept in FLOW now; old DRAHT values are passed through
+        // untouched until DRAHT drops the fields.
+        $legacy = [];
+        foreach ($before['players'] ?? [] as $player) {
+            $legacy[TeamPhotoConsents::playerKey($player['firstname'], $player['name'], $player['birthday'])] = $player;
+        }
 
         $players = [];
         foreach ($validated['players'] as $player) {
@@ -70,17 +77,16 @@ class EventTeamPlayersController extends Controller
             if ($firstname === '' && $name === '' && $birthday === null) {
                 continue;
             }
+            $old = $legacy[TeamPhotoConsents::playerKey($firstname, $name, $birthday)] ?? null;
             $players[] = [
                 'firstname' => $firstname,
                 'name' => $name,
                 'gender' => (string) ($player['gender'] ?? ''),
                 'birthday' => $birthday,
-                'photo' => (string) ($player['photo'] ?? ''),
-                'meal' => (string) ($player['meal'] ?? ''),
+                'photo' => (string) ($old['photo'] ?? ''),
+                'meal' => (string) ($old['meal'] ?? ''),
             ];
         }
-
-        $before = $this->currentRoster($resolved);
 
         $result = $this->drahtController->putTeamPlayers(
             $resolved['draht_event_id'],
@@ -100,7 +106,12 @@ class EventTeamPlayersController extends Controller
             $mailed = $this->changeMailer->send($event, $team, $before['coaches']);
         }
 
-        return response()->json($this->payload($team, $result['data']) + [
+        $written = $result['data'];
+        if (! isset($written['coaches']) && $before !== null) {
+            $written['coaches'] = $before['coaches'];
+        }
+
+        return response()->json($this->payload($event, $team, $written) + [
             'team' => TeamDataIndex::teamPayload($event, $team),
             'mailed' => $mailed,
         ]);
@@ -108,11 +119,12 @@ class EventTeamPlayersController extends Controller
 
     /**
      * Roster and coaches as DRAHT currently stores them, before a write.
+     * Also brings the Fotoerlaubnis up to date with this roster, so a rename is followed.
      *
      * @param  array{draht_event_id: int, team_number_hot: int}  $resolved
      * @return array{players: list<array<string, mixed>>, coaches: list<array<string, mixed>>}|null
      */
-    private function currentRoster(array $resolved): ?array
+    private function currentRoster(Event $event, Team $team, array $resolved): ?array
     {
         $response = $this->drahtController->getPeople($resolved['draht_event_id']);
         if ($response->getStatusCode() !== 200) {
@@ -125,6 +137,7 @@ class EventTeamPlayersController extends Controller
             return null;
         }
 
+        TeamPhotoConsents::syncTeam($team->id, $event->id, TeamPhotoConsents::personsFromTeamData($teamData));
         $coaches = $teamData['coaches'] ?? [];
 
         return [
@@ -155,20 +168,81 @@ class EventTeamPlayersController extends Controller
      * @param  array<string, mixed>  $teamData  DRAHT team entry
      * @return array<string, mixed>
      */
-    private function payload(Team $team, array $teamData): array
+    private function payload(Event $event, Team $team, array $teamData): array
     {
         $rule = TeamPlayers::ageRule($teamData['player_age_rule'] ?? null);
-        $players = array_map(
-            fn (array $player) => $player + ['age_out_of_range' => TeamPlayers::ageOutOfRange($player['birthday'], $rule)],
-            TeamPlayers::serializeList($teamData['players'] ?? null),
-        );
+        $consent = TeamPhotoConsents::syncTeam($team->id, $event->id, TeamPhotoConsents::personsFromTeamData($teamData));
+        $consentByKey = collect($consent['persons'])->keyBy('key');
+
+        $players = array_map(function (array $player) use ($rule, $consentByKey) {
+            $key = TeamPhotoConsents::playerKey($player['firstname'], $player['name'], $player['birthday']);
+            unset($player['photo'], $player['meal']);
+
+            return $player + [
+                'age_out_of_range' => TeamPlayers::ageOutOfRange($player['birthday'], $rule),
+                'person_key' => $key,
+                'photo_consent' => $consentByKey->get($key)['photo_consent'] ?? null,
+            ];
+        }, TeamPlayers::serializeList($teamData['players'] ?? null));
+
+        $coaches = array_map(function (array $coach) use ($consentByKey) {
+            $key = TeamPhotoConsents::coachKey($coach['firstname'], $coach['name'], $coach['email']);
+
+            return $coach + [
+                'person_key' => $key,
+                'photo_consent' => $consentByKey->get($key)['photo_consent'] ?? null,
+            ];
+        }, $this->coaches($teamData));
+
         $maxPlayers = (int) ($teamData['max_players'] ?? 0);
 
         return [
             'team_id' => $team->id,
             'players' => $players,
+            'coaches' => $coaches,
+            'photo_orphans' => $consent['orphans'],
             'max_players' => $maxPlayers > 0 ? $maxPlayers : null,
             'player_age_rule' => $rule,
         ];
+    }
+
+    /**
+     * DRAHT lists the primary coach first, then linked and manual co-coaches.
+     *
+     * @param  array<string, mixed>  $teamData
+     * @return list<array{role: string, firstname: string, name: string, email: string, phone: string}>
+     */
+    private function coaches(array $teamData): array
+    {
+        $raw = $teamData['coaches'] ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        $index = 0;
+        foreach ($raw as $coach) {
+            $role = $index === 0 ? 'coach' : 'co_coach';
+            $index++;
+            if (! is_array($coach)) {
+                continue;
+            }
+            $firstname = trim((string) ($coach['firstname'] ?? ''));
+            $name = trim((string) ($coach['name'] ?? ''));
+            $email = trim((string) ($coach['email'] ?? ''));
+            $phone = trim((string) ($coach['phone'] ?? ''));
+            if ($firstname === '' && $name === '' && $email === '' && $phone === '') {
+                continue;
+            }
+            $out[] = [
+                'role' => $role,
+                'firstname' => $firstname,
+                'name' => $name,
+                'email' => $email,
+                'phone' => $phone,
+            ];
+        }
+
+        return $out;
     }
 }

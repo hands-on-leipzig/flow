@@ -38,6 +38,7 @@ final class TeamDataIndex
         $teams = self::loadTeams($event);
         $fieldValuesByTeam = self::fieldValuesByTeamId($teams->pluck('id')->all(), $customFields);
         $programMeta = self::programMeta($event);
+        $nameLocks = app(TeamNameLock::class)->reasonsForEvent($event);
 
         $payload = $teams->map(function (Team $team) use (
             $event,
@@ -46,6 +47,7 @@ final class TeamDataIndex
             $peopleBreakdowns,
             $fieldValuesByTeam,
             $programMeta,
+            $nameLocks,
         ) {
             $values = $fieldValuesByTeam[$team->id] ?? collect();
 
@@ -57,6 +59,7 @@ final class TeamDataIndex
                 $values,
                 $peopleBreakdowns[$team->id] ?? null,
                 $programMeta,
+                $nameLocks,
             );
         })->values()->all();
 
@@ -96,6 +99,7 @@ final class TeamDataIndex
         $values = self::fieldValuesByTeamId([$team->id], $customFields)[$team->id] ?? collect();
         $programMeta = self::programMeta($event);
         $loaded = self::loadTeams($event)->firstWhere('id', $team->id) ?? $team;
+        $lock = app(TeamNameLock::class)->reasonFor($event, (int) $loaded->first_program);
 
         return self::serializeTeam(
             $loaded,
@@ -105,6 +109,7 @@ final class TeamDataIndex
             $values,
             $peopleBreakdowns[$team->id] ?? null,
             $programMeta,
+            $lock !== null ? [(int) $loaded->first_program => $lock] : [],
         );
     }
 
@@ -210,6 +215,7 @@ final class TeamDataIndex
      * @param  Collection<int, EventTeamFieldValue>  $values
      * @param  array{coaches: int, players: int, total: int, players_age_out_of_range: int, players_complete?: bool|null, team_data_deadline?: string|null}|null  $peopleBreakdown
      * @param  array{labels: array<int, string>, sequences: array<int, int>}  $programMeta
+     * @param  array<int, string>  $nameLocks  reason per first_program whose team names are fixed
      * @return array<string, mixed>
      */
     private static function serializeTeam(
@@ -220,6 +226,7 @@ final class TeamDataIndex
         Collection $values,
         ?array $peopleBreakdown,
         array $programMeta,
+        array $nameLocks = [],
     ): array {
         $firstProgramId = (int) $team->first_program;
         $custom = TeamDataCustomFields::apiValuesForTeam($customFields, $values);
@@ -235,6 +242,8 @@ final class TeamDataIndex
         $payload = [
             'id' => $team->id,
             'name' => $team->name,
+            // Why the name can no longer be changed (only a FLOW admin may); null while it is open.
+            'name_lock' => $nameLocks[$firstProgramId] ?? null,
             'organization' => $team->organization,
             'location' => $team->location,
             'team_number_hot' => $team->team_number_hot !== null ? (int) $team->team_number_hot : null,
@@ -245,13 +254,17 @@ final class TeamDataIndex
             'players_count' => $peopleBreakdown !== null ? $peopleBreakdown['players'] : null,
             'players_age_out_of_range' => $peopleBreakdown !== null ? $peopleBreakdown['players_age_out_of_range'] : null,
             'players_complete' => is_array($peopleBreakdown) ? ($peopleBreakdown['players_complete'] ?? null) : null,
+            // Fotoerlaubnis is kept per person; the table shows how many people answered.
+            'persons_count' => is_array($peopleBreakdown) ? count($peopleBreakdown['persons'] ?? []) : null,
             'photo_answered' => is_array($peopleBreakdown) ? ($peopleBreakdown['photo_answered'] ?? 0) : 0,
-            'meal_answered' => is_array($peopleBreakdown) ? ($peopleBreakdown['meal_answered'] ?? 0) : 0,
-            'photo_consent' => TeamPhotoCounts::mapForTeamWithDefaults($team->id),
+            'photo_orphans' => is_array($peopleBreakdown) ? count($peopleBreakdown['photo_orphans'] ?? []) : 0,
+            'photo_consent' => is_array($peopleBreakdown) && is_array($peopleBreakdown['photo_buckets'] ?? null)
+                ? $peopleBreakdown['photo_buckets']
+                : ['unknown' => 0, 'yes' => 0, 'no' => 0],
             'custom' => $custom,
             'touched' => [
                 'meal' => TeamMealCounts::isTouched($team->id),
-                'photo' => TeamPhotoCounts::isTouched($team->id),
+                'photo' => is_array($peopleBreakdown) && ($peopleBreakdown['photo_answered'] ?? 0) > 0,
                 'custom' => $customTouched,
             ],
         ];

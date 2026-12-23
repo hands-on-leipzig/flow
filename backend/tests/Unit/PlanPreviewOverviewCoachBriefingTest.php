@@ -228,6 +228,7 @@ class PlanPreviewOverviewCoachBriefingTest extends TestCase
             $table->string('name_preview')->nullable();
             $table->string('presence')->nullable();
             $table->text('description')->nullable();
+            $table->string('link')->nullable();
             $table->unsignedInteger('first_program')->nullable();
             $table->unsignedInteger('activity_type')->nullable();
             $table->unsignedInteger('role')->nullable();
@@ -245,6 +246,7 @@ class PlanPreviewOverviewCoachBriefingTest extends TestCase
             $table->string('name')->nullable();
             $table->string('type')->nullable();
             $table->text('description')->nullable();
+            $table->string('link')->nullable();
             $table->unsignedInteger('first_program')->nullable();
             $table->unsignedInteger('room')->nullable();
         });

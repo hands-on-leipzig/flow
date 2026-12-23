@@ -244,7 +244,7 @@ onMounted(() => {
 <template>
   <div class="max-w-4xl space-y-4">
     <div>
-      <h2 class="text-xl font-bold">SCORE Bögen</h2>
+      <h2 class="text-xl font-bold">SCORE – Bögen</h2>
       <p class="text-sm text-[var(--color-text-muted)]">Future, einmal pro Saison. Jury: Abschnitt, Frage, Kriterien. Schiri: zusätzlich die Art der Frage.</p>
     </div>
 

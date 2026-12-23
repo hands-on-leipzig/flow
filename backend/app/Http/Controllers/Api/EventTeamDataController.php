@@ -16,7 +16,6 @@ use App\Support\TeamIdsFilter;
 use App\Support\TeamMealCounts;
 use App\Support\TeamPeopleCounts;
 use App\Mail\TeamDataDeadlineMail;
-use App\Support\TeamPhotoCounts;
 use App\Support\VolunteerCollectOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,18 +45,7 @@ class EventTeamDataController extends Controller
         $peopleCount = TeamPeopleCounts::countsByTeamIdForEvent($event)[$team->id] ?? null;
 
         if ($request->has('photo_consent')) {
-            $validation = TeamPhotoCounts::validateCountMap($request->input('photo_consent'));
-            if (! $validation['ok']) {
-                return response()->json(['error' => $validation['error']], 422);
-            }
-            if ($peopleCount !== null && array_sum($validation['api']) !== (int) $peopleCount) {
-                return response()->json(['error' => 'Fotoerlaubnis muss in der Summe der Personenanzahl entsprechen.'], 422);
-            }
-            try {
-                TeamPhotoCounts::replaceForTeam($team->id, $validation['api']);
-            } catch (\InvalidArgumentException $e) {
-                return response()->json(['error' => $e->getMessage()], 422);
-            }
+            return response()->json(['error' => 'Die Fotoerlaubnis wird pro Person erfasst.'], 422);
         }
 
         if ($request->has('meals')) {
@@ -137,9 +125,16 @@ class EventTeamDataController extends Controller
 
     public function updateDeadline(Request $request, Event $event): JsonResponse
     {
+        $deadlineRules = ['required', 'date_format:Y-m-d'];
+        if ($event->date) {
+            // Team names must be final before the event day, or late JOIN edits miss SCORE.
+            $deadlineRules[] = 'before:'.\Carbon\Carbon::parse($event->date)->toDateString();
+        }
         $validated = $request->validate([
-            'deadline' => ['required', 'date_format:Y-m-d'],
+            'deadline' => $deadlineRules,
             'answers_deadline' => ['nullable', 'date_format:Y-m-d'],
+        ], [
+            'deadline.before' => 'Die Frist Teilnehmende muss spätestens am Tag vor der Veranstaltung liegen.',
         ]);
 
         $event->loadMissing('programs');

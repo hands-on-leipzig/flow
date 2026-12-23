@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
  * Überblick / event-overview cell colors.
  *
  * Explore, Challenge, and Future 8+ borders come from m_first_program.color_hex
- * via ProgramCatalog. Live Challenge stays a fixed purple.
+ * via ProgramCatalog. Live Challenge stays a fixed purple, the finale's Future-Aktivität a fixed blue.
  */
 final class OverviewPlanStyle
 {
@@ -20,6 +20,13 @@ final class OverviewPlanStyle
     public const LIVE_CHALLENGE_TINT = '#f4e6f7';
 
     public const LIVE_CHALLENGE_BORDER = '#8e44ad';
+
+    /** Column of the finale's Future-Aktivität Tag 1 (m_activity_type.overview_plan_column). */
+    public const FUTURE_ACTIVITY_COLUMN = 'Future-Aktivität';
+
+    public const FUTURE_ACTIVITY_TINT = '#e5f0f8';
+
+    public const FUTURE_ACTIVITY_BORDER = '#2980b9';
 
     /** Fraction of program hex kept when mixing into white (Explore / Challenge / Future 8+). */
     public const PROGRAM_TINT = 0.10;
@@ -36,6 +43,15 @@ final class OverviewPlanStyle
     /**
      * Teams-grid style key for a slot assignment (pale orange fill and border).
      */
+    /** Live Challenge and Future-Aktivität keep their own colour in every grid; other columns follow the program. */
+    public static function ownActivityColumn(?string $overviewColumn): ?string
+    {
+        // The catalog spells it 'Live-Challenge'; the overview column is 'Live Challenge'.
+        $column = $overviewColumn === 'Live-Challenge' ? 'Live Challenge' : $overviewColumn;
+
+        return in_array($column, ['Live Challenge', self::FUTURE_ACTIVITY_COLUMN], true) ? $column : null;
+    }
+
     public static function slotStyleColumn(int $programId): string
     {
         return match ($programId) {
@@ -117,6 +133,7 @@ final class OverviewPlanStyle
             'Allgemein-4' => 7,
             'Future 8+' => 8,
             self::fieldOverviewColumn(FirstProgram::FUTURE_8->value) => 9,
+            self::FUTURE_ACTIVITY_COLUMN => 10,
         ];
     }
 
@@ -169,7 +186,7 @@ final class OverviewPlanStyle
         $programId = match (true) {
             $columnName === 'Allgemein-2', $columnName === 'Explore' => FirstProgram::EXPLORE->value,
             $columnName === 'Allgemein-3', $columnName === 'Challenge', $columnName === 'Live Challenge', $columnName === $challengeField => FirstProgram::CHALLENGE->value,
-            $columnName === 'Allgemein-4', $columnName === 'Future 8+', $columnName === $futureField => FirstProgram::FUTURE_8->value,
+            $columnName === 'Allgemein-4', $columnName === 'Future 8+', $columnName === $futureField, $columnName === self::FUTURE_ACTIVITY_COLUMN => FirstProgram::FUTURE_8->value,
             str_starts_with($columnName, 'Allgemein-') => (int) substr($columnName, strlen('Allgemein-')),
             default => null,
         };
@@ -222,6 +239,7 @@ final class OverviewPlanStyle
             'Future 8+' => ['bg' => $future8Tint, 'border' => $future8Border],
             $futureFieldColumn => ['bg' => $gameTint, 'border' => $future8Border],
             'Live Challenge' => ['bg' => self::LIVE_CHALLENGE_TINT, 'border' => self::LIVE_CHALLENGE_BORDER],
+            self::FUTURE_ACTIVITY_COLUMN => ['bg' => self::FUTURE_ACTIVITY_TINT, 'border' => self::FUTURE_ACTIVITY_BORDER],
             'Allgemein-2' => ['bg' => self::GRAY_TINT, 'border' => $exploreBorder],
             'Allgemein-3' => ['bg' => self::GRAY_TINT, 'border' => $challengeBorder],
             'Allgemein-4' => ['bg' => self::GRAY_TINT, 'border' => $future8Border],

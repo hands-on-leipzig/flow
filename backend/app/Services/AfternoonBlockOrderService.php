@@ -5,8 +5,12 @@ namespace App\Services;
 use App\Core\MatchPlanCatalogLoader;
 use App\Enums\FirstProgram;
 use App\Models\AfternoonBlockOrder;
+use App\Models\ExtraBlock;
 use App\Models\Plan;
+use App\Support\ExtraBlockActivityTypeCode;
+use App\Support\FutureRounds;
 use App\Support\PlanParameter;
+use App\Support\ProgramPresence;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -63,7 +67,10 @@ class AfternoonBlockOrderService
                 return $block;
             });
 
-        $maxRound = $this->futureCatalogMaxRound($planId);
+        $params = $this->planParameters($planId);
+        $blocks = $blocks->concat($this->ownBlockRows($planId, $eventLevel, $params));
+
+        $maxRound = $this->futureCatalogMaxRound($params);
 
         return $blocks->filter(function ($block) use ($maxRound) {
             $code = (string) $block->code;
@@ -79,12 +86,72 @@ class AfternoonBlockOrderService
     }
 
     /**
-     * Catalog match-plan max(round) for this plan's Future key, or null if unknown.
+     * List rows of the planner's own blocks: one on the shared stage, carrying the program chosen
+     * on the block, or one per program with separate rooms.
+     * Not at the finale, and not without a Challenge-shaped program (Explore alone has no Nachmittag).
      */
-    private function futureCatalogMaxRound(int $planId): ?int
+    private function ownBlockRows(int $planId, int $eventLevel, ?PlanParameter $params): Collection
+    {
+        $programs = array_intersect(
+            ProgramPresence::attachedProgramIdsForPlan($planId),
+            array_keys(ProgramPresence::CHALLENGE_SHAPED),
+        );
+        if ($eventLevel === 3 || $programs === []) {
+            return collect();
+        }
+
+        $separate = count($programs) > 1 && (bool) $params?->get('g_separate_rooms', false);
+        $rows = DB::table('m_activity_type_detail')
+            ->whereIn('code', $separate
+                ? array_keys(ExtraBlockActivityTypeCode::AFTERNOON_SEPARATE)
+                : [ExtraBlockActivityTypeCode::AFTERNOON_SHARED])
+            ->orderBy('id')
+            ->get(['id', 'code', 'name', 'name_preview', 'afternoon_default']);
+        if ($rows->isEmpty()) {
+            return $rows;
+        }
+
+        $programByCode = $separate
+            ? ExtraBlockActivityTypeCode::AFTERNOON_SEPARATE
+            : [ExtraBlockActivityTypeCode::AFTERNOON_SHARED => (int) ExtraBlock::query()
+                ->where('plan', $planId)
+                ->where('type', 'afternoon')
+                ->where('separate_rooms', false)
+                ->value('first_program')];
+        $programNames = DB::table('m_first_program')->pluck('name', 'id');
+
+        return $rows->map(function ($row) use ($programByCode, $programNames) {
+            $program = $programByCode[$row->code];
+            $row->id = (int) $row->id;
+            $row->afternoon_chain = 0;
+            $row->afternoon_default = $row->afternoon_default !== null ? (int) $row->afternoon_default : null;
+            $row->afternoon_parameter = null;
+            $row->first_program = $program > 0 ? $program : null;
+            $row->program = $programNames[$program] ?? null;
+
+            return $row;
+        });
+    }
+
+    private function planParameters(int $planId): ?PlanParameter
     {
         try {
-            $params = PlanParameter::load($planId);
+            return PlanParameter::load($planId);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Catalog match-plan max(round) for this plan's Future key, or null if unknown.
+     */
+    private function futureCatalogMaxRound(?PlanParameter $params): ?int
+    {
+        if ($params === null) {
+            return null;
+        }
+
+        try {
             $teams = (int) $params->get('f8_teams', 0);
             $lanes = (int) $params->get('f8_lanes', 0);
             $tables = (int) $params->get('f8_fields', 0);
@@ -97,6 +164,8 @@ class AfternoonBlockOrderService
                 $teams,
                 $lanes,
                 $tables,
+                FutureRounds::fromParams($params),
+                (bool) $params->get('g_finale', false),
             );
         } catch (\Throwable) {
             return null;

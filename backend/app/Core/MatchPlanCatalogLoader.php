@@ -5,42 +5,79 @@ namespace App\Core;
 use App\Enums\FirstProgram;
 use App\Models\MatchEntry;
 use App\Models\MMatch;
+use App\Support\Finale;
 use App\Support\MatchPlan;
 use App\Support\TableFieldLabels;
 use RuntimeException;
 
 /**
- * Future 8+ match list from catalog m_match (not MatchPlanBuilder).
+ * Match list from catalog m_match.
  *
- * Challenge keeps the builder. Catalog is SoT for pairings; Future prepareMain
- * sets f8_j_rounds from max(round)+1 after load.
+ * Future 8+: catalog is SoT for pairings; the plan's last round is the number of game rounds.
+ * Game rounds (without the test round) are part of the key.
+ * Without an own plan it uses the one for teams + 1 (the extra team becomes the volunteer slot).
+ * Challenge: only with an own plan, see has(); else MatchPlanBuilder.
+ * Finale: both programs play the one finale plan (Finale::FIRST_PROGRAM, finale = 1), Challenge up to its last round.
  */
 class MatchPlanCatalogLoader
 {
-    public function load(FirstProgram $program, int $planId, int $teams, int $lanes, int $tables): MatchPlan
+    /** Whether m_match holds a plan for exactly this combination. */
+    public function has(FirstProgram $program, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): bool
     {
-        if ($program !== FirstProgram::FUTURE_8) {
-            throw new RuntimeException(
-                'MatchPlanCatalogLoader: only Future 8+ loads from m_match; Challenge stays on MatchPlanBuilder.'
-            );
+        return $this->maxRoundForKey($program->value, $teams, $lanes, $tables, $gameRounds, $finale) !== null;
+    }
+
+    public function load(FirstProgram $program, int $planId, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): MatchPlan
+    {
+        if ($finale) {
+            return $this->loadFinale($program, $planId, $teams, $lanes, $tables);
         }
 
-        $rows = $this->rowsForKey($program->value, $teams, $lanes, $tables);
+        $rows = $this->rowsForKey($program->value, $teams, $lanes, $tables, $gameRounds);
         $remapVolunteer = false;
 
-        if ($rows === []) {
-            $rows = $this->rowsForKey($program->value, $teams + 1, $lanes, $tables);
+        $isFuture = $program === FirstProgram::FUTURE_8;
+        if ($rows === [] && $isFuture) {
+            $rows = $this->rowsForKey($program->value, $teams + 1, $lanes, $tables, $gameRounds);
             $remapVolunteer = $rows !== [];
         }
 
         if ($rows === []) {
             throw new RuntimeException(
-                "Kein Future 8+ Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, ".TableFieldLabels::plural($program->value)."={$tables}"
-                ." (auch nicht Teams+1=".($teams + 1).').'
+                'Kein '.($isFuture ? 'Future 8+' : 'Challenge')." Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, ".TableFieldLabels::plural($program->value)."={$tables}, Spielrunden={$gameRounds}"
+                .($isFuture ? ' (auch nicht Teams+1='.($teams + 1).').' : '.')
             );
         }
 
-        $volunteerTeam = $teams + 1;
+        return $this->store($program, $planId, $rows, $remapVolunteer ? $teams + 1 : null);
+    }
+
+    /** The one finale plan; Challenge leaves out the rounds after its last one. */
+    private function loadFinale(FirstProgram $program, int $planId, int $teams, int $lanes, int $tables): MatchPlan
+    {
+        $lastRound = Finale::gameRounds($program);
+        $rows = array_values(array_filter(
+            $this->rowsForKey(Finale::FIRST_PROGRAM->value, $teams, $lanes, $tables, Finale::GAME_ROUNDS, true),
+            static fn ($row) => (int) $row->round <= $lastRound,
+        ));
+
+        if ($rows === []) {
+            throw new RuntimeException(
+                "Kein Finale-Matchplan in m_match für Teams={$teams}, Jurygruppen={$lanes}, Tische={$tables}, Spielrunden=".Finale::GAME_ROUNDS
+                .'. Bitte im Admin-Bildschirm „Matchpläne“ unter „Finale“ speichern.'
+            );
+        }
+
+        return $this->store($program, $planId, $rows, null);
+    }
+
+    /**
+     * @param  list<object>  $rows
+     * @param  int|null  $volunteerTeam  catalog team that becomes the volunteer slot (0)
+     */
+    private function store(FirstProgram $program, int $planId, array $rows, ?int $volunteerTeam): MatchPlan
+    {
+        $remapVolunteer = $volunteerTeam !== null;
         $entries = [];
         foreach ($rows as $row) {
             $team1 = (int) $row->table_1_team;
@@ -71,48 +108,40 @@ class MatchPlanCatalogLoader
 
     /**
      * Catalog max(round) for Nachmittag (no live match write).
-     * Same key as load: exact teams/lanes/tables, else teams+1.
+     * Same key as load: exact teams/lanes/tables/game rounds, else teams+1.
      */
-    public function peekMaxRound(FirstProgram $program, int $teams, int $lanes, int $tables): ?int
+    public function peekMaxRound(FirstProgram $program, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): ?int
     {
         if ($program !== FirstProgram::FUTURE_8) {
             return null;
         }
+        if ($finale) {
+            return $this->maxRoundForKey(Finale::FIRST_PROGRAM->value, $teams, $lanes, $tables, Finale::GAME_ROUNDS, true);
+        }
 
-        $max = $this->maxRoundForKey($program->value, $teams, $lanes, $tables);
+        $max = $this->maxRoundForKey($program->value, $teams, $lanes, $tables, $gameRounds);
         if ($max === null) {
-            $max = $this->maxRoundForKey($program->value, $teams + 1, $lanes, $tables);
+            $max = $this->maxRoundForKey($program->value, $teams + 1, $lanes, $tables, $gameRounds);
         }
 
         return $max;
     }
 
-    private function maxRoundForKey(int $programId, int $teams, int $lanes, int $tables): ?int
+    private function maxRoundForKey(int $programId, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): ?int
     {
-        $max = MMatch::query()
-            ->where('first_program', $programId)
-            ->where('teams', $teams)
-            ->where('lanes', $lanes)
-            ->where('tables', $tables)
-            ->max('round');
+        if ($finale) {
+            $programId = Finale::FIRST_PROGRAM->value;
+        }
 
-        return $max === null ? null : (int) $max;
+        return MMatch::storedPlan($programId, $teams, $lanes, $tables, $gameRounds, $finale)->max('round');
     }
 
     /**
      * @return list<object>
      */
-    private function rowsForKey(int $programId, int $teams, int $lanes, int $tables): array
+    private function rowsForKey(int $programId, int $teams, int $lanes, int $tables, int $gameRounds, bool $finale = false): array
     {
-        return MMatch::query()
-            ->where('first_program', $programId)
-            ->where('teams', $teams)
-            ->where('lanes', $lanes)
-            ->where('tables', $tables)
-            ->orderBy('round')
-            ->orderBy('match_no')
-            ->get()
-            ->all();
+        return MMatch::storedPlan($programId, $teams, $lanes, $tables, $gameRounds, $finale)->all();
     }
 
     /**

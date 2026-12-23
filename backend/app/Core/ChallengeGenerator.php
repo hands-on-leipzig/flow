@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
 use App\Support\IntegratedExploreState;
+use App\Support\Finale;
 use App\Support\MatchPlanSpec;
 use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
@@ -18,6 +19,9 @@ class ChallengeGenerator implements ChallengeShapedLead
     private TimeCursor $jTime;
     private TimeCursor $cTime;
     private RobotGameGenerator $robotGame;
+
+    /** Pairings come from m_match instead of MatchPlanBuilder; set in prepareMain(). */
+    private bool $catalogMatchPlan = false;
 
     // Shared state for integrated Explore mode
     private IntegratedExploreState $integratedExplore;
@@ -123,6 +127,11 @@ class ChallengeGenerator implements ChallengeShapedLead
                                 ($this->pp('j_rounds') > 4 && $cBlock == 3));
             }
             
+            // Finale: no lunch for the jury for now; the game rounds keep their rhythm.
+            if ($this->pp('g_finale')) {
+                $isLunchRound = false;
+            }
+
             if ($isLunchRound) {
                 if ($this->pp('c_duration_lunch_break') == 0) {
                     $jTime->addMinutes($this->pp('j_duration_lunch'));
@@ -284,9 +293,14 @@ class ChallengeGenerator implements ChallengeShapedLead
     /** Build match list and robot-game writer (shared by solo main and dual coordinator). */
     public function prepareMain(): void
     {
-        $matchPlan = (new MatchPlanBuilder)->build(
-            MatchPlanSpec::for(FirstProgram::CHALLENGE, $this->params)
-        );
+        // Pairings from m_match. Without a stored plan the builder makes them. The finale always plays its plan.
+        $spec = MatchPlanSpec::for(FirstProgram::CHALLENGE, $this->params);
+        $loader = new MatchPlanCatalogLoader;
+        $this->catalogMatchPlan = $spec->finale
+            || $loader->has($spec->program, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds);
+        $matchPlan = $this->catalogMatchPlan
+            ? $loader->load($spec->program, $spec->planId, $spec->teams, $spec->lanes, $spec->tables, $spec->gameRounds, $spec->finale)
+            : (new MatchPlanBuilder)->build($spec);
         $this->robotGame = new RobotGameGenerator(
             $this->writer,
             $this->params,
@@ -328,12 +342,7 @@ class ChallengeGenerator implements ChallengeShapedLead
     public function gameRoundForJudgingBlock(int $cBlock): ?int
     {
         if ($this->pp('g_finale')) {
-            return match ($cBlock) {
-                1 => 1,
-                3 => 2,
-                4 => 3,
-                default => null,
-            };
+            return Finale::gameRoundForJudgingBlock($cBlock);
         }
 
         return match ($cBlock) {
@@ -372,7 +381,8 @@ class ChallengeGenerator implements ChallengeShapedLead
             $rMB = $this->pp('r_matches_per_round') - ceil($this->pp('j_lanes') / 2);
         }
 
-        if ($cBlock == 1 && $this->pp('r_asym') && $this->pp('j_rounds') != 4) {
+        // Only the builder puts an empty match into the test round.
+        if (! $this->catalogMatchPlan && $cBlock == 1 && $this->pp('r_asym') && $this->pp('j_rounds') != 4) {
             $rMB++;
         }
 
@@ -381,6 +391,19 @@ class ChallengeGenerator implements ChallengeShapedLead
         }
 
         return (int) $rMB;
+    }
+
+    /**
+     * How many matches at the start of a round can hold the teams who go to the next judging block.
+     * Stored plans may use two matches for two lanes, like Future 8+.
+     */
+    public function earlyMatchesForNextJudging(): int
+    {
+        $lanes = (int) $this->pp('j_lanes');
+
+        return $this->catalogMatchPlan
+            ? Future8Generator::catalogEarlyMatchesForNextJudging($lanes, (int) $this->pp('r_matches_per_round'))
+            : (int) ceil($lanes / 2);
     }
 
     public function writeGameRound(int $round, bool $applyPostRoundBreak = true): void
@@ -422,6 +445,17 @@ class ChallengeGenerator implements ChallengeShapedLead
     {
         Log::debug("Before: cBlock: {$cBlock}, jTime: {$this->jTime->current()->format('H:i')}, rTime: {$this->rTime->current()->format('H:i')}, jTimeEarliest: {$jTimeEarliest->current()->format('H:i')}");
 
+        if ($this->pp('g_finale') && ! Finale::judgedBeforeGameRound($cBlock)) {
+            // Finale, second judging round of a game round: its teams played early in that round.
+            // Nothing waits for them afterwards; the next round waits for the next judging round.
+            if ($this->jTime->current() < $jTimeEarliest->current()) {
+                $this->jTime->set($jTimeEarliest->current());
+            }
+            $jTimeEarliest = clone $this->jTime;
+
+            return;
+        }
+
         // -----------------------------------------------------------------------------------
         // Adjust timing between judging and robot game
         // -----------------------------------------------------------------------------------
@@ -436,7 +470,7 @@ class ChallengeGenerator implements ChallengeShapedLead
         // 
         // available for judging = time from start of robot game round to being in front of judges' room
         // Calculate forward from start of the round:
-        // 1 or 2 lanes = 1 match
+        // 1 or 2 lanes = 1 match (stored plan and 2 lanes: 2 matches)
         // 3 or 4 lanes = 2 matches
         // 5 or 6 lanes = 3 matches
 
@@ -500,7 +534,7 @@ class ChallengeGenerator implements ChallengeShapedLead
 
         } else {
 
-            $rMB = ceil($this->pp('j_lanes') / 2);
+            $rMB = $this->earlyMatchesForNextJudging();
 
             // calculate time to END of the match
             if ($this->pp('r_tables') == 2) {
@@ -523,15 +557,8 @@ class ChallengeGenerator implements ChallengeShapedLead
 
         }
 
-        if ($this->pp('g_finale') && $cBlock == 4) {
-            // Special case finale: Judging round 5 can start as soon as they are ready. No need to wait for robot game.
-            $jTimeEarliest = clone $this->jTime;
-        }
-        else
-        {
-            $jTimeEarliest = clone $this->rTime;
-            $jTimeEarliest->addMinutes($rA4J);
-        }
+        $jTimeEarliest = clone $this->rTime;
+        $jTimeEarliest->addMinutes($rA4J);
 
         Log::debug("After: cBlock: {$cBlock}, jTime: {$this->jTime->current()->format('H:i')}, rTime: {$this->rTime->current()->format('H:i')}, jTimeEarliest: {$jTimeEarliest->current()->format('H:i')}");
     }
@@ -544,23 +571,9 @@ class ChallengeGenerator implements ChallengeShapedLead
     {
         // Robot Game rounds depending on block and config
         if ($this->pp('g_finale')) {
-            // Finale Day 2: TR already on Day 1, start with regular rounds
-            switch ($cBlock) {
-                case 1:
-                    $this->robotGame->insertOneRound(1);  // R1
-                    break;
-                case 2:
-                    // No robot game
-                    break;
-                case 3:
-                    $this->robotGame->insertOneRound(2);  // R2
-                    break;
-                case 4:
-                    $this->robotGame->insertOneRound(3);  // R3
-                    break;
-                case 5:
-                    // No robot game (Finals or Awards will be added separately)
-                    break;
+            // Finale day 2: test rounds were on day 1. The round follows its first judging round.
+            if (Finale::judgedBeforeGameRound($cBlock)) {
+                $this->robotGame->insertOneRound(Finale::gameRoundForJudgingBlock($cBlock));
             }
 
             return;
@@ -621,6 +634,10 @@ class ChallengeGenerator implements ChallengeShapedLead
      */
     private function maybeInsertHardLunch(int $cBlock): void
     {
+        if ($this->pp('g_finale')) {
+            return; // Finale: no lunch for now
+        }
+
         // -----------------------------------------------------------------------------------
         // If a hard lunch break is set, do it here
         // -----------------------------------------------------------------------------------
@@ -677,9 +694,10 @@ class ChallengeGenerator implements ChallengeShapedLead
         // Move to judges main room
         $this->jTime->addMinutes($this->pp('j_ready_deliberations'));
 
-        // If j_deliberations_flex is 0 (sync): postpone start of deliberations to end of RG round 3 when earlier; 1 = no sync
-        if (!$this->pp('j_deliberations_flex') && $this->jTime->current() < $this->rTime->current()) {
-            $this->jTime->set($this->rTime->current());
+        // Start at most j_deliberations_lead minutes before the end of RG round 3
+        $earliest = (clone $this->rTime->current())->modify('-'.(int) $this->pp('j_deliberations_lead').' minutes');
+        if ($this->jTime->current() < $earliest) {
+            $this->jTime->set($earliest);
         }
 
         // Deliberation
@@ -690,27 +708,19 @@ class ChallengeGenerator implements ChallengeShapedLead
     }
 
 
-    /** After RG3: results pause, then Core walks the Nachmittag list. */
+    /** The stage starts from the ceremony clock; then Core walks the Nachmittag list. */
     public function beginAfternoon(): void
     {
         $this->rTime->set($this->cTime->current());
-        $this->rTime->addMinutes($this->pp('r_duration_results'));
     }
 
     public function insertFinalRound(int $teamCount): void
     {
-        $this->robotGame->insertFinalRound($teamCount, true);
-        if ($teamCount !== 2) {
-            $this->rTime->addMinutes($this->pp('r_duration_results'));
-        }
+        $this->robotGame->insertFinalRound($teamCount);
     }
 
-    public function presentations(bool $skipReadyBefore = false, bool $skipReadyAfter = false): void
+    public function presentations(): void
     {
-        if (! $skipReadyBefore) {
-            $this->rTime->addMinutes($this->pp('c_ready_presentations'));
-        }
-
         $duration = $this->pp('c_presentations') * $this->pp('c_duration_presentation') + 5;
 
         $this->writer->withGroup('c_presentations', function () use ($duration) {
@@ -718,19 +728,18 @@ class ChallengeGenerator implements ChallengeShapedLead
         });
 
         $this->rTime->addMinutes($duration);
-        if (! $skipReadyAfter) {
-            $this->rTime->addMinutes($this->pp('c_ready_presentations'));
-        }
     }
 
-    /** Ready-for-awards pause; ceremony clock follows robot game, then judging if later. */
-    public function endAfternoon(): void
+    /** Pause before the awards; ceremony clock follows robot game, then judging if later. */
+    public function endAfternoon(int $pause): void
     {
-        $this->rTime->addMinutes($this->pp('c_ready_awards'));
+        $this->rTime->addMinutes($pause);
         $this->cTime->set($this->rTime->current());
 
-        if ($this->jTime->current()->getTimestamp() > $this->cTime->current()->getTimestamp()) {
-            $this->cTime->set($this->jTime->current());
+        // The judges also need to get from deliberations to the awards; the later of both wins.
+        $judgesReady = (clone $this->jTime->current())->modify('+'.(int) $this->pp('j_ready_awards').' minutes');
+        if ($judgesReady > $this->cTime->current()) {
+            $this->cTime->set($judgesReady);
         }
     }
 

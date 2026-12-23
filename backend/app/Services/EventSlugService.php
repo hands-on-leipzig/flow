@@ -278,7 +278,7 @@ class EventSlugService
     }
 
     /**
-     * Public path. The current season answers without a prefix; older seasons keep
+     * Public path. The current season answers without a prefix; past and future seasons keep
      * their plans reachable under the season year.
      */
     public function path(Event $event): ?string

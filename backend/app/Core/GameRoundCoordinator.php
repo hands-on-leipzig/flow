@@ -2,6 +2,8 @@
 
 namespace App\Core;
 
+use App\Enums\FirstProgram;
+use App\Support\Finale;
 use App\Support\PlanParameter;
 use App\Support\UsesPlanParameter;
 use DateTime;
@@ -15,6 +17,9 @@ use Illuminate\Support\Facades\Log;
  * Robot-check / alliance follow r_robot_check and f8_r_alliance_meeting.
  * Policy B: prefix immediately before the zip match start (match stays on the grid).
  * Test round overlaps when c+f8_tr_parallel is on (default); otherwise it uses Policy A or B like rounds 1–3.
+ * Finale day 2: no test round, Policy A with Future first; each program's second judging round of a game
+ * round follows its matches (Finale). Game rounds take turns with f_duration_flip between them, also from
+ * one round to the next; no lunch. Where a jury needs longer, its align delays the round.
  */
 class GameRoundCoordinator
 {
@@ -29,6 +34,9 @@ class GameRoundCoordinator
     /** @var array{challenge: TimeCursor, future: TimeCursor} */
     private array $jEarliest;
 
+    /** @var array<int, DateTime> Finale: first_program => when its teams are free for the Nachmittag */
+    private array $finaleTeamsReady = [];
+
     public function __construct(
         private readonly ChallengeGenerator $challenge,
         private readonly Future8Generator $future,
@@ -39,7 +47,8 @@ class GameRoundCoordinator
 
     public function main(bool $explore = false, ?callable $afterRG1Callback = null): void
     {
-        $policyA = (bool) $this->pp('c+f8_flip_after_round', true);
+        $finale = (bool) $this->pp('g_finale', false);
+        $policyA = $finale || (bool) $this->pp('c+f8_flip_after_round', true);
         $trParallel = (bool) $this->pp('c+f8_tr_parallel', true);
 
         Log::info('GameRoundCoordinator::main', [
@@ -62,9 +71,10 @@ class GameRoundCoordinator
         $this->nextJudgingBlock = ['challenge' => 1, 'future' => 1];
         $this->teamOffset = ['challenge' => 0, 'future' => 0];
 
-        $futureFirst = (bool) $this->pp('c+f8_future_first', false);
+        $futureFirst = $finale || (bool) $this->pp('c+f8_future_first', false);
 
-        for ($gameRound = 0; $gameRound <= 3; $gameRound++) {
+        // Finale: the test rounds were on day 1.
+        for ($gameRound = $finale ? 1 : 0; $gameRound <= 3; $gameRound++) {
             if ($gameRound === 0 && $trParallel) {
                 $this->runJudgingUntilGameRound('challenge', 0);
                 $this->runJudgingUntilGameRound('future', 0);
@@ -81,8 +91,16 @@ class GameRoundCoordinator
 
         $this->challenge->finishMainAfterGames();
         $this->future->syncCeremonyTimeAfterMain();
-        if ((int) $this->pp('f8_j_rounds') <= 4) {
+        if ($this->future->robotGame()->matchPlan()->maxRound() <= 3) {
             $this->future->insertDeliberations();
+        }
+
+        if ($finale) {
+            // Finale: the Nachmittag follows the last game round; each block waits only for its own program.
+            $this->finaleTeamsReady = [
+                FirstProgram::CHALLENGE->value => clone $this->challenge->cTime()->current(),
+                FirstProgram::FUTURE_8->value => clone $this->future->cTime()->current(),
+            ];
         }
 
         // Ceremony clock for awards / afternoon: later of both programs.
@@ -92,8 +110,17 @@ class GameRoundCoordinator
         }
         $this->challenge->cTime()->set($later);
         $this->future->cTime()->set($later);
+        if ($finale) {
+            return;
+        }
         $this->challenge->rTime()->advanceToLater($later);
         $this->future->rTime()->advanceToLater($later);
+    }
+
+    /** @return array<int, DateTime>  Finale: first_program => when its teams are free for the Nachmittag; empty otherwise */
+    public function finaleTeamsReady(): array
+    {
+        return $this->finaleTeamsReady;
     }
 
     private function runPolicyAGameRound(int $gameRound, bool $futureFirst, ?callable $afterRG1Callback): void
@@ -110,6 +137,13 @@ class GameRoundCoordinator
             $this->syncSharedGameClock();
             // Matches only — post-round break once after both programs finish this round.
             $this->program($key)->writeGameRound($gameRound, false);
+            if ($key === 'future') {
+                $this->future->gameRoundFinished($gameRound, $this->future->rTime()->current(), $this->jEarliest['future']);
+            }
+            if ($this->pp('g_finale', false)) {
+                // Second judging round of this game round: its teams have just played early.
+                $this->runJudgingUntilGameRound($key, $gameRound);
+            }
             $this->syncSharedGameClock();
         }
 
@@ -142,6 +176,7 @@ class GameRoundCoordinator
         $f8Group = $this->future->robotGame()->ensureRoundGroup($gameRound);
 
         $roundEnd = $commitAnchor;
+        $futureEnd = $commitAnchor;
         foreach ($plan['events'] as $event) {
             $rg = $event['program'] === 'challenge'
                 ? $this->challenge->robotGame()
@@ -153,6 +188,9 @@ class GameRoundCoordinator
                 $event['start'],
                 allowRobotCheck: $rg->robotCheckEnabled(),
             );
+            if ($event['program'] === 'future' && $event['end'] > $futureEnd) {
+                $futureEnd = $event['end'];
+            }
             if ($event['end'] > $roundEnd) {
                 $roundEnd = clone $event['end'];
             }
@@ -166,6 +204,7 @@ class GameRoundCoordinator
 
         // After zip commit, refresh jEarliest from actual early-match ends.
         $this->refreshPolicyBJudgingEarliest($gameRound, $plan);
+        $this->future->gameRoundFinished($gameRound, $futureEnd, $this->jEarliest['future']);
 
         $this->applyJointPostRoundBreak($gameRound);
 
@@ -215,13 +254,13 @@ class GameRoundCoordinator
     ): void {
         $prog = $this->program($key);
         $max = $this->judgingRoundCount($key);
-        if ($key === 'future') {
-            $max = min(4, $max);
-        }
 
         while ($this->nextJudgingBlock[$key] <= $max) {
             $block = $this->nextJudgingBlock[$key];
             $mapped = $prog->gameRoundForJudgingBlock($block);
+            if ($mapped > $gameRound) {
+                return; // this round has no judging
+            }
 
             $timing = null;
             if ($roundMeta !== null && $sharedAnchor !== null && $mapped === $gameRound) {
@@ -270,11 +309,7 @@ class GameRoundCoordinator
             return ['rT2MMinutes' => $rT2M, 'rA4JMinutes' => 0];
         }
 
-        $lanes = $key === 'challenge' ? (int) $this->pp('j_lanes') : (int) $this->pp('f8_lanes');
-        $matchesPerRound = $key === 'challenge'
-            ? (int) $this->pp('r_matches_per_round')
-            : (int) $this->pp('f8_r_matches_per_round');
-        $earlyIdx = self::policyBEarlyMatchIndex($key, $lanes, $matchesPerRound);
+        $earlyIdx = $prog->earlyMatchesForNextJudging() - 1;
         $duration = $this->policyBMatchDuration($key, $gameRound);
         $transfer = $key === 'challenge'
             ? (int) $this->pp('c_duration_transfer')
@@ -308,11 +343,7 @@ class GameRoundCoordinator
                 continue;
             }
 
-            $lanes = $key === 'challenge' ? (int) $this->pp('j_lanes') : (int) $this->pp('f8_lanes');
-            $matchesPerRound = $key === 'challenge'
-                ? (int) $this->pp('r_matches_per_round')
-                : (int) $this->pp('f8_r_matches_per_round');
-            $earlyIdx = self::policyBEarlyMatchIndex($key, $lanes, $matchesPerRound);
+            $earlyIdx = $prog->earlyMatchesForNextJudging() - 1;
             $duration = $this->policyBMatchDuration($key, $gameRound);
             $transfer = $key === 'challenge'
                 ? (int) $this->pp('c_duration_transfer')
@@ -335,23 +366,10 @@ class GameRoundCoordinator
         return $key === 'challenge' ? $this->challenge : $this->future;
     }
 
-    /** Challenge 5+ judging: block 2 has no robot game. Future is 1:1 — never skip. */
+    /** Challenge 5+ judging: block 2 has no robot game. Future has a game round for every judging block — never skip. */
     public static function policyBChallengeCompressSkipsAlign(string $key, int $block, int $judgingRounds): bool
     {
         return $key === 'challenge' && $judgingRounds > 4 && $block === 2;
-    }
-
-    /**
-     * 0-based match index used for Policy B rA4J / jEarliest.
-     * Future two-lane catalog may place those teams in match 1 or 2.
-     */
-    public static function policyBEarlyMatchIndex(string $key, int $lanes, int $matchesPerRound): int
-    {
-        if ($key === 'future') {
-            return max(0, Future8Generator::catalogEarlyMatchesForNextJudging($lanes, $matchesPerRound) - 1);
-        }
-
-        return (int) ceil($lanes / 2) - 1;
     }
 
     private function policyBMatchDuration(string $key, int $gameRound): int
@@ -412,7 +430,9 @@ class GameRoundCoordinator
         $chEnd = $this->challenge->rTime()->current();
 
         $this->future->rTime()->set($start);
-        $this->future->writeGameRound(0);
+        $this->future->writeGameRound(0, false);
+        $this->future->gameRoundFinished(0, $this->future->rTime()->current(), $this->jEarliest['future']);
+        $this->future->applyPostRoundBreak(0);
         $f8End = $this->future->rTime()->current();
 
         $end = $chEnd > $f8End ? $chEnd : $f8End;
@@ -443,7 +463,9 @@ class GameRoundCoordinator
      */
     private function applyFlipPause(): void
     {
-        $minutes = (int) $this->pp('c+f8_duration_flip_after_round', 0);
+        $minutes = (int) ($this->pp('g_finale', false)
+            ? $this->pp('f_duration_flip')
+            : $this->pp('c+f8_duration_flip_after_round', 0));
         if ($minutes <= 0) {
             return;
         }
@@ -463,6 +485,15 @@ class GameRoundCoordinator
         $matchEnd = $this->challenge->rTime()->current();
         if ($this->future->rTime()->current() > $matchEnd) {
             $matchEnd = $this->future->rTime()->current();
+        }
+
+        if ($this->pp('g_finale', false) && $gameRound < Finale::CHALLENGE_GAME_ROUNDS) {
+            // Finale: the next program's round follows after the same short pause as within a round.
+            $this->challenge->rTime()->set($matchEnd);
+            $this->future->rTime()->set($matchEnd);
+            $this->applyFlipPause();
+
+            return;
         }
 
         $this->challenge->rTime()->set($matchEnd);

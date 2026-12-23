@@ -21,17 +21,23 @@ const error = ref(null)
 const expandedQRunId = ref(null)
 const qrunToDelete = ref(null)
 const showDeletePreviewConfirm = ref(false)
-let intervalId = null
+// Polling while a run is pending or running
+const POLL_MS = 5000
+let pollTimer = null
+/** Bumped when a run finishes, so its open plan list reloads once. */
+const planListVersion = ref({})
 
 const toggleExpanded = (id) => {
   expandedQRunId.value = expandedQRunId.value === id ? null : id
 }
 
-const loadQRuns = async () => {
-  loading.value = true
+const loadQRuns = async (silent = false) => {
+  const background = silent === true
+  if (!background) loading.value = true
   error.value = null
   try {
     const response = await axios.get('/quality/qruns')
+    const before = Object.fromEntries(qruns.value.map(q => [q.id, q.status]))
     qruns.value = response.data.qruns.map(qrun => {
       let selection = {}
       try {
@@ -46,18 +52,45 @@ const loadQRuns = async () => {
         isPreviewRun: qrun.selection == null,
       }
     })
-      } catch (err) {
+    for (const q of qruns.value) {
+      if (before[q.id] && before[q.id] !== 'done' && q.status === 'done') {
+        planListVersion.value = { ...planListVersion.value, [q.id]: (planListVersion.value[q.id] ?? 0) + 1 }
+      }
+    }
+  } catch (err) {
     console.error('Fehler beim Laden der QRuns', err)
-    error.value = 'Fehler beim Laden der Liste'
+    if (!background) error.value = 'Fehler beim Laden der Liste'
   } finally {
-    loading.value = false
+    if (!background) loading.value = false
+    schedulePoll()
   }
 }
 
-onMounted(loadQRuns)
-watch(() => props.reload, loadQRuns)
+const hasActiveRun = () => qruns.value.some(q => q.status === 'pending' || q.status === 'running')
+
+function schedulePoll() {
+  if (pollTimer) clearTimeout(pollTimer)
+  pollTimer = null
+  if (!hasActiveRun()) return
+  pollTimer = setTimeout(() => {
+    pollTimer = null
+    if (document.hidden) return
+    loadQRuns(true)
+  }, POLL_MS)
+}
+
+function onVisibilityChange() {
+  if (!document.hidden && hasActiveRun() && !pollTimer) loadQRuns(true)
+}
+
+onMounted(() => {
+  loadQRuns()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+watch(() => props.reload, () => loadQRuns())
 onBeforeUnmount(() => {
-  if (intervalId) clearInterval(intervalId)
+  if (pollTimer) clearTimeout(pollTimer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 const previewRunCount = computed(() => qruns.value.filter(q => q.isPreviewRun).length)
@@ -179,17 +212,21 @@ function programTheme(qrun) {
 
           <!-- Spalte 2: Teams + Runden -->
           <div class="basis-[20%] flex-shrink-0 text-sm text-[var(--color-text-muted)] space-y-1">
-            <div><strong>Teams:</strong> {{ qrun.selection.min_teams ?? '?' }}–{{ qrun.selection.max_teams ?? '?' }}</div>
-            <div><strong>Runden:</strong> {{ qrun.selection.jury_rounds?.join(', ') ?? '?' }}</div>
+            <template v-if="!qrun.isPreviewRun">
+              <div><strong>Teams:</strong> {{ qrun.selection.min_teams ?? '?' }}–{{ qrun.selection.max_teams ?? '?' }}</div>
+              <div><strong>Runden:</strong> {{ qrun.selection.jury_rounds?.join(', ') ?? '?' }}</div>
+            </template>
           </div>
 
           <!-- Spalte 3: Spuren + Tische/Matten -->
           <div class="basis-[20%] flex-shrink-0 text-sm text-[var(--color-text-muted)] space-y-1">
-            <div><strong>Spuren:</strong> {{ qrun.selection.jury_lanes?.join(', ') ?? '?' }}</div>
-            <div>
-              <strong>{{ tableFieldPlural(resolveFirstProgram(qrun)) }}:</strong>
-              {{ qrun.selection.tables?.join(', ') ?? '?' }}
-            </div>
+            <template v-if="!qrun.isPreviewRun">
+              <div><strong>Spuren:</strong> {{ qrun.selection.jury_lanes?.join(', ') ?? '?' }}</div>
+              <div>
+                <strong>{{ tableFieldPlural(resolveFirstProgram(qrun)) }}:</strong>
+                {{ qrun.selection.tables?.join(', ') ?? '?' }}
+              </div>
+            </template>
           </div>
 
           <!-- Spalte 4: QPlans + Status + Start/Ende -->
@@ -237,8 +274,9 @@ function programTheme(qrun) {
         <div v-if="expandedQRunId === qrun.id" class="border-t border-[var(--color-border)]">
            <div class="px-4 py-3 bg-[color-mix(in_srgb,#ffffff_55%,var(--liquid-tile-bg-inner))]">
             <QPlanList
+              :key="qrun.id + '-' + (planListVersion[qrun.id] ?? 0)"
               :qrun="qrun.id"
-              @refreshParent="loadQRuns"
+              @refreshParent="loadQRuns()"
             />
           </div>
         </div>

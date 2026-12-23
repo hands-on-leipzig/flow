@@ -48,26 +48,6 @@ final class TeamPlayers
         return $result;
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $players
-     * @return array{photo: int, meal: int}
-     */
-    public static function answerCounts(array $players): array
-    {
-        $photo = 0;
-        $meal = 0;
-        foreach ($players as $player) {
-            if (in_array($player['photo'] ?? '', ['yes', 'no'], true)) {
-                $photo++;
-            }
-            if (($player['meal'] ?? '') !== '') {
-                $meal++;
-            }
-        }
-
-        return ['photo' => $photo, 'meal' => $meal];
-    }
-
     public static function birthdayYmd(mixed $value): ?string
     {
         if ($value === null || $value === '' || $value === false) {
