@@ -216,11 +216,14 @@ class QualityEvaluatorService
     /**
      * One Q-event per program with only that program attached, so the plans are pure Challenge or pure Future.
      */
+    /** Name start of the events that hold the mass test plans. */
+    public const QUALITY_EVENT_NAME_PREFIX = '!!! QPlan Event ';
+
     private function getOrCreateQualityEventId(int $firstProgramId): int
     {
         $RP_NAME = '!!! QPlan RP - nur für den Qualitätstest verwendet !!!';
         $program = $firstProgramId === FirstProgram::FUTURE_8->value ? 'Future' : 'Challenge';
-        $EVENT_NAME = "!!! QPlan Event {$program} - nur für den Qualitätstest verwendet !!!";
+        $EVENT_NAME = self::QUALITY_EVENT_NAME_PREFIX."{$program} - nur für den Qualitätstest verwendet !!!";
 
         $regionalPartner = DB::table('regional_partner')->where('name', $RP_NAME)->first();
 
