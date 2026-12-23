@@ -151,7 +151,7 @@ function openFormFieldsDialog(kind: 'team' | 'volunteer') {
 }
 
 const levels = [
-  {id: 0, name: 'Keine'},
+  {id: 0, name: 'Nur das Datum'},
   {id: 1, name: 'Nur wichtige Zeiten'},
   {id: 2, name: 'Volle Details (= Online Zeitplan)'},
 ]
