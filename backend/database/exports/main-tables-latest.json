@@ -1737,7 +1737,7 @@
             "name": "Future-Aktivit\u00e4t Tag 1 Jury-Briefing",
             "code": "f8_d1_briefing",
             "presence": "punctual",
-            "public_time": 0,
+            "public_time": 1,
             "name_preview": "Briefing",
             "sequence": 90,
             "first_program": 8,
@@ -1773,7 +1773,7 @@
             "name": "Jury Briefing (Tag 1)",
             "code": "f8_j_briefing_day_1",
             "presence": "punctual",
-            "public_time": 0,
+            "public_time": 1,
             "name_preview": "Briefing",
             "sequence": 98,
             "first_program": 8,
@@ -143157,7 +143157,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-22T20:17:46.527878Z",
+        "exported_at": "2026-12-23T14:53:37.369439Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
