@@ -157,18 +157,7 @@ const levels = [
 ]
 
 const publicUrl = computed(() => event.value?.link || '')
-const previewSchedule = ref(false)
-const planId = ref<number | null>(null)
-
-const schedulePreviewUrl = computed(() => {
-  if (!planId.value) return ''
-  return `${window.location.origin}/public-schedule/${planId.value}?_pv=${iframeKey.value}`
-})
-
 const previewSrc = computed(() => {
-  if (previewSchedule.value && schedulePreviewUrl.value) {
-    return schedulePreviewUrl.value
-  }
   const url = publicUrl.value
   if (!url) return ''
   const sep = url.includes('?') ? '&' : '?'
@@ -179,12 +168,8 @@ const previewSrc = computed(() => {
 const hasPreview = computed(() => !!previewSrc.value)
 
 const activeLevel = computed(() => levels[detailLevel.value] ?? levels[0])
-const publishedLevelOption = computed(() => levels[publishedLevel.value] ?? levels[0])
-const previewDiffers = computed(() => detailLevel.value !== publishedLevel.value)
 
-const previewChromeLabel = computed(() =>
-  previewSchedule.value ? 'Online-Zeitplan' : activeLevel.value.name,
-)
+const previewChromeLabel = computed(() => activeLevel.value.name)
 
 function frontendToBackendLevel(level: number) {
   if (level === 0) return 1
@@ -220,12 +205,7 @@ async function fetchPublicationLevel() {
 
 async function setDetailLevel(level: number) {
   if (!event.value?.id) return
-  const leavingSchedule = previewSchedule.value
-  if (leavingSchedule) previewSchedule.value = false
-  if (level === detailLevel.value) {
-    if (leavingSchedule) reloadPreview()
-    return
-  }
+  if (level === detailLevel.value) return
   const prev = detailLevel.value
   detailLevel.value = level
   try {
@@ -241,17 +221,21 @@ async function setDetailLevel(level: number) {
   }
 }
 
-async function applyPreviewToLive() {
-  if (!event.value?.id || !previewDiffers.value || applyingLive.value) return
+/** The tick at the front: this level goes live now. The preview on the right stays where it is. */
+async function publishLevel(level: number) {
+  if (!event.value?.id || level === publishedLevel.value || applyingLive.value) return
   applyingLive.value = true
   try {
-    savingMessage.value = 'Veröffentlichung wird übernommen…'
+    savingMessage.value = 'Veröffentlichung wird gespeichert…'
     saving.value?.show()
-    await axios.post(`/publish/level/${event.value.id}`, {level: frontendToBackendLevel(detailLevel.value)})
-    publishedLevel.value = detailLevel.value
-    reloadPreview()
+    await axios.post(`/publish/level/${event.value.id}`, {level: frontendToBackendLevel(level)})
+    publishedLevel.value = level
+    // Publishing makes the server forget the saved preview level; save the one on show again.
+    if (detailLevel.value !== level) {
+      await axios.post(`/publish/preview-level/${event.value.id}`, {level: frontendToBackendLevel(detailLevel.value)})
+    }
   } catch {
-    showGlassToast('Veröffentlichung konnte nicht übernommen werden.', 'error')
+    showGlassToast('Veröffentlichung konnte nicht gespeichert werden.', 'error')
   } finally {
     applyingLive.value = false
     saving.value?.hide()
@@ -259,36 +243,10 @@ async function applyPreviewToLive() {
 }
 
 function openPublic() {
-  if (previewSchedule.value && planId.value) {
-    window.open(`/public-schedule/${planId.value}?preview=1`, '_blank', 'noopener')
-    return
-  }
   if (publicUrl.value) {
     const sep = publicUrl.value.includes('?') ? '&' : '?'
     const level = frontendToBackendLevel(detailLevel.value)
     window.open(`${publicUrl.value}${sep}preview_level=${level}&preview=1`, '_blank', 'noopener')
-  }
-}
-
-async function toggleSchedulePreview() {
-  if (previewSchedule.value) {
-    previewSchedule.value = false
-    reloadPreview()
-    return
-  }
-  if (!eventId.value) return
-  try {
-    const {data} = await axios.get(`/plans/public/${eventId.value}`)
-    const id = Number(data?.id)
-    if (!id || data?.existing === false) {
-      showGlassToast('Kein Zeitplan vorhanden.', 'error')
-      return
-    }
-    planId.value = id
-    previewSchedule.value = true
-    reloadPreview()
-  } catch {
-    showGlassToast('Kein Zeitplan vorhanden.', 'error')
   }
 }
 
@@ -403,8 +361,6 @@ async function onCockpitToggle(next: boolean) {
 watch(
     () => event.value?.id,
     async (id) => {
-      previewSchedule.value = false
-      planId.value = null
       if (!id) return
       await Promise.all([fetchPublicationLevel(), loadDayAppSettings()])
       reloadPreview()
@@ -456,55 +412,43 @@ onMounted(async () => {
             <section class="pub__tile glass-card liquid-surface-inner">
               <h2 class="glass-card__heading">Informationen zum Zeitplan</h2>
               <p class="glass-settings-hint !mb-0">
-                Zum Ausprobieren. Der veröffentlichte Stand bleibt, bis du die Vorschau übernimmst.
+                Hier stellst du ein, was die öffentliche Seite zeigt. Unabhängig davon kannst du hier jede Stufe als Vorschau sehen.
               </p>
-              <div class="pub__levels" role="radiogroup" aria-label="Vorschau der Informationen zum Zeitplan">
+              <div class="pub__levels" role="group" aria-label="Informationen zum Zeitplan">
                 <div
                     v-for="level in levels"
                     :key="level.id"
-                    role="radio"
-                    tabindex="0"
                     class="pub__level liquid-surface-inner"
-                    :class="{'is-active': detailLevel === level.id}"
-                    :aria-checked="detailLevel === level.id"
+                    :class="{'is-active': publishedLevel === level.id, 'is-previewed': detailLevel === level.id}"
                     @click="setDetailLevel(level.id)"
-                    @keydown.enter.prevent="setDetailLevel(level.id)"
-                    @keydown.space.prevent="setDetailLevel(level.id)"
                 >
                   <div class="pub__level-main">
-                    <span class="pub__level-mark" aria-hidden="true">
-                      <i v-if="detailLevel === level.id" class="bi bi-check2"/>
-                    </span>
+                    <button
+                        type="button"
+                        role="checkbox"
+                        class="pub__level-mark"
+                        :aria-checked="publishedLevel === level.id"
+                        :aria-label="`${level.name} veröffentlichen`"
+                        :disabled="applyingLive"
+                        @click.stop="publishLevel(level.id)"
+                    >
+                      <i v-if="publishedLevel === level.id" class="bi bi-check2" aria-hidden="true"/>
+                    </button>
                     <span class="pub__level-name">{{ level.name }}</span>
-                    <span v-if="publishedLevel === level.id" class="pub__level-live">Veröffentlicht</span>
+                    <button
+                        type="button"
+                        class="pub__level-preview"
+                        :class="{'is-on': detailLevel === level.id}"
+                        title="Vorschau im rechten Fenster zeigen"
+                        aria-label="Vorschau im rechten Fenster zeigen"
+                        :aria-pressed="detailLevel === level.id"
+                        @click.stop="setDetailLevel(level.id)"
+                    >
+                      <i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"/>
+                    </button>
                   </div>
                 </div>
               </div>
-              <div v-if="previewDiffers" class="pub__drift" role="status">
-                <p>
-                  Die Vorschau zeigt „{{ activeLevel.name }}“. Veröffentlicht ist „{{ publishedLevelOption.name }}“.
-                  Bitte übernimm die Vorschau, wenn sie live gehen soll.
-                </p>
-                <button
-                    type="button"
-                    class="glass-btn-accent"
-                    :disabled="applyingLive"
-                    @click="applyPreviewToLive"
-                >
-                  Live übernehmen
-                </button>
-              </div>
-              <p class="pub__schedule-preview-line">
-                <button
-                    type="button"
-                    class="pub__helper-link pub__schedule-preview"
-                    :class="{'is-active': previewSchedule}"
-                    @click="toggleSchedulePreview"
-                >
-                  Vorschau Online-Zeitplan
-                </button>
-                ohne Umschalten
-              </p>
             </section>
 
             <section class="pub__tile glass-card liquid-surface-inner">
@@ -626,7 +570,7 @@ onMounted(async () => {
         <section class="pub__right">
           <div
               class="pub__preview glass-card liquid-surface-inner"
-              :aria-label="previewSchedule ? 'Vorschau des Online-Zeitplans' : 'Vorschau der öffentlichen Seite'"
+              :aria-label="'Vorschau der öffentlichen Seite'"
           >
             <div class="pub__preview-bar">
               <span class="pub__preview-dot" aria-hidden="true"/>
@@ -686,7 +630,7 @@ onMounted(async () => {
                     :key="iframeKey"
                     class="pub__frame"
                     :src="previewSrc"
-                    :title="previewSchedule ? 'Vorschau des Online-Zeitplans' : 'Vorschau der öffentlichen Veranstaltungsseite'"
+                    title="Vorschau der öffentlichen Veranstaltungsseite"
                     @load="onIframeLoad"
                 />
                 <div v-else class="pub__frame-empty">
@@ -846,25 +790,6 @@ onMounted(async () => {
   text-decoration: underline;
 }
 
-.pub__schedule-preview-line {
-  margin: 0.15rem 0 0;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.pub__schedule-preview {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font: inherit;
-}
-
-.pub__schedule-preview.is-active {
-  font-weight: 700;
-  text-decoration: underline;
-}
-
 .pub__preview {
   flex: 1 1 auto;
   display: flex;
@@ -888,25 +813,6 @@ onMounted(async () => {
   margin-top: 0.75rem;
 }
 
-.pub__drift {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.55rem;
-  margin-top: 0.75rem;
-  padding: 0.7rem 0.75rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
-  background: color-mix(in srgb, var(--color-accent) 8%, #fff);
-}
-
-.pub__drift p {
-  margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.4;
-  color: var(--color-text);
-}
-
 .pub__level {
   display: flex;
   flex-direction: column;
@@ -927,7 +833,7 @@ onMounted(async () => {
   border-color: color-mix(in srgb, var(--color-border-strong) 55%, var(--liquid-border-soft));
 }
 
-.pub__level.is-active {
+.pub__level.is-previewed {
   border-color: color-mix(in srgb, var(--color-accent) 48%, transparent);
   box-shadow:
     0 8px 18px rgba(15, 23, 42, 0.055),
@@ -942,6 +848,8 @@ onMounted(async () => {
 }
 
 .pub__level-mark {
+  cursor: pointer;
+  padding: 0;
   flex-shrink: 0;
   width: 1.45rem;
   height: 1.45rem;
@@ -954,6 +862,21 @@ onMounted(async () => {
   color: var(--color-text-muted);
   background: color-mix(in srgb, #ffffff 88%, var(--liquid-tile-bg-inner));
   border: 1px solid color-mix(in srgb, var(--color-border-strong) 40%, transparent);
+}
+
+.pub__level-mark:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.pub__level-mark:focus-visible,
+.pub__level-preview:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.pub__level-mark:disabled {
+  cursor: progress;
+  opacity: 0.6;
 }
 
 .pub__level.is-active .pub__level-mark {
@@ -969,14 +892,31 @@ onMounted(async () => {
   line-height: 1.25;
 }
 
-.pub__level-live {
+.pub__level-preview {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
   color: var(--color-text-muted);
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.pub__level-preview:hover {
+  color: var(--color-accent);
+}
+
+.pub__level-preview.is-on {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
 
 .pub__preview-bar {
