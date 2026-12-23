@@ -20,7 +20,11 @@ final class GeneratorSchema
             }
             Schema::create($name, function (Blueprint $table) use ($rows) {
                 foreach (array_keys($rows[0]) as $column) {
-                    $column === 'id' ? $table->id() : $table->string($column)->nullable();
+                    match ($column) {
+                        'id' => $table->id(),
+                        'finale' => $table->string($column)->default('0'), // as in the migration
+                        default => $table->string($column)->nullable(),
+                    };
                 }
             });
             foreach (array_chunk($rows, 50) as $chunk) {

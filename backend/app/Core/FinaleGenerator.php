@@ -144,6 +144,9 @@ class FinaleGenerator
     /** Test round 2 starts with this judging round of the day-1 activity. */
     private const TEST_ROUND_2_WITH_ROUND = 4;
 
+    /** Most slots test round 2 may take per pair of tables with the matches of game round 2. */
+    private const TEST_ROUND_2_MAX_TURNS = 8;
+
     /** Most slots a rearranged test round may take. */
     private const TEST_ROUND_MAX_SLOTS = 64;
 
@@ -155,8 +158,8 @@ class FinaleGenerator
     /**
      * Both programs' day-1 activity, 3 lanes × 6 rounds, side by side from the same start. Test round 1 is game
      * round 1, both programs at the first moment no team is at its activity (with transfer time). Test round 2
-     * starts with judging round 4 of the activity; its teams are placed so none meets its activity, which may
-     * change pairings and tables of game round 2. After test round 2 the referees debrief.
+     * starts with judging round 4 of the activity and plays the matches of game round 2, same pairings and
+     * tables, in an order that keeps every team away from its activity. After test round 2 the referees debrief.
      *
      * @return array<int, \DateTime>  program => end of its day 1
      */
@@ -176,7 +179,7 @@ class FinaleGenerator
         }
 
         foreach ($tracks as $program => $track) {
-            $slots = $this->rearrangedTestRoundSlots($program, $track, $track['round_starts'][self::TEST_ROUND_2_WITH_ROUND] ?? 0);
+            $slots = $this->testRound2Slots($program, $track, $track['round_starts'][self::TEST_ROUND_2_WITH_ROUND] ?? 0);
             $end = $this->writeTestRound($start, $program, $slots);
             $ends[$program] = max($ends[$program], $end);
 
@@ -351,7 +354,95 @@ class FinaleGenerator
     }
 
     /**
-     * Test round 2 from $offset: the teams of game round 2, slot by slot on the grid. Each slot takes up to two
+     * Test round 2 from $offset: the matches of game round 2 with their pairings and tables, only in another
+     * order. The two pairs of tables take turns on the grid; whichever starts, the earliest end wins. If no order
+     * keeps every team away from its day-1 activity, the teams are paired anew.
+     *
+     * @param  array{busy: array<int, list<array{0: int, 1: int}>>, transfer: string}  $track
+     * @return list<array{match: object, start: int, check: int, end: int}>
+     */
+    private function testRound2Slots(int $program, array $track, int $offset): array
+    {
+        $byTables = [[], []];
+        foreach ($this->roundMatches($program, 2) as $match) {
+            $byTables[(int) $match->table_1 <= 2 ? 0 : 1][] = $match;
+        }
+
+        $best = null;
+        foreach ([0, 1] as $first) {
+            $slots = [];
+            foreach ($byTables as $tables => $matches) {
+                $order = $this->earliestOrder($program, $track, $offset, $matches, $tables === $first ? 0 : 1);
+                if ($order === null) {
+                    continue 2;
+                }
+                $slots += $order;
+            }
+            if ($slots !== [] && ($best === null || max(array_keys($slots)) < max(array_keys($best)))) {
+                $best = $slots;
+            }
+        }
+
+        if ($best === null) {
+            Log::warning('FinaleGenerator: test round 2 cannot keep the matches of game round 2', ['plan_id' => $this->pp('g_plan'), 'first_program' => $program]);
+
+            return $this->rearrangedTestRoundSlots($program, $track, $offset);
+        }
+
+        return $this->testRoundSlots($program, array_map(fn (int $slot) => $best[$slot] ?? null, range(0, max(array_keys($best)))), $offset);
+    }
+
+    /**
+     * The matches of one pair of tables on every second slot from $parity, ending as early as possible.
+     *
+     * @param  list<object>  $matches
+     * @return array<int, object>|null  slot => match; null if no order works
+     */
+    private function earliestOrder(int $program, array $track, int $offset, array $matches, int $parity): ?array
+    {
+        $place = function (array $left, int $turn, int $turns) use (&$place, $program, $track, $offset, $parity): ?array {
+            if ($left === []) {
+                return [];
+            }
+            if (count($left) > $turns - $turn) {
+                return null;
+            }
+            $slot = 2 * $turn + $parity;
+            foreach ($left as $index => $match) {
+                if (! $this->fitsTestRoundSlot($program, $track, $offset, (int) $match->table_1_team, $slot)
+                    || ! $this->fitsTestRoundSlot($program, $track, $offset, (int) $match->table_2_team, $slot)) {
+                    continue;
+                }
+                $rest = $place(array_diff_key($left, [$index => true]), $turn + 1, $turns);
+                if ($rest !== null) {
+                    return [$slot => $match] + $rest;
+                }
+            }
+
+            return $place($left, $turn + 1, $turns); // slot stays empty
+        };
+
+        for ($turns = count($matches); $turns <= self::TEST_ROUND_2_MAX_TURNS; $turns++) {
+            $order = $place($matches, 0, $turns);
+            if ($order !== null) {
+                return $order;
+            }
+        }
+
+        return null;
+    }
+
+    /** Is the team away from its day-1 activity, with transfer time, for the whole slot? */
+    private function fitsTestRoundSlot(int $program, array $track, int $offset, int $team, int $slot): bool
+    {
+        [$duration, $nextStart, $check] = $this->testRoundGrid($program);
+        $from = $offset + intdiv($slot, 2) * $duration + ($slot % 2) * $nextStart;
+
+        return self::keepsAway($track['busy'][$team] ?? [], $from, $from + $check + $duration, (int) $this->pp($track['transfer']));
+    }
+
+    /**
+     * Fallback for test round 2 from $offset: the teams of game round 2, slot by slot on the grid. Each slot takes up to two
      * teams that keep away from their day-1 activity, those whose free stretch ends soonest first, ties in the
      * order of game round 2. Even slots play on tables 1+2, odd ones on 3+4; a slot nobody fits stays empty.
      *
@@ -360,8 +451,6 @@ class FinaleGenerator
      */
     private function rearrangedTestRoundSlots(int $program, array $track, int $offset): array
     {
-        [$duration, $nextStart, $check] = $this->testRoundGrid($program);
-        $transfer = (int) $this->pp($track['transfer']);
         $left = [];
         foreach ($this->roundMatches($program, 2) as $match) {
             foreach ([$match->table_1_team, $match->table_2_team] as $team) {
@@ -371,11 +460,7 @@ class FinaleGenerator
             }
         }
 
-        $fits = function (int $team, int $slot) use ($track, $offset, $duration, $nextStart, $check, $transfer): bool {
-            $from = $offset + intdiv($slot, 2) * $duration + ($slot % 2) * $nextStart;
-
-            return self::keepsAway($track['busy'][$team] ?? [], $from, $from + $check + $duration, $transfer);
-        };
+        $fits = fn (int $team, int $slot): bool => $this->fitsTestRoundSlot($program, $track, $offset, $team, $slot);
 
         $matches = [];
         for ($slot = 0; $left !== [] && $slot < self::TEST_ROUND_MAX_SLOTS; $slot++) {

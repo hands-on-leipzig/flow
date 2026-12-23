@@ -132,6 +132,53 @@ class MatchPlanRulesTest extends TestCase
         $this->assertSame('Braucht 7 Juryrunden, erlaubt sind 6.', $rules->problem(FirstProgram::CHALLENGE, 7, 1, 3));
     }
 
+    public function test_finale_round_2_keeps_judging_round_5_together_and_away_from_4(): void
+    {
+        // Judging round 4: teams 10–12, judging round 5: teams 13–15
+        $valid = [[10, 11], [12, 1], [13, 14], [15, 2], [3, 4], [5, 6], [7, 8], [9, 16]];
+        $round2 = fn (array $pairs) => array_values(array_filter(
+            (new MatchPlanRules())->forFinale()->violations(FirstProgram::CHALLENGE, $this->round(2, $pairs), 16, 3, 4),
+            static fn ($violation) => str_contains($violation, 'Jurygruppe'),
+        ));
+
+        $this->assertSame([], $round2($valid));
+
+        $againstFour = $valid;
+        [$againstFour[1], $againstFour[3]] = [[12, 15], [1, 2]];
+        $this->assertSame(['Runde 2: Team 15 spielt gegen Team 12 aus Jurygruppe 4.'], $round2($againstFour));
+
+        $threeMatches = $valid;
+        [$threeMatches[2], $threeMatches[4]] = [[13, 3], [14, 4]];
+        $this->assertSame(['Runde 2: Jurygruppe 5 spielt in 3 statt höchstens 2 Matches.'], $round2($threeMatches));
+
+        $samePair = $valid;
+        [$samePair[3], $samePair[4]] = [[3, 4], [15, 2]];
+        $this->assertSame(['Runde 2: Jurygruppe 5 spielt nicht abwechselnd an 1–2 und 3–4.'], $round2($samePair));
+
+        // Outside the finale the rule does not exist
+        $this->assertNull((new MatchPlanRules())->finaleRound2Groups(16, 3));
+    }
+
+    /**
+     * One round on 4 tables, pairs taking turns from 1–2.
+     *
+     * @param  list<array{0: int, 1: int}>  $pairs
+     * @return list<array<string, int>>
+     */
+    private function round(int $round, array $pairs): array
+    {
+        $matches = [];
+        foreach ($pairs as $index => [$team1, $team2]) {
+            $first = $index % 2 === 0 ? 1 : 3;
+            $matches[] = [
+                'round' => $round, 'match_no' => $index + 1, 'table_1' => $first, 'table_2' => $first + 1,
+                'table_1_team' => $team1, 'table_2_team' => $team2,
+            ];
+        }
+
+        return $matches;
+    }
+
     public function test_windows_grow_with_lanes_and_shrink_for_a_partial_last_judging_round(): void
     {
         $rules = new MatchPlanRules();

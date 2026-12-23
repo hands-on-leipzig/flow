@@ -143,6 +143,9 @@ class SeasonPlanBulkService
     }
 
     /**
+     * Plans of real events. The plans of the quality mass tests sit in their own events and stay out:
+     * they are made again by the next mass test, and emptying them would take away what their details show.
+     *
      * @return Collection<int, object>
      */
     private function plansForSeason(int $seasonId): Collection
@@ -150,6 +153,9 @@ class SeasonPlanBulkService
         return DB::table('plan')
             ->join('event', 'event.id', '=', 'plan.event')
             ->where('event.season', $seasonId)
+            ->where(fn ($query) => $query
+                ->whereNull('event.name')
+                ->orWhere('event.name', 'not like', QualityEvaluatorService::QUALITY_EVENT_NAME_PREFIX.'%'))
             ->select('plan.id', 'plan.locked', 'plan.event')
             ->orderBy('plan.id')
             ->get();
