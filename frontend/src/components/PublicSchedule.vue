@@ -319,9 +319,16 @@ const printFitSubjectProgram = computed(() => {
   return programs.value.find((program) => program.id === id) ?? null
 })
 
+/** " – Freitag, 9. April" on the sheet of one day of a multi-day event, else nothing. */
+const printFitDayLabel = computed(() => {
+  if (!props.printFit || selectedDay.value == null) return ''
+  const tab = dayTabs.value.find((item) => item.key === selectedDay.value)
+  return tab ? ` – ${tab.weekday}, ${tab.date}` : ''
+})
+
 const printFitSubject = computed(() => {
   if (!props.printFit) return ''
-  if (printFitJoint.value) return 'Publikum'
+  if (printFitJoint.value) return `Publikum${printFitDayLabel.value}`
   return printFitSubjectProgram.value?.official_name
     || printFitSubjectProgram.value?.display_name
     || selectedRoleMeta.value?.first_program_official_name
@@ -743,9 +750,8 @@ function berlinDayKey(ms: number): string {
   return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin'}).format(new Date(ms))
 }
 
-/** The days of a multi-day event (finale) in order; empty for one-day events and the print view. */
+/** The days of a multi-day event (finale) in order; empty for one-day events. */
 const eventDays = computed((): string[] => {
-  if (props.printFit) return []
   const keys = [...new Set(parsedGroups.value.map((item) => berlinDayKey(item.startMs)))].sort()
   return keys.length > 1 ? keys : []
 })
@@ -759,9 +765,18 @@ function defaultEventDay(days: string[]): string {
   return begun.length ? begun[begun.length - 1] : days[0]
 }
 
+/** Print view: the day asked for with ?day=YYYY-MM-DD (one sheet per day); without it all days. */
+function printFitDay(days: string[]): string | null {
+  const raw = route.query.day
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return typeof value === 'string' && days.includes(value) ? value : null
+}
+
 watch(eventDays, (days) => {
   if (!days.length) {
     selectedDay.value = null
+  } else if (props.printFit) {
+    selectedDay.value = printFitDay(days)
   } else if (selectedDay.value == null || !days.includes(selectedDay.value)) {
     selectedDay.value = defaultEventDay(days)
   }
@@ -2171,7 +2186,7 @@ watch(
         </header>
 
         <div
-            v-if="dayTabs.length && !entityInfo"
+            v-if="dayTabs.length && !entityInfo && !printFit"
             class="public-schedule__days"
             :style="{'--accent': roleAccent}"
             role="tablist"
