@@ -8,6 +8,8 @@ use App\Support\ProgramCatalog;
 
 final class RoomSheetTcpdfRenderer
 {
+    private bool $dayBands = false;
+
     public const PRIVATE_MARK = 'Nicht öffentlich';
 
     public const PRIVATE_SUFFIX = ' — Nicht öffentlich';
@@ -31,6 +33,15 @@ final class RoomSheetTcpdfRenderer
 
         $showLogos = (bool) ($document['show_program_logos'] ?? false);
         $sections = $document['sections'] ?? [];
+        // Day headings on every sheet as soon as the event has several days (finale): a room
+        // used on Saturday only must still say so
+        $allRows = [];
+        foreach ($sections as $section) {
+            if (is_array($section['activities'] ?? null)) {
+                array_push($allRows, ...$section['activities']);
+            }
+        }
+        $this->dayBands = DayLabel::spansDays(array_map(fn (array $row): string => (string) ($row['day'] ?? ''), $allRows));
         if ($sections === []) {
             $pdf->colorHex = EventPrintPdf::HOT_ORANGE;
             $pdf->logoPath = null;
@@ -146,7 +157,7 @@ final class RoomSheetTcpdfRenderer
     }
 
     /**
-     * @param  list<array{start?:string,end?:string,program_id?:?int,action?:string,strike?:list<string>,private?:bool}>  $rows
+     * @param  list<array{day?:string,start?:string,end?:string,program_id?:?int,action?:string,strike?:list<string>,private?:bool}>  $rows
      */
     private function activityTable(EventPrintPdf $pdf, array $rows, bool $showLogos): void
     {
@@ -170,16 +181,28 @@ final class RoomSheetTcpdfRenderer
             $this->activityHeader($pdf, $showLogos, $usable, $wLogo, $wStart, $wEnd, $wAction);
         }
 
+        $dayBands = $this->dayBands;
+        $currentDay = '';
         foreach ($rows as $index => $row) {
+            $day = (string) ($row['day'] ?? '');
+            $newDay = $dayBands && $day !== '' && $day !== $currentDay;
             $start = (string) ($row['start'] ?? '');
             $end = (string) ($row['end'] ?? '');
             $action = (string) ($row['action'] ?? '');
             $strike = $row['strike'] ?? [];
             $private = ! empty($row['private']);
             $h = self::actionRowHeight($pdf, $wAction, $action, $private);
-            if ($pdf->overflows($h)) {
+            if ($pdf->overflows($h + ($newDay ? EventPrintPdf::DAY_BAND_H : 0.0))) {
                 $pdf->AddPage();
                 $this->activityHeader($pdf, $showLogos, $usable, $wLogo, $wStart, $wEnd, $wAction);
+                // A day that runs on to the next page says so again
+                if ($dayBands && ! $newDay && $currentDay !== '') {
+                    $pdf->drawDayBand($currentDay, $wLogo);
+                }
+            }
+            if ($newDay) {
+                $pdf->drawDayBand($day, $wLogo);
+                $currentDay = $day;
             }
             $startY = $pdf->GetY();
             if ($index % 2 === 1) {

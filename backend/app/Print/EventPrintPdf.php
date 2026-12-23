@@ -27,6 +27,8 @@ final class EventPrintPdf extends TCPDF
     /** Color bar + QR column (codes + captions). Body must start below this. */
     public const HEADER_CONTENT_HEIGHT = self::HEADER_TOP + self::QR_SIZE + self::CAPTION_H;
 
+    public const DAY_BAND_H = 6.0;
+
     public const HEADER_BODY_MARGIN = 28.0;
 
     public const FOOTER_MARGIN = 12.0;
@@ -328,5 +330,24 @@ final class EventPrintPdf extends TCPDF
         $this->SetFont($this->regularFont, '', 7);
         $this->SetXY($x, $top + self::QR_SIZE);
         $this->Cell(self::QR_SIZE, self::CAPTION_H, $caption, 0, 0, 'C');
+    }
+
+    /**
+     * Grey band with the day heading ("Freitag, 9. April") above the rows of that day, for
+     * multi-day events (finale). $xOffset leaves out a logo column on the left.
+     */
+    public function drawDayBand(string $day, float $xOffset = 0.0): void
+    {
+        $usable = $this->getPageWidth() - (self::MARGIN * 2);
+        $y = $this->GetY();
+        $this->SetFillColor(222, 226, 231);
+        $this->Rect(self::MARGIN, $y, $usable, self::DAY_BAND_H, 'F');
+        $this->SetXY(self::MARGIN + $xOffset, $y);
+        $this->SetFont($this->boldFont, '', 9);
+        $this->SetTextColor(0, 0, 0);
+        $pads = $this->applyTimeCellPadding();
+        $this->Cell($usable - $xOffset, self::DAY_BAND_H, DayLabel::label($day), 0, 1, 'L');
+        $this->restoreCellPaddings($pads);
+        $this->SetFont($this->regularFont, '', 9);
     }
 }

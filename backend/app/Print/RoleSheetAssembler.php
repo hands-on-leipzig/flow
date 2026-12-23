@@ -197,6 +197,7 @@ final class RoleSheetAssembler
         }
 
         return [
+            'day' => DayLabel::dayOf($activity['start_time'] ?? null),
             'start' => self::clock($activity['start_time'] ?? null),
             'end' => self::clock($activity['end_time'] ?? null),
             'room' => RoleSheetCells::room($activity, $roleParam, $selfTeam, $selfTable, $programId),

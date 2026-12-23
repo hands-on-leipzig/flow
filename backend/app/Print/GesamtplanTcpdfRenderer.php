@@ -8,8 +8,6 @@ use App\Support\ProgramCatalog;
 
 final class GesamtplanTcpdfRenderer
 {
-    private const DAY_BAND_H = 6.0;
-
     public const ACCESS_MARK = 'Nicht barrierefrei';
 
     public const ACCESS_SUFFIX = ' — Nicht barrierefrei';
@@ -121,17 +119,17 @@ final class GesamtplanTcpdfRenderer
             $hRoom = $pdf->getStringHeight($wRoom, $room, false, true, '', 1);
             $hAction = $pdf->getStringHeight($wAction, $action, false, true, '', 1);
             $h = max(6.0, $hRoom, $hAction);
-            if ($pdf->overflows($h + ($newDay ? self::DAY_BAND_H : 0.0))) {
+            if ($pdf->overflows($h + ($newDay ? EventPrintPdf::DAY_BAND_H : 0.0))) {
                 $pdf->AddPage();
                 $this->columnHeaders($pdf, $usable, $wLogo, $wStart, $wEnd, $wRoom, $wAction);
                 // A day that runs on to the next page says so again
                 if ($dayBands && ! $newDay && $currentDay !== '') {
-                    $this->dayBand($pdf, $usable, $wLogo, $currentDay);
+                    $pdf->drawDayBand($currentDay, $wLogo);
                 }
                 $pdf->SetFont($pdf->regularFont, '', 9);
             }
             if ($newDay) {
-                $this->dayBand($pdf, $usable, $wLogo, $day);
+                $pdf->drawDayBand($day, $wLogo);
                 $currentDay = $day;
             }
 
@@ -164,20 +162,6 @@ final class GesamtplanTcpdfRenderer
             $pdf->SetFont($pdf->regularFont, '', 9);
             $pdf->SetY($startY + $h);
         }
-    }
-
-    private function dayBand(EventPrintPdf $pdf, float $usable, float $wLogo, string $day): void
-    {
-        $y = $pdf->GetY();
-        $pdf->SetFillColor(222, 226, 231);
-        $pdf->Rect(EventPrintPdf::MARGIN, $y, $usable, self::DAY_BAND_H, 'F');
-        $pdf->SetXY(EventPrintPdf::MARGIN + $wLogo, $y);
-        $pdf->SetFont($pdf->boldFont, '', 9);
-        $pdf->SetTextColor(0, 0, 0);
-        $pads = $pdf->applyTimeCellPadding();
-        $pdf->Cell($usable - $wLogo, self::DAY_BAND_H, DayLabel::label($day), 0, 1, 'L');
-        $pdf->restoreCellPaddings($pads);
-        $pdf->SetFont($pdf->regularFont, '', 9);
     }
 
     private function columnHeaders(

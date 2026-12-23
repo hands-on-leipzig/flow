@@ -222,6 +222,7 @@ final class RoomSheetAssembler
                 'start_sort' => (string) ($row->start_time ?? ''),
                 'end_sort' => (string) ($row->end_time ?? ''),
                 'row' => [
+                    'day' => DayLabel::dayOf($row->start_time ?? null),
                     'start' => self::clock($row->start_time ?? null),
                     'end' => self::clock($row->end_time ?? null),
                     'program_id' => self::programId($row),
