@@ -319,9 +319,16 @@ const printFitSubjectProgram = computed(() => {
   return programs.value.find((program) => program.id === id) ?? null
 })
 
+/** " – Freitag, 9. April" on the sheet of one day of a multi-day event, else nothing. */
+const printFitDayLabel = computed(() => {
+  if (!props.printFit || selectedDay.value == null) return ''
+  const tab = dayTabs.value.find((item) => item.key === selectedDay.value)
+  return tab ? ` – ${tab.weekday}, ${tab.date}` : ''
+})
+
 const printFitSubject = computed(() => {
   if (!props.printFit) return ''
-  if (printFitJoint.value) return 'Publikum'
+  if (printFitJoint.value) return `Publikum${printFitDayLabel.value}`
   return printFitSubjectProgram.value?.official_name
     || printFitSubjectProgram.value?.display_name
     || selectedRoleMeta.value?.first_program_official_name
@@ -743,9 +750,8 @@ function berlinDayKey(ms: number): string {
   return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin'}).format(new Date(ms))
 }
 
-/** The days of a multi-day event (finale) in order; empty for one-day events and the print view. */
+/** The days of a multi-day event (finale) in order; empty for one-day events. */
 const eventDays = computed((): string[] => {
-  if (props.printFit) return []
   const keys = [...new Set(parsedGroups.value.map((item) => berlinDayKey(item.startMs)))].sort()
   return keys.length > 1 ? keys : []
 })
@@ -759,9 +765,18 @@ function defaultEventDay(days: string[]): string {
   return begun.length ? begun[begun.length - 1] : days[0]
 }
 
+/** Print view: the day asked for with ?day=YYYY-MM-DD (one sheet per day); without it all days. */
+function printFitDay(days: string[]): string | null {
+  const raw = route.query.day
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return typeof value === 'string' && days.includes(value) ? value : null
+}
+
 watch(eventDays, (days) => {
   if (!days.length) {
     selectedDay.value = null
+  } else if (props.printFit) {
+    selectedDay.value = printFitDay(days)
   } else if (selectedDay.value == null || !days.includes(selectedDay.value)) {
     selectedDay.value = defaultEventDay(days)
   }
@@ -823,8 +838,35 @@ const hiddenPastCount = computed(() => {
   return dayGroups.value.filter((item) => item.endMs < now).length
 })
 
+/**
+ * Print view of one day of a multi-day event: every day sheet gets the hour range of all days
+ * (earliest start, latest end), so the sheets hang side by side with the same time scale.
+ */
+function printFitSharedRange(): {start: number, end: number} | null {
+  if (!props.printFit || selectedDay.value == null || eventDays.value.length < 2) return null
+  const midnight = (day: string) => parseBerlinWallTime(`${day} 00:00:00`)
+  let from = Infinity
+  let to = -Infinity
+  for (const day of eventDays.value) {
+    const base = midnight(day)
+    if (base == null) return null
+    for (const item of parsedGroups.value) {
+      if (berlinDayKey(item.startMs) !== day) continue
+      from = Math.min(from, item.startMs - base)
+      to = Math.max(to, item.endMs - base)
+    }
+  }
+  const base = midnight(selectedDay.value)
+  if (base == null || !Number.isFinite(from) || !Number.isFinite(to)) return null
+  const start = floorToHour(base + from)
+  const end = ceilToHour(base + to)
+  return end > start ? {start, end} : null
+}
+
 const dayRange = computed(() => {
   if (!timedGroups.value.length) return null
+  const shared = printFitSharedRange()
+  if (shared) return shared
   const first = timedGroups.value[0].startMs
   const last = timedGroups.value.reduce((max, g) => Math.max(max, g.endMs), first)
   let start = floorToHour(first)
@@ -2171,7 +2213,7 @@ watch(
         </header>
 
         <div
-            v-if="dayTabs.length && !entityInfo"
+            v-if="dayTabs.length && !entityInfo && !printFit"
             class="public-schedule__days"
             :style="{'--accent': roleAccent}"
             role="tablist"

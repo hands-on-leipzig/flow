@@ -45,6 +45,67 @@ class GesamtplanTcpdfRendererTest extends TestCase
         );
     }
 
+    public function test_a_two_day_plan_gets_a_heading_per_day(): void
+    {
+        $text = self::pdfText($this->renderDays(['2027-04-09', '2027-04-09', '2027-04-10']));
+
+        $this->assertStringContainsString('Freitag, 9. April', $text);
+        $this->assertStringContainsString('Samstag, 10. April', $text);
+    }
+
+    public function test_a_one_day_plan_gets_no_day_heading(): void
+    {
+        $text = self::pdfText($this->renderDays(['2027-04-09', '2027-04-09']));
+        $this->assertStringNotContainsString('April', $text);
+
+        $text = self::pdfText($this->renderDays(['', '']));
+        $this->assertStringNotContainsString('April', $text);
+    }
+
+    public function test_a_day_that_runs_on_to_the_next_page_repeats_its_heading(): void
+    {
+        $days = array_merge(array_fill(0, 70, '2027-04-09'), ['2027-04-10']);
+        $text = self::pdfText($this->renderDays($days));
+
+        $this->assertGreaterThan(1, substr_count($text, 'Freitag, 9. April'));
+        $this->assertSame(1, substr_count($text, 'Samstag, 10. April'));
+    }
+
+    /**
+     * @param  list<string>  $days  one row per entry, on that day ('' for no day)
+     */
+    private function renderDays(array $days): string
+    {
+        $rows = array_map(fn (string $day): array => [
+            'day' => $day,
+            'start' => '09:00',
+            'end' => '09:30',
+            'program_id' => 0,
+            'room' => 'Aula',
+            'action' => 'Eröffnung',
+            'strike' => [],
+            'italic' => [],
+        ], $days);
+
+        return (new GesamtplanTcpdfRenderer)->render([
+            'title_long' => 'Testevent',
+            'sections' => [['subject' => 'Gesamtplan', 'ablauf' => $rows]],
+        ]);
+    }
+
+    private static function pdfText(string $pdf): string
+    {
+        $chunks = [];
+        if (preg_match_all('/stream\r?\n(.*)\r?\nendstream/sU', $pdf, $matches)) {
+            foreach ($matches[1] as $chunk) {
+                $decoded = str_starts_with($chunk, "\x78") ? @gzuncompress($chunk) : false;
+                $chunks[] = is_string($decoded) ? $decoded : $chunk;
+            }
+        }
+
+        return preg_replace('/[^\x20-\x7E\n]/', '', implode("\n", $chunks)) ?? '';
+    }
+
     private function render(bool $showLogos): string
     {
         $row = fn (int $program, string $action): array => [

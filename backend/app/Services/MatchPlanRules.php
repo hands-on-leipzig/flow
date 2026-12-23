@@ -15,6 +15,7 @@ use App\Support\FutureRounds;
  * - Finale (forFinale()): one plan for Challenge and Future, test round + 4. Two judging rounds per game round:
  *   in round k the teams of judging round 2k−1 (judged first) play at the end, those of judging round 2k
  *   (judged afterwards) at the start. Round 4 is played by Future only and has no judging.
+ *   Day 1 replays round 2 as test round 2 next to the day-1 jury activity, see finaleRound2Groups().
  *
  * Only source for round count and judging windows; no database access.
  *
@@ -168,6 +169,22 @@ class MatchPlanRules
     }
 
     /**
+     * Finale: test round 2 on day 1 plays the matches of round 2, in another order, while the day-1 jury
+     * activity runs in the order of the day-2 judging rounds; it starts with judging round 4. Judging round 4
+     * is busy first and plays last, judging round 5 must be done before its turn and plays first. With a robot
+     * check only two matches are early enough, one per table pair. So in round 2 judging round 5 meets judging
+     * round 4 never and is spread over as few matches as possible, which take turns on the table pairs.
+     *
+     * @return array{together: list<int>, apart: list<int>}|null  teams of judging round 5 and 4; null outside the finale
+     */
+    public function finaleRound2Groups(int $teams, int $lanes): ?array
+    {
+        return $this->finale
+            ? ['together' => $this->judgedTeams($teams, $lanes, 5), 'apart' => $this->judgedTeams($teams, $lanes, 4)]
+            : null;
+    }
+
+    /**
      * With 5 or 6 Challenge judging rounds, round 3 may start right after the test round.
      *
      * @return list<int> teams that must not play the last match of the test round
@@ -293,6 +310,10 @@ class MatchPlanRules
                 }
             }
 
+            if ($round === 2) {
+                array_push($violations, ...$this->finaleRound2Violations($matchOf, $placeOf[2] ?? [], $teams, $lanes));
+            }
+
             if ($round === 1) {
                 $tooEarly = array_intersect($this->notFirstInRound1($program, $teams, $lanes), array_keys($matchOf, 1, true));
                 if ($tooEarly !== []) {
@@ -329,6 +350,40 @@ class MatchPlanRules
             if ($uneven !== []) {
                 $violations[] = 'Matches gegen 0 sind nicht gleichmäßig verteilt ('.$this->teamList($uneven).').';
             }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @param  array<int, int>  $matchOf  match number per team
+     * @param  array<int, array{0: int, 1: int}>  $place  [table, opponent] per team
+     * @return list<string>
+     */
+    private function finaleRound2Violations(array $matchOf, array $place, int $teams, int $lanes): array
+    {
+        $groups = $this->finaleRound2Groups($teams, $lanes);
+        if ($groups === null) {
+            return [];
+        }
+        $violations = [];
+        foreach ($groups['together'] as $team) {
+            $opponent = $place[$team][1] ?? 0;
+            if (in_array($opponent, $groups['apart'], true)) {
+                $violations[] = "Runde 2: Team {$team} spielt gegen Team {$opponent} aus Jurygruppe 4.";
+            }
+        }
+        $pairOf = [];
+        foreach ($groups['together'] as $team) {
+            if (isset($matchOf[$team], $place[$team])) {
+                $pairOf[$matchOf[$team]] = $place[$team][0] <= 2 ? '1–2' : '3–4';
+            }
+        }
+        $allowed = (int) ceil(count($groups['together']) / 2);
+        if (count($pairOf) > $allowed) {
+            $violations[] = 'Runde 2: Jurygruppe 5 spielt in '.count($pairOf)." statt höchstens {$allowed} Matches.";
+        } elseif (max([0, ...array_count_values($pairOf)]) > (int) ceil(count($pairOf) / 2)) {
+            $violations[] = 'Runde 2: Jurygruppe 5 spielt nicht abwechselnd an 1–2 und 3–4.';
         }
 
         return $violations;

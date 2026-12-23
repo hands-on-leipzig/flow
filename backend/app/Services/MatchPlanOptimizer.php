@@ -59,6 +59,9 @@ class MatchPlanOptimizer
     /** @var array{min: int, max: int} */
     private array $volunteerRange;
 
+    /** @var array{together: list<int>, apart: list<int>}|null  finale, round 2: see MatchPlanRules::finaleRound2Groups() */
+    private ?array $finaleRound2;
+
     /** @var list<list<int>> first table of each match, per round */
     private array $baseTable;
 
@@ -148,6 +151,7 @@ class MatchPlanOptimizer
         $this->needsMatchBetweenRounds = $this->rules->needsMatchBetweenRounds($program, $teams);
         $this->notLastInTestRound = array_fill_keys($this->rules->notLastInTestRound($program, $teams, $lanes), true);
         $this->notFirstInRound1 = array_fill_keys($this->rules->notFirstInRound1($program, $teams, $lanes), true);
+        $this->finaleRound2 = $this->rules->finaleRound2Groups($teams, $lanes);
         // Where tables come first, one table outweighs the four opponents that two repeated matches cost;
         // where opponents come first, one opponent outweighs two tables.
         [$this->weightOpponent, $this->weightTable] = $program === FirstProgram::CHALLENGE ? [7, 30] : [14, 6];
@@ -238,11 +242,12 @@ class MatchPlanOptimizer
             } else {
                 $move = $this->randomMove();
                 $affected = $this->affectedTeams($move);
-                $delta = 0;
+                $delta = -$this->groupCost($move);
                 foreach ($affected as $team) {
                     $delta -= $this->teamCost($team);
                 }
                 $this->apply($move);
+                $delta += $this->groupCost($move);
                 foreach ($affected as $team) {
                     $delta += $this->teamCost($team);
                 }
@@ -269,7 +274,7 @@ class MatchPlanOptimizer
             $cost += $this->teamCost($team);
         }
 
-        return $cost;
+        return $cost + $this->groupCost();
     }
 
     /**
@@ -325,13 +330,14 @@ class MatchPlanOptimizer
             }
             $move = $this->randomMove();
             $affected = $this->affectedTeams($move);
-            $costDelta = 0;
+            $costDelta = -$this->groupCost($move);
             $pauseDelta = 0;
             foreach ($affected as $team) {
                 $costDelta -= $this->teamCost($team);
                 $pauseDelta -= $this->pauseCost($team);
             }
             $this->apply($move);
+            $costDelta += $this->groupCost($move);
             foreach ($affected as $team) {
                 $costDelta += $this->teamCost($team);
                 $pauseDelta += $this->pauseCost($team);
@@ -422,6 +428,33 @@ class MatchPlanOptimizer
         $this->slots[$round][$slotB] = $a;
         $this->slotOf[$round][$a] = $slotB;
         $this->slotOf[$round][$b] = $slotA;
+    }
+
+    /**
+     * Rules for a group of teams, not one team: finale round 2, see MatchPlanRules::finaleRound2Groups().
+     * Only moves in round 2 can change it.
+     *
+     * @param  array{0: bool, 1: int, 2: int, 3: int}|null  $move
+     */
+    private function groupCost(?array $move = null): int
+    {
+        if ($this->finaleRound2 === null || ($move !== null && $move[1] !== 2)) {
+            return 0;
+        }
+        $broken = 0;
+        $matches = [];
+        foreach ($this->finaleRound2['together'] as $team) {
+            $slot = $this->slotOf[2][$team];
+            $matches[$slot >> 1] = $this->baseTable[2][$slot >> 1];
+            if (in_array($this->slots[2][$slot ^ 1], $this->finaleRound2['apart'], true)) {
+                $broken++;
+            }
+        }
+        $broken += max(0, count($matches) - (int) ceil(count($this->finaleRound2['together']) / 2));
+        // Its matches take turns on the table pairs.
+        $broken += max(0, max([0, ...array_count_values($matches)]) - (int) ceil(count($matches) / 2));
+
+        return self::WEIGHT_RULE * $broken;
     }
 
     private function teamCost(int $team): int

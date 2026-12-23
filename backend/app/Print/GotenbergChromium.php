@@ -29,12 +29,18 @@ HTML;
         return filled(config('services.gotenberg.url'));
     }
 
-    public function printPageUrl(int $planId, int $roleId, string $paper = 'a4'): string
+    /**
+     * @param  string|null  $day  "Y-m-d": the sheet of that day only (several-day events, finale)
+     */
+    public function printPageUrl(int $planId, int $roleId, string $paper = 'a4', ?string $day = null): string
     {
         $base = rtrim((string) (config('services.gotenberg.print_page_base_url') ?: config('app.frontend_url')), '/');
         $url = $base.'/public-schedule/'.$planId.'/print?role='.$roleId;
         if ($paper === 'a3') {
             $url .= '&size=a3';
+        }
+        if ($day !== null && $day !== '') {
+            $url .= '&day='.rawurlencode($day);
         }
 
         return $url;
@@ -63,6 +69,43 @@ HTML;
             'skipNetworkIdleEvent' => 'true',
             'failOnHttpStatusCodes' => '[499,599]',
         ]);
+    }
+
+    /**
+     * One PDF out of several, in the order given.
+     *
+     * @param  list<string>  $pdfs
+     *
+     * @throws RuntimeException
+     */
+    public function merge(array $pdfs): string
+    {
+        $base = rtrim((string) config('services.gotenberg.url'), '/');
+        if ($base === '') {
+            throw new RuntimeException('PDF-Dienst ist nicht konfiguriert.');
+        }
+
+        try {
+            $request = Http::timeout(max(10, (int) config('services.gotenberg.timeout', 90)))->connectTimeout(5);
+            $username = (string) config('services.gotenberg.username');
+            $password = (string) config('services.gotenberg.password');
+            if ($username !== '' && $password !== '') {
+                $request = $request->withBasicAuth($username, $password);
+            }
+            // Gotenberg merges in the alphabetical order of the file names
+            foreach (array_values($pdfs) as $index => $pdf) {
+                $request = $request->attach('files', $pdf, sprintf('%03d.pdf', $index + 1));
+            }
+            $response = $request->post($base.'/forms/pdfengines/merge');
+        } catch (ConnectionException $e) {
+            throw new RuntimeException('PDF-Dienst nicht erreichbar.', 0, $e);
+        }
+
+        if (! $response->successful() || ! str_starts_with($response->body(), '%PDF')) {
+            throw new RuntimeException('PDF-Erzeugung fehlgeschlagen.');
+        }
+
+        return $response->body();
     }
 
     /**

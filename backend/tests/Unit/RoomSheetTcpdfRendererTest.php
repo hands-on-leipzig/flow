@@ -89,6 +89,52 @@ class RoomSheetTcpdfRendererTest extends TestCase
         $this->assertStringContainsString('LEGO League Challenge', self::pdfText($pdf));
     }
 
+    public function test_days_get_headings_only_for_several_days_and_repeat_on_the_next_page(): void
+    {
+        $two = self::pdfText($this->renderDays(['2027-04-09', '2027-04-10']));
+        $this->assertStringContainsString('Freitag, 9. April', $two);
+        $this->assertStringContainsString('Samstag, 10. April', $two);
+
+        $this->assertStringNotContainsString('April', self::pdfText($this->renderDays(['2027-04-09', '2027-04-09'])));
+        $this->assertStringNotContainsString('April', self::pdfText($this->renderDays(['', ''])));
+
+        $long = self::pdfText($this->renderDays(array_merge(array_fill(0, 70, '2027-04-09'), ['2027-04-10'])));
+        $this->assertGreaterThan(1, substr_count($long, 'Freitag, 9. April'));
+        $this->assertSame(1, substr_count($long, 'Samstag, 10. April'));
+    }
+
+    public function test_a_room_used_on_one_day_only_still_names_the_day_when_the_event_has_two(): void
+    {
+        $row = fn (string $day): array => [
+            'day' => $day, 'start' => '09:00', 'end' => '09:15', 'program_id' => 0, 'action' => 'Slot', 'strike' => [], 'private' => false,
+        ];
+        $text = self::pdfText((new RoomSheetTcpdfRenderer)->render([
+            'title_long' => 'Finale',
+            'sections' => [
+                ['subject' => 'Aula', 'activities' => [$row('2027-04-09')]],
+                ['subject' => 'Foyer', 'activities' => [$row('2027-04-10')]],
+            ],
+        ]));
+
+        $this->assertStringContainsString('Freitag, 9. April', $text);
+        $this->assertStringContainsString('Samstag, 10. April', $text);
+    }
+
+    /**
+     * @param  list<string>  $days
+     */
+    private function renderDays(array $days): string
+    {
+        $rows = array_map(fn (string $day): array => [
+            'day' => $day, 'start' => '09:00', 'end' => '09:15', 'program_id' => 0, 'action' => 'Slot', 'strike' => [], 'private' => false,
+        ], $days);
+
+        return (new RoomSheetTcpdfRenderer)->render([
+            'title_long' => 'Finale',
+            'sections' => [['subject' => 'Aula', 'activities' => $rows]],
+        ]);
+    }
+
     private static function pdfText(string $pdf): string
     {
         $chunks = [];
