@@ -8,6 +8,8 @@ use App\Support\ProgramCatalog;
 
 final class GesamtplanTcpdfRenderer
 {
+    private const DAY_BAND_H = 6.0;
+
     public const ACCESS_MARK = 'Nicht barrierefrei';
 
     public const ACCESS_SUFFIX = ' — Nicht barrierefrei';
@@ -50,14 +52,22 @@ final class GesamtplanTcpdfRenderer
             $pdf->AddPage();
 
             $ablauf = $section['ablauf'] ?? [];
+            // Day headings only when the sheet spans several days (finale)
+            $dayBands = DayLabel::spansDays(array_map(
+                fn (array $row): string => (string) ($row['day'] ?? ''),
+                array_merge(
+                    is_array($ablauf) ? $ablauf : [],
+                    is_array($section['zusaetzlich'] ?? null) ? $section['zusaetzlich'] : [],
+                ),
+            ));
             if (is_array($ablauf) && $ablauf !== []) {
-                $this->table($pdf, 'Ablauf', $ablauf, $showLogos);
+                $this->table($pdf, 'Ablauf', $ablauf, $showLogos, $dayBands);
             }
             if (isset($section['zusaetzlich']) && is_array($section['zusaetzlich']) && $section['zusaetzlich'] !== []) {
                 if (is_array($ablauf) && $ablauf !== []) {
                     $pdf->Ln(3);
                 }
-                $this->table($pdf, 'Zusätzlich', $section['zusaetzlich'], $showLogos);
+                $this->table($pdf, 'Zusätzlich', $section['zusaetzlich'], $showLogos, $dayBands);
             }
             if (isset($section['hinweise']) && is_array($section['hinweise']) && $section['hinweise'] !== []) {
                 $pdf->Ln(3);
@@ -69,9 +79,9 @@ final class GesamtplanTcpdfRenderer
     }
 
     /**
-     * @param  list<array{start?:string,end?:string,program_id?:int,room?:string,action?:string,strike?:list<string>,italic?:list<string>}>  $rows
+     * @param  list<array{day?:string,start?:string,end?:string,program_id?:int,room?:string,action?:string,strike?:list<string>,italic?:list<string>}>  $rows
      */
-    private function table(EventPrintPdf $pdf, string $heading, array $rows, bool $showLogos): void
+    private function table(EventPrintPdf $pdf, string $heading, array $rows, bool $showLogos, bool $dayBands = false): void
     {
         $usable = $pdf->getPageWidth() - (EventPrintPdf::MARGIN * 2);
         $wLogo = $showLogos ? 7.0 : 0.0;
@@ -97,7 +107,10 @@ final class GesamtplanTcpdfRenderer
         $this->columnHeaders($pdf, $usable, $wLogo, $wStart, $wEnd, $wRoom, $wAction);
 
         $pdf->SetFont($pdf->regularFont, '', 9);
+        $currentDay = '';
         foreach ($rows as $index => $row) {
+            $day = (string) ($row['day'] ?? '');
+            $newDay = $dayBands && $day !== '' && $day !== $currentDay;
             $start = (string) ($row['start'] ?? '');
             $end = (string) ($row['end'] ?? '');
             $room = (string) ($row['room'] ?? '');
@@ -108,10 +121,18 @@ final class GesamtplanTcpdfRenderer
             $hRoom = $pdf->getStringHeight($wRoom, $room, false, true, '', 1);
             $hAction = $pdf->getStringHeight($wAction, $action, false, true, '', 1);
             $h = max(6.0, $hRoom, $hAction);
-            if ($pdf->overflows($h)) {
+            if ($pdf->overflows($h + ($newDay ? self::DAY_BAND_H : 0.0))) {
                 $pdf->AddPage();
                 $this->columnHeaders($pdf, $usable, $wLogo, $wStart, $wEnd, $wRoom, $wAction);
+                // A day that runs on to the next page says so again
+                if ($dayBands && ! $newDay && $currentDay !== '') {
+                    $this->dayBand($pdf, $usable, $wLogo, $currentDay);
+                }
                 $pdf->SetFont($pdf->regularFont, '', 9);
+            }
+            if ($newDay) {
+                $this->dayBand($pdf, $usable, $wLogo, $day);
+                $currentDay = $day;
             }
 
             $startY = $pdf->GetY();
@@ -143,6 +164,20 @@ final class GesamtplanTcpdfRenderer
             $pdf->SetFont($pdf->regularFont, '', 9);
             $pdf->SetY($startY + $h);
         }
+    }
+
+    private function dayBand(EventPrintPdf $pdf, float $usable, float $wLogo, string $day): void
+    {
+        $y = $pdf->GetY();
+        $pdf->SetFillColor(222, 226, 231);
+        $pdf->Rect(EventPrintPdf::MARGIN, $y, $usable, self::DAY_BAND_H, 'F');
+        $pdf->SetXY(EventPrintPdf::MARGIN + $wLogo, $y);
+        $pdf->SetFont($pdf->boldFont, '', 9);
+        $pdf->SetTextColor(0, 0, 0);
+        $pads = $pdf->applyTimeCellPadding();
+        $pdf->Cell($usable - $wLogo, self::DAY_BAND_H, DayLabel::label($day), 0, 1, 'L');
+        $pdf->restoreCellPaddings($pads);
+        $pdf->SetFont($pdf->regularFont, '', 9);
     }
 
     private function columnHeaders(

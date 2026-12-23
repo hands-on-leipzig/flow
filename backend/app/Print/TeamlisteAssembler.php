@@ -151,18 +151,24 @@ final class TeamlisteAssembler
     }
 
     /**
-     * The same important times the online plan shows, per program (first event day).
+     * The same important times the online plan shows, per program. All days for a multi-day event
+     * (finale); one-day events keep the first day only, as before.
      *
-     * @return array<int, list<array{time:string,label:string,room:string}>>
+     * @return array<int, list<array{day:string,time:string,label:string,room:string}>>
      */
     private function timesByProgram(int $planId): array
     {
         $rooms = $this->roomsByActivity($planId);
+        $days = (int) DB::table('plan')
+            ->join('event', 'event.id', '=', 'plan.event')
+            ->where('plan.id', $planId)
+            ->value('event.days');
 
         $byProgram = [];
-        foreach ($this->importantTimes->buildPayload($planId, '', true)['lanes'] as $lane) {
+        foreach ($this->importantTimes->buildPayload($planId, '', true, $days > 1)['lanes'] as $lane) {
             $byProgram[(int) $lane['program_id']] = array_map(
                 fn (array $time): array => [
+                    'day' => DayLabel::dayOf($time['value']),
                     'time' => date('H:i', (int) strtotime($time['value'])),
                     'label' => $time['label'],
                     'room' => $rooms[$time['activity_id']] ?? '',

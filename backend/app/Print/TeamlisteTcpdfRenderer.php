@@ -70,7 +70,7 @@ final class TeamlisteTcpdfRenderer
     }
 
     /**
-     * @param  list<array{time:string,label:string,room?:string}>  $times
+     * @param  list<array{day?:string,time:string,label:string,room?:string}>  $times
      */
     private function importantTimes(EventPrintPdf $pdf, array $times): void
     {
@@ -85,7 +85,17 @@ final class TeamlisteTcpdfRenderer
         $pdf->SetFont($pdf->boldFont, '', 9);
         $pdf->Cell($usable, 5, 'Wichtige Zeiten', 0, 1, 'L');
         $pdf->SetFont($pdf->regularFont, '', 9);
+        // Day sub-headings only for several days (finale)
+        $byDay = DayLabel::spansDays(array_map(fn (array $time): string => (string) ($time['day'] ?? ''), $times));
+        $currentDay = '';
         foreach ($times as $time) {
+            $day = (string) ($time['day'] ?? '');
+            if ($byDay && $day !== '' && $day !== $currentDay) {
+                $currentDay = $day;
+                $pdf->SetFont($pdf->boldFont, '', 9);
+                $pdf->Cell($usable, 5, DayLabel::label($day), 0, 1, 'L');
+                $pdf->SetFont($pdf->regularFont, '', 9);
+            }
             $pdf->Cell($wTime, 4.4, $time['time'], 0, 0, 'L');
             $pdf->Cell($wLabel, 4.4, $time['label'], 0, 0, 'L', false, '', 1);
             $pdf->Cell($usable - $wTime - $wLabel, 4.4, $time['room'] ?? '', 0, 1, 'L', false, '', 1);
