@@ -61,6 +61,23 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $this->assertStringContainsString('Lehrerzimmer', $text);
     }
 
+    public function test_important_times_get_a_heading_per_day_only_for_several_days(): void
+    {
+        $section = fn (array $days): array => [
+            'display_name' => 'Challenge',
+            'group_header' => 'Jury-Gruppe',
+            'times' => array_map(fn (string $day): array => ['day' => $day, 'time' => '08:00', 'label' => 'Check-In', 'room' => ''], $days),
+            'rows' => [],
+        ];
+
+        $two = self::pdfText((new TeamlisteTcpdfRenderer)->render(['sections' => [$section(['2027-04-09', '2027-04-10'])]]));
+        $this->assertStringContainsString('Freitag, 9. April', $two);
+        $this->assertStringContainsString('Samstag, 10. April', $two);
+
+        $one = self::pdfText((new TeamlisteTcpdfRenderer)->render(['sections' => [$section(['2027-04-09', '2027-04-09'])]]));
+        $this->assertStringNotContainsString('April', $one);
+    }
+
     private static function pdfText(string $pdf): string
     {
         $chunks = [];

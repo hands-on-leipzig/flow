@@ -8,6 +8,8 @@ use App\Support\ProgramCatalog;
 
 final class TeamlisteTcpdfRenderer
 {
+    private bool $dayBands = false;
+
     /**
      * @param  array{
      *     title_short?:string,
@@ -25,6 +27,15 @@ final class TeamlisteTcpdfRenderer
         $pdf->loadChrome($document);
 
         $sections = $document['sections'] ?? [];
+        // Day headings for every program as soon as the event has several days (finale): Explore
+        // is there on Saturday only and must say so
+        $allTimes = [];
+        foreach ($sections as $section) {
+            if (is_array($section['times'] ?? null)) {
+                array_push($allTimes, ...$section['times']);
+            }
+        }
+        $this->dayBands = DayLabel::spansDays(array_map(fn (array $row): string => (string) ($row['day'] ?? ''), $allTimes));
         if ($sections === []) {
             $pdf->colorHex = EventPrintPdf::HOT_ORANGE;
             $pdf->logoPath = null;
@@ -70,7 +81,7 @@ final class TeamlisteTcpdfRenderer
     }
 
     /**
-     * @param  list<array{time:string,label:string,room?:string}>  $times
+     * @param  list<array{day?:string,time:string,label:string,room?:string}>  $times
      */
     private function importantTimes(EventPrintPdf $pdf, array $times): void
     {
@@ -85,7 +96,16 @@ final class TeamlisteTcpdfRenderer
         $pdf->SetFont($pdf->boldFont, '', 9);
         $pdf->Cell($usable, 5, 'Wichtige Zeiten', 0, 1, 'L');
         $pdf->SetFont($pdf->regularFont, '', 9);
+        $byDay = $this->dayBands;
+        $currentDay = '';
         foreach ($times as $time) {
+            $day = (string) ($time['day'] ?? '');
+            if ($byDay && $day !== '' && $day !== $currentDay) {
+                $currentDay = $day;
+                $pdf->SetFont($pdf->boldFont, '', 9);
+                $pdf->Cell($usable, 5, DayLabel::label($day), 0, 1, 'L');
+                $pdf->SetFont($pdf->regularFont, '', 9);
+            }
             $pdf->Cell($wTime, 4.4, $time['time'], 0, 0, 'L');
             $pdf->Cell($wLabel, 4.4, $time['label'], 0, 0, 'L', false, '', 1);
             $pdf->Cell($usable - $wTime - $wLabel, 4.4, $time['room'] ?? '', 0, 1, 'L', false, '', 1);

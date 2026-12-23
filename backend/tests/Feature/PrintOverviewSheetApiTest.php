@@ -30,6 +30,7 @@ class PrintOverviewSheetApiTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->date('date')->nullable();
+            $table->unsignedInteger('days')->default(1);
         });
     }
 
@@ -101,6 +102,51 @@ class PrintOverviewSheetApiTest extends TestCase
                 && str_contains($request->body(), 'preferCssPageSize')
                 && str_contains($request->body(), 'printBackground');
         });
+    }
+
+    public function test_a_two_day_event_prints_one_sheet_per_day_and_merges_them(): void
+    {
+        DB::table('plan')->insert(['id' => 42, 'event' => 7]);
+        DB::table('event')->insert(['id' => 7, 'date' => '2027-04-09', 'days' => 2]);
+        config([
+            'services.gotenberg.url' => 'http://gotenberg.test',
+            'services.gotenberg.print_page_base_url' => 'http://host.docker.internal:5173',
+        ]);
+
+        Http::fake([
+            'http://gotenberg.test/forms/chromium/convert/url' => Http::response('%PDF-1.4 sheet', 200),
+            'http://gotenberg.test/forms/pdfengines/merge' => Http::response('%PDF-1.4 merged', 200),
+        ]);
+
+        $jobId = $this->postJson('/api/print/7/overview-sheet')->assertStatus(202)->json('id');
+
+        $this->get("/api/print/7/overview-sheet/{$jobId}")->assertOk();
+        $converted = [];
+        Http::assertSent(function (Request $request) use (&$converted) {
+            if ($request->url() === 'http://gotenberg.test/forms/chromium/convert/url') {
+                preg_match('/print\?role=14&day=(\d{4}-\d{2}-\d{2})/', $request->body(), $m);
+                $converted[] = $m[1] ?? '';
+            }
+
+            return true;
+        });
+        $this->assertSame(['2027-04-09', '2027-04-10'], $converted);
+        Http::assertSent(fn (Request $request) => $request->url() === 'http://gotenberg.test/forms/pdfengines/merge'
+            && str_contains($request->body(), '001.pdf') && str_contains($request->body(), '002.pdf'));
+    }
+
+    public function test_a_one_day_event_stays_one_sheet_without_merge(): void
+    {
+        DB::table('plan')->insert(['id' => 42, 'event' => 7]);
+        DB::table('event')->insert(['id' => 7, 'date' => '2027-04-09', 'days' => 1]);
+        config(['services.gotenberg.url' => 'http://gotenberg.test']);
+        Http::fake(['http://gotenberg.test/*' => Http::response('%PDF-1.4 sheet', 200)]);
+
+        $jobId = $this->postJson('/api/print/7/overview-sheet')->json('id');
+        $this->get("/api/print/7/overview-sheet/{$jobId}")->assertOk();
+
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'merge') || str_contains($request->body(), '&day='));
     }
 
     public function test_start_422_when_paper_is_invalid(): void

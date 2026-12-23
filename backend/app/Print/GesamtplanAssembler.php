@@ -210,7 +210,7 @@ final class GesamtplanAssembler
     }
 
     /**
-     * @return array{start:string,end:string,program_id:int,room:string,action:string,strike:list<string>,italic:list<string>}
+     * @return array{day:string,start:string,end:string,program_id:int,room:string,action:string,strike:list<string>,italic:list<string>}
      */
     private function row(object $row): array
     {
@@ -227,6 +227,7 @@ final class GesamtplanAssembler
         }
 
         return [
+            'day' => DayLabel::dayOf($row->start_time ?? null),
             'start' => self::clock($row->start_time ?? null),
             'end' => self::clock($row->end_time ?? null),
             'program_id' => (int) ($row->activity_first_program_id ?? 0),

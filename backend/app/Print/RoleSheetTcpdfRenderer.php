@@ -8,6 +8,8 @@ use App\Support\ProgramCatalog;
 
 final class RoleSheetTcpdfRenderer
 {
+    private bool $dayBands = false;
+
     public const ACCESS_MARK = 'Nicht barrierefrei';
 
     public const ACCESS_SUFFIX = ' — Nicht barrierefrei';
@@ -32,6 +34,17 @@ final class RoleSheetTcpdfRenderer
         if ($sections === []) {
             $pdf->AddPage();
         }
+        // Day headings on every sheet as soon as the event has several days (finale): a sheet
+        // with only Saturday on it must still say so
+        $allRows = [];
+        foreach ($sections as $section) {
+            foreach (['ablauf', 'zusaetzlich'] as $key) {
+                if (is_array($section[$key] ?? null)) {
+                    array_push($allRows, ...$section[$key]);
+                }
+            }
+        }
+        $this->dayBands = DayLabel::spansDays(array_map(fn (array $row): string => (string) ($row['day'] ?? ''), $allRows));
 
         foreach ($sections as $section) {
             $pdf->colorHex = (string) ($section['color_hex'] ?? EventPrintPdf::HOT_ORANGE);
@@ -65,7 +78,7 @@ final class RoleSheetTcpdfRenderer
     }
 
     /**
-     * @param  list<array{start?:string,end?:string,room?:string,action?:string,strike?:list<string>,italic?:list<string>}>  $rows
+     * @param  list<array{day?:string,start?:string,end?:string,room?:string,action?:string,strike?:list<string>,italic?:list<string>}>  $rows
      */
     private function table(EventPrintPdf $pdf, string $heading, array $rows): void
     {
@@ -92,7 +105,11 @@ final class RoleSheetTcpdfRenderer
         $this->columnHeaders($pdf, $usable, $wStart, $wEnd, $wRoom, $wAction);
 
         $pdf->SetFont($pdf->regularFont, '', 9);
+        $dayBands = $this->dayBands;
+        $currentDay = '';
         foreach ($rows as $index => $row) {
+            $day = (string) ($row['day'] ?? '');
+            $newDay = $dayBands && $day !== '' && $day !== $currentDay;
             $start = (string) ($row['start'] ?? '');
             $end = (string) ($row['end'] ?? '');
             $room = (string) ($row['room'] ?? '');
@@ -103,10 +120,18 @@ final class RoleSheetTcpdfRenderer
             $hRoom = $pdf->getStringHeight($wRoom, $room, false, true, '', 1);
             $hAction = $pdf->getStringHeight($wAction, $action, false, true, '', 1);
             $h = max(6.0, $hRoom, $hAction);
-            if ($pdf->overflows($h)) {
+            if ($pdf->overflows($h + ($newDay ? EventPrintPdf::DAY_BAND_H : 0.0))) {
                 $pdf->AddPage();
                 $this->columnHeaders($pdf, $usable, $wStart, $wEnd, $wRoom, $wAction);
+                // A day that runs on to the next page says so again
+                if ($dayBands && ! $newDay && $currentDay !== '') {
+                    $pdf->drawDayBand($currentDay);
+                }
                 $pdf->SetFont($pdf->regularFont, '', 9);
+            }
+            if ($newDay) {
+                $pdf->drawDayBand($day);
+                $currentDay = $day;
             }
 
             $startY = $pdf->GetY();

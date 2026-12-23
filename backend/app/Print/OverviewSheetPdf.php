@@ -2,7 +2,9 @@
 
 namespace App\Print;
 
+use DateTimeImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
 
@@ -45,7 +47,17 @@ class OverviewSheetPdf
             $planId = (int) ($payload['plan_id'] ?? 0);
             $roleId = (int) ($payload['role_id'] ?? 0);
             $paper = (string) ($payload['paper'] ?? 'a4');
-            $bytes = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper), $paper);
+            $days = self::eventDays((int) ($payload['event_id'] ?? 0));
+            if (count($days) > 1) {
+                // Several days (finale): one sheet per day, in one document
+                $sheets = [];
+                foreach ($days as $day) {
+                    $sheets[] = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper, $day), $paper);
+                }
+                $bytes = $gotenberg->merge($sheets);
+            } else {
+                $bytes = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper), $paper);
+            }
             $this->merge($id, [
                 'status' => 'done',
                 'pdf' => base64_encode($bytes),
@@ -59,6 +71,29 @@ class OverviewSheetPdf
                 'error' => $message,
             ]);
         }
+    }
+
+    /**
+     * The calendar days of the event ("Y-m-d"); one entry for a one-day event or without a date.
+     *
+     * @return list<string>
+     */
+    public static function eventDays(int $eventId): array
+    {
+        $event = DB::table('event')->where('id', $eventId)->first(['date', 'days']);
+        $date = $event !== null ? substr((string) ($event->date ?? ''), 0, 10) : '';
+        $count = $event !== null ? max(1, (int) ($event->days ?? 1)) : 1;
+        $start = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if ($start === false) {
+            return [];
+        }
+
+        $days = [];
+        for ($i = 0; $i < $count; $i++) {
+            $days[] = $start->modify('+'.$i.' day')->format('Y-m-d');
+        }
+
+        return $days;
     }
 
     public function spawn(string $id): void
