@@ -838,8 +838,35 @@ const hiddenPastCount = computed(() => {
   return dayGroups.value.filter((item) => item.endMs < now).length
 })
 
+/**
+ * Print view of one day of a multi-day event: every day sheet gets the hour range of all days
+ * (earliest start, latest end), so the sheets hang side by side with the same time scale.
+ */
+function printFitSharedRange(): {start: number, end: number} | null {
+  if (!props.printFit || selectedDay.value == null || eventDays.value.length < 2) return null
+  const midnight = (day: string) => parseBerlinWallTime(`${day} 00:00:00`)
+  let from = Infinity
+  let to = -Infinity
+  for (const day of eventDays.value) {
+    const base = midnight(day)
+    if (base == null) return null
+    for (const item of parsedGroups.value) {
+      if (berlinDayKey(item.startMs) !== day) continue
+      from = Math.min(from, item.startMs - base)
+      to = Math.max(to, item.endMs - base)
+    }
+  }
+  const base = midnight(selectedDay.value)
+  if (base == null || !Number.isFinite(from) || !Number.isFinite(to)) return null
+  const start = floorToHour(base + from)
+  const end = ceilToHour(base + to)
+  return end > start ? {start, end} : null
+}
+
 const dayRange = computed(() => {
   if (!timedGroups.value.length) return null
+  const shared = printFitSharedRange()
+  if (shared) return shared
   const first = timedGroups.value[0].startMs
   const last = timedGroups.value.reduce((max, g) => Math.max(max, g.endMs), first)
   let start = floorToHour(first)
