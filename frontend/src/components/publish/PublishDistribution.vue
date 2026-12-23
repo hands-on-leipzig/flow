@@ -156,7 +156,18 @@ const levels = [
   {id: 2, name: 'Volle Details (= Online Zeitplan)'},
 ]
 
-const publicUrl = computed(() => event.value?.link || '')
+// The preview must run on the planner's own host, or it does not get the planner's login.
+// The stored link may name another host (for example test.handson.tools while planning on dev).
+const publicUrl = computed(() => {
+  const link = event.value?.link || ''
+  if (!link) return ''
+  try {
+    const parsed = new URL(link, window.location.origin)
+    return `${window.location.origin}${parsed.pathname}${parsed.search}`
+  } catch {
+    return link
+  }
+})
 const previewSrc = computed(() => {
   const url = publicUrl.value
   if (!url) return ''
