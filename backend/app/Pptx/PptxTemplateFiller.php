@@ -245,7 +245,7 @@ final class PptxTemplateFiller
     }
 
     /**
-     * Apply slide markers: drop slides whose condition fails, repeat slides per list entry.
+     * Apply slide markers: drop hidden slides and slides whose condition fails, repeat slides per list entry.
      * Copies are made first and removals last, so part names are never reused.
      */
     private function restructureSlides(ZipArchive $zip): void
@@ -259,7 +259,15 @@ final class PptxTemplateFiller
         $changed = false;
 
         foreach ($slides->ordered() as $part) {
-            $markers = $this->markersIn((string) $zip->getFromName($part));
+            $xml = (string) $zip->getFromName($part);
+            // Hidden slides in the template are notes for its authors, not part of the result.
+            if (preg_match('/<p:sld\b[^>]*\bshow="(0|false)"/', $xml)) {
+                $remove[] = $part;
+                $changed = true;
+
+                continue;
+            }
+            $markers = $this->markersIn($xml);
             if ($markers === []) {
                 continue;
             }

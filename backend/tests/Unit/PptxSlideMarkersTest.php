@@ -126,6 +126,22 @@ class PptxSlideMarkersTest extends TestCase
     }
 
     #[Test]
+    public function hidden_slides_are_left_out(): void
+    {
+        $template = $this->package(['Titel {{Veranstaltung}}', 'Versteckt {{Tippfehler}}', 'Ende']);
+        $zip = new ZipArchive;
+        $zip->open($template);
+        $zip->addFromString('ppt/slides/slide2.xml', str_replace('<p:sld ', '<p:sld show="0" ', (string) $zip->getFromName('ppt/slides/slide2.xml')));
+        $zip->close();
+
+        [$zip, $report] = $this->fill($template, ['Veranstaltung' => 'Regio']);
+
+        $this->assertSame(['Titel Regio', 'Ende'], $this->slideTexts($zip));
+        $this->assertSame([], $report['unknown'], 'Placeholders on hidden slides are not reported.');
+        $zip->close();
+    }
+
+    #[Test]
     public function conditions_compare_numbers(): void
     {
         $template = $this->package([

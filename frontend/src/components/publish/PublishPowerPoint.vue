@@ -494,6 +494,9 @@ function saveBlob(blob: Blob, filename: string) {
           bei weniger als 10 Teams, ebenso mit <code>&gt;</code> und <code>=</code>. Stehen mehrere Bedingungen auf einer
           Folie, müssen alle zutreffen.
         </p>
+        <p class="pptx-page__help">
+          Ausgeblendete Folien der Vorlage kommen nicht in die gefüllte Datei, z. B. für Notizen oder Platzhalter-Listen.
+        </p>
         <table class="pptx-page__table">
           <tbody>
             <tr v-for="condition in conditions" :key="condition.key">
