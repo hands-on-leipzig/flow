@@ -154,8 +154,8 @@ const navEntries = computed<NavEntry[]>(() => [
     path: '/plan/publish',
     icon: 'bi-broadcast',
     children: [
-      {name: 'Öffentliche Seite', path: '/plan/publish', icon: 'bi-link-45deg'},
       {name: 'Logos', path: '/plan/publish/logos', icon: 'bi-images'},
+      {name: 'Öffentliche Seite', path: '/plan/publish', icon: 'bi-link-45deg'},
       {name: 'Digital', path: '/plan/publish/digital', icon: 'bi-display'},
       {name: 'PowerPoint', path: '/plan/publish/powerpoint', icon: 'bi-file-earmark-slides'},
       {name: 'Drucksachen', path: '/plan/publish/analog', icon: 'bi-printer'},
