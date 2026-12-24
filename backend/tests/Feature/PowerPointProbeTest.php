@@ -266,7 +266,7 @@ class PowerPointProbeTest extends TestCase
         $this->assertSame([], $images['Logos']['previews']);
         $this->assertStringStartsWith('data:image/png;base64,', $images['QR.Plan']['previews'][0]);
         $this->assertSame([], $images['QR.WLAN']['previews']);
-        $this->assertSame(['/flow/fll_challenge_h.png'], $images['Challenge.Logo']['previews']);
+        $this->assertSame(['/flow/fll_challenge_hs.png'], $images['Challenge.Logo']['previews']);
         $this->assertCount(2, $images['Logos.Programme']['previews']);
     }
 
