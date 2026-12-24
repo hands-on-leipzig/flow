@@ -68,6 +68,8 @@ class PowerPointProbeTest extends TestCase
         $this->assertTrue($conditions['Eröffnung.gemeinsam']);
         $this->assertFalse($conditions['Preisverleihung.gemeinsam']);
         $this->assertFalse($conditions['Mehrtägig']);
+        $this->assertTrue($conditions['WLAN']);
+        $this->assertSame('Code FLL eingeben', $general['WLAN.Hinweis']);
 
         $challenge = collect($groups[2]['items'])->pluck('value', 'key');
         $this->assertSame('2', $challenge['Challenge.Teams.Anzahl']);
@@ -327,6 +329,7 @@ class PowerPointProbeTest extends TestCase
             $t->string('link')->nullable();
             $t->string('wifi_ssid')->nullable();
             $t->string('wifi_password')->nullable();
+            $t->text('wifi_instruction')->nullable();
             $t->text('qrcode')->nullable();
             $t->text('wifi_qrcode')->nullable();
         });
@@ -462,7 +465,7 @@ class PowerPointProbeTest extends TestCase
     {
         DB::table('m_season')->insert(['id' => 1, 'name' => 'SHIFT']);
         DB::table('regional_partner')->insert(['id' => 1, 'name' => 'Hands on Leipzig', 'region' => 'Sachsen']);
-        DB::table('event')->insert(['id' => 1, 'name' => 'Regio Leipzig', 'regional_partner' => 1, 'season' => 1, 'date' => '2027-03-14']);
+        DB::table('event')->insert(['id' => 1, 'name' => 'Regio Leipzig', 'regional_partner' => 1, 'season' => 1, 'date' => '2027-03-14', 'wifi_ssid' => 'HoT-Gast', 'wifi_instruction' => ' Code FLL eingeben ']);
         DB::table('m_first_program')->insert([
             ['id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1, 'logo_stem' => 'fll_explore'],
             ['id' => 3, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2, 'logo_stem' => 'fll_challenge'],
@@ -475,11 +478,14 @@ class PowerPointProbeTest extends TestCase
         ]);
         DB::table('plan')->insert(['id' => 1, 'event' => 1]);
         DB::table('activity_group')->insert(['id' => 1, 'plan' => 1]);
-        DB::table('m_activity_type_detail')->insert([['id' => 1, 'code' => 'g_opening'], ['id' => 2, 'code' => 'c_awards']]);
+        DB::table('m_activity_type_detail')->insert([['id' => 1, 'code' => 'g_opening'], ['id' => 2, 'code' => 'c_awards'], ['id' => 3, 'code' => 'e_lunch']]);
         DB::table('activity')->insert([
             ['activity_group' => 1, 'activity_type_detail' => 1, 'start' => '2027-03-14 09:00:00', 'public_time' => true],
             ['activity_group' => 1, 'activity_type_detail' => 2, 'start' => '2027-03-14 16:30:00', 'public_time' => true],
+            // Explore has something on that day too, so joint times count for it.
+            ['activity_group' => 1, 'activity_type_detail' => 3, 'start' => '2027-03-14 10:00:00', 'public_time' => false],
         ]);
+        DB::table('m_activity_type_detail')->where('id', 3)->update(['name' => 'Mittag Explore', 'first_program' => 2]);
         DB::table('m_activity_type_detail')->where('id', 1)->update(['name' => 'Gemeinsame Eröffnung']);
         DB::table('m_activity_type_detail')->where('id', 2)->update(['name' => 'Preisverleihung Challenge', 'first_program' => 3]);
         DB::table('room')->insert([

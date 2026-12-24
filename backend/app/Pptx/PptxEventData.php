@@ -135,6 +135,7 @@ final class PptxEventData
             $this->item('Link', 'Link zum öffentlichen Plan', (string) ($event->link ?? '')),
             $this->item('WLAN.Name', 'WLAN-Name', (string) ($event->wifi_ssid ?? '')),
             $this->item('WLAN.Passwort', 'WLAN-Passwort', $event->decryptedWifiPassword()),
+            $this->item('WLAN.Hinweis', 'Hinweis zum WLAN', trim((string) ($event->wifi_instruction ?? ''))),
             $this->item('Programme', 'Programme der Veranstaltung', implode(', ', array_column($programs, 'name'))),
             $this->item('Teams.Anzahl', 'Teams insgesamt', (string) array_sum($teamCounts->all())),
         ];
@@ -340,6 +341,11 @@ final class PptxEventData
             'key' => 'Preisverleihung.gemeinsam',
             'label' => 'Gemeinsame Preisverleihung',
             'holds' => $this->firstMoment($moments, array_keys(self::JOINT_MOMENTS, 'Preisverleihung', true)) !== null,
+        ];
+        $conditions[] = [
+            'key' => 'WLAN',
+            'label' => 'WLAN-Name ist eingetragen',
+            'holds' => trim((string) ($event->wifi_ssid ?? '')) !== '',
         ];
         $conditions[] = [
             'key' => 'Mehrtägig',
