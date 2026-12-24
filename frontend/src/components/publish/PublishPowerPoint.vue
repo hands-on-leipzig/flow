@@ -489,6 +489,14 @@ function saveBlob(blob: Blob, filename: string) {
           Platzhalter, jede Liste und jedes Bild: zutreffend, wenn nicht leer, z. B. <code>{{ placeholder('?Logos') }}</code>.
           Die Markierungen selbst verschwinden aus der Folie.
         </p>
+        <p class="pptx-page__help">
+          Zahlen lassen sich vergleichen: <code>{{ placeholder('?Challenge.Teams.Anzahl<10') }}</code> behält die Folie
+          bei weniger als 10 Teams, ebenso mit <code>&gt;</code> und <code>=</code>. Stehen mehrere Bedingungen auf einer
+          Folie, müssen alle zutreffen.
+        </p>
+        <p class="pptx-page__help">
+          Ausgeblendete Folien der Vorlage kommen nicht in die gefüllte Datei, z. B. für Notizen oder Platzhalter-Listen.
+        </p>
         <table class="pptx-page__table">
           <tbody>
             <tr v-for="condition in conditions" :key="condition.key">

@@ -135,6 +135,7 @@ final class PptxEventData
             $this->item('Link', 'Link zum öffentlichen Plan', (string) ($event->link ?? '')),
             $this->item('WLAN.Name', 'WLAN-Name', (string) ($event->wifi_ssid ?? '')),
             $this->item('WLAN.Passwort', 'WLAN-Passwort', $event->decryptedWifiPassword()),
+            $this->item('WLAN.Hinweis', 'Hinweis zum WLAN', trim((string) ($event->wifi_instruction ?? ''))),
             $this->item('Programme', 'Programme der Veranstaltung', implode(', ', array_column($programs, 'name'))),
             $this->item('Teams.Anzahl', 'Teams insgesamt', (string) array_sum($teamCounts->all())),
         ];
@@ -342,6 +343,11 @@ final class PptxEventData
             'holds' => $this->firstMoment($moments, array_keys(self::JOINT_MOMENTS, 'Preisverleihung', true)) !== null,
         ];
         $conditions[] = [
+            'key' => 'WLAN',
+            'label' => 'WLAN-Name ist eingetragen',
+            'holds' => trim((string) ($event->wifi_ssid ?? '')) !== '',
+        ];
+        $conditions[] = [
             'key' => 'Mehrtägig',
             'label' => 'Veranstaltung über mehrere Tage',
             'holds' => (int) ($event->days ?? 1) > 1,
@@ -379,7 +385,7 @@ final class PptxEventData
 
         $programLogos = [];
         foreach ($programs as $program) {
-            $programLogos[$program['key']] = $this->publicFile(ProgramCatalog::logoPath($program['id'], 'h'));
+            $programLogos[$program['key']] = $this->publicFile(ProgramCatalog::logoPath($program['id'], 'hs'));
         }
 
         $season = strtolower(str_replace(' ', '_', (string) ($event->seasonRel->name ?? '')));

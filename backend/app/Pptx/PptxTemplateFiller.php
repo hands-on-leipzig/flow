@@ -245,7 +245,7 @@ final class PptxTemplateFiller
     }
 
     /**
-     * Apply slide markers: drop slides whose condition fails, repeat slides per list entry.
+     * Apply slide markers: drop hidden slides and slides whose condition fails, repeat slides per list entry.
      * Copies are made first and removals last, so part names are never reused.
      */
     private function restructureSlides(ZipArchive $zip): void
@@ -259,7 +259,15 @@ final class PptxTemplateFiller
         $changed = false;
 
         foreach ($slides->ordered() as $part) {
-            $markers = $this->markersIn((string) $zip->getFromName($part));
+            $xml = (string) $zip->getFromName($part);
+            // Hidden slides in the template are notes for its authors, not part of the result.
+            if (preg_match('/<p:sld\b[^>]*\bshow="(0|false)"/', $xml)) {
+                $remove[] = $part;
+                $changed = true;
+
+                continue;
+            }
+            $markers = $this->markersIn($xml);
             if ($markers === []) {
                 continue;
             }
@@ -270,7 +278,8 @@ final class PptxTemplateFiller
                 $name = trim(mb_substr($marker, 1));
                 if ($marker[0] === '?') {
                     $negate = str_starts_with($name, '!');
-                    $holds = $this->condition(self::normalize(ltrim($name, '!')));
+                    $holds = $this->comparison(self::normalize(ltrim($name, '!')))
+                        ?? $this->condition(self::normalize(ltrim($name, '!')));
                     if ($holds === null && $this->isAbsent(self::normalize(ltrim($name, '!')))) {
                         $holds = false;
                     }
@@ -718,6 +727,29 @@ final class PptxTemplateFiller
         }
 
         return $markers;
+    }
+
+    /**
+     * A number compared with a value, as in {{?Challenge.Teams.Anzahl<10}} (also > and =).
+     * Null when the key is no comparison or the value is no number. An absent program counts as 0.
+     */
+    private function comparison(string $key): ?bool
+    {
+        if (! preg_match('/^(.+?)(<|>|=)(-?\d+(?:[.,]\d+)?)$/u', $key, $m)) {
+            return null;
+        }
+        $value = $this->values[$m[1]] ?? ($this->isAbsent($m[1]) ? '0' : null);
+        $value = $value === null ? null : str_replace(',', '.', trim($value));
+        if ($value === null || ! is_numeric($value)) {
+            return null;
+        }
+        $number = (float) str_replace(',', '.', $m[3]);
+
+        return match ($m[2]) {
+            '<' => (float) $value < $number,
+            '>' => (float) $value > $number,
+            default => (float) $value == $number,
+        };
     }
 
     /** Explicit condition, else "has a value / entries / images". Null when nothing is known by that name. */

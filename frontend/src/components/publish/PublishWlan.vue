@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Ausgabe → WLAN vor Ort: SSID/Passwort und QR-Code.
+ * Vor Ort → WLAN: SSID/Passwort und QR-Code.
  */
 import QrWifiBox from '@/components/molecules/QrWifiBox.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
