@@ -126,6 +126,26 @@ class PptxSlideMarkersTest extends TestCase
     }
 
     #[Test]
+    public function conditions_compare_numbers(): void
+    {
+        $template = $this->package([
+            '{{?Challenge.Teams.Anzahl<10}}klein',
+            '{{? Challenge.Teams.Anzahl > 8 }}{{?Challenge.Teams.Anzahl<17}}mittel',
+            '{{?!Challenge.Teams.Anzahl<10}}groß',
+            '{{?Challenge.Teams.Anzahl=12}}genau',
+            '{{?Explore.Teams.Anzahl=0}}ohne Explore',
+            '{{?Explore.Teams.Anzahl>0}}mit Explore',
+            '{{?Veranstaltung<3}}Text',
+        ]);
+
+        [$zip, $report] = $this->fill($template, ['Challenge.Teams.Anzahl' => '12', 'Veranstaltung' => 'Regio'], absent: ['Explore']);
+
+        $this->assertSame(['mittel', 'groß', 'genau', 'ohne Explore', 'Text'], $this->slideTexts($zip));
+        $this->assertSame(['?Veranstaltung<3'], $report['unknown'], 'A value that is no number cannot be compared.');
+        $zip->close();
+    }
+
+    #[Test]
     public function an_empty_list_drops_its_slide_and_an_unknown_list_keeps_it(): void
     {
         $template = $this->package(['{{#Helfer}}{{Helfer.Name}}', '{{#Gibtsnicht}}bleibt']);
