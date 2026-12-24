@@ -133,7 +133,7 @@ const navEntries = computed<NavEntry[]>(() => [
   {
     name: 'Vor Ort',
     path: '/plan/rooms',
-    icon: 'bi-geo-alt',
+    icon: 'bi-bank',
     children: [
       {name: 'Räume', path: '/plan/rooms', icon: 'bi-door-open'},
       {name: 'WLAN', path: '/plan/publish/wlan', icon: 'bi-wifi'},
