@@ -385,7 +385,7 @@ final class PptxEventData
 
         $programLogos = [];
         foreach ($programs as $program) {
-            $programLogos[$program['key']] = $this->publicFile(ProgramCatalog::logoPath($program['id'], 'h'));
+            $programLogos[$program['key']] = $this->publicFile(ProgramCatalog::logoPath($program['id'], 'hs'));
         }
 
         $season = strtolower(str_replace(' ', '_', (string) ($event->seasonRel->name ?? '')));
