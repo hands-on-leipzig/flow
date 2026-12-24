@@ -85,7 +85,7 @@ async function loadPosterPreviews() {
             class="pdf-plans__preview"
           />
         </template>
-        <p v-else class="pdf-plans__note">SSID fehlt — unter WLAN vor Ort eintragen.</p>
+        <p v-else class="pdf-plans__note">SSID fehlt — unter Vor Ort → WLAN eintragen.</p>
         <button
           type="button"
           class="glass-btn-secondary pdf-plans__button !px-3.5 !py-1.5 !text-sm inline-flex items-center gap-2"

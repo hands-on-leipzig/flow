@@ -130,7 +130,15 @@ const navEntries = computed<NavEntry[]>(() => [
     icon: 'bi-people',
     children: teamNavChildren.value,
   },
-  {name: 'Räume', path: '/plan/rooms', icon: 'bi-door-open'},
+  {
+    name: 'Vor Ort',
+    path: '/plan/rooms',
+    icon: 'bi-geo-alt',
+    children: [
+      {name: 'Räume', path: '/plan/rooms', icon: 'bi-door-open'},
+      {name: 'WLAN', path: '/plan/publish/wlan', icon: 'bi-wifi'},
+    ],
+  },
   {
     name: 'Helfer:innen',
     path: '/plan/volunteers',
@@ -148,7 +156,6 @@ const navEntries = computed<NavEntry[]>(() => [
     children: [
       {name: 'Öffentliche Seite', path: '/plan/publish', icon: 'bi-link-45deg'},
       {name: 'Logos', path: '/plan/publish/logos', icon: 'bi-images'},
-      {name: 'WLAN vor Ort', path: '/plan/publish/wlan', icon: 'bi-wifi'},
       {name: 'Digital', path: '/plan/publish/digital', icon: 'bi-display'},
       {name: 'PowerPoint', path: '/plan/publish/powerpoint', icon: 'bi-file-earmark-slides'},
       {name: 'Drucksachen', path: '/plan/publish/analog', icon: 'bi-printer'},
