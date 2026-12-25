@@ -1,5 +1,11 @@
 <script setup lang="ts">
-defineProps<{
+import {computed} from 'vue'
+
+/**
+ * Locked until every team has its score, then selectable with a green border, all green once public.
+ * A public round can always be taken back. Without numbers the round stays selectable.
+ */
+const props = defineProps<{
   on: boolean
   /** Teams with a score in the round, shown as "3 von 5". */
   progress?: { done: number, total: number } | null
@@ -9,22 +15,21 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{ toggle: [] }>()
+
+const complete = computed(() => !!props.progress && props.progress.total > 0 && props.progress.done >= props.progress.total)
+const locked = computed(() => !props.on && !!props.progress && !complete.value)
 </script>
 
 <template>
   <button
       type="button"
-      :disabled="disabled"
+      :disabled="disabled || locked"
       :aria-pressed="on"
-      :class="['round-toggle', on ? 'round-toggle--on' : 'glass-btn-secondary', busy ? 'opacity-70' : '', compact ? 'round-toggle--compact' : '']"
+      :class="['round-toggle', on ? 'round-toggle--on' : 'glass-btn-secondary', !on && complete ? 'round-toggle--ready' : '', busy ? 'opacity-70' : '', compact ? 'round-toggle--compact' : '']"
       @click="emit('toggle')"
   >
     <slot/>
-    <span
-        v-if="progress"
-        class="round-toggle__progress"
-        :class="{'round-toggle__progress--complete': !on && progress.total > 0 && progress.done >= progress.total}"
-    >{{ progress.done }} von {{ progress.total }}</span>
+    <span v-if="progress && progress.total > 0" class="round-toggle__progress">{{ progress.done }} von {{ progress.total }}</span>
   </button>
 </template>
 
@@ -49,22 +54,15 @@ const emit = defineEmits<{ toggle: [] }>()
   opacity: 0.75;
 }
 
-/* All teams scored, but not released yet. */
-.round-toggle__progress--complete {
-  font-weight: 700;
-  opacity: 1;
-  color: color-mix(in srgb, #16a34a 70%, var(--color-text));
-}
-
-.round-toggle__progress--complete::before {
-  content: '✓ ';
-}
-
 .round-toggle--compact {
   min-height: 2rem;
   min-width: 0;
   padding: 0.3rem 0.4rem;
   font-size: 0.8125rem;
+}
+
+.round-toggle--ready {
+  border: 2px solid #16a34a;
 }
 
 .round-toggle--on {

@@ -45,7 +45,7 @@ class RoundProgressServiceTest extends TestCase
         $this->assertSame(['done' => 3, 'total' => 4], $progress['vr1']);
         $this->assertSame(['done' => 1, 'total' => 4], $progress['vr2']);
         $this->assertSame(['done' => 0, 'total' => 4], $progress['vr3']);
-        $this->assertArrayNotHasKey('vf', $progress);
+        $this->assertSame(['done' => 0, 'total' => 0], $progress['vf']);
     }
 
     public function test_no_show_and_empty_places_are_not_waited_for(): void

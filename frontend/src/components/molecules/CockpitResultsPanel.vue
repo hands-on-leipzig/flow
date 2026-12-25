@@ -99,7 +99,7 @@ onUnmounted(() => {
       Für diese Veranstaltung gibt es keine Spielergebnisse.
     </p>
 
-    <p v-if="challenge || future" class="cp-results__hint">Grün heißt: öffentlich sichtbar.<br>Die Zahl zeigt, wie viele Teams eine bestätigte Wertung haben.<br>✓ heißt: bereit zur Freigabe.</p>
+    <p v-if="challenge || future" class="cp-results__hint">Die Zahl zeigt, wie viele Teams eine bestätigte Wertung haben.<br>Grüner Rand: alle fertig, bereit zur Freigabe.<br>Ganz grün: öffentlich sichtbar.</p>
 
     <section
         v-if="challenge"

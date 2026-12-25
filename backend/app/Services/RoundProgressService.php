@@ -48,7 +48,7 @@ class RoundProgressService
                 );
             }
 
-            return array_filter($progress + $this->finals($region));
+            return array_filter($progress) + $this->finals($region);
         } catch (Throwable $e) {
             Log::warning("Round progress for event {$event->id}: ".$e->getMessage());
 
@@ -129,7 +129,7 @@ class RoundProgressService
     }
 
     /**
-     * Two teams per match.
+     * Two teams per match. A round SCORE has not set up yet has a total of 0.
      *
      * @return array<string, array{done: int, total: int}>
      */
@@ -140,17 +140,20 @@ class RoundProgressService
             ->pluck('r.type')
             ->countBy();
 
-        return DB::connection('contao')->table('hot_round as r')
+        $matches = DB::connection('contao')->table('hot_round as r')
             ->join('hot_tournament as t', 'r.tournament', '=', 't.id')
             ->where('t.region', $region)
             ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
             ->where('r.matches', '>', 0)
-            ->pluck('r.matches', 'r.type')
-            ->mapWithKeys(fn ($matches, string $type) => [self::FINAL_ROUNDS[$type] => [
-                'done' => min((int) $matches * 2, (int) ($done[$type] ?? 0)),
-                'total' => (int) $matches * 2,
-            ]])
-            ->all();
+            ->pluck('r.matches', 'r.type');
+
+        $progress = [];
+        foreach (self::FINAL_ROUNDS as $type => $key) {
+            $total = (int) ($matches[$type] ?? 0) * 2;
+            $progress[$key] = ['done' => min($total, (int) ($done[$type] ?? 0)), 'total' => $total];
+        }
+
+        return $progress;
     }
 
     private function hotSheets(int $region): Builder
