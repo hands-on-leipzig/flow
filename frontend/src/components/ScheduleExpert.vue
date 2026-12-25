@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import ParameterField from '@/components/molecules/ParameterField.vue'
 import ProgramSection from '@/components/atoms/ProgramSection.vue'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
@@ -76,10 +76,7 @@ function changedSuffixFor(params: Parameter[]): string {
       <i class="bi bi-info-circle mt-0.5 shrink-0" aria-hidden="true"/>
       <span>
         Einzelne Parameter kannst du in der
-        <RouterLink
-            to="/plan/help"
-            class="font-semibold text-[var(--color-accent)] underline underline-offset-[0.14em] hover:decoration-2"
-        >Hilfe</RouterLink>
+        <ScreenLink to="/plan/help"/>
         suchen.
       </span>
     </p>

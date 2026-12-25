@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from 'vue'
 import axios from 'axios'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -136,7 +136,7 @@ onMounted(() => {
         <div class="min-w-0 flex-1">
           <div class="font-medium flex items-center justify-between gap-2">
             <span class="min-w-0 truncate">{{ publicUrl }}</span>
-            <i class="bi bi-chevron-right text-[var(--color-text-subtle)] shrink-0" aria-hidden="true"/>
+            <i class="bi bi-box-arrow-up-right text-[var(--color-text-subtle)] shrink-0" role="img" aria-label="öffnet in neuem Tab"/>
           </div>
         </div>
       </a>
@@ -201,7 +201,7 @@ onMounted(() => {
     >
       Dieser Link führt zur öffentlichen Seite der Veranstaltung, die automatisch angelegt wurde. Was angezeigt wird, wird
       unter
-      <RouterLink to="/plan/publish" class="public-link-strip__hint-link">Ausgabe → Öffentliche Seite</RouterLink>
+      <ScreenLink to="/plan/publish"/>
       festgelegt. Der Link verändert sich während der Saison nicht — er sollte immer verwendet werden, wenn es um den Zeitplan geht,
       damit niemand veraltete Informationen erhält.
     </p>
@@ -291,15 +291,6 @@ onMounted(() => {
   line-height: 1.45;
 }
 
-.public-link-strip__hint-link {
-  color: var(--color-accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.public-link-strip__hint-link:hover {
-  text-decoration: underline;
-}
 
 .public-link-strip__qr-modal {
   background: #fff;

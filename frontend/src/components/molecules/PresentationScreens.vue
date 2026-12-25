@@ -2,7 +2,7 @@
 /** Screens of the event: name and link of each. What runs where is chosen in the Cockpit. */
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -76,8 +76,8 @@ onMounted(load)
 <template>
   <div class="screens">
     <p class="glass-settings-hint !mb-0">
-      Jeder Bildschirm hat einen eigenen Link. Was wo läuft, wählst du im
-      <RouterLink to="/plan/live/cockpit" class="screens__cockpit">Cockpit</RouterLink>.
+      Jeder Bildschirm hat einen eigenen Link. Was wo läuft, wählst du unter
+      <ScreenLink to="/plan/live/cockpit"/>.
     </p>
     <p v-if="loadFailed" class="glass-alert-error !mb-0" role="alert">Bildschirme konnten nicht geladen werden.</p>
 
@@ -149,10 +149,6 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-}
-
-.screens__cockpit {
-  text-decoration: underline;
 }
 
 .screens__item {

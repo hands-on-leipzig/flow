@@ -19,6 +19,7 @@ import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'EventDayCockpitDesktop'})
 
@@ -81,7 +82,8 @@ watch(eventId, () => {
       </div>
       <p v-if="error" class="glass-alert-error" role="alert">{{ error }}</p>
       <p v-else-if="state && !state.has_plan" class="glass-alert-warning">
-        Für diese Veranstaltung gibt es noch keinen Zeitplan.
+        Für diese Veranstaltung gibt es noch keinen Zeitplan. Er entsteht unter
+        <ScreenLink to="/plan/schedule"/>.
       </p>
 
       <div class="cp-desk__schedule">

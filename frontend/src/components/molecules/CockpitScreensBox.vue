@@ -2,7 +2,7 @@
 /** Cockpit → Slide-Show: choose the slideshow of each screen. */
 import {onMounted, onUnmounted, ref} from 'vue'
 import type {AxiosInstance} from 'axios'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {screenLink, type EventScreen} from '@/models/eventScreen'
 
 defineOptions({name: 'CockpitScreensBox'})
@@ -107,9 +107,7 @@ onUnmounted(() => clearInterval(timer))
       <p class="cp-screens__hint">Der Bildschirm wechselt nach etwa 15 Sekunden.</p>
     </template>
     <p v-else-if="!error" class="cp-screens__hint">Es gibt noch keine Slide-Show.</p>
-    <RouterLink v-if="compact && !loading" to="/plan/presentation" class="cp-screens__link">
-      Slide-Shows und Bildschirme bearbeiten
-    </RouterLink>
+    <ScreenLink v-if="compact && !loading" to="/plan/publish/digital" icon class="cp-screens__link"/>
   </div>
 </template>
 
@@ -168,8 +166,6 @@ onUnmounted(() => clearInterval(timer))
 }
 
 .cp-screens__link {
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-  text-decoration: underline;
+  align-self: flex-start;
 }
 </style>

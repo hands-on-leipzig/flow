@@ -2,6 +2,7 @@
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'CockpitTimeShiftPanel'})
 
@@ -154,7 +155,9 @@ onUnmounted(() => {
     <p v-if="testClock" class="cp-shift__test-note">
       Die Test-Uhr ist an. Verschoben wird trotzdem der echte Zeitplan.
     </p>
-    <p class="cp-shift__note">Im Notfall kann der Ablauf in FLOW neu generiert werden.</p>
+    <p class="cp-shift__note">Im Notfall kann der Ablauf unter
+      <ScreenLink to="/plan/schedule"/>
+      neu generiert werden.</p>
 
     <div class="cp-shift__stepper liquid-surface-inner">
       <button
@@ -187,7 +190,8 @@ onUnmounted(() => {
       <strong>{{ loading ? '…' : (projectedEndTime || '—') }}</strong>
     </p>
 
-    <p v-if="locked" class="cp-shift__note">Der Zeitplan ist gesperrt und kann nicht verschoben werden.</p>
+    <p v-if="locked" class="cp-shift__note">Der Zeitplan ist gesperrt und kann nicht verschoben werden. Entsperren unter
+      <ScreenLink to="/plan/schedule"/>.</p>
     <p v-if="error" class="glass-alert-error !mb-0">{{ error }}</p>
 
     <button

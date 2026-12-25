@@ -4,6 +4,7 @@ import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'CockpitStagePresentationPanel'})
 
@@ -156,7 +157,11 @@ onUnmounted(() => {
     <p v-if="error" class="glass-alert-error !mb-0">{{ error }}</p>
 
     <p v-if="loading" class="cp-stage__hint">Lade…</p>
-    <p v-else-if="!hasPlan" class="cp-stage__hint">Für diese Veranstaltung gibt es keinen Zeitplan.</p>
+    <p v-else-if="!hasPlan" class="cp-stage__hint">
+      Für diese Veranstaltung gibt es keinen Zeitplan.
+      <!-- Only in FLOW; the phone app must not point to planner pages. -->
+      <template v-if="compact">Er entsteht unter <ScreenLink to="/plan/schedule"/>.</template>
+    </p>
     <p v-else-if="!programs.length" class="cp-stage__hint">Keine Präsentationen geplant.</p>
 
     <section v-for="section in programs" :key="section.program" class="cp-stage__program">

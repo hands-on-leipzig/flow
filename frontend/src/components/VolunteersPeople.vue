@@ -199,7 +199,7 @@ const acceptInquiryMessage = computed(() => {
   const linked = inquiry.has_account
     ? ' Die Person ist mit einem Hands-On-Konto verknüpft.'
     : ' Die Person bleibt ein lokaler Kontakt ohne Konto.'
-  return `Bitte bestätige die Übernahme von ${inquiryName(inquiry)}. Die Person kommt in den Personenstamm und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
+  return `Bitte bestätige die Übernahme von ${inquiryName(inquiry)}. Die Person kommt zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
 })
 
 const declineInquiryMessage = computed(() => {
