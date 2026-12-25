@@ -115,6 +115,7 @@ const scoreHostRoutes = [
 
 const flowRoutes = [
     {path: '/carousel/:eventId', component: Carousel, props: true, meta: {public: true}},
+    {path: '/carousel/:eventId/screen/:screen', component: Carousel, props: true, meta: {public: true}},
     {path: '/carousel/:eventId/:slideId', component: StandaloneSlide, props: true, meta: {public: true}},
     {path: '/scores/:eventId', component: PublicScores, props: true, meta: {public: true}},
     ...scoreRoutes,

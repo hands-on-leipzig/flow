@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ContaoController;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EnrollmentsController;
 use App\Http\Controllers\Api\EventCockpitController;
+use App\Http\Controllers\Api\EventScreenController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
@@ -95,6 +96,8 @@ Route::get('/profile', function (Illuminate\Http\Request $request) {
 // Public routes (no authentication required)
 Route::get('/carousel/{event}/slideshows', [CarouselController::class, 'getPublicSlideshowForEvent']);
 Route::get('/carousel/{event}/slide/{slide}', [CarouselController::class, 'getPublicSingleSlide']);
+Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
+Route::get('/carousel/{event}/screens/{number}/state', [EventScreenController::class, 'state'])->whereNumber('number');
 Route::get('/plans/action-now/{planId}', [PlanActivityController::class, 'actionNow']); // optional: ?room=24&point_in_time=YYYY-MM-DD HH:mm
 Route::get('/plans/action-next/{planId}', [PlanActivityController::class, 'actionNext']); // optional: ?room=24&interval=15&point_in_time=...
 Route::get('/plans/action-upcoming/{planId}', [PlanActivityController::class, 'actionUpcoming']); // now + next; optional: ?room=24&interval=15
@@ -623,6 +626,13 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/settings', [CheckInController::class, 'getSettings']);
         Route::put('/settings', [CheckInController::class, 'updateSettings']);
         Route::post('/reset', [CheckInController::class, 'reset']);
+    });
+
+    Route::prefix('events/{event}/screens')->middleware('event.access')->group(function () {
+        Route::get('/', [EventScreenController::class, 'index']);
+        Route::post('/', [EventScreenController::class, 'store']);
+        Route::put('/{number}', [EventScreenController::class, 'update'])->whereNumber('number');
+        Route::delete('/{number}', [EventScreenController::class, 'destroy'])->whereNumber('number');
     });
 
     Route::prefix('events/{event}/cockpit')->middleware('event.access')->group(function () {

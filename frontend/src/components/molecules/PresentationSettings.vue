@@ -9,6 +9,7 @@ import axios from "axios";
 import {Slide} from "@/models/slide";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
 import SavingToast from "@/components/atoms/SavingToast.vue";
+import PresentationScreens from "@/components/molecules/PresentationScreens.vue";
 import ItemCard from "@/components/molecules/ItemCard.vue";
 import ItemComposer from "@/components/molecules/ItemComposer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
@@ -44,7 +45,6 @@ const canAddSlideshow = computed(() =>
     && !isCreating.value
     && !!planId.value
     && !!event.value?.id
-    && slideshows.value.length < 1
 );
 
 const deleteSlideshowMessage = computed(() => {
@@ -57,10 +57,9 @@ function selectSlideshow(slideshow: Slideshow) {
   selectedSlideshowId.value = slideshow.id;
 }
 
+/** Preview of one slideshow. Displays use the links of the screens. */
 function getSlideshowLink(slideshow: Slideshow) {
-  // For now, use event-based link. In the future, this will be per-slideshow
-  // e.g., `${window.location.origin}/carousel/${event.value?.id}/${slideshow.id}`
-  return event.value ? `${window.location.origin}/carousel/${event.value.id}` : '';
+  return event.value ? `${window.location.origin}/carousel/${event.value.id}?show=${slideshow.id}` : '';
 }
 
 const previewIframeKey = ref(0);
@@ -95,17 +94,6 @@ function openSlideshowInNewWindow(slideshow: Slideshow) {
   const link = getSlideshowLink(slideshow);
   if (link) {
     window.open(withPreviewQuery(link), '_blank', 'noopener,noreferrer');
-  }
-}
-
-async function copySlideshowLink(slideshow: Slideshow) {
-  const link = getSlideshowLink(slideshow);
-  if (!link) return;
-  try {
-    await navigator.clipboard.writeText(link);
-    showGlassToast('Link kopiert', 'success');
-  } catch {
-    showGlassToast('Link konnte nicht kopiert werden', 'error');
   }
 }
 
@@ -430,6 +418,11 @@ async function addSlide(selectedType: string) {
           </div>
         </div>
 
+        <div v-if="event?.id" class="digital-workspace__pane digital-workspace__pane--screens">
+          <h2 class="glass-card__heading">Bildschirme</h2>
+          <PresentationScreens :key="event.id" :event-id="event.id"/>
+        </div>
+
         <div class="digital-workspace__pane digital-workspace__pane--medien">
           <h2 class="glass-card__heading">Medien</h2>
           <p class="glass-settings-hint !mb-0">
@@ -455,37 +448,6 @@ async function addSlide(selectedType: string) {
           <template v-else-if="selectedSlideshow">
             <div class="digital-workspace__editor-bar">
               <h2 class="digital-workspace__editor-title">{{ selectedSlideshow.name }}</h2>
-              <div class="digital-workspace__link-row">
-                <a
-                    v-if="previewUrl"
-                    :href="previewUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="digital-workspace__link-anchor liquid-surface-inner"
-                    :title="previewUrl"
-                >
-                  <span class="digital-workspace__link-text">{{ previewUrl }}</span>
-                  <i class="bi bi-chevron-right text-[var(--color-text-subtle)] shrink-0" aria-hidden="true"/>
-                </a>
-                <div
-                    v-else
-                    class="digital-workspace__link-anchor liquid-surface-inner digital-workspace__link-anchor--empty"
-                >
-                  <span class="text-sm text-[var(--color-text-subtle)]">Kein Link verfügbar</span>
-                </div>
-                <div class="digital-workspace__link-actions shrink-0">
-                  <button
-                      type="button"
-                      class="glass-btn-secondary digital-workspace__link-icon-btn"
-                      aria-label="Link kopieren"
-                      title="Link kopieren"
-                      :disabled="!previewUrl"
-                      @click="copySlideshowLink(selectedSlideshow)"
-                  >
-                    <i class="bi bi-clipboard" aria-hidden="true"/>
-                  </button>
-                </div>
-              </div>
             </div>
 
             <div class="digital-workspace__editor-meta">
@@ -829,6 +791,10 @@ async function addSlide(selectedType: string) {
     0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
+.digital-workspace__pane--screens {
+  flex: 0 1 auto;
+}
+
 .digital-workspace__pane--medien {
   flex: 0 0 auto;
 }
@@ -856,63 +822,6 @@ async function addSlide(selectedType: string) {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-text);
-}
-
-.digital-workspace__link-row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-width: 0;
-}
-
-.digital-workspace__link-anchor {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  flex: 1 1 auto;
-  padding: 0.375rem 0.75rem;
-  border-radius: 0.5rem;
-  text-decoration: none;
-  color: inherit;
-  transition: background-color 0.15s ease;
-}
-
-.digital-workspace__link-anchor:hover {
-  background: var(--color-bg-hover);
-}
-
-.digital-workspace__link-anchor--empty {
-  cursor: default;
-}
-
-.digital-workspace__link-anchor--empty:hover {
-  background: transparent;
-}
-
-.digital-workspace__link-text {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.digital-workspace__link-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.digital-workspace__link-icon-btn {
-  padding: 0.4rem 0.5rem !important;
-  line-height: 1;
-}
-
-.digital-workspace__link-icon-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .digital-workspace__editor-meta {

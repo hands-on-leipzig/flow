@@ -12,6 +12,7 @@ import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
 import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
+import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
@@ -226,7 +227,7 @@ onUnmounted(() => {
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Slide-Show</h3>
-        <p class="cp-desk__muted">Folgt noch.</p>
+        <CockpitScreensBox v-if="eventId" :key="eventId" :event-id="eventId" :http="axios"/>
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Ergebnisse</h3>
