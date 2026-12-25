@@ -374,7 +374,7 @@ onMounted(async () => {
 
       <template v-else-if="unlocked && view === 'home'">
         <div class="cp-panel cp-panel--wide">
-          <h1 class="cp-home-title">Cockpit</h1>
+          <h1 class="sr-only">Cockpit</h1>
 
           <section class="glass-card liquid-surface-inner cp-now" aria-labelledby="cp-now-title">
             <div class="cp-now__head">
@@ -633,16 +633,6 @@ onMounted(async () => {
   width: 100%;
 }
 
-.cp-home-title {
-  margin: 0;
-  text-align: center;
-  font-size: 0.8rem;
-  font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-}
-
 .cp-now {
   padding: 1rem;
 }
@@ -657,8 +647,9 @@ onMounted(async () => {
 
 .cp-now__title {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
 }
 
 .cp-now__rooms {
@@ -679,12 +670,16 @@ onMounted(async () => {
 }
 
 .cp-now__label {
-  margin: 0.75rem 0 0;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
+  margin: 0.35rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 750;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+
+.cp-schedule + .cp-now__label,
+.cp-schedule__empty + .cp-now__label {
+  margin-top: 1rem;
 }
 
 .cp-grid {
