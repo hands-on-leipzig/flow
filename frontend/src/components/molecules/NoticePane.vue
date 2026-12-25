@@ -145,7 +145,8 @@ async function restoreAll() {
             />
             <div class="notice-pane__content">
               <p class="notice-pane__body">{{ row.body }}</p>
-              <ScreenLink v-if="allowJump && row.jump_path" :to="row.jump_path" icon/>
+              <!-- Only a red dot is something to do on that page; the others just inform. -->
+              <ScreenLink v-if="allowJump && row.kind === 'red_dot' && row.jump_path" :to="row.jump_path" icon/>
               <button
                   v-if="row.hideable"
                   type="button"
