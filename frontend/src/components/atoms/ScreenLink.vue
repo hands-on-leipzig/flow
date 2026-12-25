@@ -35,6 +35,7 @@ const available = computed(() => !screen.value?.condition || conditions.value[sc
 </script>
 
 <template>
+  <!-- Text directly in the link: glass resets font-weight on every nested element. -->
   <RouterLink
       v-if="available"
       :to="to"
@@ -42,7 +43,7 @@ const available = computed(() => !screen.value?.condition || conditions.value[sc
       :rel="newTab ? 'noopener' : undefined"
       class="glass-settings-hint-link"
       :class="{'screen-link--alone': icon || back}"
-  ><i v-if="back" class="bi bi-arrow-left" aria-hidden="true"/><i v-else-if="icon && screen" class="bi" :class="screen.icon" aria-hidden="true"/><span>{{ text }}</span><i v-if="newTab" class="bi bi-box-arrow-up-right screen-link__tab" role="img" aria-label="öffnet in neuem Tab"/></RouterLink>
+  ><i v-if="back" class="bi bi-arrow-left" aria-hidden="true"/><i v-else-if="icon && screen" class="bi" :class="screen.icon" aria-hidden="true"/>{{ text }}<i v-if="newTab" class="bi bi-box-arrow-up-right screen-link__tab" role="img" aria-label="öffnet in neuem Tab"/></RouterLink>
   <span v-else>{{ text }}</span>
 </template>
 
