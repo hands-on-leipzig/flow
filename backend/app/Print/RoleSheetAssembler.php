@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Print;
 
 use App\Services\PublicPlanService;
+use App\Support\StagePresentationBlock;
 
 final class RoleSheetAssembler
 {
@@ -89,7 +90,7 @@ final class RoleSheetAssembler
         $extra = [];
         $hints = [];
         foreach ($schedule['groups'] ?? [] as $group) {
-            foreach ($group['activities'] ?? [] as $activity) {
+            foreach (StagePresentationBlock::mergeActivities($group['activities'] ?? []) as $activity) {
                 if (! is_array($activity)) {
                     continue;
                 }

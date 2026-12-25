@@ -9,6 +9,7 @@ use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
 use App\Services\RoleFetcherService;
 use App\Support\ProgramCatalog;
+use App\Support\StagePresentationBlock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -64,7 +65,7 @@ final class RoomSheetAssembler
         $teams = $this->assignedTeams($planId);
         $teamLookup = $this->teamLookup($teams);
         $publicAtds = $this->publicAtdIds(array_column($programs, 'id'));
-        $activitiesByRoom = $this->activitiesByRoom($rows, $teamLookup, $publicAtds);
+        $activitiesByRoom = $this->activitiesByRoom(StagePresentationBlock::mergeRows($rows), $teamLookup, $publicAtds);
         $teamsByRoom = $this->teamsByRoom($teams, $programIds);
 
         $roomIds = array_unique(array_merge(array_keys($activitiesByRoom), array_keys($teamsByRoom)));

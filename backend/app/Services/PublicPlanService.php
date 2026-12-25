@@ -8,6 +8,7 @@ use App\Support\ProgramCatalog;
 use App\Support\ProgramPresence;
 use App\Support\RoleDifferentiation;
 use App\Support\RoleScheduleSlice;
+use App\Support\StagePresentationBlock;
 use App\Support\TableFieldLabels;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -686,7 +687,8 @@ class PublicPlanService
             return (int) ($row->slot_team ?? 0) === $team;
         }
 
-        return $row->team === null;
+        // On stage one team presents and all the others watch.
+        return $row->team === null || in_array($code, StagePresentationBlock::CODES, true);
     }
 
     public function matchesExploreHalfDay(

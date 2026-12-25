@@ -21,6 +21,8 @@ type ProgramSection = {
   presentations: number
   locked: boolean
   locked_at_time: string | null
+  /** False: the plan is older or has another number of presentations. */
+  in_plan: boolean
   teams: TeamOption[]
   slots: Slot[]
 }
@@ -232,13 +234,17 @@ onUnmounted(() => {
           Gesperrt um {{ section.locked_at_time }}
         </p>
       </div>
+      <p v-if="section.in_plan === false" class="cp-stage__note">
+        Plan neu erzeugen, damit die Teams im Zeitplan stehen.
+      </p>
+      <p v-else class="cp-stage__note">Gesperrt = öffentlich im Online-Zeitplan</p>
     </section>
 
     <ConfirmationModal
         :show="!!unlockTarget"
         type="warning"
         title="Sperre wirklich aufheben?"
-        message="Die Auswahl kann dann wieder geändert werden."
+        message="Die Auswahl kann dann wieder geändert werden. Bis zum nächsten Sperren stehen die Teams nicht mehr im Online-Zeitplan."
         confirm-text="Ja"
         cancel-text="Nein"
         @confirm="unlockTarget && setLock(unlockTarget, false)"
@@ -257,6 +263,12 @@ onUnmounted(() => {
 .cp-stage__hint {
   margin: 0;
   font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+.cp-stage__note {
+  margin: 0;
+  font-size: 0.8rem;
   color: var(--color-text-muted);
 }
 

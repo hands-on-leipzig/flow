@@ -205,6 +205,7 @@ class TeamSyncService
                 ->where('plan', $planId)
                 ->update(['team_number_plan' => $index + 1]);
         }
+        app(StagePresentationPlanSync::class)->applyToPlan($planId);
     }
 
     /**

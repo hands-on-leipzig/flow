@@ -34,6 +34,8 @@ class CockpitStagePresentationService
         'FUTURE_8' => 'f8_presentations',
     ];
 
+    public function __construct(private StagePresentationPlanSync $planSync) {}
+
     /**
      * @return array{has_plan: bool, programs: list<array<string, mixed>>}
      */
@@ -132,7 +134,7 @@ class CockpitStagePresentationService
      */
     public function setLock(Event $event, string $programName, bool $locked): array
     {
-        [, $program] = $this->target($event, $programName);
+        [$plan, $program] = $this->target($event, $programName);
 
         $stageId = $this->stageRowId($event, $program);
 
@@ -143,7 +145,10 @@ class CockpitStagePresentationService
             $changes['locked_at'] = now();
         }
 
-        DB::table('stage_presentation')->where('id', $stageId)->update($changes);
+        DB::transaction(function () use ($stageId, $changes, $plan) {
+            DB::table('stage_presentation')->where('id', $stageId)->update($changes);
+            $this->planSync->applyToPlan((int) $plan->id);
+        });
 
         return $this->state($event);
     }
@@ -166,7 +171,12 @@ class CockpitStagePresentationService
 
             DB::table('stage_presentation_team')->whereIn('stage_presentation', $stageIds)->delete();
 
-            return DB::table('stage_presentation')->whereIn('id', $stageIds)->delete();
+            $deleted = DB::table('stage_presentation')->whereIn('id', $stageIds)->delete();
+            foreach (DB::table('plan')->where('event', $event->id)->pluck('id') as $planId) {
+                $this->planSync->applyToPlan((int) $planId);
+            }
+
+            return $deleted;
         });
     }
 
@@ -251,6 +261,8 @@ class CockpitStagePresentationService
             'logo_stem' => $program->logo_stem ?: null,
             'presentations' => $slots,
             'locked' => (bool) ($stage->locked ?? false),
+            // False: the plan has no matching presentations, so locking cannot put the teams into it.
+            'in_plan' => $this->planSync->fits($planId, (int) $program->id),
             'locked_at_time' => $this->localTime($stage->locked_at ?? null),
             'teams' => $this->teamOptions($event, $planId, $program),
             'slots' => $slotList,

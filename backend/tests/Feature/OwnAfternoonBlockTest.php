@@ -263,7 +263,13 @@ class OwnAfternoonBlockTest extends TestCase
             ->when($program !== null, fn ($q) => $q->where('d.first_program', $program))
             ->groupBy('g.id', 'd.code')
             ->orderBy('start')
-            ->get(['g.id', 'd.code', DB::raw('MIN(a.start) as start'), DB::raw('MAX(a.end) as end')]);
+            ->get(['g.id', 'd.code', DB::raw('MIN(a.start) as start'), DB::raw('MAX(a.end) as end')])
+            ->each(function ($row) {
+                // The time for changeovers comes after the last presentation and belongs to the stage block.
+                if (str_ends_with($row->code, '_presentations')) {
+                    $row->end = date('Y-m-d H:i:s', strtotime($row->end) + 5 * 60);
+                }
+            });
 
         $stage = $rows->filter(fn ($row) => preg_match('/^(r_round|f8_round|r_final|c_presentations|f8_presentations|.*_afternoon_block)/', $row->code))->values();
         $this->assertNotEmpty($stage, $rows->pluck('code')->unique()->implode(', '));

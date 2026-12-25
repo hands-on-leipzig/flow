@@ -711,6 +711,20 @@ class CockpitStagePresentationTest extends TestCase
             });
         }
 
+        foreach ([
+            'm_activity_type_detail' => ['code'],
+            'activity_group' => ['plan', 'activity_type_detail'],
+            'activity' => ['activity_group', 'activity_type_detail', 'start', 'end', 'jury_team'],
+        ] as $name => $columns) {
+            Schema::dropIfExists($name);
+            Schema::create($name, function (Blueprint $table) use ($columns) {
+                $table->increments('id');
+                foreach ($columns as $column) {
+                    $table->string($column)->nullable();
+                }
+            });
+        }
+
         if (! Schema::hasTable('stage_presentation')) {
             Schema::create('stage_presentation', function (Blueprint $table) {
                 $table->increments('id');

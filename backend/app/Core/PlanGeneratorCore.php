@@ -77,6 +77,9 @@ class PlanGeneratorCore
         // must be re-applied from slot_block_team to activity rows.
         app(\App\Services\SlotBlockPlanSyncService::class)->applyToPlan($planId);
 
+        // The same for teams on stage: a locked selection goes back into the new activities.
+        app(\App\Services\StagePresentationPlanSync::class)->applyToPlan($planId);
+
         Log::info("PlanGeneratorCore: Finished generation for plan {$planId}");
     }
 
