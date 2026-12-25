@@ -19,6 +19,7 @@ export const HELP_SCREEN_KEY_BY_PATH: Record<string, string> = {
   '/plan/volunteers/roster': 'volunteers-roster',
   '/plan/volunteers/staffing': 'volunteers-staffing',
   '/plan/live/check-in': 'live-check-in',
+  '/plan/live/cockpit': 'live-cockpit-desktop',
   '/plan/live/cockpit-app': 'live-cockpit',
   '/plan/schedule': 'schedule-general',
   '/plan/schedule/integration': 'schedule-integration',

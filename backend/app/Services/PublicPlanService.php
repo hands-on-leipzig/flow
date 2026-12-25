@@ -8,6 +8,7 @@ use App\Support\ProgramCatalog;
 use App\Support\ProgramPresence;
 use App\Support\RoleDifferentiation;
 use App\Support\RoleScheduleSlice;
+use App\Support\StagePresentationBlock;
 use App\Support\TableFieldLabels;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -502,7 +503,7 @@ class PublicPlanService
         ]];
     }
 
-    private function planParameters(int $planId): array
+    public function planParameters(int $planId): array
     {
         return DB::table('plan_param_value')
             ->join('m_parameter', 'm_parameter.id', '=', 'plan_param_value.parameter')
@@ -686,10 +687,11 @@ class PublicPlanService
             return (int) ($row->slot_team ?? 0) === $team;
         }
 
-        return $row->team === null;
+        // On stage one team presents and all the others watch.
+        return $row->team === null || in_array($code, StagePresentationBlock::CODES, true);
     }
 
-    private function matchesExploreHalfDay(
+    public function matchesExploreHalfDay(
         object $row,
         int $role,
         ?int $team,

@@ -34,6 +34,8 @@ class CockpitStagePresentationService
         'FUTURE_8' => 'f8_presentations',
     ];
 
+    public function __construct(private StagePresentationPlanSync $planSync) {}
+
     /**
      * @return array{has_plan: bool, programs: list<array<string, mixed>>}
      */
@@ -71,7 +73,7 @@ class CockpitStagePresentationService
      */
     public function saveSelection(Event $event, string $programName, array $teamIds): array
     {
-        [, $program, $slots] = $this->target($event, $programName);
+        [$plan, $program, $slots] = $this->target($event, $programName);
 
         $stageId = $this->stageRowId($event, $program);
         if ($this->isLocked($stageId)) {
@@ -93,8 +95,6 @@ class CockpitStagePresentationService
         }
 
         if ($picked !== []) {
-            // Ownership, not eligibility: a team marked no-show after being
-            // picked must still survive a re-save of the other slots.
             $owned = DB::table('team')
                 ->where('event', $event->id)
                 ->where('first_program', $program->id)
@@ -106,6 +106,10 @@ class CockpitStagePresentationService
             if (count($owned) !== count($picked)) {
                 abort(422, 'Unbekanntes Team für dieses Programm.');
             }
+
+            // Emptied, not refused: a screen that has not reloaded yet must still save the other slots.
+            $noShows = $this->noShowIds((int) $plan->id, $picked);
+            $teamIds = array_map(fn (?int $id) => in_array($id, $noShows, true) ? null : $id, $teamIds);
         }
 
         DB::transaction(function () use ($stageId, $teamIds, $slots) {
@@ -132,7 +136,7 @@ class CockpitStagePresentationService
      */
     public function setLock(Event $event, string $programName, bool $locked): array
     {
-        [, $program] = $this->target($event, $programName);
+        [$plan, $program] = $this->target($event, $programName);
 
         $stageId = $this->stageRowId($event, $program);
 
@@ -143,7 +147,22 @@ class CockpitStagePresentationService
             $changes['locked_at'] = now();
         }
 
-        DB::table('stage_presentation')->where('id', $stageId)->update($changes);
+        DB::transaction(function () use ($stageId, $changes, $plan, $locked) {
+            if ($locked && ! $this->isLocked($stageId)) {
+                // The open selection shows these slots as empty, so they are locked as empty.
+                $picked = DB::table('stage_presentation_team')
+                    ->where('stage_presentation', $stageId)
+                    ->whereNotNull('team')
+                    ->pluck('team')
+                    ->all();
+                DB::table('stage_presentation_team')
+                    ->where('stage_presentation', $stageId)
+                    ->whereIn('team', $this->noShowIds((int) $plan->id, $picked))
+                    ->update(['team' => null]);
+            }
+            DB::table('stage_presentation')->where('id', $stageId)->update($changes);
+            $this->planSync->applyToPlan((int) $plan->id);
+        });
 
         return $this->state($event);
     }
@@ -166,7 +185,12 @@ class CockpitStagePresentationService
 
             DB::table('stage_presentation_team')->whereIn('stage_presentation', $stageIds)->delete();
 
-            return DB::table('stage_presentation')->whereIn('id', $stageIds)->delete();
+            $deleted = DB::table('stage_presentation')->whereIn('id', $stageIds)->delete();
+            foreach (DB::table('plan')->where('event', $event->id)->pluck('id') as $planId) {
+                $this->planSync->applyToPlan((int) $planId);
+            }
+
+            return $deleted;
         });
     }
 
@@ -232,16 +256,25 @@ class CockpitStagePresentationService
             }
         }
 
+        // Not on stage while the selection is open. Once locked it is public and stays as it is, struck through.
+        $locked = (bool) ($stage->locked ?? false);
+        $noShows = $this->noShowIds($planId, $pickedIds);
+
         $slotList = [];
         for ($slot = 1; $slot <= $slots; $slot++) {
             $teamId = $bySlot[$slot] ?? null;
+            $noShow = $teamId !== null && in_array($teamId, $noShows, true);
+            if ($noShow && ! $locked) {
+                $teamId = null;
+                $noShow = false;
+            }
             $slotList[] = [
                 'slot' => $slot,
                 'team' => $teamId,
-                // Carried separately so a team dropped from the options (marked
-                // no-show after being picked) still renders with its name.
+                // Carried separately: a no-show is not among the options.
                 'team_name' => $teamId !== null ? ($names[$teamId] ?? null) : null,
                 'team_number_hot' => $teamId !== null ? ($hots[$teamId] ?? null) : null,
+                'noshow' => $noShow,
             ];
         }
 
@@ -250,7 +283,9 @@ class CockpitStagePresentationService
             'program_label' => ProgramCatalog::officialNameHtml((string) $program->name, (string) $program->name),
             'logo_stem' => $program->logo_stem ?: null,
             'presentations' => $slots,
-            'locked' => (bool) ($stage->locked ?? false),
+            'locked' => $locked,
+            // False: the plan has no matching presentations, so locking cannot put the teams into it.
+            'in_plan' => $this->planSync->fits($planId, (int) $program->id),
             'locked_at_time' => $this->localTime($stage->locked_at ?? null),
             'teams' => $this->teamOptions($event, $planId, $program),
             'slots' => $slotList,
@@ -285,6 +320,21 @@ class CockpitStagePresentationService
                     ? (string) $row->team_number_hot
                     : null,
             ])
+            ->all();
+    }
+
+    /**
+     * @param  array<int, int|string>  $teamIds
+     * @return list<int>
+     */
+    private function noShowIds(int $planId, array $teamIds): array
+    {
+        return DB::table('team_plan')
+            ->where('plan', $planId)
+            ->where('noshow', true)
+            ->whereIn('team', $teamIds)
+            ->pluck('team')
+            ->map(fn ($id) => (int) $id)
             ->all();
     }
 

@@ -47,7 +47,8 @@ class EventCockpitAccessTest extends TestCase
 
         $this->getJson('/api/events/2/cockpit/settings')->assertForbidden();
         $this->putJson('/api/events/2/cockpit/settings', ['enabled' => true])->assertForbidden();
-        $this->postJson('/api/events/2/cockpit/reset')->assertForbidden();
+        $this->postJson('/api/events/2/cockpit/reset', ['attendance' => true])->assertForbidden();
+        $this->postJson('/api/events/1/cockpit/reset')->assertUnprocessable();
     }
 
     public function test_admin_can_open_every_event_and_set_the_test_clock(): void
@@ -127,14 +128,17 @@ class EventCockpitAccessTest extends TestCase
             ->assertJsonPath('future.rounds.*.round', [1, 2])
             ->assertJsonPath('future.rounds.*.visible', [true, false]);
 
-        $this->putJson('/api/events/1/cockpit/game-rounds', ['rounds' => [2]])
+        $this->putJson('/api/events/1/cockpit/game-round', ['round' => 2, 'visible' => true])
+            ->assertOk()
+            ->assertJsonPath('rounds.*.visible', [true, true]);
+        $this->putJson('/api/events/1/cockpit/game-round', ['round' => 1, 'visible' => false])
             ->assertOk()
             ->assertJsonPath('rounds.*.visible', [false, true]);
-        $this->assertSame([2, 3], json_decode(DB::table('scor_event')->value('public_rounds')));
+        $this->assertSame([-1, 2, 3], json_decode(DB::table('scor_event')->value('public_rounds')));
 
         DB::table('scor_event')->update(['public_rounds' => '[]']);
-        $this->putJson('/api/events/1/cockpit/game-rounds', ['rounds' => [1, 3]])->assertOk();
-        $this->assertSame([1], json_decode(DB::table('scor_event')->value('public_rounds')));
+        $this->putJson('/api/events/1/cockpit/game-round', ['round' => 3, 'visible' => true])->assertOk();
+        $this->assertSame([], json_decode(DB::table('scor_event')->value('public_rounds')));
     }
 
     public function test_results_with_a_single_future_round_offer_nothing(): void
@@ -155,7 +159,7 @@ class EventCockpitAccessTest extends TestCase
         foreach (['results', 'rounds', 'stage-presentations/bootstrap'] as $path) {
             $this->getJson("/api/events/1/cockpit/$path")->assertForbidden();
         }
-        foreach (['game-rounds', 'rounds', 'stage-presentations/selection', 'stage-presentations/lock'] as $path) {
+        foreach (['game-round', 'auto-release', 'rounds', 'stage-presentations/selection', 'stage-presentations/lock'] as $path) {
             $this->putJson("/api/events/1/cockpit/$path")->assertForbidden();
         }
     }

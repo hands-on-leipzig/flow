@@ -8,6 +8,7 @@ use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
+use App\Services\CockpitRoomSearchService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
@@ -33,6 +34,7 @@ class EventCockpitController extends Controller
         private CheckInService $checkIn,
         private CockpitStagePresentationService $stagePresentations,
         private CockpitService $cockpit,
+        private CockpitRoomSearchService $roomSearch,
     ) {}
 
     /** Admins only: a test clock for the preview of the Cockpit app. */
@@ -78,15 +80,24 @@ class EventCockpitController extends Controller
         return response()->json($this->results->sections($event));
     }
 
-    public function saveGameRounds(Request $request, Event $event): JsonResponse
+    /** One switch for all programs of the event. */
+    public function saveAutoRelease(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->results->setAutoRelease($event, (bool) $data['enabled']);
+
+        return response()->json(['auto_release' => (bool) $data['enabled']]);
+    }
+
+    public function saveGameRound(Request $request, Event $event): JsonResponse
     {
         $data = $request->validate([
-            'rounds' => ['present', 'array'],
-            'rounds.*' => ['integer', 'min:1'],
+            'round' => ['required', 'integer', 'min:1'],
+            'visible' => ['required', 'boolean'],
         ]);
 
         try {
-            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
+            return response()->json($this->publicGame->setRound($event->id, (int) $data['round'], (bool) $data['visible']));
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }
@@ -141,8 +152,11 @@ class EventCockpitController extends Controller
 
     public function phonebook(Request $request, Event $event): JsonResponse
     {
+        $q = (string) $request->query('q', '');
+
         return response()->json([
-            'contacts' => $this->checkIn->phonebookContacts($event, (string) $request->query('q', '')),
+            'rooms' => $this->roomSearch->search($event, $q, $this->pivot($request, $event)),
+            'contacts' => $this->checkIn->phonebookContacts($event, $q),
         ]);
     }
 

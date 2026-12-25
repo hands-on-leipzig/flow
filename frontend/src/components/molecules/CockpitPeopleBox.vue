@@ -8,6 +8,7 @@ import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {programLogoSrc} from '@/utils/images'
+import type {CockpitTestClockQuery} from '@/composables/useCockpitSchedule'
 
 defineOptions({name: 'CockpitPeopleBox'})
 
@@ -23,7 +24,8 @@ type StatLine = {
 type Entry = {
   key: string
   type: 'team' | 'volunteer'
-  id: number
+  /** null = a role nobody is assigned to */
+  id: number | null
   label: string
   subtitle: string | null
   /** Who a no-show concerns: a coach found by the search stands for the team. */
@@ -42,6 +44,12 @@ type Group = {
   sections: {label: string, entries: Entry[]}[]
 }
 
+type Room = {
+  id: number
+  name: string
+  sections: {key: string, label: string, entries: any[]}[]
+}
+
 const STATUSES: Status[] = ['open', 'checked_in', 'no_show']
 const REFRESH_MS = 20_000
 const FILTERS: {id: Filter, label: string}[] = [
@@ -56,6 +64,8 @@ const props = defineProps<{
   http: AxiosInstance
   /** Smaller type and buttons for the box in FLOW, with its own way back. */
   compact?: boolean
+  /** Moves „Jetzt hier“ in a room, admins only. */
+  testClock?: CockpitTestClockQuery | null
 }>()
 
 const emit = defineEmits<{(e: 'changed'): void}>()
@@ -69,6 +79,8 @@ const teamStats = ref<StatLine[]>([])
 const helperStats = ref<StatLine[]>([])
 const scopes = ref<any[]>([])
 const hits = ref<any[]>([])
+const rooms = ref<Room[]>([])
+const roomId = ref<number | null>(null)
 const loading = ref(false)
 const error = ref('')
 
@@ -145,6 +157,51 @@ const searchEntries = computed<Entry[]>(() => hits.value.map((hit) => ({
   contacts: hit.mobile ? [{name: hit.name, mobile: hit.mobile}] : [],
 })))
 
+function roomEntry(leaf: any): Entry {
+  const key = `room:${leaf.key}`
+  const when = leaf.start ? `${leaf.activity}, ${leaf.start}–${leaf.end}` : ''
+  return {
+    key,
+    type: leaf.subject_type,
+    id: leaf.subject_id,
+    label: leaf.name ?? 'nicht besetzt',
+    subtitle: [leaf.role, when].filter(Boolean).join(' · ') || null,
+    subject: leaf.name ?? '',
+    status: leaf.status,
+    icon: iconFor(leaf.scope_kind, leaf.logo_stem),
+    contacts: contacts.value[key] ?? null,
+  }
+}
+
+/** A single room is open right away; with several one is chosen first. */
+const openRoom = computed<Room | null>(() => (
+  rooms.value.length === 1 ? rooms.value[0] : rooms.value.find((room) => room.id === roomId.value) ?? null
+))
+
+const searchGroups = computed<Group[]>(() => {
+  const result: Group[] = []
+  if (openRoom.value) {
+    result.push({
+      key: `room-${openRoom.value.id}`,
+      title: openRoom.value.name,
+      isProgram: false,
+      icon: {logo: null, bi: 'bi-door-open'},
+      sections: openRoom.value.sections.map((section) => ({label: section.label, entries: section.entries.map(roomEntry)})),
+    })
+  }
+  // A room chosen from several stands alone.
+  if (searchEntries.value.length && roomId.value === null) {
+    result.push({
+      key: 'hits',
+      title: rooms.value.length ? 'Personen' : '',
+      isProgram: false,
+      icon: NO_ICON,
+      sections: [{label: '', entries: searchEntries.value}],
+    })
+  }
+  return result
+})
+
 const listTitle = computed(() => (scope.value === 'teams' ? 'Teams' : 'Helfer:innen'))
 
 function statusTitle(status: string | null): string {
@@ -171,9 +228,13 @@ async function load(silent = false) {
   if (!silent) loading.value = true
   try {
     if (searching.value) {
-      const {data} = await props.http.get(`${props.basePath}/phonebook`, {params: {q: query.value.trim()}})
+      const {data} = await props.http.get(`${props.basePath}/phonebook`, {
+        params: {q: query.value.trim(), ...(props.testClock ?? {})},
+      })
       if (no !== requestNo) return
       hits.value = data?.contacts ?? []
+      rooms.value = data?.rooms ?? []
+      if (roomId.value !== null && !rooms.value.some((room) => room.id === roomId.value)) roomId.value = null
     } else if (scope.value) {
       const {data} = await props.http.get(`${props.basePath}/overview`)
       if (no !== requestNo) return
@@ -198,9 +259,20 @@ watch(query, () => {
   clearTimeout(debounce)
   openKey.value = ''
   hits.value = []
+  rooms.value = []
+  roomId.value = null
   if (searching.value) loading.value = true
   debounce = setTimeout(() => void load(), 250)
 })
+
+watch(() => Object.values(props.testClock ?? {}).join(' '), () => {
+  if (searching.value) void load(true)
+})
+
+function chooseRoom(id: number | null) {
+  roomId.value = id
+  openKey.value = ''
+}
 
 function openScope(next: Scope | null) {
   scope.value = next
@@ -212,7 +284,8 @@ function openScope(next: Scope | null) {
 /** For the back button of the app: one step back inside the box, false at its start. */
 function back(): boolean {
   if (!query.value && !scope.value) return false
-  if (query.value) query.value = ''
+  if (roomId.value !== null) chooseRoom(null)
+  else if (query.value) query.value = ''
   else openScope(null)
   return true
 }
@@ -302,9 +375,9 @@ onUnmounted(() => {
         type="search"
         class="glass-input cp-people__search"
         :class="{'glass-input--sm': compact}"
-        placeholder="Suche nach Name, Team, Rolle…"
+        placeholder="Name, Team, Rolle, Raum"
         autocomplete="off"
-        aria-label="Teams und Helfer:innen suchen"
+        aria-label="Teams und Helfer:innen nach Name, Team, Rolle oder Raum suchen"
     >
 
     <p v-if="error" class="glass-alert-error !mb-0" role="alert">{{ error }}</p>
@@ -332,6 +405,13 @@ onUnmounted(() => {
       </div>
     </template>
 
+    <div v-if="searching && roomId !== null && compact" class="cp-people__bar">
+      <button type="button" class="glass-btn-text glass-btn--sm cp-people__back" @click="chooseRoom(null)">
+        <i class="bi bi-chevron-left" aria-hidden="true"/>
+        Alle Treffer
+      </button>
+    </div>
+
     <p v-if="loading" class="cp-people__hint">{{ searching ? 'Suche…' : 'Lade…' }}</p>
 
     <div v-else-if="!searching && !scope" class="cp-people__tiles">
@@ -357,13 +437,25 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <p v-else-if="searching ? !searchEntries.length : !groups.length" class="cp-people__hint">
+    <p v-else-if="searching ? !rooms.length && !searchGroups.length : !groups.length" class="cp-people__hint">
       {{ searching ? 'Keine Treffer.' : 'Keine Einträge für diesen Filter.' }}
     </p>
 
     <div v-else class="cp-people__scroll">
+      <section v-if="searching && rooms.length > 1 && !openRoom" class="cp-people__group">
+        <h4 class="cp-people__group-title">Räume</h4>
+        <ul class="cp-people__list">
+          <li v-for="room in rooms" :key="room.id" class="cp-people__entry">
+            <button type="button" class="cp-people__row" @click="chooseRoom(room.id)">
+              <i class="bi bi-door-open cp-people__icon" aria-hidden="true"/>
+              <span class="cp-people__name">{{ room.name }}</span>
+              <i class="bi bi-chevron-right cp-people__status cp-people__status--open" aria-hidden="true"/>
+            </button>
+          </li>
+        </ul>
+      </section>
       <section
-          v-for="group in (searching ? [{key: 'hits', title: '', isProgram: false, icon: NO_ICON, sections: [{label: '', entries: searchEntries}]}] : groups)"
+          v-for="group in (searching ? searchGroups : groups)"
           :key="group.key"
           class="cp-people__group"
       >
@@ -373,11 +465,21 @@ onUnmounted(() => {
           <ProgramOfficialName v-if="group.isProgram" :html="group.title"/>
           <template v-else>{{ group.title }}</template>
         </h4>
+        <p v-if="!group.sections.length" class="cp-people__hint">Laut Zeitplan ist hier heute niemand eingeplant.</p>
         <template v-for="section in group.sections" :key="section.label">
           <h5 v-if="section.label" class="cp-people__role">{{ section.label }}</h5>
           <ul class="cp-people__list">
             <li v-for="entry in section.entries" :key="entry.key" class="cp-people__entry">
+              <div v-if="entry.id === null" class="cp-people__row cp-people__row--vacant">
+                <img v-if="entry.icon.logo" class="cp-people__logo" :src="entry.icon.logo" alt="">
+                <i v-else-if="entry.icon.bi" class="bi cp-people__icon" :class="entry.icon.bi" aria-hidden="true"/>
+                <span class="cp-people__name">
+                  {{ entry.label }}
+                  <span v-if="entry.subtitle" class="cp-people__sub">{{ entry.subtitle }}</span>
+                </span>
+              </div>
               <button
+                  v-else
                   type="button"
                   class="cp-people__row"
                   :aria-expanded="openKey === entry.key"
@@ -491,6 +593,13 @@ onUnmounted(() => {
 .cp-people__tile:hover,
 .cp-people__row:hover {
   background: var(--color-bg-hover);
+}
+
+.cp-people__row.cp-people__row--vacant,
+.cp-people__row.cp-people__row--vacant:hover {
+  background: none;
+  color: var(--color-text-muted);
+  cursor: default;
 }
 
 .cp-people__tile-title {

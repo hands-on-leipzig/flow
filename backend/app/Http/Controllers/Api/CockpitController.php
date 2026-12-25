@@ -7,13 +7,17 @@ use App\Models\Event;
 use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
+use App\Services\CockpitResetService;
 use App\Services\CockpitResultsService;
+use App\Services\CockpitRoomSearchService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\EventScreenService;
 use App\Services\EventTitleService;
 use App\Services\SeasonService;
+use Carbon\Carbon;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,6 +34,7 @@ class CockpitController extends Controller
         private ScorPublicGame $publicGame,
         private CockpitResultsService $results,
         private EventScreenService $screens,
+        private CockpitRoomSearchService $roomSearch,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -51,11 +56,12 @@ class CockpitController extends Controller
         }
     }
 
-    public function reset(Event $event): JsonResponse
+    public function reset(Request $request, Event $event, CockpitResetService $reset): JsonResponse
     {
-        $deleted = $this->stagePresentations->reset($event);
+        $data = $request->validate(['attendance' => 'required|boolean']);
+        $reset->reset($event, (bool) $data['attendance']);
 
-        return response()->json(['deleted' => $deleted]);
+        return response()->json(['ok' => true]);
     }
 
     public function bootstrap(string $slug): JsonResponse
@@ -107,16 +113,7 @@ class CockpitController extends Controller
     {
         $event = $this->authorizedEvent($request, $slug);
 
-        $pivot = null;
-        $testClock = $request->query('test_clock');
-        if (is_string($testClock) && $testClock !== '') {
-            $pivot = $this->cockpit->testClock($event, $testClock);
-            if (! $pivot) {
-                return response()->json(['error' => 'Die Test-Uhr ist abgelaufen. Bitte in FLOW neu einstellen.'], 422);
-            }
-        }
-
-        return response()->json($this->schedule->state($event, $pivot));
+        return response()->json($this->schedule->state($event, $this->testPivot($request, $event)));
     }
 
     public function getRounds(Request $request, string $slug): JsonResponse
@@ -134,7 +131,7 @@ class CockpitController extends Controller
     }
 
     /**
-     * Programs with a results page in the Cockpit: Challenge (HOT rounds) and Future 8+ (SCOR rounds, without the last one).
+     * Programs with a results page in the Cockpit: Challenge (SCORE rounds in Contao) and Future 8+ (SCORE rounds in FLOW, without the last one).
      */
     public function results(Request $request, string $slug): JsonResponse
     {
@@ -143,16 +140,26 @@ class CockpitController extends Controller
         return response()->json($this->results->sections($event));
     }
 
-    public function saveGameRounds(Request $request, string $slug): JsonResponse
+    /** One switch for all programs of the event. */
+    public function saveAutoRelease(Request $request, string $slug): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->results->setAutoRelease($event, (bool) $data['enabled']);
+
+        return response()->json(['auto_release' => (bool) $data['enabled']]);
+    }
+
+    public function saveGameRound(Request $request, string $slug): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);
         $data = $request->validate([
-            'rounds' => ['present', 'array'],
-            'rounds.*' => ['integer', 'min:1'],
+            'round' => ['required', 'integer', 'min:1'],
+            'visible' => ['required', 'boolean'],
         ]);
 
         try {
-            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
+            return response()->json($this->publicGame->setRound($event->id, (int) $data['round'], (bool) $data['visible']));
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }
@@ -173,6 +180,7 @@ class CockpitController extends Controller
         $q = (string) $request->query('q', '');
 
         return response()->json([
+            'rooms' => $this->roomSearch->search($event, $q, $this->testPivot($request, $event)),
             'contacts' => $this->checkIn->phonebookContacts($event, $q),
         ]);
     }
@@ -272,6 +280,19 @@ class CockpitController extends Controller
         }
 
         return $event;
+    }
+
+    /** Signed test clock from the preview in FLOW; null means the real clock. */
+    private function testPivot(Request $request, Event $event): ?Carbon
+    {
+        $testClock = $request->query('test_clock');
+        if (! is_string($testClock) || $testClock === '') {
+            return null;
+        }
+
+        return $this->cockpit->testClock($event, $testClock) ?? throw new HttpResponseException(
+            response()->json(['error' => 'Die Test-Uhr ist abgelaufen. Bitte in FLOW neu einstellen.'], 422)
+        );
     }
 
     private function authorizedEvent(Request $request, string $slug): Event

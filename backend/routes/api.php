@@ -178,7 +178,8 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/rounds', [CockpitController::class, 'getRounds']);
     Route::put('/rounds', [CockpitController::class, 'saveRounds']);
     Route::get('/results', [CockpitController::class, 'results']);
-    Route::put('/game-rounds', [CockpitController::class, 'saveGameRounds']);
+    Route::put('/game-round', [CockpitController::class, 'saveGameRound']);
+    Route::put('/auto-release', [CockpitController::class, 'saveAutoRelease']);
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
@@ -646,7 +647,8 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/timeshift/bootstrap', [EventCockpitController::class, 'timeshiftBootstrap']);
         Route::post('/timeshift/shift', [EventCockpitController::class, 'timeshiftShift']);
         Route::get('/results', [EventCockpitController::class, 'results']);
-        Route::put('/game-rounds', [EventCockpitController::class, 'saveGameRounds']);
+        Route::put('/game-round', [EventCockpitController::class, 'saveGameRound']);
+        Route::put('/auto-release', [EventCockpitController::class, 'saveAutoRelease']);
         Route::post('/app-test-clock', [EventCockpitController::class, 'appTestClock']);
         Route::get('/rounds', [EventCockpitController::class, 'getRounds']);
         Route::put('/rounds', [EventCockpitController::class, 'saveRounds']);

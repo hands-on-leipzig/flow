@@ -150,7 +150,8 @@ class CockpitAppTest extends TestCase
         $this->getJson('/api/cockpit/day-event/results')
             ->assertOk()
             ->assertJsonPath('future.rounds.*.round', [1, 2]);
-        $this->putJson('/api/cockpit/day-event/game-rounds', ['rounds' => [1, 3]])
+        $this->putJson('/api/cockpit/day-event/game-round', ['round' => 3, 'visible' => true])->assertOk();
+        $this->putJson('/api/cockpit/day-event/game-round', ['round' => 1, 'visible' => true])
             ->assertOk()
             ->assertJsonPath('rounds.*.visible', [true, false]);
 
