@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Enums\FirstProgram;
+use App\Http\Controllers\Api\ContaoController;
 use App\Models\Event;
+use App\Scor\ScorPublicGame;
+use App\Services\CockpitResultsService;
 use App\Services\RoundProgressService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -99,6 +103,122 @@ class RoundProgressServiceTest extends TestCase
         ], app(RoundProgressService::class)->future(Event::find(1)));
     }
 
+    public function test_a_challenge_round_goes_public_once_complete_and_the_next_one_started(): void
+    {
+        $this->seedChallengeDay();
+        foreach ([1, 2, 3] as $team) {
+            $this->hotSheet(1, 10 + $team, $team);
+        }
+        $this->hotSheet(1, 21, 1);
+        $this->assertSame([], $this->publicChallenge(), 'Team 4 is missing');
+
+        $this->hotSheet(1, 14, 4);
+        $this->assertSame(['vr1'], $this->publicChallenge());
+
+        // One sheet of the quarter final is not enough for an incomplete round 3.
+        $this->hotSheet(2, 31, 1);
+        $this->assertSame(['vr1'], $this->publicChallenge());
+    }
+
+    public function test_a_complete_round_waits_for_the_next_one(): void
+    {
+        $this->seedChallengeDay();
+        $this->playPreliminaryRounds();
+        $this->assertSame(['vr1', 'vr2'], $this->publicChallenge());
+
+        $this->hotSheet(2, 31, 1);
+        $this->assertSame(['vr1', 'vr2', 'vr3'], $this->publicChallenge());
+
+        foreach ([[31, 2], [32, 3], [32, 4]] as [$match, $team]) {
+            $this->hotSheet(2, $match, $team);
+        }
+        $this->hotSheet(3, 41, 1);
+        $this->hotSheet(3, 41, 2);
+        $this->assertSame(['vr1', 'vr2', 'vr3', 'vf'], $this->publicChallenge(), 'The last round is released by hand');
+    }
+
+    public function test_by_hand_wins_until_the_switch_is_turned_on_again(): void
+    {
+        $this->seedChallengeDay();
+        $this->playPreliminaryRounds();
+        $this->publicChallenge();
+
+        $contao = app(ContaoController::class);
+        $contao->saveRoundsToShow(new Request(['vr1' => false]), 1);
+        $this->assertSame(['vr2'], $this->publicChallenge());
+
+        $results = app(CockpitResultsService::class);
+        $results->setAutoRelease(Event::find(1), false);
+        $this->hotSheet(2, 31, 1);
+        $this->assertSame(['vr2'], $this->publicChallenge(), 'Off: nothing new goes public, what is public stays');
+
+        $results->setAutoRelease(Event::find(1), true);
+        $this->assertSame(['vr1', 'vr2', 'vr3'], $this->publicChallenge());
+    }
+
+    public function test_future_follows_the_same_rule_and_the_same_switch(): void
+    {
+        $this->seedTeams(FirstProgram::FUTURE_8, 2);
+        $this->seedMatches(FirstProgram::FUTURE_8, [0, 1, 2, 3], [[1, 2]]);
+        $game = app(ScorPublicGame::class);
+        $visible = fn () => array_column($game->rounds(1)['rounds'], 'visible');
+
+        $this->futureSheets([[1, 1], [2, 1]]);
+        $this->assertSame([false, false, false], $visible(), 'Round 2 has not started');
+
+        DB::table('event')->update(['results_auto_release' => 0]);
+        $this->futureSheets([[1, 2]]);
+        $this->assertSame([false, false, false], $visible(), 'Switched off');
+
+        DB::table('event')->update(['results_auto_release' => 1]);
+        $this->assertSame([true, false, false], $visible());
+
+        $game->setRound(1, 1, false);
+        $this->futureSheets([[2, 2], [1, 3], [2, 3]]);
+        $this->assertSame([false, true, false], $visible(), 'Hidden by hand stays hidden, the last round waits');
+
+        app(CockpitResultsService::class)->setAutoRelease(Event::find(1), true);
+        $this->assertSame([true, true, false], $visible());
+    }
+
+    /** @param list<array{int, int}> $sheets team, round */
+    private function futureSheets(array $sheets): void
+    {
+        foreach ($sheets as [$team, $round]) {
+            DB::table('scor_sheet')->insert([
+                'event' => 1, 'kind' => 'referee', 'team' => 100 + $team, 'round' => $round,
+                'confirmed_referee' => 1, 'confirmed_team' => 1,
+            ]);
+        }
+    }
+
+    private function seedChallengeDay(): void
+    {
+        $this->seedTeams(FirstProgram::CHALLENGE, 4);
+        $this->seedMatches(FirstProgram::CHALLENGE, [1, 2, 3], [[1, 2], [3, 4]]);
+        $this->seedHotRound(1, 'VR', 6);
+        $this->seedHotRound(2, 'VF', 2);
+        $this->seedHotRound(3, 'HF', 1);
+    }
+
+    private function playPreliminaryRounds(): void
+    {
+        foreach ([1, 2, 3] as $round) {
+            foreach ([1, 2, 3, 4] as $team) {
+                $this->hotSheet(1, 100 + 10 * $round + $team, $team);
+            }
+        }
+    }
+
+    /** @return list<string> */
+    private function publicChallenge(): array
+    {
+        $rounds = app(ContaoController::class)->getRoundsToShowEndpoint(new Request, 1)->getData(true);
+        unset($rounds['progress']);
+
+        return array_keys(array_filter($rounds));
+    }
+
     /** @return array<string, array{done: int, total: int}> */
     private function progress(): array
     {
@@ -148,7 +268,9 @@ class RoundProgressServiceTest extends TestCase
     private function createSchema(): void
     {
         $tables = [
-            'event' => ['name'],
+            'event' => ['name', 'results_auto_release'],
+            'scor_event' => ['event', 'public_rounds'],
+            'contao_public_rounds' => ['event_id', 'vr1', 'vr2', 'vr3', 'vf', 'hf'],
             'plan' => ['event'],
             'm_first_program' => ['name', 'sequence', 'logo_stem'],
             'event_program' => ['event', 'first_program', 'draht_id', 'contao_id'],
@@ -168,9 +290,9 @@ class RoundProgressServiceTest extends TestCase
             foreach ($set as $name => $columns) {
                 Schema::connection($connection ?: null)->dropIfExists($name);
                 Schema::connection($connection ?: null)->create($name, function (Blueprint $table) use ($columns) {
-                    $table->id();
+                    in_array('event_id', $columns, true) ? $table->unique('event_id') : $table->id();
                     foreach ($columns as $column) {
-                        in_array($column, ['name', 'kind', 'type', 'logo_stem'], true)
+                        in_array($column, ['name', 'kind', 'type', 'logo_stem', 'public_rounds'], true)
                             ? $table->string($column)->nullable()
                             : $table->integer($column)->nullable();
                     }

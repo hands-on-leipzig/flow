@@ -19,12 +19,13 @@ class CockpitResultsService
     public function __construct(
         private ScorPublicGame $publicGame,
         private RoundProgressService $progress,
+        private RoundAutoRelease $autoRelease,
     ) {}
 
     /**
      * The last Future round is left out: it is not released from a Cockpit.
      *
-     * @return array{challenge: array<string, mixed>|null, future: array<string, mixed>|null}
+     * @return array{auto_release: bool, challenge: array<string, mixed>|null, future: array<string, mixed>|null}
      */
     public function sections(Event $event): array
     {
@@ -35,6 +36,7 @@ class CockpitResultsService
             ->all();
 
         return [
+            'auto_release' => $this->autoRelease->isOn($event),
             'challenge' => in_array(ProgramEnum::CHALLENGE->value, $programs, true)
                 ? $this->head(ProgramEnum::CHALLENGE)
                 : null,
@@ -45,16 +47,30 @@ class CockpitResultsService
     }
 
     /**
-     * Takes back every release made from a Cockpit; the scores stay.
-     * Without a row Challenge is back to releasing finished rounds by itself.
+     * Takes back every release; the scores and the switch for the automatic release stay.
+     * With the switch on, rounds that are already finished go public again.
      */
     public function withdraw(Event $event): void
     {
         DB::table('contao_public_rounds')->where('event_id', $event->id)->delete();
 
-        if (in_array(true, array_column($this->futureRounds($event)['rounds'], 'visible'), true)) {
-            $this->publicGame->saveRoundsBeforeLast($event->id, []);
-        }
+        $this->publicGame->resetRoundsBeforeLast($event->id);
+    }
+
+    /** Switching on starts afresh: rounds hidden by hand are up to the automatic release again. */
+    public function setAutoRelease(Event $event, bool $enabled): void
+    {
+        DB::transaction(function () use ($event, $enabled) {
+            DB::table('event')->where('id', $event->id)->update(['results_auto_release' => $enabled]);
+            $event->results_auto_release = $enabled;
+            if (! $enabled) {
+                return;
+            }
+            foreach (['vr1', 'vr2', 'vr3', 'vf', 'hf'] as $round) {
+                DB::table('contao_public_rounds')->where('event_id', $event->id)->where($round, 0)->update([$round => null]);
+            }
+            $this->publicGame->forgetHiddenRounds($event->id);
+        });
     }
 
     /**

@@ -89,7 +89,7 @@ async function toggleRound(round: RoundKey) {
   rounds.value[round] = next
   saving.value = round
   try {
-    await client.value.put(url, rounds.value)
+    await client.value.put(url, {[round]: next})
   } catch (error) {
     rounds.value[round] = previous
     console.error('Error updating robot game rounds:', error)

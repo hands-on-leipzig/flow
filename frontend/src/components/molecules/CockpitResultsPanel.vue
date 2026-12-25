@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {computed, onMounted, onUnmounted, ref, useId} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import RoundToggle from '@/components/atoms/RoundToggle.vue'
+import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import RobotGameRoundsPanel from '@/components/molecules/RobotGameRoundsPanel.vue'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
 
@@ -29,6 +30,11 @@ const error = ref('')
 const challenge = ref<ProgramHead | null>(null)
 const future = ref<(ProgramHead & { rounds: GameRound[], only_last?: boolean }) | null>(null)
 const savingRound = ref<number | null>(null)
+const autoRelease = ref(true)
+const savingAuto = ref(false)
+/** Reloads the Challenge rounds after the switch changed. */
+const autoChanges = ref(0)
+const autoLabelId = useId()
 
 /** Programs follow the catalog order. */
 const futureFirst = computed(() => !!future.value && !!challenge.value
@@ -45,6 +51,7 @@ async function load(silent = false) {
   try {
     const {data} = await props.http.get(`${props.basePath}/results`)
     if (no !== requestNo) return
+    autoRelease.value = data?.auto_release ?? true
     challenge.value = data?.challenge ?? null
     future.value = data?.future ? {...data.future, rounds: data.future.rounds ?? []} : null
   } catch (e: any) {
@@ -62,8 +69,9 @@ async function toggleGameRound(round: GameRound) {
   round.visible = !previous
   savingRound.value = round.round
   try {
-    const {data} = await props.http.put(`${props.basePath}/game-rounds`, {
-      rounds: future.value.rounds.filter((r) => r.visible).map((r) => r.round),
+    const {data} = await props.http.put(`${props.basePath}/game-round`, {
+      round: round.round,
+      visible: round.visible,
     })
     for (const saved of (data?.rounds ?? []) as GameRound[]) {
       const shown = future.value.rounds.find((r) => r.round === saved.round)
@@ -77,12 +85,30 @@ async function toggleGameRound(round: GameRound) {
   }
 }
 
+async function setAutoRelease(enabled: boolean) {
+  if (savingAuto.value) return
+  requestNo++ // a reload still under way must not undo the click
+  error.value = ''
+  autoRelease.value = enabled
+  savingAuto.value = true
+  try {
+    await props.http.put(`${props.basePath}/auto-release`, {enabled})
+    autoChanges.value++
+    await load(true)
+  } catch (e: any) {
+    autoRelease.value = !enabled
+    error.value = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
+  } finally {
+    savingAuto.value = false
+  }
+}
+
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
   void load()
   refreshTimer = setInterval(() => {
-    if (savingRound.value === null && document.visibilityState === 'visible') void load(true)
+    if (savingRound.value === null && !savingAuto.value && document.visibilityState === 'visible') void load(true)
   }, 60_000)
 })
 
@@ -99,6 +125,15 @@ onUnmounted(() => {
       Für diese Veranstaltung gibt es keine Spielergebnisse.
     </p>
 
+    <div v-if="challenge || future" class="cp-results__auto">
+      <ToggleSwitch
+          :model-value="autoRelease"
+          :disabled="savingAuto"
+          :aria-labelledby="autoLabelId"
+          @update:model-value="setAutoRelease"
+      />
+      <span :id="autoLabelId">Automatisch sichtbar machen, wenn nächste Runde schon läuft</span>
+    </div>
     <p v-if="challenge || future" class="cp-results__hint">Die Zahl zeigt, wie viele Teams eine bestätigte Wertung haben.<br>Grüner Rand: alle fertig, bereit zur Freigabe.<br>Ganz grün: öffentlich sichtbar.</p>
 
     <section
@@ -121,6 +156,7 @@ onUnmounted(() => {
         </div>
       </header>
       <RobotGameRoundsPanel
+          :key="autoChanges"
           embedded
           :event-id="eventId"
           :rounds-api-path="`${basePath}/rounds`"
@@ -181,6 +217,15 @@ onUnmounted(() => {
   margin: 0;
   font-size: 0.9rem;
   color: var(--color-text-muted);
+}
+
+.cp-results__auto {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--color-text);
 }
 
 .cp-results__program {

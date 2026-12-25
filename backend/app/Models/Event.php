@@ -63,6 +63,7 @@ class Event extends Model
         'check_in_show_helper_meal' => 'boolean',
         'check_in_show_helper_t_shirt' => 'boolean',
         'cockpit_enabled' => 'boolean',
+        'results_auto_release' => 'boolean',
         'calendar_stale' => 'boolean',
     ];
 

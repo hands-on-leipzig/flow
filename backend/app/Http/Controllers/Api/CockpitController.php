@@ -15,7 +15,6 @@ use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\EventScreenService;
 use App\Services\EventTitleService;
-use App\Services\RoundProgressService;
 use App\Services\SeasonService;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -36,7 +35,6 @@ class CockpitController extends Controller
         private CockpitResultsService $results,
         private EventScreenService $screens,
         private CockpitRoomSearchService $roomSearch,
-        private RoundProgressService $progress,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -122,12 +120,7 @@ class CockpitController extends Controller
     {
         $event = $this->authorizedEvent($request, $slug);
 
-        $response = $this->contao->getRoundsToShowEndpoint($request, $event->id);
-        if ($response->isOk()) {
-            $response->setData((array) $response->getData(true) + ['progress' => (object) $this->progress->challenge($event)]);
-        }
-
-        return $response;
+        return $this->contao->getRoundsToShowEndpoint($request, $event->id);
     }
 
     public function saveRounds(Request $request, string $slug): JsonResponse
@@ -147,16 +140,26 @@ class CockpitController extends Controller
         return response()->json($this->results->sections($event));
     }
 
-    public function saveGameRounds(Request $request, string $slug): JsonResponse
+    /** One switch for all programs of the event. */
+    public function saveAutoRelease(Request $request, string $slug): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->results->setAutoRelease($event, (bool) $data['enabled']);
+
+        return response()->json(['auto_release' => (bool) $data['enabled']]);
+    }
+
+    public function saveGameRound(Request $request, string $slug): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);
         $data = $request->validate([
-            'rounds' => ['present', 'array'],
-            'rounds.*' => ['integer', 'min:1'],
+            'round' => ['required', 'integer', 'min:1'],
+            'visible' => ['required', 'boolean'],
         ]);
 
         try {
-            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
+            return response()->json($this->publicGame->setRound($event->id, (int) $data['round'], (bool) $data['visible']));
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }

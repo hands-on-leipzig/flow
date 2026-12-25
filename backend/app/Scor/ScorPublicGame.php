@@ -2,18 +2,24 @@
 
 namespace App\Scor;
 
+use App\Models\Event;
 use App\Models\User;
+use App\Services\RoundAutoRelease;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Future Spiel results for the carousel, round by round.
  * Only rounds released in the Cockpit are shown, and only sheets confirmed by referee and team count.
+ * With the automatic release on, finished rounds are released when they are read.
  * Average and rank follow the shown rounds; a missing sheet counts as 0.
  */
 final class ScorPublicGame
 {
-    public function __construct(private ScorSheetService $sheets) {}
+    public function __construct(
+        private ScorSheetService $sheets,
+        private RoundAutoRelease $autoRelease,
+    ) {}
 
     /**
      * @return array{rounds: list<array{round: int, label: string, visible: bool}>}
@@ -43,47 +49,26 @@ final class ScorPublicGame
     }
 
     /**
-     * Saves the rounds before the last one. The last round keeps its state, it may have been released earlier.
+     * Releases a round by hand or takes it back. A round taken back is left alone by the automatic release.
+     * The last round is not released here.
      *
-     * @param  list<mixed>  $rounds
      * @return array{rounds: list<array{round: int, label: string, visible: bool}>, only_last: bool}
      */
-    public function saveRoundsBeforeLast(int $eventId, array $rounds): array
+    public function setRound(int $eventId, int $round, bool $visible): array
     {
-        $all = $this->rounds($eventId)['rounds'];
-        $last = end($all);
-        if ($last) {
-            $rounds = array_diff(array_map('intval', $rounds), [$last['round']]);
-            if ($last['visible']) {
-                $rounds[] = $last['round'];
-            }
-        }
-        $this->saveRounds($eventId, array_values($rounds));
-
-        return $this->roundsBeforeLast($eventId);
-    }
-
-    /**
-     * @param  list<mixed>  $rounds
-     * @return array{rounds: list<array{round: int, label: string, visible: bool}>}
-     */
-    public function saveRounds(int $eventId, array $rounds): array
-    {
-        if (!Schema::hasColumn('scor_event', 'public_rounds')) {
+        if (!$this->isReady()) {
             throw new ScorAccessException('Die Freigabe der Runden ist noch nicht eingerichtet.', 503);
         }
 
-        $known = array_column($this->sheets->scoringRounds($eventId), 'round');
-        $picked = array_values(array_intersect($known, array_map('intval', $rounds)));
-        $value = json_encode($picked);
-
-        if (DB::table('scor_event')->where('event', $eventId)->exists()) {
-            DB::table('scor_event')->where('event', $eventId)->update(['public_rounds' => $value]);
-        } else {
-            DB::table('scor_event')->insert(['event' => $eventId, 'public_rounds' => $value]);
+        $offered = array_slice(array_column($this->sheets->scoringRounds($eventId), 'round'), 0, -1);
+        if (in_array($round, $offered, true)) {
+            $this->change($eventId, fn (array $stored) => array_merge(
+                array_filter($stored, fn (int $other) => abs($other) !== $round),
+                [$visible ? $round : -$round],
+            ));
         }
 
-        return $this->rounds($eventId);
+        return $this->roundsBeforeLast($eventId);
     }
 
     /**
@@ -140,15 +125,81 @@ final class ScorPublicGame
         ];
     }
 
+    /** Nothing released, nothing hidden by hand. The last round keeps its state. */
+    public function resetRoundsBeforeLast(int $eventId): void
+    {
+        if (!$this->isReady()) {
+            return;
+        }
+        $known = array_column($this->sheets->scoringRounds($eventId), 'round');
+        $last = end($known);
+        $this->change($eventId, fn (array $stored) => array_filter($stored, fn (int $round) => $round === $last));
+    }
+
+    public function forgetHiddenRounds(int $eventId): void
+    {
+        if ($this->isReady()) {
+            $this->change($eventId, fn (array $stored) => array_filter($stored, fn (int $round) => $round > 0));
+        }
+    }
+
     /**
      * @return list<int>
      */
     private function visibleRounds(int $eventId): array
     {
-        if (!Schema::hasTable('scor_event') || !Schema::hasColumn('scor_event', 'public_rounds')) {
+        if (!$this->isReady()) {
             return [];
         }
-        $raw = DB::table('scor_event')->where('event', $eventId)->value('public_rounds');
+        $stored = $this->decode(DB::table('scor_event')->where('event', $eventId)->value('public_rounds'));
+        $event = Event::query()->without('programs')->find($eventId);
+        $due = $event
+            ? $this->autoRelease->future($event, array_column($this->sheets->scoringRounds($eventId), 'round'))
+            : [];
+        $open = fn (array $stored) => array_filter($due, fn (int $round) => !in_array($round, array_map('abs', $stored), true));
+        if ($open($stored) !== []) {
+            $stored = $this->change($eventId, fn (array $stored) => array_merge($stored, $open($stored)));
+        }
+
+        return array_values(array_filter($stored, fn (int $round) => $round > 0));
+    }
+
+    private function isReady(): bool
+    {
+        return Schema::hasTable('scor_event') && Schema::hasColumn('scor_event', 'public_rounds');
+    }
+
+    /**
+     * Stored list: 2 = round 2 is public, -2 = round 2 was taken back by hand.
+     *
+     * @param  callable(list<int>): array<int>  $change
+     * @return list<int>
+     */
+    private function change(int $eventId, callable $change): array
+    {
+        return DB::transaction(function () use ($eventId, $change) {
+            $row = DB::table('scor_event')->where('event', $eventId)->lockForUpdate()->first(['public_rounds']);
+            $before = $this->decode($row?->public_rounds);
+            $after = array_values(array_unique($change($before)));
+            usort($after, fn (int $a, int $b) => abs($a) <=> abs($b));
+            if ($after === $before) {
+                return $before;
+            }
+            if ($row) {
+                DB::table('scor_event')->where('event', $eventId)->update(['public_rounds' => json_encode($after)]);
+            } else {
+                DB::table('scor_event')->insert(['event' => $eventId, 'public_rounds' => json_encode($after)]);
+            }
+
+            return $after;
+        });
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function decode(mixed $raw): array
+    {
         $rounds = is_string($raw) ? json_decode($raw, true) : null;
 
         return is_array($rounds) ? array_values(array_map('intval', $rounds)) : [];

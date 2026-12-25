@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Enums\FirstProgram;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Services\RoundAutoRelease;
+use App\Services\RoundProgressService;
 use App\Support\ProgramCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +16,14 @@ use Exception;
 
 class ContaoController extends Controller
 {
+    private const PUBLIC_ROUNDS = ['vr1', 'vr2', 'vr3', 'vf', 'hf'];
+
     private const PUBLIC_SCORE_URL = 'https://evaluation.hands-on-technology.org/de/score/';
+
+    public function __construct(
+        private RoundAutoRelease $autoRelease,
+        private RoundProgressService $progress,
+    ) {}
 
     /**
      * Links to the Contao results of Explore and Challenge.
@@ -90,7 +99,7 @@ class ContaoController extends Controller
                 return response()->json(['error' => "No tournament found for region {$tournamentId} for event {$eventId} in Contao database"], 404);
             }
 
-            $roundShowSetting = $this->getRoundsToShow($eventId, $tournamentId);
+            $roundShowSetting = $this->getRoundsToShow(Event::findOrFail($eventId));
 
             // Get tournament data
             $tournament = DB::connection('contao')
@@ -192,182 +201,40 @@ class ContaoController extends Controller
     }
 
     /**
-     * Get rounds to show setting for an event
+     * Released rounds: 1 = public, null = not public yet, 0 = hidden by hand.
+     * Finished rounds are released here if the event has the automatic release on.
+     *
+     * @param  array<string, array{done: int, total: int}>|null  $progress  already loaded numbers
      */
-    private function getRoundsToShow($eventId, $tournamentId): object
+    private function getRoundsToShow(Event $event, ?array $progress = null): object
     {
-        $expectedRounds = ['vr1', 'vr2', 'vr3', 'vf', 'hf'];
+        $stored = DB::table('contao_public_rounds')->where('event_id', $event->id)->first(self::PUBLIC_ROUNDS);
+        $rounds = $stored ? (array) $stored : array_fill_keys(self::PUBLIC_ROUNDS, null);
 
-        // 1) Get manually published rounds from the database
-        $settings = DB::table('contao_public_rounds')->where('event_id', $eventId)->first();
-
-        if (!$tournamentId && $settings) {
-            return $settings;
-        }
-
-        // 2) Überprüfen, welche Runden automatisch veröffentlicht werden können
-        $completed = null;
-        if ($tournamentId) {
-            $completed = $this->getCompletedRounds($tournamentId);
-        }
-
-        // Fehler beim Berechnen der abgeschlossenen Runden -> manuelle Werte nutzen
-        if (!$completed && $settings) {
-            return $settings;
-        } else if ($completed && !$settings) {
-            // Einstellung in DB speichern
-            // 1 = public, null= private und nicht gesetzt, 0=private und vom RP überschrieben
-            $converted = [];
-            foreach ($expectedRounds as $r) {
-                $converted[$r] = (!empty($completed[$r]) && $completed[$r] === true) ? 1 : null;
-            }
-
-            DB::table('contao_public_rounds')->updateOrInsert(
-                ['event_id' => $eventId],
-                $converted
-            );
-            return (object)$converted;
-        } else if ($completed && $settings) {
-            // Merge mit manuellen Einstellungen
-            $merged = [];
-            foreach ($expectedRounds as $r) {
-                $dbVal = property_exists($settings, $r) ? $settings->{$r} : null;
-
-                $comp = isset($completed[$r]) && (bool)$completed[$r];
-
-                // 0 = von RP manuell auf versteckt gesetzt, bleibt versteckt
-                if ($dbVal === 0) {
-                    $merged[$r] = 0;
-                } elseif ($dbVal === null) {
-                    // nicht manuell gesetzt -> darf automatisch veröffentlicht werden
-                    $merged[$r] = $comp ? 1 : null;
-                } elseif ($dbVal === 1) {
-                    $merged[$r] = 1;
-                } else {
-                    $merged[$r] = $comp ? 1 : null;
-                }
-            }
-
-            DB::table('contao_public_rounds')->updateOrInsert(
-                ['event_id' => $eventId],
-                $merged
-            );
-
-            return (object)$merged;
-        }
-
-        // 3) Default: Nothing visible
-        return (object)[
-            'vr1' => false,
-            'vr2' => false,
-            'vr3' => false,
-            'vf' => false,
-            'hf' => false,
-        ];
-    }
-
-    private string $completedVrSql = <<<'SQL'
-        WITH vr_assess AS (
-        SELECT a.team, count(a.team) as c, r.matches * 2 / 3 as matches
-        FROM tl_hot_round r
-            JOIN tl_hot_tournament t ON r.tournament = t.id
-            JOIN tl_hot_match m ON m.round = r.id
-            JOIN tl_hot_assessment a ON a.matchx = m.id
-        WHERE t.region = :region
-            AND r.type = 'VR'
-            AND a.confirmed_team = TRUE
-            AND a.confirmed_referee = TRUE
-        GROUP BY a.team, r.matches
-        )
-        SELECT
-            IF(MAX(matches) > 0, SUM(c > 0) / MAX(matches), 0) as vr1,
-            IF(MAX(matches) > 0, SUM(c > 1) / MAX(matches), 0) as vr2,
-            IF(MAX(matches) > 0, SUM(c > 2) / MAX(matches), 0) as vr3,
-            MAX(matches) as matches
-        FROM vr_assess;
-        SQL;
-
-    private string $completedFinalsSql = <<<'SQL'
-        SELECT r.matches, r.type, count(a.id) / 2 as assessments_count
-        FROM tl_hot_round r
-            JOIN tl_hot_tournament as t ON r.tournament = t.id
-            JOIN tl_hot_match as m ON m.round = r.id
-            JOIN tl_hot_assessment as a ON a.matchx = m.id
-        WHERE t.region = :region
-            AND a.confirmed_team = TRUE
-            AND a.confirmed_referee = TRUE
-        GROUP BY r.type, r.matches;
-        SQL;
-
-
-    private function getCompletedRounds(int $tournamentId): ?array
-    {
-        $pdo = DB::connection('contao')->getPdo();
-
-        // 1) Vorrunde prüfen
-        $stmt = $pdo->prepare($this->completedVrSql);
-        $stmt->bindValue(':region', $tournamentId, \PDO::PARAM_INT);
-        $stmt->execute();
-        $vrResult = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-        if (!$vrResult) {
-            Log::error('Failed to fetch VR completion data for tournament ID: ' . $tournamentId);
-            return null;
-        }
-
-        if ($vrResult['vr3'] < 0.6) {
-            // Vorrunden noch nicht abgeschlossen, keine Prüfung der Finalrunden notwendig
-            return [
-                'vr1' => ($vrResult['vr1'] > 0.6) && ($vrResult['vr2'] > 0.3),
-                'vr2' => ($vrResult['vr2'] > 0.6) && ($vrResult['vr3'] > 0.3),
-                'vr3' => false,
-                'vf' => false,
-                'hf' => false,
-            ];
-        }
-
-        // 2) Finalrunden prüfen
-        $stmt = $pdo->prepare($this->completedFinalsSql);
-        $stmt->bindValue(':region', $tournamentId, \PDO::PARAM_INT);
-        $stmt->execute();
-        $finalsResults = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-
-        $progress = [];
-        foreach ($finalsResults as $finalResult) {
-            $type = $finalResult['type'];
-            $matches = $finalResult['matches'];
-            $assessmentsCount = $finalResult['assessments_count'];
-
-            if ($matches <= 0) {
-                $progress[$type] = 0.0;
+        foreach ($this->autoRelease->challenge($event, $progress) as $round) {
+            if ($rounds[$round] !== null) {
                 continue;
             }
-
-            $val = $assessmentsCount / $matches;
-            $progress[$type] = max(0.0, min(1.0, $val));
+            DB::table('contao_public_rounds')->insertOrIgnore(
+                ['event_id' => $event->id] + array_fill_keys(self::PUBLIC_ROUNDS, null),
+            );
+            // Only if still untouched: a click in the Cockpit at the same moment wins.
+            DB::table('contao_public_rounds')->where('event_id', $event->id)->whereNull($round)->update([$round => 1]);
+            $rounds[$round] = 1;
         }
 
-        // Runde abgeschlossen und öffentlich sichtbar wenn
-        // -> mindestens 2/3 der Paarungen bewertet sind (ignoriert Teams die nicht erschienen sind)
-        // -> und die nächste Runde zu mindestens 1/3 bewertet ist (um sicherzustellen, dass die nächste Runde auch wirklich begonnen hat)
-        // Das Halbfinale ist nie automatisch öffentlich sichtbar, da diese Ergebnisse in der Siegerehrung vorgestellt werden sollen.
-        return [
-            'vr1' => ($vrResult['vr1'] ?? 0 > 0.6) && ($vrResult['vr2'] ?? 0 > 0.3),
-            'vr2' => ($vrResult['vr2'] ?? 0 > 0.6) && ($vrResult['vr3'] ?? 0 > 0.3),
-            'vr3' => ($vrResult['vr3'] ?? 0 > 0.6) && (($progress['VF'] ?? 0 > 0.3) || ($progress['HF'] ?? 0 > 0.3)),
-            'vf' => ($progress['VF'] ?? 0 > 0.6) && ($progress['HF'] ?? 0 > 0.3),
-            'hf' => false,
-        ];
+        return (object) $rounds;
     }
 
     public function getRoundsToShowEndpoint(Request $request, $eventId): JsonResponse
     {
-        $tournamentId = $this->getTournamentId($eventId);
-        if (!$tournamentId) {
+        $event = Event::find($eventId);
+        if (!$event) {
             return response()->json(['error' => "No Contao ID found for event {$eventId}."], 404);
         }
-        $roundsToShow = $this->getRoundsToShow($eventId, $tournamentId);
-        return response()->json($roundsToShow);
+        $progress = $this->progress->challenge($event);
+
+        return response()->json((array) $this->getRoundsToShow($event, $progress) + ['progress' => (object) $progress]);
     }
 
     public function saveRoundsToShow(Request $request, $eventId): JsonResponse
@@ -387,19 +254,17 @@ class ContaoController extends Controller
                 return response()->json(['error' => 'Event not found'], 404);
             }
 
-            // In 0/1/null umwandeln für die Datenbank
-            $payload = [
-                'vr1' => isset($validated['vr1']) ? (int)$validated['vr1'] : null,
-                'vr2' => isset($validated['vr2']) ? (int)$validated['vr2'] : null,
-                'vr3' => isset($validated['vr3']) ? (int)$validated['vr3'] : null,
-                'vf' => isset($validated['vf']) ? (int)$validated['vf'] : null,
-                'hf' => isset($validated['hf']) ? (int)$validated['hf'] : null,
-            ];
-
-            DB::table('contao_public_rounds')->updateOrInsert(
-                ['event_id' => $eventId],
-                $payload
-            );
+            // Only the rounds sent change; the others stay open for the automatic release.
+            // 0 = hidden by hand, the automatic release leaves it alone.
+            $payload = array_map(fn ($value) => $value === null ? null : (int) $value, $validated);
+            DB::transaction(function () use ($eventId, $payload) {
+                DB::table('contao_public_rounds')->insertOrIgnore(
+                    ['event_id' => $eventId] + array_fill_keys(self::PUBLIC_ROUNDS, null),
+                );
+                if ($payload !== []) {
+                    DB::table('contao_public_rounds')->where('event_id', $eventId)->update($payload);
+                }
+            });
 
             return response()->json(['status' => 'ok', 'values' => $payload]);
         } catch (Exception $e) {

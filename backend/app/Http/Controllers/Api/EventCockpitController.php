@@ -13,7 +13,6 @@ use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\CockpitTimeShiftService;
-use App\Services\RoundProgressService;
 use App\Support\EventDayClock;
 use App\Support\FlowAccess;
 use Carbon\Carbon;
@@ -36,7 +35,6 @@ class EventCockpitController extends Controller
         private CockpitStagePresentationService $stagePresentations,
         private CockpitService $cockpit,
         private CockpitRoomSearchService $roomSearch,
-        private RoundProgressService $progress,
     ) {}
 
     /** Admins only: a test clock for the preview of the Cockpit app. */
@@ -82,15 +80,24 @@ class EventCockpitController extends Controller
         return response()->json($this->results->sections($event));
     }
 
-    public function saveGameRounds(Request $request, Event $event): JsonResponse
+    /** One switch for all programs of the event. */
+    public function saveAutoRelease(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->results->setAutoRelease($event, (bool) $data['enabled']);
+
+        return response()->json(['auto_release' => (bool) $data['enabled']]);
+    }
+
+    public function saveGameRound(Request $request, Event $event): JsonResponse
     {
         $data = $request->validate([
-            'rounds' => ['present', 'array'],
-            'rounds.*' => ['integer', 'min:1'],
+            'round' => ['required', 'integer', 'min:1'],
+            'visible' => ['required', 'boolean'],
         ]);
 
         try {
-            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
+            return response()->json($this->publicGame->setRound($event->id, (int) $data['round'], (bool) $data['visible']));
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }
@@ -98,12 +105,7 @@ class EventCockpitController extends Controller
 
     public function getRounds(Request $request, Event $event): JsonResponse
     {
-        $response = $this->contao->getRoundsToShowEndpoint($request, $event->id);
-        if ($response->isOk()) {
-            $response->setData((array) $response->getData(true) + ['progress' => (object) $this->progress->challenge($event)]);
-        }
-
-        return $response;
+        return $this->contao->getRoundsToShowEndpoint($request, $event->id);
     }
 
     public function saveRounds(Request $request, Event $event): JsonResponse

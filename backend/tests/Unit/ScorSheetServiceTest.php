@@ -1063,10 +1063,13 @@ class ScorSheetServiceTest extends TestCase
         );
         $this->assertSame([], $game->game(1)['teams']);
 
-        $saved = $game->saveRounds(1, [2, 9]);
-        $this->assertSame([false, true], array_column($saved['rounds'], 'visible'));
+        $saved = $game->setRound(1, 1, true);
+        $this->assertSame([true], array_column($saved['rounds'], 'visible'));
+        $game->setRound(1, 2, true);
+        $game->setRound(1, 9, true);
+        $this->assertSame([true, false], array_column($game->rounds(1)['rounds'], 'visible'), 'The last round is not released here');
 
-        $game->saveRounds(1, [1, 2]);
+        DB::table('scor_event')->update(['public_rounds' => '[1,2]']);
         $result = $game->game(1);
 
         $this->assertSame([1, 2], array_column($result['rounds'], 'round'));
