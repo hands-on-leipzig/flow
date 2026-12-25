@@ -33,6 +33,7 @@ type Entry = {
   /** null = not loaded yet */
   contacts: Contact[] | null
 }
+type Status = 'open' | 'checked_in' | 'no_show'
 type Group = {
   key: string
   title: string
@@ -41,6 +42,7 @@ type Group = {
   sections: {label: string, entries: Entry[]}[]
 }
 
+const STATUSES: Status[] = ['open', 'checked_in', 'no_show']
 const REFRESH_MS = 20_000
 const FILTERS: {id: Filter, label: string}[] = [
   {id: 'all', label: 'Alle'},
@@ -70,7 +72,7 @@ const error = ref('')
 const openKey = ref('')
 const contacts = ref<Record<string, Contact[]>>({})
 const contactsError = ref('')
-const target = ref<Entry | null>(null)
+const target = ref<{entry: Entry, status: Status} | null>(null)
 const saving = ref(false)
 
 const tiles = computed(() => [
@@ -220,29 +222,40 @@ async function toggle(entry: Entry) {
   }
 }
 
-const confirmTitle = computed(() => target.value?.status === 'no_show'
-  ? `No-Show für ${target.value.subject} aufheben?`
-  : `${target.value?.subject ?? ''} als No-Show markieren?`)
+/** The two states an entry can change to. */
+function otherStatuses(entry: Entry): Status[] {
+  return STATUSES.filter((status) => status !== (entry.status ?? 'open'))
+}
+
+const confirmTitle = computed(() => {
+  if (!target.value) return ''
+  const {entry, status} = target.value
+  if (status === 'no_show') return `${entry.subject} als No-Show markieren?`
+  if (status === 'checked_in') return `${entry.subject} einchecken?`
+  return `${entry.subject} wieder auf „Offen“ setzen?`
+})
 
 const confirmMessage = computed(() => {
   if (!target.value) return ''
-  if (target.value.status === 'no_show') {
-    return 'Der No-Show wird überall zurückgenommen. Grund und Notiz aus dem Check-In werden gelöscht.'
+  const {entry, status} = target.value
+  const reach = entry.type === 'team'
+    ? 'im Online-Zeitplan, in neuen Drucksachen, bei der Auswahl für die Bühne und im Check-In'
+    : 'auch im Check-In'
+  if (status === 'no_show') {
+    return `${entry.status === 'checked_in' ? 'Der Check-In wird zurückgenommen. ' : ''}Der No-Show gilt sofort ${reach}.`
   }
-  return target.value.type === 'team'
-    ? 'Das gilt sofort überall: im Online-Zeitplan, in neuen Drucksachen, bei der Auswahl für die Bühne und im Check-In.'
-    : 'Das gilt sofort auch im Check-In.'
+  const undo = entry.status === 'no_show' ? `Der No-Show wird sofort zurückgenommen, ${reach}. ` : ''
+  if (status === 'checked_in') return `${undo}Das gilt wie ein Check-In am Empfang.`
+  return `${undo || 'Der Check-In wird zurückgenommen. '}Die Notiz aus dem Check-In wird gelöscht.`
 })
 
-async function applyNoShow() {
-  const entry = target.value
-  if (!entry || saving.value) return
+async function applyStatus() {
+  if (!target.value || saving.value) return
+  const {entry, status} = target.value
   saving.value = true
   let failed = ''
   try {
-    await props.http.put(`${props.basePath}/subjects/${entry.type}/${entry.id}/no-show`, {
-      no_show: entry.status !== 'no_show',
-    })
+    await props.http.put(`${props.basePath}/subjects/${entry.type}/${entry.id}/status`, {status})
     emit('changed')
   } catch (e: any) {
     failed = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
@@ -385,14 +398,18 @@ onUnmounted(() => {
                     <template v-if="contact.name !== entry.label">{{ contact.name }}: </template>{{ contact.mobile }}
                   </span>
                 </a>
-                <button
-                    type="button"
-                    class="glass-btn-secondary glass-btn--sm cp-people__noshow"
-                    :disabled="saving"
-                    @click="target = entry"
-                >
-                  {{ entry.status === 'no_show' ? 'No-Show aufheben' : 'No-Show' }}
-                </button>
+                <div class="cp-people__actions">
+                  <button
+                      v-for="status in otherStatuses(entry)"
+                      :key="status"
+                      type="button"
+                      class="glass-btn-secondary glass-btn--sm"
+                      :disabled="saving"
+                      @click="target = {entry, status}"
+                  >
+                    {{ statusTitle(status) }}
+                  </button>
+                </div>
               </div>
             </li>
           </ul>
@@ -408,7 +425,7 @@ onUnmounted(() => {
         confirm-text="Ja"
         cancel-text="Nein"
         :disable-confirm-button="saving"
-        @confirm="applyNoShow"
+        @confirm="applyStatus"
         @cancel="target = null"
     />
   </div>
@@ -621,7 +638,11 @@ onUnmounted(() => {
   text-decoration: underline;
 }
 
-.cp-people__noshow {
+.cp-people__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
   align-self: flex-end;
 }
 </style>

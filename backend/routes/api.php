@@ -641,7 +641,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/phonebook', [EventCockpitController::class, 'phonebook']);
         Route::get('/subjects/{subjectType}/{subjectId}/contacts', [EventCockpitController::class, 'subjectContacts'])
             ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
-        Route::put('/subjects/{subjectType}/{subjectId}/no-show', [EventCockpitController::class, 'setNoShow'])
+        Route::put('/subjects/{subjectType}/{subjectId}/status', [EventCockpitController::class, 'setSubjectStatus'])
             ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
         Route::get('/settings', [CockpitController::class, 'getSettings']);
         Route::put('/settings', [CockpitController::class, 'updateSettings']);

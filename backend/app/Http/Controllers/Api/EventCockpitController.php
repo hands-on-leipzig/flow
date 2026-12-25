@@ -131,12 +131,13 @@ class EventCockpitController extends Controller
         return response()->json(['contacts' => $this->checkIn->callContacts($event, $subjectType, $subjectId)]);
     }
 
-    public function setNoShow(Request $request, Event $event, string $subjectType, int $subjectId): JsonResponse
+    public function setSubjectStatus(Request $request, Event $event, string $subjectType, int $subjectId): JsonResponse
     {
-        $data = $request->validate(['no_show' => ['required', 'boolean']]);
-        $this->checkIn->setNoShowFromCockpit($event, $subjectType, $subjectId, (bool) $data['no_show']);
+        $data = $request->validate(['status' => ['required', 'in:open,checked_in,no_show']]);
+        $status = $data['status'] === 'open' ? null : $data['status'];
+        $this->checkIn->setStatusFromCockpit($event, $subjectType, $subjectId, $status);
 
-        return response()->json(['no_show' => (bool) $data['no_show']]);
+        return response()->json(['status' => $status]);
     }
 
     /** Admins may test with another time (test_time, test_day); for everyone else it is ignored. */

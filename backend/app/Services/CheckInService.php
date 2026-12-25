@@ -1271,21 +1271,34 @@ class CheckInService
         return $record;
     }
 
-    /** Cockpit: mark or lift with one click. Reason and note of an existing no-show stay. */
-    public function setNoShowFromCockpit(Event $event, string $subjectType, int $subjectId, bool $noShow): void
+    /**
+     * Cockpit: set one of the three states; null means open again.
+     * An unchanged state keeps time, reason and note, a change keeps only the note (open drops everything).
+     */
+    public function setStatusFromCockpit(Event $event, string $subjectType, int $subjectId, ?string $status): void
     {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
-        if (! $noShow) {
-            $this->noShows->lift($event, $subjectType, $subjectId);
+        $current = $this->noShows->records($event)->get($subjectType.':'.$subjectId);
+        if ($current?->status === $status) {
+            return;
+        }
+
+        $note = $current?->reception_note;
+        if ($status === CheckIn::STATUS_NO_SHOW) {
+            $this->markNoShow($event, $subjectType, $subjectId, null, 'Cockpit', $note);
 
             return;
         }
 
-        $current = $this->noShows->records($event)->get($subjectType.':'.$subjectId);
-        if (! $current?->isNoShow()) {
-            $this->markNoShow($event, $subjectType, $subjectId, null, 'Cockpit', $current?->reception_note);
-        }
+        DB::transaction(function () use ($event, $subjectType, $subjectId, $status, $note) {
+            $this->noShows->lift($event, $subjectType, $subjectId);
+            if ($status === CheckIn::STATUS_CHECKED_IN) {
+                $this->checkIn($event, $subjectType, $subjectId, $note);
+            } else {
+                $this->findRecord($event, $subjectType, $subjectId)?->delete();
+            }
+        });
     }
 
     /**
