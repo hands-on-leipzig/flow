@@ -374,12 +374,7 @@ onMounted(async () => {
 
       <template v-else-if="unlocked && view === 'home'">
         <div class="cp-panel cp-panel--wide">
-          <div class="cp-home-brand">
-            <div class="cp-home-brand__title">Cockpit</div>
-            <div class="cp-home-brand__event">{{ bootstrap?.event_name || slug }}</div>
-            <div class="cp-clock">{{ clockLabel }}</div>
-            <div v-if="testClock" class="cp-clock-test">Test-Uhr</div>
-          </div>
+          <h1 class="cp-home-title">Cockpit</h1>
 
           <section class="glass-card liquid-surface-inner cp-now" aria-labelledby="cp-now-title">
             <div class="cp-now__head">
@@ -389,6 +384,7 @@ onMounted(async () => {
                 <ToggleSwitch v-model="showRooms" aria-labelledby="cp-now-rooms"/>
               </div>
             </div>
+            <p v-if="testClock" class="cp-now__test">Test-Uhr: {{ clockLabel }}</p>
             <p v-if="scheduleError" class="glass-alert-error !mb-0" role="alert">{{ scheduleError }}</p>
             <p v-if="scheduleLoading" class="cp-muted">Lade…</p>
             <p v-else-if="schedule && !schedule.has_plan" class="cp-muted">
@@ -637,39 +633,14 @@ onMounted(async () => {
   width: 100%;
 }
 
-.cp-home-brand {
+.cp-home-title {
+  margin: 0;
   text-align: center;
-  margin: 0.15rem 0 0.35rem;
-}
-
-.cp-home-brand__title {
   font-size: 0.8rem;
+  font-weight: 400;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
-}
-
-.cp-home-brand__event {
-  font-weight: 750;
-  font-size: 1.2rem;
-  line-height: 1.25;
-  color: var(--color-text);
-}
-
-.cp-clock {
-  margin-top: 0.5rem;
-  font-size: 3.5rem;
-  font-weight: 650;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text);
-}
-
-.cp-clock-test {
-  margin-top: 0.35rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #b91c1c;
 }
 
 .cp-now {
@@ -698,6 +669,13 @@ onMounted(async () => {
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-text-muted);
+}
+
+.cp-now__test {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #b91c1c;
 }
 
 .cp-now__label {
