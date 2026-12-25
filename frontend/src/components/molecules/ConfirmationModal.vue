@@ -28,6 +28,7 @@
           <p class="text-sm text-[var(--color-text-muted)] mb-6 whitespace-pre-line">
             {{ message }}
           </p>
+          <slot/>
 
           <div class="flex space-x-3 justify-center">
             <template v-if="confirmFirst">

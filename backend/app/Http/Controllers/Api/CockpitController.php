@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
+use App\Services\CockpitResetService;
 use App\Services\CockpitResultsService;
 use App\Services\CockpitRoomSearchService;
 use App\Services\CockpitScheduleService;
@@ -55,11 +56,12 @@ class CockpitController extends Controller
         }
     }
 
-    public function reset(Event $event): JsonResponse
+    public function reset(Request $request, Event $event, CockpitResetService $reset): JsonResponse
     {
-        $deleted = $this->stagePresentations->reset($event);
+        $data = $request->validate(['attendance' => 'required|boolean']);
+        $reset->reset($event, (bool) $data['attendance']);
 
-        return response()->json(['deleted' => $deleted]);
+        return response()->json(['ok' => true]);
     }
 
     public function bootstrap(string $slug): JsonResponse

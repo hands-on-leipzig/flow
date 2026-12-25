@@ -42,6 +42,19 @@ class CockpitResultsService
     }
 
     /**
+     * Takes back every release made from a Cockpit; the scores stay.
+     * Without a row Challenge is back to releasing finished rounds by itself.
+     */
+    public function withdraw(Event $event): void
+    {
+        DB::table('contao_public_rounds')->where('event_id', $event->id)->delete();
+
+        if (in_array(true, array_column($this->futureRounds($event)['rounds'], 'visible'), true)) {
+            $this->publicGame->saveRoundsBeforeLast($event->id, []);
+        }
+    }
+
+    /**
      * @return array{program_label: string, logo_stem: string|null, sequence: int}
      */
     private function head(ProgramEnum $program): array

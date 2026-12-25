@@ -47,7 +47,8 @@ class EventCockpitAccessTest extends TestCase
 
         $this->getJson('/api/events/2/cockpit/settings')->assertForbidden();
         $this->putJson('/api/events/2/cockpit/settings', ['enabled' => true])->assertForbidden();
-        $this->postJson('/api/events/2/cockpit/reset')->assertForbidden();
+        $this->postJson('/api/events/2/cockpit/reset', ['attendance' => true])->assertForbidden();
+        $this->postJson('/api/events/1/cockpit/reset')->assertUnprocessable();
     }
 
     public function test_admin_can_open_every_event_and_set_the_test_clock(): void

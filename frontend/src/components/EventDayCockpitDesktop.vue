@@ -13,6 +13,7 @@ import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
 import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
+import CockpitResetButton from '@/components/molecules/CockpitResetButton.vue'
 import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
 import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
@@ -28,6 +29,8 @@ const {showAdminInline} = useAdminInlineVisibility()
 
 const showRooms = ref(false)
 const peopleChanges = ref(0)
+/** Loads the boxes afresh after a reset. */
+const resets = ref(0)
 
 const chosenClock = ref<TestClock | null>(null)
 const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
@@ -122,7 +125,7 @@ watch(eventId, () => {
         <h3 class="glass-card__heading">Teams und Helfer:innen</h3>
         <CockpitPeopleBox
             v-if="eventId"
-            :key="eventId"
+            :key="`${eventId}-${resets}`"
             compact
             :base-path="basePath"
             :http="axios"
@@ -145,7 +148,7 @@ watch(eventId, () => {
         <h3 class="glass-card__heading">Ergebnisse</h3>
         <CockpitResultsPanel
             v-if="eventId"
-            :key="eventId"
+            :key="`${eventId}-${resets}`"
             compact
             :base-path="basePath"
             :event-id="eventId"
@@ -156,7 +159,7 @@ watch(eventId, () => {
         <h3 class="glass-card__heading">Auf der Bühne</h3>
         <CockpitStagePresentationPanel
             v-if="eventId"
-            :key="eventId"
+            :key="`${eventId}-${resets}`"
             compact
             :refresh-key="peopleChanges"
             :base-path="basePath"
@@ -164,6 +167,13 @@ watch(eventId, () => {
         />
       </section>
     </div>
+
+    <CockpitResetButton
+        v-if="eventStore.selectedEvent"
+        :key="eventStore.selectedEvent.id"
+        :event="eventStore.selectedEvent"
+        @done="resets++"
+    />
   </div>
 </template>
 

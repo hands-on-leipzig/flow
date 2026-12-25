@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Print\GesamtplanAssembler;
 use App\Print\RoleSheetAssembler;
 use App\Print\RoomSheetAssembler;
+use App\Services\CockpitResetService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\EventAttentionService;
 use App\Services\PublicPlanService;
@@ -53,6 +54,9 @@ class StagePresentationPlanTest extends TestCase
             'stage_presentation_team' => ['stage_presentation', 'slot', 'team'],
             'room' => ['event', 'name', 'navigation_instruction', 'sequence', 'is_accessible'],
             'room_type_room' => ['room_type', 'room', 'event'],
+            'check_in' => ['event', 'subject_type', 'subject_id', 'status', 'reception_note', 'created_at', 'updated_at'],
+            'scor_event' => ['event', 'public_rounds'],
+            'contao_public_rounds' => ['event_id', 'vr1', 'vr2', 'vr3', 'vf', 'hf'],
             'publication' => ['event', 'level', 'last_change'],
             'table_event' => ['event', 'first_program', 'table_number', 'table_name'],
         ] as $name => $columns) {
@@ -222,6 +226,51 @@ class StagePresentationPlanTest extends TestCase
         $this->assertCount(1, $stage['activities']);
         $this->assertNull($stage['activities'][0]['team_name']);
         $this->assertSame($this->presentations(self::C)->last()->end, $stage['end_time']);
+    }
+
+    public function test_cockpit_reset_takes_back_the_day(): void
+    {
+        $this->seedDay();
+
+        app(CockpitResetService::class)->reset($this->event(), attendance: false);
+
+        $this->assertSame([null, null, null], $this->numbers(self::C));
+        $this->assertSame(0, DB::table('stage_presentation')->count());
+        $this->assertSame([2], DB::table('contao_public_rounds')->pluck('event_id')->all(), 'Other events keep theirs');
+        $rounds = DB::table('scor_event')->where('event', 1)->value('public_rounds');
+        $this->assertSame([5], json_decode($rounds), 'The last round is not released in the Cockpit');
+        $this->assertSame(2, DB::table('check_in')->count());
+        $this->assertSame(2, DB::table('team_plan')->where('noshow', 1)->count());
+
+        app(CockpitResetService::class)->reset($this->event(), attendance: true);
+
+        $this->assertSame(0, DB::table('check_in')->count());
+        $this->assertSame(
+            [$this->teams[self::C][5]],
+            DB::table('team_plan')->where('noshow', 1)->pluck('team')->all(),
+            'A no-show from the team list stays',
+        );
+    }
+
+    public function test_cockpit_reset_without_any_input(): void
+    {
+        app(CockpitResetService::class)->reset($this->event(), attendance: true);
+
+        $this->assertSame(0, DB::table('scor_event')->count());
+    }
+
+    private function seedDay(): void
+    {
+        $this->select(self::C, [7, 3, 2]);
+        $this->lock(self::C);
+        DB::table('contao_public_rounds')->insert([['event_id' => 1, 'vr1' => 1], ['event_id' => 2, 'vr1' => 1]]);
+        DB::table('scor_event')->insert(['event' => 1, 'public_rounds' => '[1,2,5]']);
+        foreach ([1 => 'checked_in', 4 => 'no_show'] as $number => $status) {
+            DB::table('check_in')->insert([
+                'event' => 1, 'subject_type' => 'team', 'subject_id' => $this->teams[self::C][$number], 'status' => $status,
+            ]);
+        }
+        DB::table('team_plan')->whereIn('team', [$this->teams[self::C][4], $this->teams[self::C][5]])->update(['noshow' => 1]);
     }
 
     /** @return list<array{0: string, 1: string, 2: string}> */
