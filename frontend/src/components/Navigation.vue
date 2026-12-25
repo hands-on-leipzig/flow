@@ -164,11 +164,12 @@ const navEntries = computed<NavEntry[]>(() => [
   },
   {
     name: 'am Tag',
-    path: '/plan/live/check-in',
+    path: '/plan/live/cockpit',
     icon: 'bi-play-circle',
     children: [
-      {name: 'Check-In', path: '/plan/live/check-in', icon: 'bi-person-check'},
       {name: 'Cockpit', path: '/plan/live/cockpit', icon: 'bi-speedometer2'},
+      {name: 'Cockpit App', path: '/plan/live/cockpit-app', icon: 'bi-phone'},
+      {name: 'Check-In App', path: '/plan/live/check-in', icon: 'bi-person-check'},
     ],
   },
 ])
@@ -568,7 +569,7 @@ function logout() {
             type="button"
             class="glass-app__mobile-tab"
             :class="{'glass-app__mobile-tab--active': !open && flowTabOn('live')}"
-            @click="goToPath('/plan/live/check-in')"
+            @click="goToPath('/plan/live/cockpit')"
         >
           <i class="bi bi-play-circle" aria-hidden="true"/>
           <span class="glass-app__mobile-tab-label">am Tag</span>

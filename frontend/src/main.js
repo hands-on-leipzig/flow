@@ -34,6 +34,7 @@ import PublishPowerPoint from "@/components/publish/PublishPowerPoint.vue";
 import EventDayShell from "@/components/EventDayShell.vue";
 import EventDayCheckIn from "@/components/EventDayCheckIn.vue";
 import EventDayCockpit from "@/components/EventDayCockpit.vue";
+import EventDayCockpitDesktop from "@/components/EventDayCockpitDesktop.vue";
 import CheckInReception from "@/components/CheckInReception.vue";
 import CockpitApp from "@/components/CockpitApp.vue";
 import {ADMIN_DEFAULT_SECTION} from '@/constants/adminNav'
@@ -182,10 +183,11 @@ const flowRoutes = [
             {
                 path: 'live',
                 component: EventDayShell,
-                redirect: {name: 'live-check-in'},
+                redirect: {name: 'live-cockpit'},
                 children: [
+                    {path: 'cockpit', name: 'live-cockpit', component: EventDayCockpitDesktop},
+                    {path: 'cockpit-app', name: 'live-cockpit-app', component: EventDayCockpit},
                     {path: 'check-in', name: 'live-check-in', component: EventDayCheckIn},
-                    {path: 'cockpit', name: 'live-cockpit', component: EventDayCockpit},
                 ],
             },
             {path: 'slots', redirect: '/plan/schedule/slots'},

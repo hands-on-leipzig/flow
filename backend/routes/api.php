@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\CockpitController;
 use App\Http\Controllers\Api\ContaoController;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EnrollmentsController;
+use App\Http\Controllers\Api\EventCockpitController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
@@ -624,7 +625,8 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/reset', [CheckInController::class, 'reset']);
     });
 
-    Route::prefix('events/{event}/cockpit')->group(function () {
+    Route::prefix('events/{event}/cockpit')->middleware('event.access')->group(function () {
+        Route::get('/schedule', [EventCockpitController::class, 'schedule']);
         Route::get('/settings', [CockpitController::class, 'getSettings']);
         Route::put('/settings', [CockpitController::class, 'updateSettings']);
         Route::post('/reset', [CockpitController::class, 'reset']);
