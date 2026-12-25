@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Cockpit in FLOW → Teams und Helfer:innen: search, counts, and the list
- * behind each count. All of it stays inside the box.
+ * Cockpit → Teams und Helfer:innen: search, counts, and the list behind each
+ * count. In FLOW all of it stays inside the box; in the app it fills the page.
  */
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
@@ -51,8 +51,11 @@ const FILTERS: {id: Filter, label: string}[] = [
 ]
 
 const props = defineProps<{
+  /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
   basePath: string
   http: AxiosInstance
+  /** Smaller type and buttons for the box in FLOW, with its own way back. */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{(e: 'changed'): void}>()
@@ -206,6 +209,16 @@ function openScope(next: Scope | null) {
   void load()
 }
 
+/** For the back button of the app: one step back inside the box, false at its start. */
+function back(): boolean {
+  if (!query.value && !scope.value) return false
+  if (query.value) query.value = ''
+  else openScope(null)
+  return true
+}
+
+defineExpose({back})
+
 async function toggle(entry: Entry) {
   contactsError.value = ''
   if (openKey.value === entry.key) {
@@ -283,11 +296,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="cp-people">
+  <div class="cp-people" :class="{'cp-people--compact': compact}">
     <input
         v-model="query"
         type="search"
-        class="glass-input glass-input--sm cp-people__search"
+        class="glass-input cp-people__search"
+        :class="{'glass-input--sm': compact}"
         placeholder="Suche nach Name, Team, Rolle…"
         autocomplete="off"
         aria-label="Teams und Helfer:innen suchen"
@@ -297,7 +311,7 @@ onUnmounted(() => {
 
     <template v-if="!searching && scope">
       <div class="cp-people__bar">
-        <button type="button" class="glass-btn-text glass-btn--sm cp-people__back" @click="openScope(null)">
+        <button v-if="compact" type="button" class="glass-btn-text glass-btn--sm cp-people__back" @click="openScope(null)">
           <i class="bi bi-chevron-left" aria-hidden="true"/>
           Zurück
         </button>
@@ -403,7 +417,8 @@ onUnmounted(() => {
                       v-for="status in otherStatuses(entry)"
                       :key="status"
                       type="button"
-                      class="glass-btn-secondary glass-btn--sm"
+                      class="glass-btn-secondary cp-people__action"
+                      :class="{'glass-btn--sm': compact}"
                       :disabled="saving"
                       @click="target = {entry, status}"
                   >
@@ -435,6 +450,10 @@ onUnmounted(() => {
 .cp-people {
   display: flex;
   flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cp-people--compact {
   gap: 0.6rem;
   font-size: 0.875rem;
 }
@@ -526,6 +545,11 @@ onUnmounted(() => {
 .cp-people__filter .glass-segment__btn {
   flex: 1 1 auto;
   min-width: 0;
+  padding: 0.6rem 0.4rem;
+  font-size: 0.9rem;
+}
+
+.cp-people--compact .cp-people__filter .glass-segment__btn {
   padding: 0.3rem 0.4rem;
   font-size: 0.8125rem;
 }
@@ -536,7 +560,7 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.cp-people__scroll {
+.cp-people--compact .cp-people__scroll {
   max-height: 24rem;
   overflow-y: auto;
   margin-right: -0.5rem;
@@ -552,7 +576,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.4rem;
   margin: 0 0 0.2rem;
-  font-size: 0.875rem;
+  font-size: 1em;
   font-weight: 650;
 }
 
@@ -578,6 +602,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.5rem;
   width: 100%;
+  min-height: 2.75rem;
   padding: 0.4rem 0.25rem;
   border: 0;
   border-radius: 6px;
@@ -586,6 +611,10 @@ onUnmounted(() => {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.cp-people--compact .cp-people__row {
+  min-height: 0;
 }
 
 .cp-people__tile:focus-visible,
@@ -629,9 +658,15 @@ onUnmounted(() => {
 
 .cp-people__call {
   display: inline-flex;
+  align-items: center;
   gap: 0.45rem;
+  min-height: 2.75rem;
   color: var(--color-text);
   text-decoration: none;
+}
+
+.cp-people--compact .cp-people__call {
+  min-height: 0;
 }
 
 .cp-people__call:hover {

@@ -3,20 +3,21 @@
  * am Tag → Cockpit: the day at a glance, inside FLOW. Same functions as the
  * Cockpit app, without PIN.
  */
-import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
+import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
+import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
+import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
 import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
 import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
-import type {CockpitScheduleState} from '@/types/cockpitSchedule'
 
 defineOptions({name: 'EventDayCockpitDesktop'})
 
@@ -25,102 +26,21 @@ const eventId = computed(() => eventStore.selectedEvent?.id ?? null)
 const basePath = computed(() => `/events/${eventId.value}/cockpit`)
 const {showAdminInline} = useAdminInlineVisibility()
 
-const state = ref<CockpitScheduleState | null>(null)
-const loading = ref(false)
-const error = ref('')
 const showRooms = ref(false)
 const peopleChanges = ref(0)
 
-const testOn = ref(false)
-const testTime = ref('')
-const testDay = ref(1)
-const testActive = computed(() => showAdminInline.value && testOn.value && /^\d{2}:\d{2}$/.test(testTime.value))
-const testClock = computed(() => testActive.value ? {test_time: testTime.value, test_day: testDay.value} : null)
+const chosenClock = ref<TestClock | null>(null)
+const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const {state, loading, error, clockLabel, load} = useCockpitSchedule(
+    axios,
+    () => (eventId.value ? basePath.value : null),
+    () => testClock.value,
+)
 const days = computed(() => state.value?.clock.days ?? 1)
 
-/** Server time of the last answer plus the time since then, so a wrong PC clock does not matter. */
-const serverSeconds = ref<number | null>(null)
-let answeredAt = 0
-const tick = ref(0)
-
-const clockLabel = computed(() => {
-  if (testActive.value) return testTime.value
-  if (serverSeconds.value === null) return '--:--'
-  const total = (serverSeconds.value + Math.max(0, tick.value - answeredAt) / 1000) % 86400
-  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
-  return `${pad(total / 3600)}:${pad((total % 3600) / 60)}`
-})
-
-let requestNo = 0
-let lastMinute = ''
-
-function currentMinute(): string {
-  const seconds = (serverSeconds.value ?? 0) + (tick.value - answeredAt) / 1000
-  return String(Math.floor(seconds / 60))
-}
-
-async function load() {
-  const id = eventId.value
-  if (!id) {
-    state.value = null
-    return
-  }
-  const no = ++requestNo
-  loading.value = !state.value
-  try {
-    const params = testClock.value ?? {}
-    const {data} = await axios.get<CockpitScheduleState>(`/events/${id}/cockpit/schedule`, {params})
-    if (no !== requestNo) return
-    state.value = data
-    error.value = ''
-    const [h, m, s] = data.clock.time.split(':').map(Number)
-    serverSeconds.value = testActive.value ? null : h * 3600 + m * 60 + s
-    answeredAt = tick.value = Date.now()
-    lastMinute = currentMinute()
-  } catch (e: any) {
-    if (no !== requestNo) return
-    error.value = e?.response?.data?.error || 'Der Zeitplan konnte nicht geladen werden.'
-  } finally {
-    if (no === requestNo) loading.value = false
-  }
-}
-
 watch(eventId, () => {
-  state.value = null
-  serverSeconds.value = null
-  testDay.value = 1
-  void load()
-}, {immediate: true})
-
-watch([testActive, testTime, testDay], () => void load())
-
-watch(testOn, (on) => {
-  if (on && !testTime.value && clockLabel.value !== '--:--') testTime.value = clockLabel.value
+  chosenClock.value = null
 }, {flush: 'sync'})
-
-let timer: ReturnType<typeof setInterval> | undefined
-
-/** The lists only change with the minute; this also picks up shifts made elsewhere. */
-function onTick() {
-  tick.value = Date.now()
-  if (currentMinute() === lastMinute) return
-  lastMinute = currentMinute()
-  if (document.visibilityState === 'visible') void load()
-}
-
-function onVisible() {
-  if (document.visibilityState === 'visible') void load()
-}
-
-onMounted(() => {
-  timer = setInterval(onTick, 1000)
-  document.addEventListener('visibilitychange', onVisible)
-})
-
-onUnmounted(() => {
-  if (timer) clearInterval(timer)
-  document.removeEventListener('visibilitychange', onVisible)
-})
 </script>
 
 <template>
@@ -135,30 +55,14 @@ onUnmounted(() => {
       </div>
 
       <div class="cp-desk__clock-wrap">
-        <fieldset
+        <CockpitTestClock
             v-if="showAdminInline"
-            class="cp-desk__test glass-card liquid-surface-inner"
-            title="Admin: Uhr verstellen, um den Zeitplan zu prüfen"
-        >
-          <legend class="sr-only">Test-Uhr, nur für Admins</legend>
-          <i class="bi bi-shield-lock cp-desk__test-mark" aria-hidden="true"/>
-          <label class="cp-desk__test-label">
-            <input v-model="testOn" type="checkbox">
-            Test-Uhr
-          </label>
-          <template v-if="testOn">
-            <input v-model="testTime" type="time" class="glass-input glass-input--sm" aria-label="Test-Uhrzeit">
-            <select
-                v-if="days > 1"
-                v-model.number="testDay"
-                class="glass-input glass-input--sm"
-                aria-label="Test-Tag"
-            >
-              <option v-for="day in days" :key="day" :value="day">Tag {{ day }}</option>
-            </select>
-          </template>
-        </fieldset>
-        <div class="cp-desk__clock" :class="{'cp-desk__clock--test': testActive}">{{ clockLabel }}</div>
+            :key="eventId ?? 0"
+            v-model="chosenClock"
+            :days="days"
+            :start-time="clockLabel"
+        />
+        <div class="cp-desk__clock" :class="{'cp-desk__clock--test': testClock}">{{ clockLabel }}</div>
       </div>
     </header>
 
@@ -202,7 +106,6 @@ onUnmounted(() => {
           <h3 class="glass-card__heading">Verschieben</h3>
           <CockpitTimeShiftPanel
               v-if="eventId && state?.has_plan"
-              compact
               :key="eventId"
               :base-path="basePath"
               :http="axios"
@@ -220,6 +123,7 @@ onUnmounted(() => {
         <CockpitPeopleBox
             v-if="eventId"
             :key="eventId"
+            compact
             :base-path="basePath"
             :http="axios"
             @changed="peopleChanges++"
@@ -227,7 +131,14 @@ onUnmounted(() => {
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Slide-Show</h3>
-        <CockpitScreensBox v-if="eventId" :key="eventId" :event-id="eventId" :http="axios"/>
+        <CockpitScreensBox
+            v-if="eventId"
+            :key="eventId"
+            compact
+            :path="`/events/${eventId}/screens`"
+            :event-id="eventId"
+            :http="axios"
+        />
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Ergebnisse</h3>
@@ -284,19 +195,6 @@ onUnmounted(() => {
   color: var(--color-accent);
 }
 
-.cp-desk__test {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.4rem 0.75rem;
-}
-
-.cp-desk__test-mark {
-  color: var(--color-text-muted);
-}
-
-.cp-desk__test-label,
 .cp-desk__rooms {
   white-space: nowrap;
   display: flex;

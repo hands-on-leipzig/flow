@@ -178,6 +178,34 @@ class CockpitOverviewTest extends TestCase
             ->assertJsonPath('totals.teams_total', 2);
     }
 
+    public function test_the_app_calls_and_sets_the_status_with_a_pin_session(): void
+    {
+        [$team] = $this->seedPlannedTeams();
+        $foreign = (int) DB::table('team')->insertGetId(['name' => 'Fremd', 'event' => 2, 'first_program' => FirstProgram::CHALLENGE->value]);
+        $helper = $this->seedHelper('Greta', 'Guide', FirstProgram::CHALLENGE->value, 'Juror:in');
+        DB::table('volunteer_person')->update(['mobile' => '0170 1']);
+        $this->mock(EventAttentionService::class)->shouldReceive('updateEventAttentionStatus');
+        $base = '/api/cockpit/day-event';
+
+        $this->getJson("$base/attendance-totals")->assertUnauthorized();
+        $this->getJson("$base/subjects/team/$team/contacts")->assertUnauthorized();
+        $this->putJson("$base/subjects/team/$team/status", ['status' => 'no_show'])->assertUnauthorized();
+        $this->assertSame([false, false], $this->planFlags());
+
+        $token = (string) $this->postJson("$base/session", ['pin' => '654321'])->json('token');
+        $this->withHeader('X-Cockpit-Token', $token);
+        $this->getJson("$base/subjects/volunteer/$helper/contacts")->assertOk()->assertJsonPath('contacts.0.mobile', '0170 1');
+        $this->putJson("$base/subjects/team/$team/status", ['status' => 'no_show'])->assertOk();
+        $this->assertSame([true, false], $this->planFlags());
+        $this->putJson("$base/subjects/team/$team/status", ['status' => 'checked_in'])->assertOk();
+        $this->assertSame([false, false], $this->planFlags());
+        $this->getJson("$base/attendance-totals")->assertOk()->assertJsonPath('totals.teams_checked_in', 1);
+
+        $this->putJson("$base/subjects/team/$team/status", ['status' => 'quatsch'])->assertUnprocessable();
+        $this->putJson("$base/subjects/team/$foreign/status", ['status' => 'no_show'])->assertNotFound();
+        $this->getJson("$base/subjects/team/$foreign/contacts")->assertNotFound();
+    }
+
     public function test_cockpit_switches_between_all_three_states(): void
     {
         [$team] = $this->seedPlannedTeams();

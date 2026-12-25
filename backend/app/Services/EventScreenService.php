@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\EventScreen;
 use App\Models\SlideShow;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 /**
  * Which slideshow runs on which screen.
@@ -15,6 +17,21 @@ use App\Models\SlideShow;
 class EventScreenService
 {
     public const FIRST = 1;
+
+    /** Screens and the slideshows to choose from. */
+    public function state(Event $event): array
+    {
+        return [
+            'screens' => $this->screens($event),
+            'slideshows' => SlideShow::query()->where('event', $event->id)->orderBy('id')->get(['id', 'name']),
+        ];
+    }
+
+    /** Rule for a slideshow of this event. */
+    public static function slideshowRule(Event $event): Exists
+    {
+        return Rule::exists('slideshow', 'id')->where('event', $event->id);
+    }
 
     /** @return list<array{number: int, name: string, slideshow_id: int|null}> */
     public function screens(Event $event): array

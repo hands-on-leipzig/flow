@@ -174,6 +174,7 @@ Route::post('/public-team-form/{slug}/save', [TeamPublicFormController::class, '
 Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/bootstrap', [CockpitController::class, 'bootstrap']);
     Route::post('/session', [CockpitController::class, 'openSession']);
+    Route::get('/schedule', [CockpitController::class, 'schedule']);
     Route::get('/rounds', [CockpitController::class, 'getRounds']);
     Route::put('/rounds', [CockpitController::class, 'saveRounds']);
     Route::get('/results', [CockpitController::class, 'results']);
@@ -181,8 +182,13 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
-    Route::get('/timeshift/bootstrap', [CockpitController::class, 'timeshiftBootstrap']);
-    Route::post('/timeshift/shift', [CockpitController::class, 'timeshiftShift']);
+    Route::get('/attendance-totals', [CockpitController::class, 'attendanceTotals']);
+    Route::get('/subjects/{subjectType}/{subjectId}/contacts', [CockpitController::class, 'subjectContacts'])
+        ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+    Route::put('/subjects/{subjectType}/{subjectId}/status', [CockpitController::class, 'setSubjectStatus'])
+        ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+    Route::get('/screens', [CockpitController::class, 'screens']);
+    Route::put('/screens/{number}', [CockpitController::class, 'switchScreen'])->whereNumber('number');
     Route::get('/stage-presentations/bootstrap', [CockpitController::class, 'stagePresentationsBootstrap']);
     Route::put('/stage-presentations/selection', [CockpitController::class, 'stagePresentationsSaveSelection']);
     Route::put('/stage-presentations/lock', [CockpitController::class, 'stagePresentationsSetLock']);
@@ -641,6 +647,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/timeshift/shift', [EventCockpitController::class, 'timeshiftShift']);
         Route::get('/results', [EventCockpitController::class, 'results']);
         Route::put('/game-rounds', [EventCockpitController::class, 'saveGameRounds']);
+        Route::post('/app-test-clock', [EventCockpitController::class, 'appTestClock']);
         Route::get('/rounds', [EventCockpitController::class, 'getRounds']);
         Route::put('/rounds', [EventCockpitController::class, 'saveRounds']);
         Route::get('/stage-presentations/bootstrap', [EventCockpitController::class, 'stagePresentationsBootstrap']);

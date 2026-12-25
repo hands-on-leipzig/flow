@@ -20,7 +20,7 @@ const props = defineProps<{
   basePath: string
   eventId: number | null
   http: AxiosInstance
-  /** Box in FLOW: catalog order, small buttons, reload while the page stays open. */
+  /** Smaller type and buttons for the box in FLOW. */
   compact?: boolean
 }>()
 
@@ -30,9 +30,8 @@ const challenge = ref<ProgramHead | null>(null)
 const future = ref<(ProgramHead & { rounds: GameRound[], only_last?: boolean }) | null>(null)
 const savingRound = ref<number | null>(null)
 
-/** The app keeps Challenge on top; FLOW follows the catalog order. */
-const futureFirst = computed(() => !!props.compact
-  && !!future.value && !!challenge.value
+/** Programs follow the catalog order. */
+const futureFirst = computed(() => !!future.value && !!challenge.value
   && (future.value.sequence ?? 999) < (challenge.value.sequence ?? 999))
 
 let requestNo = 0
@@ -79,7 +78,6 @@ let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
   void load()
-  if (!props.compact) return
   refreshTimer = setInterval(() => {
     if (savingRound.value === null && document.visibilityState === 'visible') void load(true)
   }, 60_000)
@@ -98,7 +96,7 @@ onUnmounted(() => {
       Für diese Veranstaltung gibt es keine Spielergebnisse.
     </p>
 
-    <p v-if="compact && (challenge || future)" class="cp-results__hint">Grün heißt: öffentlich sichtbar.</p>
+    <p v-if="challenge || future" class="cp-results__hint">Grün heißt: öffentlich sichtbar.</p>
 
     <section
         v-if="challenge"
@@ -151,7 +149,7 @@ onUnmounted(() => {
         Es gibt nur eine Runde. Die letzte Runde wird hier nicht freigegeben.
       </p>
       <p v-else-if="!future.rounds.length" class="cp-results__hint">Noch kein Matchplan mit Wertungsrunden.</p>
-      <div v-else :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-3 sm:grid-cols-3'">
+      <div v-else :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-2 sm:grid-cols-3'">
         <RoundToggle
             v-for="round in future.rounds"
             :key="round.round"

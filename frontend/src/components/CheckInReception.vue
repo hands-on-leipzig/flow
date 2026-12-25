@@ -4,7 +4,7 @@ import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
 import QRCode from 'qrcode'
 import {imageUrl, programLogoSrc} from '@/utils/images'
-import {publicPlanPath} from '@/utils/publicPlanPath'
+import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
 import {photoConsentStatusClass} from '@/utils/photoConsentStatus'
 import PersonListHit from '@/components/molecules/PersonListHit.vue'
@@ -143,7 +143,7 @@ function logUnlocked() {
   logSurfaceAccess(eventId, 'app_check_in', source)
 }
 
-const planPath = computed(() => publicPlanPath(bootstrap.value?.public_link, bootstrap.value?.slug || slug.value))
+const schedulePath = computed(() => onlineSchedulePath(bootstrap.value?.public_link, bootstrap.value?.slug || slug.value))
 
 const api = axios.create({
   baseURL: '/api',
@@ -544,16 +544,11 @@ onMounted(async () => {
   <div class="ci-app">
     <header class="ci-app__header liquid-surface-inner">
       <RouterLink
-          v-if="planPath"
-          :to="planPath"
+          v-if="schedulePath"
+          :to="schedulePath"
           class="ci-app__brand ci-app__brand-link"
-          aria-label="Zur öffentlichen Seite"
       >
-        <img
-            class="ci-app__logo"
-            :src="imageUrl('/flow/flow.png')"
-            alt="FLOW"
-        />
+        ← Online-Zeitplan
       </RouterLink>
       <div v-else class="ci-app__brand">
         <img
@@ -1017,8 +1012,11 @@ onMounted(async () => {
 }
 
 .ci-app__brand-link {
+  min-height: 2.5rem;
   text-decoration: none;
-  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text);
   border-radius: 0.35rem;
 }
 

@@ -10,11 +10,9 @@ const MAX_MINUTES = 60
 const STEP_MINUTES = 5
 
 const props = defineProps<{
-  /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
+  /** API path, e.g. /events/1/cockpit. */
   basePath: string
   http: AxiosInstance
-  /** Narrow box in FLOW: only the controls, the page shows the clock. */
-  compact?: boolean
   /** Admin test clock in FLOW; sent along with every request. */
   testClock?: {test_time: string, test_day: number} | null
 }>()
@@ -24,7 +22,6 @@ const emit = defineEmits<{(e: 'shifted'): void}>()
 const REFRESH_MS = 30_000
 
 const minutes = ref(MIN_MINUTES)
-const nowTime = ref<string | null>(null)
 const endOfDayTime = ref<string | null>(null)
 const upcomingEndTime = ref<string | null>(null)
 const locked = ref(false)
@@ -34,10 +31,9 @@ const error = ref('')
 const result = ref('')
 const showConfirm = ref(false)
 
-const nothingLeft = computed(() => !!props.compact && !loading.value && !error.value && !upcomingEndTime.value)
+const nothingLeft = computed(() => !loading.value && !error.value && !upcomingEndTime.value)
 const confirmMessage = computed(() => {
   const noUndo = 'Die Verschiebung kann hier nicht rückgängig gemacht werden.'
-  if (!props.compact) return noUndo
   return [
     `Alles, was heute noch nicht begonnen hat, beginnt ${minutes.value} Minuten später.`,
     `Das Ende des Tages ist dann um ${projectedEndTime.value} statt ${endOfDayTime.value} Uhr.`,
@@ -97,7 +93,6 @@ async function loadState(silent = false) {
     const {data} = await props.http.get(`${props.basePath}/timeshift/bootstrap`, {params: props.testClock ?? {}})
     if (no !== requestNo) return
     error.value = ''
-    nowTime.value = data.now_time ?? null
     endOfDayTime.value = data.end_of_day_time ?? null
     upcomingEndTime.value = data.upcoming_end_time ?? null
     locked.value = !!data.locked
@@ -121,7 +116,6 @@ async function applyShift() {
     })
     endOfDayTime.value = data.end_of_day_time ?? null
     upcomingEndTime.value = data.upcoming_end_time ?? null
-    nowTime.value = data.now_time ?? nowTime.value
     result.value = `${data.shifted_count} Aktivitäten um ${minutes.value} Minuten verschoben.`
     emit('shifted')
   } catch (e: any) {
@@ -151,7 +145,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="cp-shift" :class="{'cp-shift--compact': compact}">
+  <div class="cp-shift">
     <p class="cp-shift__warning" role="alert">
       <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"/>
       <span>Die Verschiebung kann hier nicht rückgängig gemacht werden!</span>
@@ -187,14 +181,9 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <p v-if="!compact" class="cp-shift__end">
-      Es ist jetzt:
-      <strong>{{ loading ? '…' : (nowTime || '—') }}</strong>
-    </p>
-
     <p v-if="nothingLeft" class="cp-shift__note">Heute kommt nichts mehr, das sich verschieben lässt.</p>
     <p v-else class="cp-shift__end">
-      {{ compact ? 'Ende des Tages wäre dann:' : 'Ende der Veranstaltung wäre dann:' }}
+      Ende des Tages wäre dann:
       <strong>{{ loading ? '…' : (projectedEndTime || '—') }}</strong>
     </p>
 
@@ -203,7 +192,7 @@ onUnmounted(() => {
 
     <button
         type="button"
-        :class="['cp-shift__submit', compact ? 'glass-btn-secondary glass-btn--sm' : 'glass-btn-accent']"
+        class="cp-shift__submit glass-btn-secondary glass-btn--sm"
         :disabled="busy || loading || locked || nothingLeft"
         @click="showConfirm = true"
     >
@@ -239,12 +228,12 @@ onUnmounted(() => {
   justify-content: center;
   gap: 0.6rem;
   margin: 0;
-  padding: 0.75rem 0.85rem;
+  padding: 0.6rem;
   border-radius: var(--radius);
   border: 1px solid #b91c1c;
   background: #dc2626;
   color: #fff;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.35;
   text-align: center;
@@ -257,7 +246,7 @@ onUnmounted(() => {
 
 .cp-shift__note {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   line-height: 1.45;
   color: var(--color-text-muted);
 }
@@ -266,24 +255,29 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem;
+  gap: 0.35rem;
+  padding: 0.4rem;
   border-radius: var(--radius);
 }
 
 .cp-shift__step {
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
   flex-shrink: 0;
   border-radius: var(--radius);
-  border: 1px solid var(--liquid-border);
-  background: var(--liquid-tile-bg);
-  color: var(--color-accent, var(--color-text));
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.5rem;
+  font-size: 1.2rem;
   cursor: pointer;
+}
+
+.cp-shift__step:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
 }
 
 .cp-shift__step:active:not(:disabled) {
@@ -304,7 +298,7 @@ onUnmounted(() => {
 }
 
 .cp-shift__number {
-  font-size: 1.9rem;
+  font-size: 1.4rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
@@ -317,7 +311,7 @@ onUnmounted(() => {
 
 .cp-shift__end {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.85rem;
   color: var(--color-text);
 }
 
@@ -329,56 +323,14 @@ onUnmounted(() => {
 }
 
 .cp-shift__submit {
-  width: 100%;
+  align-self: flex-end;
 }
 
 .cp-shift__test-note {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.45;
   color: #b91c1c;
-}
-
-.cp-shift--compact .cp-shift__warning {
-  padding: 0.6rem;
-  font-size: 0.85rem;
-}
-
-.cp-shift--compact .cp-shift__note,
-.cp-shift--compact .cp-shift__test-note,
-.cp-shift--compact .cp-shift__end {
-  font-size: 0.85rem;
-}
-
-.cp-shift--compact .cp-shift__stepper {
-  gap: 0.35rem;
-  padding: 0.4rem;
-}
-
-.cp-shift--compact .cp-shift__step {
-  width: 2.25rem;
-  height: 2.25rem;
-  font-size: 1.2rem;
-}
-
-.cp-shift--compact .cp-shift__step {
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-text-muted);
-}
-
-.cp-shift--compact .cp-shift__step:hover:not(:disabled) {
-  background: var(--color-bg-hover);
-  color: var(--color-text);
-}
-
-.cp-shift--compact .cp-shift__submit {
-  width: auto;
-  align-self: flex-end;
-}
-
-.cp-shift--compact .cp-shift__number {
-  font-size: 1.4rem;
 }
 </style>

@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * "Jetzt" and "Danach" for the Cockpit in FLOW.
+ * "Jetzt" and "Danach" for the Cockpit, in FLOW and in the app.
  *
  * Works on whole activity groups and shows internal ones too. AudienceSchedule
  * compares single activities, so there a group vanishes during its own pauses
@@ -25,8 +25,12 @@ class CockpitScheduleService
     /**
      * @return array{has_plan: bool, clock: array<string, mixed>, now: list<array<string, mixed>>, next: list<array<string, mixed>>}
      */
-    public function state(Event $event, Carbon $pivot): array
+    public function state(Event $event, ?Carbon $pivot = null): array
     {
+        $pivot ??= EventDayClock::live(
+            $event->date ? Carbon::parse($event->date)->format('Y-m-d') : null,
+            max(1, (int) ($event->days ?? 1)),
+        );
         $planId = DB::table('plan')->where('event', $event->id)->orderBy('id')->value('id');
         $rows = $planId === null
             ? collect()

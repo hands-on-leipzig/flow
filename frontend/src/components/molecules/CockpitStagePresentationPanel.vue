@@ -37,7 +37,7 @@ const props = defineProps<{
   refreshKey?: number
 }>()
 
-const emptyLabel = props.compact ? 'Platz bleibt leer' : '!! Platz bleibt leer !!'
+const emptyLabel = 'Platz bleibt leer'
 
 const programs = ref<ProgramSection[]>([])
 const hasPlan = ref(true)
@@ -185,7 +185,7 @@ onUnmounted(() => {
 
           <select
               v-if="!section.locked"
-              :class="['cp-stage__select', compact ? 'select-input' : 'glass-input']"
+              class="select-input cp-stage__select"
               :value="slot.team === null ? '' : String(slot.team)"
               :disabled="busy === section.program"
               :aria-label="`Team für Präsentation ${slot.slot}`"
@@ -207,7 +207,8 @@ onUnmounted(() => {
         <button
             v-if="!section.locked"
             type="button"
-            :class="['cp-stage__lock', compact ? 'glass-btn-secondary glass-btn--sm' : 'glass-btn-accent']"
+            class="glass-btn-secondary cp-stage__lock"
+            :class="{'glass-btn--sm': compact}"
             :disabled="busy === section.program"
             @click="setLock(section, true)"
         >
@@ -387,7 +388,7 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 
-.cp-stage--compact .cp-stage__locked-team--empty {
+.cp-stage__locked-team--empty {
   font-weight: 400;
   color: var(--color-text-muted);
 }

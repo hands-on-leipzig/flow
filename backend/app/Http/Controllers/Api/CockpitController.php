@@ -8,9 +8,10 @@ use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
+use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
-use App\Services\CockpitTimeShiftService;
+use App\Services\EventScreenService;
 use App\Services\EventTitleService;
 use App\Services\SeasonService;
 use Illuminate\Http\JsonResponse;
@@ -23,11 +24,12 @@ class CockpitController extends Controller
         private CockpitService $cockpit,
         private CheckInService $checkIn,
         private ContaoController $contao,
-        private CockpitTimeShiftService $timeShift,
+        private CockpitScheduleService $schedule,
         private CockpitStagePresentationService $stagePresentations,
         private EventTitleService $eventTitles,
         private ScorPublicGame $publicGame,
         private CockpitResultsService $results,
+        private EventScreenService $screens,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -101,6 +103,22 @@ class CockpitController extends Controller
         ], $event));
     }
 
+    public function schedule(Request $request, string $slug): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+
+        $pivot = null;
+        $testClock = $request->query('test_clock');
+        if (is_string($testClock) && $testClock !== '') {
+            $pivot = $this->cockpit->testClock($event, $testClock);
+            if (! $pivot) {
+                return response()->json(['error' => 'Die Test-Uhr ist abgelaufen. Bitte in FLOW neu einstellen.'], 422);
+            }
+        }
+
+        return response()->json($this->schedule->state($event, $pivot));
+    }
+
     public function getRounds(Request $request, string $slug): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);
@@ -116,7 +134,7 @@ class CockpitController extends Controller
     }
 
     /**
-     * Programs with a results page in the Cockpit: Challenge (HOT rounds) and Future 8+ (SCOR rounds).
+     * Programs with a results page in the Cockpit: Challenge (HOT rounds) and Future 8+ (SCOR rounds, without the last one).
      */
     public function results(Request $request, string $slug): JsonResponse
     {
@@ -134,7 +152,7 @@ class CockpitController extends Controller
         ]);
 
         try {
-            return response()->json($this->publicGame->saveRounds($event->id, $data['rounds']));
+            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }
@@ -166,24 +184,44 @@ class CockpitController extends Controller
         return response()->json($this->checkIn->overviewAttendance($event));
     }
 
-    public function timeshiftBootstrap(Request $request, string $slug): JsonResponse
+    /** Checked-in counts per program, as in the Check-In app. */
+    public function attendanceTotals(Request $request, string $slug): JsonResponse
     {
-        $event = $this->authorizedEvent($request, $slug);
-
-        return response()->json($this->timeShift->state($event));
+        return response()->json($this->checkIn->overview($this->authorizedEvent($request, $slug)));
     }
 
-    public function timeshiftShift(Request $request, string $slug): JsonResponse
+    public function subjectContacts(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);
 
-        $minutes = (int) $request->input('minutes');
-        if (! CockpitTimeShiftService::isValidMinutes($minutes)) {
-            return response()->json(['error' => 'Ungültige Anzahl Minuten.'], 422);
-        }
+        return response()->json(['contacts' => $this->checkIn->callContacts($event, $subjectType, $subjectId)]);
+    }
 
-        // "now" is always resolved server-side; a client-supplied value is ignored.
-        return response()->json($this->timeShift->shift($event, $minutes));
+    public function setSubjectStatus(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate(['status' => ['required', 'in:open,checked_in,no_show']]);
+        $status = $data['status'] === 'open' ? null : $data['status'];
+        $this->checkIn->setStatusFromCockpit($event, $subjectType, $subjectId, $status);
+
+        return response()->json(['status' => $status]);
+    }
+
+    public function screens(Request $request, string $slug): JsonResponse
+    {
+        return response()->json($this->screens->state($this->authorizedEvent($request, $slug)));
+    }
+
+    /** The app only switches; adding, naming and deleting screens is done in FLOW. */
+    public function switchScreen(Request $request, string $slug, int $number): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate([
+            'slideshow' => ['required', 'integer', EventScreenService::slideshowRule($event)],
+        ]);
+        $this->screens->update($event, $number, $data);
+
+        return response()->json($this->screens->state($event));
     }
 
     public function stagePresentationsBootstrap(Request $request, string $slug): JsonResponse

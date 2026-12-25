@@ -12,7 +12,9 @@ import SavingToast from '@/components/atoms/SavingToast.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import MobileLivePreview from '@/components/molecules/MobileLivePreview.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
+import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {showGlassToast} from '@/composables/useGlassToast'
 
 defineOptions({name: 'EventDayCockpit'})
@@ -48,7 +50,46 @@ let fieldSaveTimer: ReturnType<typeof setTimeout> | null = null
 const appUrl = computed(() => {
   const path = settings.value?.app_path
   if (!path) return ''
-  return `${window.location.origin}${path}?preview=${previewNonce.value}`
+  const clock = testClock.value && testClockToken.value ? `&test_clock=${encodeURIComponent(testClockToken.value)}` : ''
+  return `${window.location.origin}${path}?preview=${previewNonce.value}${clock}`
+})
+
+/** Admins can run the preview at another time; the app itself has no setting for it. */
+const {showAdminInline} = useAdminInlineVisibility()
+const chosenClock = ref<TestClock | null>(null)
+const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const testClockToken = ref('')
+const eventDays = computed(() => Math.max(1, Number(event.value?.days) || 1))
+const startTime = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'})
+let clockTimer: ReturnType<typeof setTimeout> | undefined
+let clockRequestNo = 0
+
+async function applyTestClock() {
+  const no = ++clockRequestNo
+  const clock = testClock.value
+  if (!clock || !eventId.value) {
+    const wasOn = !!testClockToken.value
+    testClockToken.value = ''
+    if (wasOn) reloadPreview()
+    return
+  }
+  try {
+    const {data} = await axios.post(`/events/${eventId.value}/cockpit/app-test-clock`, {
+      time: clock.test_time,
+      day: clock.test_day,
+    })
+    if (no !== clockRequestNo) return
+    testClockToken.value = data.token
+    reloadPreview()
+  } catch (e: any) {
+    if (no === clockRequestNo) showGlassToast(e?.response?.data?.error || 'Test-Uhr konnte nicht gestellt werden.', 'error')
+  }
+}
+
+// Typing a time passes through several valid values.
+watch(testClock, () => {
+  clearTimeout(clockTimer)
+  clockTimer = setTimeout(() => void applyTestClock(), 500)
 })
 
 function syncDraftsFromSettings(data: Settings) {
@@ -161,10 +202,14 @@ async function confirmReset() {
 }
 
 watch(eventId, () => {
+  chosenClock.value = null
+  testClockToken.value = ''
+  clockRequestNo++
   void loadSettings()
 }, {immediate: true})
 
 onBeforeUnmount(() => {
+  clearTimeout(clockTimer)
   void flushFieldSave()
 })
 </script>
@@ -176,7 +221,7 @@ onBeforeUnmount(() => {
         :show="showResetConfirm"
         type="danger"
         title="Cockpit zurücksetzen?"
-        message="Die Auswahl der Teams für „Forschung/Projekt auf der Bühne“ und deren Sperren werden gelöscht. PIN und Zugang bleiben erhalten."
+        message="Die Auswahl der Teams für „Auf der Bühne“ und deren Sperren werden gelöscht. PIN und Zugang bleiben erhalten."
         confirm-text="Zurücksetzen"
         cancel-text="Abbrechen"
         :disable-confirm-button="resetBusy"
@@ -192,6 +237,13 @@ onBeforeUnmount(() => {
         </div>
         <p class="vol-page__sub">Einstellen und Ausprobieren der Funktionen zur Steuerung der Veranstaltung</p>
       </div>
+      <CockpitTestClock
+          v-if="showAdminInline"
+          :key="eventId ?? 0"
+          v-model="chosenClock"
+          :days="eventDays"
+          :start-time="startTime"
+      />
     </header>
 
     <NoticePane/>

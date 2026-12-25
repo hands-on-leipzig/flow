@@ -43,7 +43,7 @@ final class ScorPublicGame
     }
 
     /**
-     * Saves the rounds before the last one. The last round keeps its state, it may have been released in the app.
+     * Saves the rounds before the last one. The last round keeps its state, it may have been released earlier.
      *
      * @param  list<mixed>  $rounds
      * @return array{rounds: list<array{round: int, label: string, visible: bool}>, only_last: bool}

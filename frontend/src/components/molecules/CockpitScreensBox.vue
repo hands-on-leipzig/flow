@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Cockpit in FLOW → Slide-Show: choose the slideshow of each screen. */
+/** Cockpit → Slide-Show: choose the slideshow of each screen. */
 import {onMounted, onUnmounted, ref} from 'vue'
 import type {AxiosInstance} from 'axios'
 import {RouterLink} from 'vue-router'
@@ -10,8 +10,12 @@ defineOptions({name: 'CockpitScreensBox'})
 const REFRESH_MS = 20_000
 
 const props = defineProps<{
+  /** API path, e.g. /cockpit/my-slug/screens (app) or /events/1/screens (FLOW). */
+  path: string
   eventId: number
   http: AxiosInstance
+  /** Box in FLOW: smaller type, link to the page where screens are managed. */
+  compact?: boolean
 }>()
 
 const screens = ref<EventScreen[]>([])
@@ -30,7 +34,7 @@ function apply(data: {screens: EventScreen[], slideshows: {id: number, name: str
 async function load(silent = false) {
   const no = ++requestNo
   try {
-    const {data} = await props.http.get(`/events/${props.eventId}/screens`)
+    const {data} = await props.http.get(props.path)
     if (no !== requestNo) return
     apply(data)
     error.value = ''
@@ -47,7 +51,7 @@ async function choose(screen: EventScreen, select: HTMLSelectElement) {
   saving.value = screen.number
   error.value = ''
   try {
-    const {data} = await props.http.put(`/events/${props.eventId}/screens/${screen.number}`, {slideshow})
+    const {data} = await props.http.put(`${props.path}/${screen.number}`, {slideshow})
     if (no === requestNo) apply(data)
   } catch {
     select.value = String(screen.slideshow_id)
@@ -71,7 +75,7 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <div class="cp-screens">
+  <div class="cp-screens" :class="{'cp-screens--compact': compact}">
     <p v-if="error" class="glass-alert-error !mb-0" role="alert">{{ error }}</p>
     <p v-if="loading" class="cp-screens__hint">Lade…</p>
     <template v-else-if="slideshows.length">
@@ -103,7 +107,7 @@ onUnmounted(() => clearInterval(timer))
       <p class="cp-screens__hint">Der Bildschirm wechselt nach etwa 15 Sekunden.</p>
     </template>
     <p v-else-if="!error" class="cp-screens__hint">Es gibt noch keine Slide-Show.</p>
-    <RouterLink v-if="!loading" to="/plan/presentation" class="cp-screens__link">
+    <RouterLink v-if="compact && !loading" to="/plan/presentation" class="cp-screens__link">
       Slide-Shows und Bildschirme bearbeiten
     </RouterLink>
   </div>
@@ -113,6 +117,10 @@ onUnmounted(() => clearInterval(timer))
 .cp-screens {
   display: flex;
   flex-direction: column;
+  gap: 1rem;
+}
+
+.cp-screens--compact {
   gap: 0.6rem;
   font-size: 0.875rem;
 }
@@ -130,8 +138,13 @@ onUnmounted(() => clearInterval(timer))
 }
 
 .cp-screens__open {
+  padding: 0.6rem;
   flex-shrink: 0;
   color: var(--color-text-muted);
+}
+
+.cp-screens--compact .cp-screens__open {
+  padding: 0;
 }
 
 .cp-screens__open:hover {
@@ -146,7 +159,7 @@ onUnmounted(() => clearInterval(timer))
 
 .cp-screens__select {
   width: 100%;
-  font-size: 0.875rem;
+  font-size: inherit;
 }
 
 .cp-screens__hint {
