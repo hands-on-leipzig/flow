@@ -4,7 +4,7 @@ import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
 import QRCode from 'qrcode'
 import {imageUrl} from '@/utils/images'
-import {publicPlanPath} from '@/utils/publicPlanPath'
+import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
 import CockpitToolShell from '@/components/molecules/CockpitToolShell.vue'
 import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
@@ -71,7 +71,7 @@ function logUnlocked() {
   logSurfaceAccess(eventId, 'app_cockpit', source)
 }
 
-const planPath = computed(() => publicPlanPath(bootstrap.value?.public_link, bootstrap.value?.slug || slug.value))
+const schedulePath = computed(() => onlineSchedulePath(bootstrap.value?.public_link, bootstrap.value?.slug || slug.value))
 
 const showAppHeader = computed(() => view.value === 'home' || view.value === 'qr')
 
@@ -287,8 +287,8 @@ onMounted(async () => {
   <div class="cp-app">
     <header v-if="showAppHeader" class="cp-app__header liquid-surface-inner">
       <RouterLink
-          v-if="planPath"
-          :to="planPath"
+          v-if="schedulePath"
+          :to="schedulePath"
           class="cp-app__brand cp-app__brand-link"
       >
         ← Online-Zeitplan
