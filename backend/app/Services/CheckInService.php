@@ -35,6 +35,7 @@ class CheckInService
     public function __construct(
         private PublicPlanService $publicPlan,
         private EventTitleService $eventTitles,
+        private NoShowService $noShows,
     ) {}
 
     public function generatePin(): string
@@ -196,7 +197,7 @@ class CheckInService
 
     public function resetRecords(Event $event): int
     {
-        return CheckIn::query()->where('event', $event->id)->delete();
+        return $this->noShows->reset($event);
     }
 
     public function findRecord(Event $event, string $subjectType, int $subjectId): ?CheckIn
@@ -239,10 +240,7 @@ class CheckInService
             return [];
         }
 
-        $records = CheckIn::query()
-            ->where('event', $event->id)
-            ->get()
-            ->keyBy(fn (CheckIn $row) => $row->subject_type.':'.$row->subject_id);
+        $records = $this->noShows->records($event);
 
         $results = [];
 
@@ -275,6 +273,9 @@ class CheckInService
      * @return list<array{
      *   id: string,
      *   kind: string,
+     *   subject_type: string,
+     *   subject_id: int,
+     *   subject_label: string,
      *   name: string,
      *   subtitle: string|null,
      *   logo_stem: string|null,
@@ -291,10 +292,7 @@ class CheckInService
             return [];
         }
 
-        $records = CheckIn::query()
-            ->where('event', $event->id)
-            ->get()
-            ->keyBy(fn (CheckIn $row) => $row->subject_type.':'.$row->subject_id);
+        $records = $this->noShows->records($event);
 
         $contacts = [];
 
@@ -306,6 +304,9 @@ class CheckInService
             $contacts[] = [
                 'id' => $contact['id'],
                 'kind' => 'coach',
+                'subject_type' => CheckIn::SUBJECT_TEAM,
+                'subject_id' => $contact['team_id'],
+                'subject_label' => $contact['team_name'],
                 'name' => $contact['name'],
                 'subtitle' => $contact['subtitle'],
                 'logo_stem' => $contact['logo_stem'],
@@ -324,6 +325,9 @@ class CheckInService
             $contacts[] = [
                 'id' => $contact['id'],
                 'kind' => 'volunteer',
+                'subject_type' => CheckIn::SUBJECT_VOLUNTEER,
+                'subject_id' => $contact['person_id'],
+                'subject_label' => $contact['name'],
                 'name' => $contact['name'],
                 'subtitle' => $contact['subtitle'],
                 'logo_stem' => $contact['logo_stem'],
@@ -345,6 +349,7 @@ class CheckInService
      * @return list<array{
      *   id: string,
      *   team_id: int,
+     *   team_name: string,
      *   name: string,
      *   subtitle: string|null,
      *   logo_stem: string|null,
@@ -416,6 +421,7 @@ class CheckInService
                 $contacts[] = [
                     'id' => 'coach:'.$team->id.':'.$index,
                     'team_id' => (int) $team->id,
+                    'team_name' => $teamName,
                     'name' => $name,
                     'subtitle' => $subtitle,
                     'logo_stem' => $logoStem,
@@ -837,7 +843,7 @@ class CheckInService
             abort(404, 'Team not found');
         }
 
-        $record = $this->findRecord($event, CheckIn::SUBJECT_TEAM, $teamId);
+        $record = $this->noShows->records($event)->get(CheckIn::SUBJECT_TEAM.':'.$teamId);
         $label = trim((string) ($row->name ?? ''));
         $peopleBreakdown = TeamPeopleCounts::breakdownForTeam($event, $teamId);
         $photoPayload = PhotoConsentStatus::forTeam(
@@ -1220,10 +1226,11 @@ class CheckInService
     {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
-        $record = $this->findRecord($event, $subjectType, $subjectId);
-        if ($record?->isNoShow()) {
+        if ($this->noShows->records($event)->get($subjectType.':'.$subjectId)?->isNoShow()) {
             throw new \RuntimeException('NO_SHOW_BLOCKED');
         }
+
+        $record = $this->findRecord($event, $subjectType, $subjectId);
 
         if (! $record) {
             $record = new CheckIn([
@@ -1247,8 +1254,8 @@ class CheckInService
         Event $event,
         string $subjectType,
         int $subjectId,
-        string $reason,
-        string $source,
+        ?string $reason,
+        ?string $source,
         ?string $note,
     ): CheckIn {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
@@ -1259,14 +1266,44 @@ class CheckInService
             'subject_id' => $subjectId,
         ]);
 
-        $record->status = CheckIn::STATUS_NO_SHOW;
-        $record->checked_in_at = null;
-        $record->no_show_reason = $reason;
-        $record->no_show_source = $source;
-        $record->reception_note = $note === '' || $note === null ? null : $note;
-        $record->save();
+        $this->noShows->setOnTheDay($record, $event, $reason, $source, $note);
 
         return $record;
+    }
+
+    /** Cockpit: mark or lift with one click. Reason and note of an existing no-show stay. */
+    public function setNoShowFromCockpit(Event $event, string $subjectType, int $subjectId, bool $noShow): void
+    {
+        $this->assertSubjectExists($event, $subjectType, $subjectId);
+
+        if (! $noShow) {
+            $this->noShows->lift($event, $subjectType, $subjectId);
+
+            return;
+        }
+
+        $current = $this->noShows->records($event)->get($subjectType.':'.$subjectId);
+        if (! $current?->isNoShow()) {
+            $this->markNoShow($event, $subjectType, $subjectId, null, 'Cockpit', $current?->reception_note);
+        }
+    }
+
+    /**
+     * Phone numbers for one entry of the attendance list.
+     *
+     * @return list<array{name: string, mobile: string}>
+     */
+    public function callContacts(Event $event, string $subjectType, int $subjectId): array
+    {
+        $this->assertSubjectExists($event, $subjectType, $subjectId);
+
+        if ($subjectType === CheckIn::SUBJECT_TEAM) {
+            return $this->teamCallContacts($event, DB::table('team')->where('id', $subjectId)->first(['team_number_hot']));
+        }
+
+        $row = $this->staffedHelpersGrouped($event->id)->firstWhere('id', $subjectId);
+
+        return $this->helperCallContacts($row, trim($row->first_name.' '.$row->last_name));
     }
 
     public function updateNote(Event $event, string $subjectType, int $subjectId, ?string $note): CheckIn
@@ -1317,20 +1354,19 @@ class CheckInService
             ->select('team.id', 'team.first_program', 'fp.name as program_name', 'fp.logo_stem', 'fp.sequence as program_sequence')
             ->get();
 
-        $teamRecords = CheckIn::query()
-            ->where('event', $event->id)
-            ->where('subject_type', CheckIn::SUBJECT_TEAM)
-            ->where('status', CheckIn::STATUS_CHECKED_IN)
+        $records = $this->noShows->records($event);
+        $teamRecords = $records
+            ->filter(fn (CheckIn $row) => $row->subject_type === CheckIn::SUBJECT_TEAM && $row->isCheckedIn())
             ->pluck('subject_id')
+            ->values()
             ->map(fn ($id) => (int) $id)
             ->all();
 
         $helpers = $this->staffedHelpersGrouped($event->id);
-        $helperRecords = CheckIn::query()
-            ->where('event', $event->id)
-            ->where('subject_type', CheckIn::SUBJECT_VOLUNTEER)
-            ->where('status', CheckIn::STATUS_CHECKED_IN)
+        $helperRecords = $records
+            ->filter(fn (CheckIn $row) => $row->subject_type === CheckIn::SUBJECT_VOLUNTEER && $row->isCheckedIn())
             ->pluck('subject_id')
+            ->values()
             ->map(fn ($id) => (int) $id)
             ->all();
 
@@ -1364,10 +1400,7 @@ class CheckInService
      */
     public function overviewAttendance(Event $event): array
     {
-        $records = CheckIn::query()
-            ->where('event', $event->id)
-            ->get()
-            ->keyBy(fn (CheckIn $row) => $row->subject_type.':'.$row->subject_id);
+        $records = $this->noShows->records($event);
 
         /** @var array<string, array<string, mixed>> $scopes */
         $scopes = [];
@@ -1566,10 +1599,9 @@ class CheckInService
             abort(422, 'Unknown roster scope');
         }
 
-        $records = CheckIn::query()
-            ->where('event', $event->id)
-            ->where('subject_type', $scope === 'teams' ? CheckIn::SUBJECT_TEAM : CheckIn::SUBJECT_VOLUNTEER)
-            ->get()
+        $subjectType = $scope === 'teams' ? CheckIn::SUBJECT_TEAM : CheckIn::SUBJECT_VOLUNTEER;
+        $records = $this->noShows->records($event)
+            ->filter(fn (CheckIn $row) => $row->subject_type === $subjectType)
             ->keyBy(fn (CheckIn $row) => (int) $row->subject_id);
 
         if ($scope === 'teams') {
@@ -1943,10 +1975,7 @@ class CheckInService
 
     public function shareText(Event $event): string
     {
-        $records = CheckIn::query()
-            ->where('event', $event->id)
-            ->get()
-            ->keyBy(fn (CheckIn $row) => $row->subject_type.':'.$row->subject_id);
+        $records = $this->noShows->records($event);
 
         $lines = ['Check-In: '.$this->eventTitles->getEventTitleLong($event), ''];
 

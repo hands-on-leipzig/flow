@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
+use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitStagePresentationService;
@@ -28,6 +29,7 @@ class EventCockpitController extends Controller
         private CockpitResultsService $results,
         private ScorPublicGame $publicGame,
         private ContaoController $contao,
+        private CheckInService $checkIn,
         private CockpitStagePresentationService $stagePresentations,
     ) {}
 
@@ -104,6 +106,37 @@ class EventCockpitController extends Controller
         ]);
 
         return response()->json($this->stagePresentations->setLock($event, $data['program'], (bool) $data['locked']));
+    }
+
+    /** Checked-in counts per program, as in the Check-In app. */
+    public function attendanceTotals(Event $event): JsonResponse
+    {
+        return response()->json($this->checkIn->overview($event));
+    }
+
+    public function overview(Event $event): JsonResponse
+    {
+        return response()->json($this->checkIn->overviewAttendance($event));
+    }
+
+    public function phonebook(Request $request, Event $event): JsonResponse
+    {
+        return response()->json([
+            'contacts' => $this->checkIn->phonebookContacts($event, (string) $request->query('q', '')),
+        ]);
+    }
+
+    public function subjectContacts(Event $event, string $subjectType, int $subjectId): JsonResponse
+    {
+        return response()->json(['contacts' => $this->checkIn->callContacts($event, $subjectType, $subjectId)]);
+    }
+
+    public function setNoShow(Request $request, Event $event, string $subjectType, int $subjectId): JsonResponse
+    {
+        $data = $request->validate(['no_show' => ['required', 'boolean']]);
+        $this->checkIn->setNoShowFromCockpit($event, $subjectType, $subjectId, (bool) $data['no_show']);
+
+        return response()->json(['no_show' => (bool) $data['no_show']]);
     }
 
     /** Admins may test with another time (test_time, test_day); for everyone else it is ignored. */

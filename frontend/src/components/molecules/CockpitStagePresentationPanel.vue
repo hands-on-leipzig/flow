@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref} from 'vue'
+import {onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
@@ -33,6 +33,8 @@ const props = defineProps<{
   http: AxiosInstance
   /** Smaller type and spacing for the box in FLOW. */
   compact?: boolean
+  /** Change it to reload at once, e.g. after a no-show. */
+  refreshKey?: number
 }>()
 
 const emptyLabel = props.compact ? 'Platz bleibt leer' : '!! Platz bleibt leer !!'
@@ -139,6 +141,8 @@ function onSlotChange(section: ProgramSection, slot: Slot, value: string) {
   slot.team_number_hot = picked?.team_number_hot ?? null
   saveSelection(section)
 }
+
+watch(() => props.refreshKey, () => void loadState(true))
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 

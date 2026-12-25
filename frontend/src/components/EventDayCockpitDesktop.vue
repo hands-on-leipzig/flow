@@ -11,6 +11,7 @@ import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
+import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
@@ -27,6 +28,7 @@ const state = ref<CockpitScheduleState | null>(null)
 const loading = ref(false)
 const error = ref('')
 const showRooms = ref(false)
+const peopleChanges = ref(0)
 
 const testOn = ref(false)
 const testTime = ref('')
@@ -212,12 +214,18 @@ onUnmounted(() => {
     </section>
 
     <div class="cp-desk__tools">
-      <section
-          v-for="title in ['Teams und Helfer:innen', 'Slide-Show']"
-          :key="title"
-          class="glass-card liquid-surface-inner cp-desk__box"
-      >
-        <h3 class="glass-card__heading">{{ title }}</h3>
+      <section class="glass-card liquid-surface-inner cp-desk__box">
+        <h3 class="glass-card__heading">Teams und Helfer:innen</h3>
+        <CockpitPeopleBox
+            v-if="eventId"
+            :key="eventId"
+            :base-path="basePath"
+            :http="axios"
+            @changed="peopleChanges++"
+        />
+      </section>
+      <section class="glass-card liquid-surface-inner cp-desk__box">
+        <h3 class="glass-card__heading">Slide-Show</h3>
         <p class="cp-desk__muted">Folgt noch.</p>
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
@@ -237,6 +245,7 @@ onUnmounted(() => {
             v-if="eventId"
             :key="eventId"
             compact
+            :refresh-key="peopleChanges"
             :base-path="basePath"
             :http="axios"
         />

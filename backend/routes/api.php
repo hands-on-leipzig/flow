@@ -636,6 +636,13 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/stage-presentations/bootstrap', [EventCockpitController::class, 'stagePresentationsBootstrap']);
         Route::put('/stage-presentations/selection', [EventCockpitController::class, 'stagePresentationsSaveSelection']);
         Route::put('/stage-presentations/lock', [EventCockpitController::class, 'stagePresentationsSetLock']);
+        Route::get('/attendance-totals', [EventCockpitController::class, 'attendanceTotals']);
+        Route::get('/overview', [EventCockpitController::class, 'overview']);
+        Route::get('/phonebook', [EventCockpitController::class, 'phonebook']);
+        Route::get('/subjects/{subjectType}/{subjectId}/contacts', [EventCockpitController::class, 'subjectContacts'])
+            ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+        Route::put('/subjects/{subjectType}/{subjectId}/no-show', [EventCockpitController::class, 'setNoShow'])
+            ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
         Route::get('/settings', [CockpitController::class, 'getSettings']);
         Route::put('/settings', [CockpitController::class, 'updateSettings']);
         Route::post('/reset', [CockpitController::class, 'reset']);
