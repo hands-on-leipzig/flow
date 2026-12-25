@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Http\Request;
 
 /**
  * Keycloak role helpers for FLOW.
@@ -135,5 +136,12 @@ class FlowAccess
         }
 
         return $user->hasPermission($permission);
+    }
+
+    /** FLOW admin by the roles of the current login or by the stored user. */
+    public static function requestIsAdmin(Request $request): bool
+    {
+        return self::isAdmin(self::rolesFromJwt($request->attributes->get('jwt')))
+            || (bool) $request->user()?->isFlowAdmin();
     }
 }

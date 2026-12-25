@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\FirstProgram as ProgramEnum;
+use App\Models\Event;
+use App\Models\FirstProgram;
+use App\Scor\ScorAccessException;
+use App\Scor\ScorPublicGame;
+use App\Support\ProgramCatalog;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Programs whose results are released round by round:
+ * Challenge (HOT rounds, loaded separately) and Future 8+ (SCOR rounds).
+ */
+class CockpitResultsService
+{
+    public function __construct(private ScorPublicGame $publicGame) {}
+
+    /**
+     * @param  bool  $withLastRound  FLOW leaves out the last Future round, the app still offers it.
+     * @return array{challenge: array<string, mixed>|null, future: array<string, mixed>|null}
+     */
+    public function sections(Event $event, bool $withLastRound = true): array
+    {
+        $programs = DB::table('event_program')
+            ->where('event', $event->id)
+            ->pluck('first_program')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return [
+            'challenge' => in_array(ProgramEnum::CHALLENGE->value, $programs, true)
+                ? $this->head(ProgramEnum::CHALLENGE)
+                : null,
+            'future' => in_array(ProgramEnum::FUTURE_8->value, $programs, true)
+                ? $this->head(ProgramEnum::FUTURE_8) + $this->futureRounds($event, $withLastRound)
+                : null,
+        ];
+    }
+
+    /**
+     * @return array{program_label: string, logo_stem: string|null, sequence: int}
+     */
+    private function head(ProgramEnum $program): array
+    {
+        $row = FirstProgram::find($program->value);
+
+        return [
+            'program_label' => ProgramCatalog::officialNameHtml($program->value, (string) ($row->name ?? '')),
+            'logo_stem' => $row->logo_stem ?? null,
+            'sequence' => (int) ($row->sequence ?? 999),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function futureRounds(Event $event, bool $withLastRound): array
+    {
+        try {
+            return $withLastRound
+                ? $this->publicGame->rounds($event->id)
+                : $this->publicGame->roundsBeforeLast($event->id);
+        } catch (ScorAccessException) {
+            return ['rounds' => []];
+        }
+    }
+}

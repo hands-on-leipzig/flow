@@ -542,7 +542,7 @@ onMounted(async () => {
             <p class="glass-settings-hint !mb-0">
               Details unter
               <RouterLink to="/plan/live/check-in" class="pub__helper-link">
-                am Tag → Check-In
+                am Tag → Check-In App
               </RouterLink>
               .
             </p>
@@ -550,7 +550,7 @@ onMounted(async () => {
 
           <div class="pub__app-block">
             <div class="pub__app-row">
-              <RouterLink to="/plan/live/cockpit" class="glass-settings-hint-link pub__app-link">
+              <RouterLink to="/plan/live/cockpit-app" class="glass-settings-hint-link pub__app-link">
                 Cockpit
               </RouterLink>
               <ToggleSwitch
@@ -561,8 +561,8 @@ onMounted(async () => {
             </div>
             <p class="glass-settings-hint !mb-0">
               Details unter
-              <RouterLink to="/plan/live/cockpit" class="pub__helper-link">
-                am Tag → Cockpit
+              <RouterLink to="/plan/live/cockpit-app" class="pub__helper-link">
+                am Tag → Cockpit App
               </RouterLink>
               .
             </p>

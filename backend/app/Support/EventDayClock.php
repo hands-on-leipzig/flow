@@ -42,4 +42,18 @@ final class EventDayClock
             self::TZ
         );
     }
+
+    /**
+     * A chosen time (HH:MM) on an event day, for testing. Null if it is no valid time.
+     */
+    public static function at(?string $eventDate, int $eventDays, string $time, int $day = 1): ?Carbon
+    {
+        if (! $eventDate || ! preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+            return null;
+        }
+
+        return Carbon::createFromFormat('Y-m-d H:i', substr($eventDate, 0, 10).' '.$time, self::TZ)
+            ->startOfMinute()
+            ->addDays(min(max(1, $eventDays), max(1, $day)) - 1);
+    }
 }

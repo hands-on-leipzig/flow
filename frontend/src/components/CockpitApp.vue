@@ -413,7 +413,7 @@ onMounted(async () => {
         >
           <CockpitResultsPanel
               v-if="activeTool.id === 'robot-rounds'"
-              :slug="slug"
+              :base-path="`/cockpit/${slug}`"
               :event-id="bootstrap?.event_id ?? null"
               :http="api"
           />
@@ -429,12 +429,12 @@ onMounted(async () => {
           />
           <CockpitTimeShiftPanel
               v-else-if="activeTool.id === 'timeshift'"
-              :slug="slug"
+              :base-path="`/cockpit/${slug}`"
               :http="api"
           />
           <CockpitStagePresentationPanel
               v-else-if="activeTool.id === 'stage-research'"
-              :slug="slug"
+              :base-path="`/cockpit/${slug}`"
               :http="api"
           />
           <p v-else class="cp-stub">Kommt bald.</p>
