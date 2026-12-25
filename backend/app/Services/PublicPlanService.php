@@ -276,6 +276,7 @@ class PublicPlanService
         $team = isset($query['team']) && $query['team'] !== '' ? (int) $query['team'] : null;
         $lane = isset($query['lane']) && $query['lane'] !== '' ? (int) $query['lane'] : null;
         $table = isset($query['table']) && $query['table'] !== '' ? (int) $query['table'] : null;
+        $tablePair = isset($query['table_pair']) && $query['table_pair'] !== '' ? (int) $query['table_pair'] : null;
         $includeExpired = ! isset($query['expired']) || $query['expired'] === 'yes' || $query['expired'] === '1' || $query['expired'] === true;
 
         $now = $this->resolveNow(
@@ -292,13 +293,14 @@ class PublicPlanService
             ->whereIn('id', $rows->pluck('activity_id')->filter()->all())
             ->pluck('explore_group', 'id');
 
-        $rows = $rows->filter(function ($row) use ($team, $lane, $table, $role, $params, $exploreGroups) {
+        $rows = $rows->filter(function ($row) use ($team, $lane, $table, $tablePair, $role, $params, $exploreGroups) {
             if (! RoleScheduleSlice::matches(
                 $row,
                 $lane,
                 $table,
                 $team,
                 fn (object $activity, int $teamNumber): bool => $this->activityMatchesTeam($activity, $teamNumber),
+                $tablePair,
             )) {
                 return false;
             }

@@ -110,56 +110,21 @@ class CheckInController extends Controller
         return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
     }
 
-    public function checkIn(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    /** Cheap enough to be asked again and again while a detail page is open. */
+    public function status(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         [$event] = $this->authorizedEvent($request, $slug);
-        $this->assertSubjectType($subjectType);
 
-        $data = $request->validate([
-            'reception_note' => 'nullable|string',
-        ]);
-
-        try {
-            $record = $this->checkIn->checkIn(
-                $event,
-                $subjectType,
-                $subjectId,
-                $data['reception_note'] ?? null,
-            );
-        } catch (\RuntimeException $e) {
-            if ($e->getMessage() === 'NO_SHOW_BLOCKED') {
-                return response()->json([
-                    'error' => 'No-Show — bitte Organisator:in kontaktieren.',
-                    'code' => 'NO_SHOW_BLOCKED',
-                ], 409);
-            }
-            throw $e;
-        }
-
-        return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
-    public function noShow(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    public function setStatus(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         [$event] = $this->authorizedEvent($request, $slug);
-        $this->assertSubjectType($subjectType);
+        $data = $request->validate(CheckInService::STATUS_RULES);
+        $this->checkIn->setStatus($event, $subjectType, $subjectId, $data, 'Check-In');
 
-        $data = $request->validate([
-            'no_show_reason' => 'required|string|min:1',
-            'no_show_source' => 'required|string|min:1',
-            'reception_note' => 'nullable|string',
-        ]);
-
-        $this->checkIn->markNoShow(
-            $event,
-            $subjectType,
-            $subjectId,
-            $data['no_show_reason'],
-            $data['no_show_source'],
-            $data['reception_note'] ?? null,
-        );
-
-        return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
     public function updateNote(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
@@ -171,24 +136,9 @@ class CheckInController extends Controller
             'reception_note' => 'nullable|string',
         ]);
 
-        try {
-            $this->checkIn->updateNote(
-                $event,
-                $subjectType,
-                $subjectId,
-                $data['reception_note'] ?? null,
-            );
-        } catch (\RuntimeException $e) {
-            if ($e->getMessage() === 'NO_RECORD') {
-                return response()->json([
-                    'error' => 'Bitte zuerst Check-In oder No-Show speichern.',
-                    'code' => 'NO_RECORD',
-                ], 422);
-            }
-            throw $e;
-        }
+        $this->checkIn->updateNote($event, $subjectType, $subjectId, $data['reception_note'] ?? null);
 
-        return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
     public function overview(Request $request, string $slug): JsonResponse
@@ -212,15 +162,6 @@ class CheckInController extends Controller
 
         return response()->json([
             'organizer' => $this->checkIn->organizerContact($event),
-        ]);
-    }
-
-    public function share(Request $request, string $slug): JsonResponse
-    {
-        [$event] = $this->authorizedEvent($request, $slug);
-
-        return response()->json([
-            'text' => $this->checkIn->shareText($event),
         ]);
     }
 

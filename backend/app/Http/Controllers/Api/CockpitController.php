@@ -208,11 +208,10 @@ class CockpitController extends Controller
     public function setSubjectStatus(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);
-        $data = $request->validate(['status' => ['required', 'in:open,checked_in,no_show']]);
-        $status = $data['status'] === 'open' ? null : $data['status'];
-        $this->checkIn->setStatusFromCockpit($event, $subjectType, $subjectId, $status);
+        $data = $request->validate(CheckInService::STATUS_RULES);
+        $this->checkIn->setStatus($event, $subjectType, $subjectId, $data, 'Cockpit');
 
-        return response()->json(['status' => $status]);
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
     public function screens(Request $request, string $slug): JsonResponse

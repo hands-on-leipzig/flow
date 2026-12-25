@@ -6,15 +6,28 @@
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
+import NoShowFields from '@/components/molecules/NoShowFields.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {programLogoSrc} from '@/utils/images'
+import {
+  ATTENDANCE_FILTERS,
+  ATTENDANCE_REFRESH_MS,
+  matchesAttendanceFilter,
+  noShowSummary,
+  otherStatuses,
+  statusConsequences,
+  statusIcon,
+  statusQuestion,
+  statusTitle,
+  type AttendanceFilter,
+  type AttendanceStatus,
+} from '@/utils/attendanceStatus'
 import type {CockpitTestClockQuery} from '@/composables/useCockpitSchedule'
 
 defineOptions({name: 'CockpitPeopleBox'})
 
 type Contact = {name: string, mobile: string}
 type Scope = 'teams' | 'helpers'
-type Filter = 'all' | 'present' | 'absent'
 type StatLine = {
   kind: string
   logo_stem: string | null
@@ -31,11 +44,12 @@ type Entry = {
   /** Who a no-show concerns: a coach found by the search stands for the team. */
   subject: string
   status: string | null
+  /** Reason and reporter in one line. */
+  noShow: string
   icon: {logo: string | null, bi: string}
   /** null = not loaded yet */
   contacts: Contact[] | null
 }
-type Status = 'open' | 'checked_in' | 'no_show'
 type Group = {
   key: string
   title: string
@@ -49,14 +63,6 @@ type Room = {
   name: string
   sections: {key: string, label: string, entries: any[]}[]
 }
-
-const STATUSES: Status[] = ['open', 'checked_in', 'no_show']
-const REFRESH_MS = 20_000
-const FILTERS: {id: Filter, label: string}[] = [
-  {id: 'all', label: 'Alle'},
-  {id: 'present', label: 'Eingecheckt'},
-  {id: 'absent', label: 'Fehlt'},
-]
 
 const props = defineProps<{
   /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
@@ -73,7 +79,7 @@ const emit = defineEmits<{(e: 'changed'): void}>()
 const query = ref('')
 const searching = computed(() => query.value.trim().length >= 2)
 const scope = ref<Scope | null>(null)
-const filter = ref<Filter>('all')
+const filter = ref<AttendanceFilter>('all')
 
 const teamStats = ref<StatLine[]>([])
 const helperStats = ref<StatLine[]>([])
@@ -87,7 +93,9 @@ const error = ref('')
 const openKey = ref('')
 const contacts = ref<Record<string, Contact[]>>({})
 const contactsError = ref('')
-const target = ref<{entry: Entry, status: Status} | null>(null)
+const target = ref<{entry: Entry, status: AttendanceStatus} | null>(null)
+const reason = ref('')
+const reportedBy = ref('')
 const saving = ref(false)
 
 const tiles = computed(() => [
@@ -104,11 +112,6 @@ function iconFor(kind: string | null | undefined, logoStem: string | null | unde
 
 const NO_ICON = {logo: null, bi: ''}
 
-function matchesFilter(status: string | null): boolean {
-  if (filter.value === 'all') return true
-  return (status === 'checked_in') === (filter.value === 'present')
-}
-
 function listEntry(leaf: any): Entry {
   const key = `${leaf.kind}:${leaf.id}`
   return {
@@ -119,6 +122,7 @@ function listEntry(leaf: any): Entry {
     subtitle: null,
     subject: leaf.label,
     status: leaf.status,
+    noShow: noShowSummary(leaf.no_show_reason, leaf.no_show_source),
     icon: NO_ICON,
     contacts: contacts.value[key] ?? null,
   }
@@ -138,7 +142,7 @@ const groups = computed<Group[]>(() => {
       sections: raw
         .map((bucket) => ({
           label: bucket.label,
-          entries: bucket.people.filter((leaf) => matchesFilter(leaf.status)).map(listEntry),
+          entries: bucket.people.filter((leaf) => matchesAttendanceFilter(filter.value, leaf.status)).map(listEntry),
         }))
         .filter((section) => section.entries.length),
     }
@@ -153,6 +157,7 @@ const searchEntries = computed<Entry[]>(() => hits.value.map((hit) => ({
   subtitle: hit.subtitle,
   subject: hit.subject_label,
   status: hit.status,
+  noShow: noShowSummary(hit.no_show_reason, hit.no_show_source),
   icon: iconFor(hit.scope_kind, hit.logo_stem),
   contacts: hit.mobile ? [{name: hit.name, mobile: hit.mobile}] : [],
 })))
@@ -168,6 +173,7 @@ function roomEntry(leaf: any): Entry {
     subtitle: [leaf.role, when].filter(Boolean).join(' · ') || null,
     subject: leaf.name ?? '',
     status: leaf.status,
+    noShow: noShowSummary(leaf.no_show_reason, leaf.no_show_source),
     icon: iconFor(leaf.scope_kind, leaf.logo_stem),
     contacts: contacts.value[key] ?? null,
   }
@@ -203,18 +209,6 @@ const searchGroups = computed<Group[]>(() => {
 })
 
 const listTitle = computed(() => (scope.value === 'teams' ? 'Teams' : 'Helfer:innen'))
-
-function statusTitle(status: string | null): string {
-  if (status === 'no_show') return 'No-Show'
-  if (status === 'checked_in') return 'Eingecheckt'
-  return 'Offen'
-}
-
-function statusIcon(status: string | null): string {
-  if (status === 'no_show') return 'bi-x-circle-fill'
-  if (status === 'checked_in') return 'bi-check-circle-fill'
-  return 'bi-circle'
-}
 
 function telHref(mobile: string): string {
   return `tel:${mobile.replace(/[^\d+]/g, '')}`
@@ -308,32 +302,18 @@ async function toggle(entry: Entry) {
   }
 }
 
-/** The two states an entry can change to. */
-function otherStatuses(entry: Entry): Status[] {
-  return STATUSES.filter((status) => status !== (entry.status ?? 'open'))
-}
-
-const confirmTitle = computed(() => {
-  if (!target.value) return ''
-  const {entry, status} = target.value
-  if (status === 'no_show') return `${entry.subject} als No-Show markieren?`
-  if (status === 'checked_in') return `${entry.subject} einchecken?`
-  return `${entry.subject} wieder auf „Offen“ setzen?`
-})
-
+const confirmTitle = computed(() => (target.value ? statusQuestion(target.value.entry.subject, target.value.status) : ''))
 const confirmMessage = computed(() => {
   if (!target.value) return ''
   const {entry, status} = target.value
-  const reach = entry.type === 'team'
-    ? 'im Online-Zeitplan, in neuen Drucksachen, bei der Auswahl für die Bühne und im Check-In'
-    : 'auch im Check-In'
-  if (status === 'no_show') {
-    return `${entry.status === 'checked_in' ? 'Der Check-In wird zurückgenommen. ' : ''}Der No-Show gilt sofort ${reach}.`
-  }
-  const undo = entry.status === 'no_show' ? `Der No-Show wird sofort zurückgenommen, ${reach}. ` : ''
-  if (status === 'checked_in') return `${undo}Das gilt wie ein Check-In am Empfang.`
-  return `${undo || 'Der Check-In wird zurückgenommen. '}Die Notiz aus dem Check-In wird gelöscht.`
+  return statusConsequences(entry.type, entry.status, status, 'cockpit')
 })
+
+function ask(entry: Entry, status: AttendanceStatus) {
+  reason.value = ''
+  reportedBy.value = ''
+  target.value = {entry, status}
+}
 
 async function applyStatus() {
   if (!target.value || saving.value) return
@@ -341,7 +321,10 @@ async function applyStatus() {
   saving.value = true
   let failed = ''
   try {
-    await props.http.put(`${props.basePath}/subjects/${entry.type}/${entry.id}/status`, {status})
+    await props.http.put(`${props.basePath}/subjects/${entry.type}/${entry.id}/status`, {
+      status,
+      ...(status === 'no_show' && {reason: reason.value.trim() || null, reported_by: reportedBy.value.trim() || null}),
+    })
     emit('changed')
   } catch (e: any) {
     failed = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
@@ -359,7 +342,7 @@ onMounted(() => {
   timer = setInterval(() => {
     // Leave a running request alone, otherwise slow answers would never arrive.
     if (!loading.value && !saving.value && !target.value && document.visibilityState === 'visible') void load(true)
-  }, REFRESH_MS)
+  }, ATTENDANCE_REFRESH_MS)
 })
 
 onUnmounted(() => {
@@ -392,7 +375,7 @@ onUnmounted(() => {
       </div>
       <div class="glass-segment cp-people__filter" role="group" aria-label="Filter">
         <button
-            v-for="item in FILTERS"
+            v-for="item in ATTENDANCE_FILTERS"
             :key="item.id"
             type="button"
             class="glass-segment__btn"
@@ -490,6 +473,11 @@ onUnmounted(() => {
                 <span class="cp-people__name">
                   {{ entry.label }}
                   <span v-if="entry.subtitle" class="cp-people__sub">{{ entry.subtitle }}</span>
+                  <span
+                      v-if="entry.noShow"
+                      class="cp-people__sub"
+                      :class="{'cp-people__sub--short': openKey !== entry.key}"
+                  >{{ entry.noShow }}</span>
                 </span>
                 <i
                     class="bi cp-people__status"
@@ -516,13 +504,13 @@ onUnmounted(() => {
                 </a>
                 <div class="cp-people__actions">
                   <button
-                      v-for="status in otherStatuses(entry)"
+                      v-for="status in otherStatuses(entry.status)"
                       :key="status"
                       type="button"
                       class="glass-btn-secondary cp-people__action"
                       :class="{'glass-btn--sm': compact}"
                       :disabled="saving"
-                      @click="target = {entry, status}"
+                      @click="ask(entry, status)"
                   >
                     {{ statusTitle(status) }}
                   </button>
@@ -544,7 +532,9 @@ onUnmounted(() => {
         :disable-confirm-button="saving"
         @confirm="applyStatus"
         @cancel="target = null"
-    />
+    >
+      <NoShowFields v-if="target?.status === 'no_show'" v-model:reason="reason" v-model:reported-by="reportedBy"/>
+    </ConfirmationModal>
   </div>
 </template>
 
@@ -742,6 +732,13 @@ onUnmounted(() => {
   display: block;
   font-size: 0.8rem;
   color: var(--color-text-muted);
+}
+
+/* One line while the entry is closed. */
+.cp-people__sub--short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cp-people__status {

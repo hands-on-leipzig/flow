@@ -6,7 +6,6 @@ use App\Enums\FirstProgram;
 use App\Models\CheckIn;
 use App\Models\Event;
 use App\Support\EventDayClock;
-use App\Support\RoleDifferentiation;
 use App\Support\RoleScheduleSlice;
 use App\Support\StaffingAssignmentLabel;
 use Carbon\Carbon;
@@ -66,7 +65,10 @@ class CockpitRoomSearchService
                     $record = $entry['subject_id'] === null
                         ? null
                         : $records->get($entry['subject_type'].':'.$entry['subject_id']);
-                    $entry['status'] = $this->checkIn->recordStatusPayload($record)['status'];
+                    $status = $this->checkIn->recordStatusPayload($record);
+                    $entry['status'] = $status['status'];
+                    $entry['no_show_reason'] = $status['no_show_reason'];
+                    $entry['no_show_source'] = $status['no_show_source'];
                 }
             }
 
@@ -250,16 +252,11 @@ class CockpitRoomSearchService
         if ($index === null) {
             return true;
         }
-        if ($slot->differentiation === 'table_pair') {
-            $pair = RoleDifferentiation::tablePairIndex((int) $row->table_1, (int) $row->table_2);
-
-            return $pair === null || $pair === $index;
-        }
-
         $lane = $slot->differentiation === 'lane' ? $index : null;
         $table = $slot->differentiation === 'table' ? $index : null;
+        $tablePair = $slot->differentiation === 'table_pair' ? $index : null;
 
-        return RoleScheduleSlice::matches($row, $lane, $table, null, fn () => true)
+        return RoleScheduleSlice::matches($row, $lane, $table, null, fn () => true, $tablePair)
             && ($slot->m_role !== self::GUTACHTER_ROLE
                 || $this->publicPlan->matchesExploreHalfDay($row, $slot->m_role, null, $lane, $params, $exploreGroups));
     }
