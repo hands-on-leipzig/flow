@@ -6,7 +6,6 @@ use App\Enums\FirstProgram;
 use App\Models\CheckIn;
 use App\Models\Event;
 use App\Support\EventDayClock;
-use App\Support\RoleDifferentiation;
 use App\Support\RoleScheduleSlice;
 use App\Support\StaffingAssignmentLabel;
 use Carbon\Carbon;
@@ -250,16 +249,11 @@ class CockpitRoomSearchService
         if ($index === null) {
             return true;
         }
-        if ($slot->differentiation === 'table_pair') {
-            $pair = RoleDifferentiation::tablePairIndex((int) $row->table_1, (int) $row->table_2);
-
-            return $pair === null || $pair === $index;
-        }
-
         $lane = $slot->differentiation === 'lane' ? $index : null;
         $table = $slot->differentiation === 'table' ? $index : null;
+        $tablePair = $slot->differentiation === 'table_pair' ? $index : null;
 
-        return RoleScheduleSlice::matches($row, $lane, $table, null, fn () => true)
+        return RoleScheduleSlice::matches($row, $lane, $table, null, fn () => true, $tablePair)
             && ($slot->m_role !== self::GUTACHTER_ROLE
                 || $this->publicPlan->matchesExploreHalfDay($row, $slot->m_role, null, $lane, $params, $exploreGroups));
     }

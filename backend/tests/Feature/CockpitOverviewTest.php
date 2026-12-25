@@ -111,7 +111,7 @@ class CockpitOverviewTest extends TestCase
         [$team, $other] = $this->seedPlannedTeams();
         $this->asEventUser();
         $service = app(CheckInService::class);
-        $service->checkIn($this->event(), CheckIn::SUBJECT_TEAM, $team, null);
+        $service->checkIn($this->event(), CheckIn::SUBJECT_TEAM, $team);
 
         $this->putJson('/api/events/1/teams', ['id' => $team, 'noshow' => 1])->assertOk();
 
@@ -121,7 +121,7 @@ class CockpitOverviewTest extends TestCase
         $this->assertSame($team, $service->roster($this->event(), 'teams')['sections'][1]['groups'][0]['items'][0]['subject_id']);
         $this->assertCheckInBlocked($team);
 
-        $service->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $other, 'Stau', 'Telefon', null);
+        $service->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $other, 'Stau', 'Telefon');
         $service->resetRecords($this->event());
 
         $this->assertSame([true, false], $this->planFlags(), 'Only the no-show set on the day is taken back.');
@@ -137,13 +137,22 @@ class CockpitOverviewTest extends TestCase
         $this->asEventUser();
         $service = app(CheckInService::class);
 
-        $service->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Krank', 'Mail', 'Notiz');
+        $service->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Krank', 'Mail');
         $this->assertSame([true, false], $this->planFlags());
 
         $this->putJson('/api/events/1/teams', ['id' => $team, 'noshow' => 0])->assertOk();
         $this->assertSame([false, false], $this->planFlags());
         $this->assertSame([null, null], $this->teamStatuses());
         $this->assertSame(0, CheckIn::query()->count());
+
+        // A note is kept when the no-show is taken back.
+        $service->updateNote($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Notiz');
+        $service->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Krank', 'Mail');
+        $this->putJson('/api/events/1/teams', ['id' => $team, 'noshow' => 0])->assertOk();
+        $this->assertSame([null, null], $this->teamStatuses());
+        $this->assertSame(['open', 'Notiz', null], array_values(
+            CheckIn::query()->sole()->only(['status', 'reception_note', 'no_show_reason'])
+        ));
     }
 
     public function test_cockpit_sets_and_lifts_no_show_for_teams_and_volunteers(): void
@@ -171,7 +180,7 @@ class CockpitOverviewTest extends TestCase
         $this->putJson("$base/volunteer/$helper/status", ['status' => 'open'])->assertOk();
         $this->assertSame([false, false], $this->planFlags());
         $this->assertSame(0, CheckIn::query()->count());
-        app(CheckInService::class)->checkIn($this->event(), CheckIn::SUBJECT_TEAM, $team, null);
+        app(CheckInService::class)->checkIn($this->event(), CheckIn::SUBJECT_TEAM, $team);
         $this->getJson('/api/events/1/cockpit/attendance-totals')
             ->assertOk()
             ->assertJsonPath('totals.teams_checked_in', 1)
@@ -247,7 +256,7 @@ class CockpitOverviewTest extends TestCase
         [$team] = $this->seedPlannedTeams();
         $foreign = (int) DB::table('team')->insertGetId(['name' => 'Fremd', 'event' => 2, 'first_program' => FirstProgram::CHALLENGE->value]);
         $this->asEventUser();
-        app(CheckInService::class)->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Krank', 'Mail', 'Notiz');
+        app(CheckInService::class)->markNoShow($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Krank', 'Mail');
 
         $this->putJson("/api/events/1/cockpit/subjects/team/$team/status", ['status' => 'no_show'])->assertOk();
         $this->assertSame('Krank', CheckIn::query()->value('no_show_reason'));
@@ -298,7 +307,7 @@ class CockpitOverviewTest extends TestCase
     private function assertCheckInBlocked(int $team): void
     {
         try {
-            app(CheckInService::class)->checkIn($this->event(), CheckIn::SUBJECT_TEAM, $team, null);
+            app(CheckInService::class)->checkIn($this->event(), CheckIn::SUBJECT_TEAM, $team);
             $this->fail('Check-In should be blocked.');
         } catch (\RuntimeException $e) {
             $this->assertSame('NO_SHOW_BLOCKED', $e->getMessage());

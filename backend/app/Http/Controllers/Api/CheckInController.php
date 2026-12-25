@@ -115,17 +115,8 @@ class CheckInController extends Controller
         [$event] = $this->authorizedEvent($request, $slug);
         $this->assertSubjectType($subjectType);
 
-        $data = $request->validate([
-            'reception_note' => 'nullable|string',
-        ]);
-
         try {
-            $record = $this->checkIn->checkIn(
-                $event,
-                $subjectType,
-                $subjectId,
-                $data['reception_note'] ?? null,
-            );
+            $this->checkIn->checkIn($event, $subjectType, $subjectId);
         } catch (\RuntimeException $e) {
             if ($e->getMessage() === 'NO_SHOW_BLOCKED') {
                 return response()->json([
@@ -147,7 +138,6 @@ class CheckInController extends Controller
         $data = $request->validate([
             'no_show_reason' => 'required|string|min:1',
             'no_show_source' => 'required|string|min:1',
-            'reception_note' => 'nullable|string',
         ]);
 
         $this->checkIn->markNoShow(
@@ -156,7 +146,6 @@ class CheckInController extends Controller
             $subjectId,
             $data['no_show_reason'],
             $data['no_show_source'],
-            $data['reception_note'] ?? null,
         );
 
         return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
@@ -171,22 +160,7 @@ class CheckInController extends Controller
             'reception_note' => 'nullable|string',
         ]);
 
-        try {
-            $this->checkIn->updateNote(
-                $event,
-                $subjectType,
-                $subjectId,
-                $data['reception_note'] ?? null,
-            );
-        } catch (\RuntimeException $e) {
-            if ($e->getMessage() === 'NO_RECORD') {
-                return response()->json([
-                    'error' => 'Bitte zuerst Check-In oder No-Show speichern.',
-                    'code' => 'NO_RECORD',
-                ], 422);
-            }
-            throw $e;
-        }
+        $this->checkIn->updateNote($event, $subjectType, $subjectId, $data['reception_note'] ?? null);
 
         return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
     }

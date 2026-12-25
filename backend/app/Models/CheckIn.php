@@ -15,6 +15,9 @@ class CheckIn extends Model
 
     public const STATUS_NO_SHOW = 'no_show';
 
+    /** Only a note so far; counts as open everywhere. */
+    public const STATUS_OPEN = 'open';
+
     protected $table = 'check_in';
 
     protected $fillable = [
@@ -40,6 +43,23 @@ class CheckIn extends Model
     public function isNoShow(): bool
     {
         return $this->status === self::STATUS_NO_SHOW;
+    }
+
+    /** Back to open. The note stays, without one the record is not needed. */
+    public function reopen(): void
+    {
+        if ((string) $this->reception_note === '') {
+            $this->delete();
+
+            return;
+        }
+
+        $this->update([
+            'status' => self::STATUS_OPEN,
+            'checked_in_at' => null,
+            'no_show_reason' => null,
+            'no_show_source' => null,
+        ]);
     }
 
     public function isCheckedIn(): bool

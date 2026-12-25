@@ -332,7 +332,7 @@ const confirmMessage = computed(() => {
   }
   const undo = entry.status === 'no_show' ? `Der No-Show wird sofort zurückgenommen, ${reach}. ` : ''
   if (status === 'checked_in') return `${undo}Das gilt wie ein Check-In am Empfang.`
-  return `${undo || 'Der Check-In wird zurückgenommen. '}Die Notiz aus dem Check-In wird gelöscht.`
+  return `${undo || 'Der Check-In wird zurückgenommen. '}Eine Notiz bleibt erhalten.`
 })
 
 async function applyStatus() {

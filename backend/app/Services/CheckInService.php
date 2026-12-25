@@ -222,7 +222,7 @@ class CheckInService
         }
 
         return [
-            'status' => $record->status,
+            'status' => $record->status === CheckIn::STATUS_OPEN ? null : $record->status,
             'checked_in_at' => $record->checked_in_at?->timezone('Europe/Berlin')->format('Y-m-d H:i'),
             'reception_note' => $record->reception_note,
             'no_show_reason' => $record->no_show_reason,
@@ -1135,11 +1135,11 @@ class CheckInService
             return [];
         }
 
-        return $this->nextTwoFromSchedule((int) $plan->id, [
+        return $this->nextTwo($this->upcomingFromSchedule((int) $plan->id, [
             'role' => (int) $roleId,
             'team' => (int) $teamRow->team_number_plan,
             'expired' => 'no',
-        ]);
+        ]));
     }
 
     /**
@@ -1154,75 +1154,82 @@ class CheckInService
 
         $assignments = DB::table('event_staffing_assignment as a')
             ->join('event_staffing_role as r', 'r.id', '=', 'a.event_staffing_role')
+            ->join('m_role as mr', 'mr.id', '=', 'r.m_role')
             ->leftJoin('event_staffing_group as g', 'g.id', '=', 'a.event_staffing_group')
             ->where('r.event', $event->id)
             ->where('a.volunteer_person', $personId)
-            ->orderByRaw('CASE WHEN r.m_role IS NULL THEN 1 ELSE 0 END')
             ->orderBy('a.id')
-            ->select(['r.m_role', 'r.label', 'a.id as assignment_id'])
-            ->get();
+            ->get(['mr.id as role', 'mr.differentiation_parameter as differentiation', 'g.group_index']);
 
-        if ($assignments->isEmpty()) {
-            return [];
-        }
+        $activities = $assignments->flatMap(function (object $assignment) use ($plan) {
+            $query = ['role' => (int) $assignment->role, 'expired' => 'no'];
+            $byGroup = in_array($assignment->differentiation, ['lane', 'table', 'table_pair'], true);
+            if ($byGroup && $assignment->group_index !== null) {
+                $query[$assignment->differentiation] = (int) $assignment->group_index;
+            }
 
-        $regular = $assignments->first(fn ($row) => $row->m_role !== null);
-        $chosen = $regular ?? $assignments->first();
-        if (! $chosen || $chosen->m_role === null) {
-            return [];
-        }
+            // Group unknown: only what all groups share, never the room of another group.
+            return $this->upcomingFromSchedule((int) $plan->id, $query, $byGroup && $assignment->group_index === null);
+        });
 
-        return $this->nextTwoFromSchedule((int) $plan->id, [
-            'role' => (int) $chosen->m_role,
-            'expired' => 'no',
-        ]);
+        return $this->nextTwo($activities);
     }
 
     /**
-     * @return list<array{start: ?string, room: ?string, title: string}>
+     * One entry per activity group, with the first activity that is left for this query.
+     *
+     * @param  bool  $sharedOnly  leave out activities of a single lane or table
+     * @return Collection<int, array{start: string, room: ?string, title: string}>
      */
-    private function nextTwoFromSchedule(int $planId, array $query): array
+    private function upcomingFromSchedule(int $planId, array $query, bool $sharedOnly = false): Collection
     {
         try {
             $schedule = $this->publicPlan->getSchedule($planId, $query);
         } catch (\Throwable $e) {
             Log::warning('Check-in next activities failed', ['error' => $e->getMessage()]);
 
-            return [];
+            return collect();
         }
 
-        $groups = collect($schedule['groups'] ?? [])
-            ->filter(fn ($g) => ! empty($g['start_time']))
-            ->sortBy('start_time')
-            ->values();
-
-        $out = [];
-        foreach ($groups->take(2) as $group) {
-            $title = $group['group_meta']['name'] ?? 'Aktivität';
-            $room = null;
-            if (! empty($group['activities']) && is_array($group['activities'])) {
-                $first = $group['activities'][0] ?? null;
-                if (is_array($first)) {
-                    $title = $first['activity_name']
-                        ?? $first['meta']['name']
-                        ?? $title;
-                    $roomInfo = $first['room'] ?? null;
-                    if (is_array($roomInfo)) {
-                        $room = $roomInfo['room_name'] ?: ($roomInfo['room_type_name'] ?? null);
-                    }
+        return collect($schedule['groups'] ?? [])
+            ->map(function (array $group) use ($sharedOnly) {
+                $first = collect($group['activities'] ?? [])
+                    ->filter(fn (array $activity) => ! empty($activity['start_time']))
+                    ->reject(fn (array $activity) => $sharedOnly
+                        && ($activity['lane'] !== null || $activity['table_1'] !== null || $activity['table_2'] !== null))
+                    ->sortBy('start_time')
+                    ->first();
+                if ($first === null) {
+                    return null;
                 }
-            }
-            $out[] = [
-                'start' => isset($group['start_time']) ? Carbon::parse($group['start_time'])->format('H:i') : null,
-                'room' => $room ? (string) $room : null,
-                'title' => (string) $title,
-            ];
-        }
+                $room = $first['room']['room_name'] ?: ($first['room']['room_type_name'] ?? null);
 
-        return $out;
+                return [
+                    'start' => (string) $first['start_time'],
+                    'room' => $room ? (string) $room : null,
+                    'title' => (string) ($first['activity_name'] ?? $group['group_meta']['name'] ?? 'Aktivität'),
+                ];
+            })
+            ->filter()
+            ->values();
     }
 
-    public function checkIn(Event $event, string $subjectType, int $subjectId, ?string $note): CheckIn
+    /**
+     * @param  Collection<int, array{start: string, room: ?string, title: string}>  $activities
+     * @return list<array{start: string, room: ?string, title: string}>
+     */
+    private function nextTwo(Collection $activities): array
+    {
+        return $activities
+            ->unique(fn (array $activity) => implode('|', $activity))
+            ->sortBy('start')
+            ->take(2)
+            ->map(fn (array $activity) => ['start' => Carbon::parse($activity['start'])->format('H:i')] + $activity)
+            ->values()
+            ->all();
+    }
+
+    public function checkIn(Event $event, string $subjectType, int $subjectId): CheckIn
     {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
@@ -1242,7 +1249,6 @@ class CheckInService
 
         $record->status = CheckIn::STATUS_CHECKED_IN;
         $record->checked_in_at = now();
-        $record->reception_note = $note;
         $record->no_show_reason = null;
         $record->no_show_source = null;
         $record->save();
@@ -1256,7 +1262,6 @@ class CheckInService
         int $subjectId,
         ?string $reason,
         ?string $source,
-        ?string $note,
     ): CheckIn {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
@@ -1266,37 +1271,36 @@ class CheckInService
             'subject_id' => $subjectId,
         ]);
 
-        $this->noShows->setOnTheDay($record, $event, $reason, $source, $note);
+        $this->noShows->setOnTheDay($record, $event, $reason, $source);
 
         return $record;
     }
 
     /**
      * Cockpit: set one of the three states; null means open again.
-     * An unchanged state keeps time, reason and note, a change keeps only the note (open drops everything).
+     * An unchanged state keeps time and reason, the note stays in any case.
      */
     public function setStatusFromCockpit(Event $event, string $subjectType, int $subjectId, ?string $status): void
     {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
         $current = $this->noShows->records($event)->get($subjectType.':'.$subjectId);
-        if ($current?->status === $status) {
+        if ($this->recordStatusPayload($current)['status'] === $status) {
             return;
         }
 
-        $note = $current?->reception_note;
         if ($status === CheckIn::STATUS_NO_SHOW) {
-            $this->markNoShow($event, $subjectType, $subjectId, null, 'Cockpit', $note);
+            $this->markNoShow($event, $subjectType, $subjectId, null, 'Cockpit');
 
             return;
         }
 
-        DB::transaction(function () use ($event, $subjectType, $subjectId, $status, $note) {
+        DB::transaction(function () use ($event, $subjectType, $subjectId, $status) {
             $this->noShows->lift($event, $subjectType, $subjectId);
             if ($status === CheckIn::STATUS_CHECKED_IN) {
-                $this->checkIn($event, $subjectType, $subjectId, $note);
+                $this->checkIn($event, $subjectType, $subjectId);
             } else {
-                $this->findRecord($event, $subjectType, $subjectId)?->delete();
+                $this->findRecord($event, $subjectType, $subjectId)?->reopen();
             }
         });
     }
@@ -1319,19 +1323,27 @@ class CheckInService
         return $this->helperCallContacts($row, trim($row->first_name.' '.$row->last_name));
     }
 
-    public function updateNote(Event $event, string $subjectType, int $subjectId, ?string $note): CheckIn
+    /** Also before anybody is checked in ("kommt 30 Minuten später"). */
+    public function updateNote(Event $event, string $subjectType, int $subjectId, ?string $note): void
     {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
+        $note = trim((string) $note);
         $record = $this->findRecord($event, $subjectType, $subjectId);
-        if (! $record) {
-            throw new \RuntimeException('NO_RECORD');
+        if ($note === '' && ($record === null || $record->status === CheckIn::STATUS_OPEN)) {
+            $record?->delete();
+
+            return;
         }
 
+        $record ??= new CheckIn([
+            'event' => $event->id,
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'status' => CheckIn::STATUS_OPEN,
+        ]);
         $record->reception_note = $note === '' ? null : $note;
         $record->save();
-
-        return $record;
     }
 
     private function assertSubjectExists(Event $event, string $subjectType, int $subjectId): void
@@ -1838,6 +1850,7 @@ class CheckInService
 
             if (! $programId) {
                 $cross = array_merge(['kind' => 'cross'], $payload, ['program_name' => 'Übergreifend']);
+
                 continue;
             }
 
@@ -1895,10 +1908,12 @@ class CheckInService
             $id = (int) $helper->id;
             if (! empty($helper->is_local)) {
                 $localIds[] = $id;
+
                 continue;
             }
             if ($helper->first_program === null) {
                 $crossIds[] = $id;
+
                 continue;
             }
             $pid = (int) $helper->first_program;

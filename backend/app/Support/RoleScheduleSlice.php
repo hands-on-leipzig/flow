@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * Public-plan picker slice: keep rows that match the chosen lane, table, or team.
+ * Public-plan picker slice: keep rows that match the chosen lane, table, pair of tables, or team.
  * A null on that axis is shared and stays in the slice.
  */
 final class RoleScheduleSlice
@@ -17,6 +17,7 @@ final class RoleScheduleSlice
         ?int $table,
         ?int $team,
         callable $activityMatchesTeam,
+        ?int $tablePair = null,
     ): bool {
         if ($lane !== null) {
             if ($row->lane !== null && (int) $row->lane !== $lane) {
@@ -31,6 +32,13 @@ final class RoleScheduleSlice
                 if ($t1 !== $table && $t2 !== $table) {
                     return false;
                 }
+            }
+        }
+
+        if ($tablePair !== null) {
+            $pair = RoleDifferentiation::tablePairIndex((int) $row->table_1, (int) $row->table_2);
+            if ($pair !== null && $pair !== $tablePair) {
+                return false;
             }
         }
 

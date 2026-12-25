@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
 import QRCode from 'qrcode'
@@ -110,7 +110,10 @@ const searching = ref(false)
 const results = ref<SearchHit[]>([])
 const detail = ref<Detail | null>(null)
 const detailLoading = ref(false)
+const searchError = ref('')
 const note = ref('')
+const savedNote = ref('')
+const noteStatus = ref<'' | 'saving' | 'saved' | 'failed'>('')
 const actionBusy = ref(false)
 const actionError = ref('')
 const confirmRecheck = ref(false)
@@ -120,6 +123,7 @@ const noShowReason = ref('')
 const noShowSource = ref('')
 
 const overview = ref<Overview | null>(null)
+const overviewError = ref('')
 const roster = ref<Roster | null>(null)
 const rosterScope = ref<'teams' | 'helpers' | null>(null)
 const rosterLoading = ref(false)
@@ -157,6 +161,21 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+/** A session that ended (24 hours, or the app was closed in FLOW) leads back to the PIN. */
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status
+    if (token.value && (status === 401 || status === 423)) {
+      token.value = ''
+      sessionStorage.removeItem(storageKey.value)
+      pinError.value = 'Bitte PIN erneut eingeben.'
+      if (status === 423) void loadBootstrap()
+    }
+    return Promise.reject(error)
+  },
+)
+
 const unlocked = computed(() => !!token.value && !!bootstrap.value?.enabled)
 
 async function loadBootstrap() {
@@ -185,8 +204,9 @@ async function unlock() {
     token.value = data.token
     sessionStorage.setItem(storageKey.value, data.token)
     pin.value = ''
-    view.value = 'home'
     logUnlocked()
+    // Whoever was thrown out goes on where they were, with their note.
+    if (view.value === 'detail') void saveNote()
     await loadOrganizer()
     await loadOverview()
   } catch (e: any) {
@@ -213,44 +233,75 @@ function onQueryInput() {
   }, 250)
 }
 
+let searchNo = 0
+
 async function runSearch() {
+  const no = ++searchNo
   const q = query.value.trim()
+  searchError.value = ''
   if (q.length < 2) {
     results.value = []
+    searching.value = false
     return
   }
   searching.value = true
   try {
     const {data} = await api.get(`/check-in/${slug.value}/search`, {params: {q}})
-    results.value = data.results || []
-  } catch (e: any) {
-    if (e?.response?.status === 401 || e?.response?.status === 423) {
-      token.value = ''
-      sessionStorage.removeItem(storageKey.value)
-      await loadBootstrap()
-    }
+    if (no === searchNo) results.value = data.results || []
+  } catch {
+    if (no !== searchNo) return
     results.value = []
+    searchError.value = 'Die Suche hat nicht geklappt. Bitte Verbindung prüfen und noch einmal versuchen.'
   } finally {
-    searching.value = false
+    if (no === searchNo) searching.value = false
   }
 }
 
 async function openDetail(hit: SearchHit) {
   view.value = 'detail'
   detailLoading.value = true
+  noteStatus.value = ''
   actionError.value = ''
   confirmRecheck.value = false
   showCallPicker.value = false
   try {
     const {data} = await api.get(`/check-in/${slug.value}/${hit.subject_type}/${hit.subject_id}`)
     detail.value = data
-    note.value = data.reception_note || ''
+    note.value = savedNote.value = data.reception_note || ''
   } catch (e: any) {
     actionError.value = e?.response?.data?.error || 'Laden fehlgeschlagen.'
     detail.value = null
   } finally {
     detailLoading.value = false
   }
+}
+
+let noteRequest: Promise<boolean> | null = null
+
+/** Saves the note if it changed; false if that failed. */
+async function saveNote(): Promise<boolean> {
+  if (noteRequest) await noteRequest
+  if (!detail.value || note.value.trim() === savedNote.value.trim()) return true
+  const {subject_type: type, subject_id: id} = detail.value
+  const text = note.value
+  noteStatus.value = 'saving'
+  noteRequest = api.patch(`/check-in/${slug.value}/${type}/${id}/note`, {reception_note: text})
+      .then(() => {
+        savedNote.value = text
+        noteStatus.value = 'saved'
+        return true
+      })
+      .catch(() => {
+        noteStatus.value = 'failed'
+        return false
+      })
+  const ok = await noteRequest
+  noteRequest = null
+  return ok
+}
+
+function saveNoteWhenHidden() {
+  if (document.visibilityState === 'hidden' && unlocked.value) void saveNote()
 }
 
 async function doCheckIn() {
@@ -266,9 +317,9 @@ async function doCheckIn() {
   actionBusy.value = true
   actionError.value = ''
   try {
+    await saveNote()
     const {data} = await api.post(
         `/check-in/${slug.value}/${detail.value.subject_type}/${detail.value.subject_id}/check-in`,
-        {reception_note: note.value},
     )
     detail.value = data
     confirmRecheck.value = false
@@ -280,6 +331,7 @@ async function doCheckIn() {
 }
 
 function openNoShowForm() {
+  void saveNote()
   noShowReason.value = detail.value?.no_show_reason || ''
   noShowSource.value = detail.value?.no_show_source || ''
   view.value = 'noshow'
@@ -314,8 +366,9 @@ async function loadOverview() {
   try {
     const {data} = await api.get(`/check-in/${slug.value}/overview`)
     overview.value = data
+    overviewError.value = ''
   } catch {
-    overview.value = null
+    overviewError.value = 'Der aktuelle Stand konnte nicht geladen werden. Bitte Verbindung prüfen.'
   }
 }
 
@@ -330,11 +383,6 @@ async function openRoster(scope: 'teams' | 'helpers') {
   } catch (e: any) {
     roster.value = null
     rosterError.value = e?.response?.data?.error || 'Liste konnte nicht geladen werden.'
-    if (e?.response?.status === 401 || e?.response?.status === 423) {
-      token.value = ''
-      sessionStorage.removeItem(storageKey.value)
-      await loadBootstrap()
-    }
   } finally {
     rosterLoading.value = false
   }
@@ -395,7 +443,9 @@ function backHome() {
   void loadOverview()
 }
 
-function backFromDetail() {
+async function backFromDetail() {
+  // If saving fails the error shows first; going back again leaves without the note.
+  if (noteStatus.value !== 'failed' && !(await saveNote())) return
   detail.value = null
   confirmRecheck.value = false
   showCallPicker.value = false
@@ -520,6 +570,8 @@ const homeHelperStats = computed(() => overview.value?.helpers || [])
 
 watch(slug, async () => {
   didLog = false
+  view.value = 'home'
+  detail.value = null
   token.value = sessionStorage.getItem(storageKey.value) || ''
   await loadBootstrap()
   if (unlocked.value) {
@@ -529,7 +581,10 @@ watch(slug, async () => {
   }
 })
 
+onUnmounted(() => document.removeEventListener('visibilitychange', saveNoteWhenHidden))
+
 onMounted(async () => {
+  document.addEventListener('visibilitychange', saveNoteWhenHidden)
   token.value = sessionStorage.getItem(storageKey.value) || ''
   await loadBootstrap()
   if (unlocked.value) {
@@ -639,6 +694,7 @@ onMounted(async () => {
           />
           <p v-if="query.trim().length > 0 && query.trim().length < 2" class="ci-muted">Mindestens 2 Zeichen.</p>
           <p v-else-if="searching" class="ci-muted">Suche…</p>
+          <p v-else-if="searchError" class="glass-alert-error !mb-0" role="alert">{{ searchError }}</p>
           <p v-else-if="query.trim().length >= 2 && !results.length" class="ci-muted">Keine Treffer.</p>
           <ul v-if="showSearchResults" class="ci-list">
             <li v-for="hit in results" :key="`${hit.subject_type}-${hit.subject_id}`">
@@ -656,7 +712,8 @@ onMounted(async () => {
             </li>
           </ul>
 
-          <div class="ci-stats" aria-label="Check-In Stand">
+          <p v-if="overviewError" class="glass-alert-error !mb-0" role="alert">{{ overviewError }}</p>
+          <div v-if="overview" class="ci-stats" aria-label="Check-In Stand">
             <button
                 type="button"
                 class="ci-stats__box glass-card liquid-surface-inner ci-stats__box--btn"
@@ -924,7 +981,20 @@ onMounted(async () => {
             </div>
 
             <label class="ci-label" for="ci-note">Notiz</label>
-            <textarea id="ci-note" v-model="note" rows="3" class="glass-input ci-input" :disabled="actionBusy"/>
+            <textarea
+                id="ci-note"
+                v-model="note"
+                rows="3"
+                class="glass-input ci-input"
+                @input="noteStatus = ''"
+                @blur="saveNote"
+            />
+            <p v-if="noteStatus === 'failed'" class="glass-alert-error !mb-0" role="alert">
+              Die Notiz ist noch nicht gespeichert. Bitte Verbindung prüfen.
+            </p>
+            <p v-else class="ci-muted ci-note-status" role="status">
+              {{ noteStatus === 'saving' ? 'Wird gespeichert…' : noteStatus === 'saved' ? 'Notiz gespeichert.' : 'Die Notiz wird beim Verlassen des Feldes gespeichert.' }}
+            </p>
 
             <p v-if="actionError" class="glass-alert-error !mb-0">{{ actionError }}</p>
             <p v-if="confirmRecheck" class="glass-alert-warning !mb-0">Bereits eingecheckt — erneut bestätigen?</p>
@@ -1124,6 +1194,14 @@ onMounted(async () => {
 .ci-input,
 .ci-pin {
   width: 100%;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+}
+
+.ci-note-status {
+  margin-top: -0.5rem;
+  font-size: 0.8rem;
 }
 
 .ci-pin {
@@ -1378,7 +1456,7 @@ onMounted(async () => {
   padding: 0.2rem 0.5rem;
   border-radius: 999px;
   border: 1px solid var(--liquid-border-soft);
-  background: color-mix(in srgb, var(--color-bg-muted) 70%, #fff);
+  background: var(--color-bg-elevated);
   font-size: 0.75rem;
   line-height: 1.25;
 }
@@ -1469,14 +1547,14 @@ onMounted(async () => {
   gap: 0.75rem;
   padding: 0.65rem 0.75rem;
   border-radius: var(--radius);
-  background: color-mix(in srgb, #ffffff 70%, var(--liquid-tile-bg-inner));
+  background: var(--color-bg-elevated);
   color: var(--color-text);
   text-decoration: none;
   font-weight: 600;
 }
 
 .ci-call-picker__item:hover {
-  background: color-mix(in srgb, var(--color-accent) 10%, #ffffff);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-bg-elevated));
 }
 
 .ci-call-picker__name {

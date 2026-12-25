@@ -60,13 +60,12 @@ class NoShowService
     }
 
     /** From Check-In or Cockpit. */
-    public function setOnTheDay(CheckIn $record, Event $event, ?string $reason, ?string $source, ?string $note): void
+    public function setOnTheDay(CheckIn $record, Event $event, ?string $reason, ?string $source): void
     {
         $record->status = CheckIn::STATUS_NO_SHOW;
         $record->checked_in_at = null;
         $record->no_show_reason = $reason;
         $record->no_show_source = $source;
-        $record->reception_note = $note === '' ? null : $note;
 
         DB::transaction(function () use ($record, $event) {
             $record->save();
@@ -84,7 +83,8 @@ class NoShowService
                 ->where('subject_type', $subjectType)
                 ->where('subject_id', $subjectId)
                 ->where('status', CheckIn::STATUS_NO_SHOW)
-                ->delete();
+                ->first()
+                ?->reopen();
             if ($subjectType === CheckIn::SUBJECT_TEAM) {
                 $this->markTeams($event, [$subjectId], false);
             }
