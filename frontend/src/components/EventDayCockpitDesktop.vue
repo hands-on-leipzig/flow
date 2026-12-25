@@ -11,6 +11,8 @@ import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
+import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
+import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
 import type {CockpitScheduleState} from '@/types/cockpitSchedule'
 
@@ -18,6 +20,7 @@ defineOptions({name: 'EventDayCockpitDesktop'})
 
 const eventStore = useEventStore()
 const eventId = computed(() => eventStore.selectedEvent?.id ?? null)
+const basePath = computed(() => `/events/${eventId.value}/cockpit`)
 const {showAdminInline} = useAdminInlineVisibility()
 
 const state = ref<CockpitScheduleState | null>(null)
@@ -129,8 +132,13 @@ onUnmounted(() => {
       </div>
 
       <div class="cp-desk__clock-wrap">
-        <fieldset v-if="showAdminInline" class="cp-desk__test glass-card liquid-surface-inner">
+        <fieldset
+            v-if="showAdminInline"
+            class="cp-desk__test glass-card liquid-surface-inner"
+            title="Admin: Uhr verstellen, um den Zeitplan zu prüfen"
+        >
           <legend class="sr-only">Test-Uhr, nur für Admins</legend>
+          <i class="bi bi-shield-lock cp-desk__test-mark" aria-hidden="true"/>
           <label class="cp-desk__test-label">
             <input v-model="testOn" type="checkbox">
             Test-Uhr
@@ -192,7 +200,8 @@ onUnmounted(() => {
           <CockpitTimeShiftPanel
               v-if="eventId && state?.has_plan"
               compact
-              :base-path="`/events/${eventId}/cockpit`"
+              :key="eventId"
+              :base-path="basePath"
               :http="axios"
               :test-clock="testClock"
               @shifted="load"
@@ -204,12 +213,33 @@ onUnmounted(() => {
 
     <div class="cp-desk__tools">
       <section
-          v-for="title in ['Teams und Helfer:innen', 'Slide-Show', 'Ergebnisse', 'Auf der Bühne']"
+          v-for="title in ['Teams und Helfer:innen', 'Slide-Show']"
           :key="title"
           class="glass-card liquid-surface-inner cp-desk__box"
       >
         <h3 class="glass-card__heading">{{ title }}</h3>
         <p class="cp-desk__muted">Folgt noch.</p>
+      </section>
+      <section class="glass-card liquid-surface-inner cp-desk__box">
+        <h3 class="glass-card__heading">Ergebnisse</h3>
+        <CockpitResultsPanel
+            v-if="eventId"
+            :key="eventId"
+            compact
+            :base-path="basePath"
+            :event-id="eventId"
+            :http="axios"
+        />
+      </section>
+      <section class="glass-card liquid-surface-inner cp-desk__box">
+        <h3 class="glass-card__heading">Auf der Bühne</h3>
+        <CockpitStagePresentationPanel
+            v-if="eventId"
+            :key="eventId"
+            compact
+            :base-path="basePath"
+            :http="axios"
+        />
       </section>
     </div>
   </div>
@@ -250,6 +280,10 @@ onUnmounted(() => {
   gap: 0.5rem;
   margin: 0;
   padding: 0.4rem 0.75rem;
+}
+
+.cp-desk__test-mark {
+  color: var(--color-text-muted);
 }
 
 .cp-desk__test-label,

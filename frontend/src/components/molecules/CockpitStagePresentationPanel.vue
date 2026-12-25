@@ -28,8 +28,11 @@ type ProgramSection = {
 const REFRESH_MS = 20_000
 
 const props = defineProps<{
-  slug: string
+  /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
+  basePath: string
   http: AxiosInstance
+  /** Smaller type and spacing for the box in FLOW. */
+  compact?: boolean
 }>()
 
 const programs = ref<ProgramSection[]>([])
@@ -66,13 +69,17 @@ function optionsFor(section: ProgramSection, slot: Slot): TeamOption[] {
   return options
 }
 
+let requestNo = 0
+
 async function loadState(silent = false) {
+  const no = ++requestNo
   if (!silent) {
     loading.value = true
     error.value = ''
   }
   try {
-    const {data} = await props.http.get(`/cockpit/${props.slug}/stage-presentations/bootstrap`)
+    const {data} = await props.http.get(`${props.basePath}/stage-presentations/bootstrap`)
+    if (no !== requestNo) return
     apply(data)
   } catch (e: any) {
     if (!silent) error.value = e?.response?.data?.error || 'Auswahl konnte nicht geladen werden.'
@@ -88,10 +95,11 @@ function apply(data: any) {
 
 /** Persist on every change so Moderator and Stage Crew see entries at once. */
 async function saveSelection(section: ProgramSection) {
+  requestNo++ // a reload still under way must not undo the choice
   busy.value = section.program
   error.value = ''
   try {
-    const {data} = await props.http.put(`/cockpit/${props.slug}/stage-presentations/selection`, {
+    const {data} = await props.http.put(`${props.basePath}/stage-presentations/selection`, {
       program: section.program,
       teams: section.slots.map((slot) => slot.team),
     })
@@ -106,10 +114,11 @@ async function saveSelection(section: ProgramSection) {
 
 async function setLock(section: ProgramSection, locked: boolean) {
   unlockTarget.value = null
+  requestNo++
   busy.value = section.program
   error.value = ''
   try {
-    const {data} = await props.http.put(`/cockpit/${props.slug}/stage-presentations/lock`, {
+    const {data} = await props.http.put(`${props.basePath}/stage-presentations/lock`, {
       program: section.program,
       locked,
     })
@@ -144,7 +153,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="cp-stage">
+  <div class="cp-stage" :class="{'cp-stage--compact': compact}">
     <p v-if="error" class="glass-alert-error !mb-0">{{ error }}</p>
 
     <p v-if="loading" class="cp-stage__hint">Lade…</p>
@@ -325,5 +334,31 @@ onUnmounted(() => {
   font-size: 0.85rem;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.cp-stage--compact {
+  gap: 1rem;
+}
+
+.cp-stage--compact .cp-stage__program {
+  gap: 0.5rem;
+}
+
+.cp-stage--compact .cp-stage__logo {
+  height: 1.75rem;
+}
+
+.cp-stage--compact .cp-stage__title {
+  font-size: 0.95rem;
+}
+
+.cp-stage--compact .cp-stage__slot {
+  gap: 0.35rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.cp-stage--compact .cp-stage__select {
+  min-height: 2.25rem;
 }
 </style>

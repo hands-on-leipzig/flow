@@ -31,6 +31,39 @@ final class ScorPublicGame
     }
 
     /**
+     * Rounds the Cockpit in FLOW offers: all but the last one.
+     *
+     * @return array{rounds: list<array{round: int, label: string, visible: bool}>, only_last: bool}
+     */
+    public function roundsBeforeLast(int $eventId): array
+    {
+        $rounds = $this->rounds($eventId)['rounds'];
+
+        return ['rounds' => array_slice($rounds, 0, -1), 'only_last' => count($rounds) === 1];
+    }
+
+    /**
+     * Saves the rounds before the last one. The last round keeps its state, it may have been released in the app.
+     *
+     * @param  list<mixed>  $rounds
+     * @return array{rounds: list<array{round: int, label: string, visible: bool}>, only_last: bool}
+     */
+    public function saveRoundsBeforeLast(int $eventId, array $rounds): array
+    {
+        $all = $this->rounds($eventId)['rounds'];
+        $last = end($all);
+        if ($last) {
+            $rounds = array_diff(array_map('intval', $rounds), [$last['round']]);
+            if ($last['visible']) {
+                $rounds[] = $last['round'];
+            }
+        }
+        $this->saveRounds($eventId, array_values($rounds));
+
+        return $this->roundsBeforeLast($eventId);
+    }
+
+    /**
      * @param  list<mixed>  $rounds
      * @return array{rounds: list<array{round: int, label: string, visible: bool}>}
      */

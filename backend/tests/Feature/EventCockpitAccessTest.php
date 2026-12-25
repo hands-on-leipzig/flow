@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FirstProgram;
 use App\Http\Middleware\KeycloakJwtMiddleware;
 use App\Models\User;
 use App\Support\EventDayClock;
@@ -112,6 +113,65 @@ class EventCockpitAccessTest extends TestCase
         $this->assertSame('2027-01-30 10:00:00', DB::table('activity')->orderBy('id')->value('start'));
     }
 
+    public function test_results_leave_out_the_last_future_round_and_keep_its_state(): void
+    {
+        $this->seedFutureRounds([0, 1, 2, 3]);
+        DB::table('scor_event')->insert(['event' => 1, 'public_rounds' => '[1,3]']);
+        $this->actingAsUser(admin: false, events: [1]);
+
+        $this->getJson('/api/events/1/cockpit/results')
+            ->assertOk()
+            ->assertJsonPath('challenge', null)
+            ->assertJsonPath('future.sequence', 2)
+            ->assertJsonPath('future.only_last', false)
+            ->assertJsonPath('future.rounds.*.round', [1, 2])
+            ->assertJsonPath('future.rounds.*.visible', [true, false]);
+
+        $this->putJson('/api/events/1/cockpit/game-rounds', ['rounds' => [2]])
+            ->assertOk()
+            ->assertJsonPath('rounds.*.visible', [false, true]);
+        $this->assertSame([2, 3], json_decode(DB::table('scor_event')->value('public_rounds')));
+
+        DB::table('scor_event')->update(['public_rounds' => '[]']);
+        $this->putJson('/api/events/1/cockpit/game-rounds', ['rounds' => [1, 3]])->assertOk();
+        $this->assertSame([1], json_decode(DB::table('scor_event')->value('public_rounds')));
+    }
+
+    public function test_results_with_a_single_future_round_offer_nothing(): void
+    {
+        $this->seedFutureRounds([0, 1]);
+        $this->actingAsUser(admin: false, events: [1]);
+
+        $this->getJson('/api/events/1/cockpit/results')
+            ->assertOk()
+            ->assertJsonPath('future.rounds', [])
+            ->assertJsonPath('future.only_last', true);
+    }
+
+    public function test_results_and_stage_are_closed_for_foreign_events(): void
+    {
+        $this->actingAsUser(admin: false, events: [2]);
+
+        foreach (['results', 'rounds', 'stage-presentations/bootstrap'] as $path) {
+            $this->getJson("/api/events/1/cockpit/$path")->assertForbidden();
+        }
+        foreach (['game-rounds', 'rounds', 'stage-presentations/selection', 'stage-presentations/lock'] as $path) {
+            $this->putJson("/api/events/1/cockpit/$path")->assertForbidden();
+        }
+    }
+
+    /** @param list<int> $rounds */
+    private function seedFutureRounds(array $rounds): void
+    {
+        $future = FirstProgram::FUTURE_8->value;
+        DB::table('m_first_program')->insert(['id' => $future, 'name' => 'FUTURE_8', 'sequence' => 2]);
+        DB::table('event_program')->insert(['event' => 1, 'first_program' => $future]);
+        DB::table('plan')->insert(['id' => 1, 'event' => 1]);
+        foreach ($rounds as $round) {
+            DB::table('match')->insert(['plan' => 1, 'first_program' => $future, 'round' => $round]);
+        }
+    }
+
     private function seedPlan(): void
     {
         DB::table('plan')->insert(['id' => 1, 'event' => 1]);
@@ -132,7 +192,7 @@ class EventCockpitAccessTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity'] as $table) {
+        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity', 'match', 'scor_event'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('event', function (Blueprint $table) {
@@ -156,6 +216,16 @@ class EventCockpitAccessTest extends TestCase
             $table->unsignedInteger('id')->primary();
             $table->unsignedInteger('event');
             $table->boolean('locked')->default(false);
+        });
+        Schema::create('match', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('plan');
+            $table->unsignedInteger('first_program');
+            $table->unsignedInteger('round');
+        });
+        Schema::create('scor_event', function (Blueprint $table) {
+            $table->unsignedInteger('event')->primary();
+            $table->json('public_rounds')->nullable();
         });
         Schema::create('activity_group', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();

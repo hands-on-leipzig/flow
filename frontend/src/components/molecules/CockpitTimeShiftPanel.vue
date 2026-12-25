@@ -35,9 +35,19 @@ const result = ref('')
 const showConfirm = ref(false)
 
 const nothingLeft = computed(() => !!props.compact && !loading.value && !error.value && !upcomingEndTime.value)
-const confirmMessage = computed(() => props.testClock
-  ? `Achtung, die Test-Uhr steht auf ${props.testClock.test_time}. Trotzdem wird der echte Zeitplan geändert. Das kann hier nicht rückgängig gemacht werden.`
-  : 'Die Verschiebung kann hier nicht rückgängig gemacht werden.')
+const confirmMessage = computed(() => {
+  const noUndo = 'Die Verschiebung kann hier nicht rückgängig gemacht werden.'
+  if (!props.compact) return noUndo
+  return [
+    `Alles, was heute noch nicht begonnen hat, beginnt ${minutes.value} Minuten später.`,
+    `Das Ende des Tages ist dann um ${projectedEndTime.value} statt ${endOfDayTime.value} Uhr.`,
+    '',
+    noUndo,
+    ...(props.testClock
+      ? ['', `Achtung: Die Test-Uhr steht auf ${props.testClock.test_time}. Verschoben wird trotzdem der echte Zeitplan!`]
+      : []),
+  ].join('\n')
+})
 const canDecrease = computed(() => minutes.value > MIN_MINUTES)
 const canIncrease = computed(() => minutes.value < MAX_MINUTES)
 const confirmTitle = computed(() => `Wirklich alles um ${minutes.value} Minuten verschieben?`)
@@ -142,13 +152,15 @@ onUnmounted(() => {
 
 <template>
   <div class="cp-shift" :class="{'cp-shift--compact': compact}">
-    <p v-if="testClock" class="cp-shift__warning">Test-Uhr an: Verschieben ändert den echten Zeitplan!</p>
-    <p v-if="!compact" class="cp-shift__warning" role="alert">
+    <p class="cp-shift__warning" role="alert">
       <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"/>
       <span>Die Verschiebung kann hier nicht rückgängig gemacht werden!</span>
       <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"/>
     </p>
-    <p v-if="!compact" class="cp-shift__note">Im Notfall kann der Ablauf in FLOW neu generiert werden.</p>
+    <p v-if="testClock" class="cp-shift__test-note">
+      Die Test-Uhr ist an. Verschoben wird trotzdem der echte Zeitplan.
+    </p>
+    <p class="cp-shift__note">Im Notfall kann der Ablauf in FLOW neu generiert werden.</p>
 
     <div class="cp-shift__stepper liquid-surface-inner">
       <button
@@ -180,12 +192,9 @@ onUnmounted(() => {
       <strong>{{ loading ? '…' : (nowTime || '—') }}</strong>
     </p>
 
-    <p v-if="compact" class="cp-shift__note">
-      <template v-if="nothingLeft">Heute kommt nichts mehr, das sich verschieben lässt.</template>
-      <template v-else>Ende heute: {{ endOfDayTime || '—' }} → <strong>{{ projectedEndTime || '—' }}</strong></template>
-    </p>
+    <p v-if="nothingLeft" class="cp-shift__note">Heute kommt nichts mehr, das sich verschieben lässt.</p>
     <p v-else class="cp-shift__end">
-      Ende der Veranstaltung wäre dann:
+      {{ compact ? 'Ende des Tages wäre dann:' : 'Ende der Veranstaltung wäre dann:' }}
       <strong>{{ loading ? '…' : (projectedEndTime || '—') }}</strong>
     </p>
 
@@ -323,9 +332,23 @@ onUnmounted(() => {
   width: 100%;
 }
 
+.cp-shift__test-note {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #b91c1c;
+}
+
 .cp-shift--compact .cp-shift__warning {
-  padding: 0.4rem 0.5rem;
-  font-size: 0.8rem;
+  padding: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.cp-shift--compact .cp-shift__note,
+.cp-shift--compact .cp-shift__test-note,
+.cp-shift--compact .cp-shift__end {
+  font-size: 0.85rem;
 }
 
 .cp-shift--compact .cp-shift__stepper {

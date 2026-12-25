@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Scor\ScorAccessException;
+use App\Scor\ScorPublicGame;
+use App\Services\CockpitResultsService;
 use App\Services\CockpitScheduleService;
+use App\Services\CockpitStagePresentationService;
 use App\Services\CockpitTimeShiftService;
 use App\Support\EventDayClock;
 use App\Support\FlowAccess;
@@ -21,6 +25,10 @@ class EventCockpitController extends Controller
     public function __construct(
         private CockpitScheduleService $schedule,
         private CockpitTimeShiftService $timeShift,
+        private CockpitResultsService $results,
+        private ScorPublicGame $publicGame,
+        private ContaoController $contao,
+        private CockpitStagePresentationService $stagePresentations,
     ) {}
 
     public function schedule(Request $request, Event $event): JsonResponse
@@ -41,6 +49,61 @@ class EventCockpitController extends Controller
         }
 
         return response()->json($this->timeShift->shift($event, $minutes, $this->pivot($request, $event)));
+    }
+
+    public function results(Event $event): JsonResponse
+    {
+        return response()->json($this->results->sections($event, withLastRound: false));
+    }
+
+    public function saveGameRounds(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate([
+            'rounds' => ['present', 'array'],
+            'rounds.*' => ['integer', 'min:1'],
+        ]);
+
+        try {
+            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
+        } catch (ScorAccessException $e) {
+            return response()->json(['error' => $e->getMessage()], $e->status);
+        }
+    }
+
+    public function getRounds(Request $request, Event $event): JsonResponse
+    {
+        return $this->contao->getRoundsToShowEndpoint($request, $event->id);
+    }
+
+    public function saveRounds(Request $request, Event $event): JsonResponse
+    {
+        return $this->contao->saveRoundsToShow($request, $event->id);
+    }
+
+    public function stagePresentationsBootstrap(Event $event): JsonResponse
+    {
+        return response()->json($this->stagePresentations->state($event));
+    }
+
+    public function stagePresentationsSaveSelection(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate([
+            'program' => ['required', 'string', 'max:50'],
+            'teams' => ['present', 'array'],
+            'teams.*' => ['nullable', 'integer'],
+        ]);
+
+        return response()->json($this->stagePresentations->saveSelection($event, $data['program'], $data['teams']));
+    }
+
+    public function stagePresentationsSetLock(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate([
+            'program' => ['required', 'string', 'max:50'],
+            'locked' => ['required', 'boolean'],
+        ]);
+
+        return response()->json($this->stagePresentations->setLock($event, $data['program'], (bool) $data['locked']));
     }
 
     /** Admins may test with another time (test_time, test_day); for everyone else it is ignored. */

@@ -3,6 +3,7 @@ defineProps<{
   on: boolean
   busy?: boolean
   disabled?: boolean
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ toggle: [] }>()
@@ -13,7 +14,7 @@ const emit = defineEmits<{ toggle: [] }>()
       type="button"
       :disabled="disabled"
       :aria-pressed="on"
-      :class="['round-toggle', on ? 'round-toggle--on' : 'glass-btn-secondary', busy ? 'opacity-70' : '']"
+      :class="['round-toggle', on ? 'round-toggle--on' : 'glass-btn-secondary', busy ? 'opacity-70' : '', compact ? 'round-toggle--compact' : '']"
       @click="emit('toggle')"
   >
     <slot/>
@@ -27,6 +28,12 @@ const emit = defineEmits<{ toggle: [] }>()
   padding: 0.75rem 1rem;
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.round-toggle--compact {
+  min-height: 2.25rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
 }
 
 .round-toggle--on {
