@@ -23,7 +23,7 @@ const props = defineProps<{
   http?: AxiosInstance
   /** Hide built-in heading when embedded in CockpitToolShell. */
   embedded?: boolean
-  /** Cockpit in FLOW: written-out names, two columns, reload while the page stays open. */
+  /** Smaller buttons for the box in FLOW. */
   compact?: boolean
 }>()
 
@@ -34,12 +34,12 @@ const rounds = ref<RobotGamePublicRounds | null>(null)
 const loading = ref(false)
 const saving = ref<RoundKey | null>(null)
 
-const roundOptions: Array<{ key: RoundKey; label: string; longLabel: string }> = [
-  {key: 'vr1', label: 'VR1', longLabel: 'Runde 1'},
-  {key: 'vr2', label: 'VR2', longLabel: 'Runde 2'},
-  {key: 'vr3', label: 'VR3', longLabel: 'Runde 3'},
-  {key: 'vf', label: 'VF', longLabel: 'Viertelfinale'},
-  {key: 'hf', label: 'HF', longLabel: 'Halbfinale'},
+const roundOptions: Array<{ key: RoundKey; label: string }> = [
+  {key: 'vr1', label: 'Runde 1'},
+  {key: 'vr2', label: 'Runde 2'},
+  {key: 'vr3', label: 'Runde 3'},
+  {key: 'vf', label: 'Viertelfinale'},
+  {key: 'hf', label: 'Halbfinale'},
 ]
 
 function roundsUrl(): string | null {
@@ -98,7 +98,6 @@ watch(() => [resolvedEventId.value, props.roundsApiPath] as const, () => fetchRo
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  if (!props.compact) return
   refreshTimer = setInterval(() => {
     if (!saving.value && document.visibilityState === 'visible') void fetchRounds(true)
   }, 60_000)
@@ -119,7 +118,7 @@ onUnmounted(() => {
 
     <div v-if="loading" class="py-8 text-center text-sm text-[var(--color-text-subtle)]">Laden…</div>
 
-    <div v-else-if="rounds" :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-3 sm:grid-cols-3'">
+    <div v-else-if="rounds" :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-2 sm:grid-cols-3'">
       <RoundToggle
           v-for="round in roundOptions"
           :key="round.key"
@@ -129,7 +128,7 @@ onUnmounted(() => {
           :compact="compact"
           @toggle="toggleRound(round.key)"
       >
-        {{ compact ? round.longLabel : round.label }}
+        {{ round.label }}
       </RoundToggle>
     </div>
 

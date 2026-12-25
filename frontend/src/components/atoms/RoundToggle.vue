@@ -38,31 +38,8 @@ const emit = defineEmits<{ toggle: [] }>()
 }
 
 .round-toggle--on {
-  border: 1px solid color-mix(in srgb, #000 12%, #16a34a);
-  color: #fff;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, #fff 14%, #16a34a) 0%,
-    #16a34a 55%,
-    #15803d 100%
-  );
-  box-shadow:
-    0 0 0 transparent,
-    0 1px 1px rgba(15, 23, 42, 0.12),
-    inset 0 3px 7px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(0, 0, 0, 0.14);
-  transform: translateY(1px) scale(0.99);
-}
-
-.round-toggle--on:active:not(:disabled) {
-  transform: translateY(2px) scale(0.985);
-}
-
-.round-toggle--on.round-toggle--compact {
-  border-color: color-mix(in srgb, #16a34a 45%, transparent);
+  border: 1px solid color-mix(in srgb, #16a34a 45%, transparent);
   color: color-mix(in srgb, #16a34a 70%, var(--color-text));
   background: color-mix(in srgb, #16a34a 16%, transparent);
-  box-shadow: none;
-  transform: none;
 }
 </style>

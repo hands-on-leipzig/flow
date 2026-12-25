@@ -19,10 +19,11 @@ class CockpitResultsService
     public function __construct(private ScorPublicGame $publicGame) {}
 
     /**
-     * @param  bool  $withLastRound  FLOW leaves out the last Future round, the app still offers it.
+     * The last Future round is left out: it is not released from a Cockpit.
+     *
      * @return array{challenge: array<string, mixed>|null, future: array<string, mixed>|null}
      */
-    public function sections(Event $event, bool $withLastRound = true): array
+    public function sections(Event $event): array
     {
         $programs = DB::table('event_program')
             ->where('event', $event->id)
@@ -35,7 +36,7 @@ class CockpitResultsService
                 ? $this->head(ProgramEnum::CHALLENGE)
                 : null,
             'future' => in_array(ProgramEnum::FUTURE_8->value, $programs, true)
-                ? $this->head(ProgramEnum::FUTURE_8) + $this->futureRounds($event, $withLastRound)
+                ? $this->head(ProgramEnum::FUTURE_8) + $this->futureRounds($event)
                 : null,
         ];
     }
@@ -57,12 +58,10 @@ class CockpitResultsService
     /**
      * @return array<string, mixed>
      */
-    private function futureRounds(Event $event, bool $withLastRound): array
+    private function futureRounds(Event $event): array
     {
         try {
-            return $withLastRound
-                ? $this->publicGame->rounds($event->id)
-                : $this->publicGame->roundsBeforeLast($event->id);
+            return $this->publicGame->roundsBeforeLast($event->id);
         } catch (ScorAccessException) {
             return ['rounds' => []];
         }

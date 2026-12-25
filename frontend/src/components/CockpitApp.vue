@@ -9,7 +9,9 @@ import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
 import CockpitToolShell from '@/components/molecules/CockpitToolShell.vue'
 import CockpitPhonebookPanel from '@/components/molecules/CockpitPhonebookPanel.vue'
 import CockpitOverviewPanel from '@/components/molecules/CockpitOverviewPanel.vue'
-import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
+import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
+import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
+import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 
@@ -27,9 +29,8 @@ type CockpitToolId =
   | 'overview'
   | 'phonebook'
   | 'slideshow'
-  | 'robot-rounds'
-  | 'timeshift'
-  | 'stage-research'
+  | 'results'
+  | 'stage'
 
 type CockpitTool = {
   id: CockpitToolId
@@ -105,6 +106,15 @@ api.interceptors.response.use(
 
 const unlocked = computed(() => !!token.value && !!bootstrap.value?.enabled)
 
+const basePath = computed(() => `/cockpit/${slug.value}`)
+const showRooms = ref(false)
+const {
+  state: schedule,
+  loading: scheduleLoading,
+  error: scheduleError,
+  clockLabel,
+} = useCockpitSchedule(api, () => (unlocked.value ? basePath.value : null))
+
 const tools: CockpitTool[] = [
   {
     id: 'overview',
@@ -124,32 +134,24 @@ const tools: CockpitTool[] = [
   },
   {
     id: 'slideshow',
-    title: 'Slide-Show Auswahl',
+    title: 'Slide-Show',
     homeLabel: 'Slide-Show',
     explanation: 'Wähle, welche Slide-Show im Karussell läuft.',
     icons: ['bi-images'],
     ready: false,
   },
   {
-    id: 'robot-rounds',
-    title: 'Ergebnisanzeige',
-    homeLabel: 'Ergebnisanzeige',
-    explanation: 'Wähle aus, welche Runden öffentlich sichtbar sein sollen.',
+    id: 'results',
+    title: 'Ergebnisse',
+    homeLabel: 'Ergebnisse',
+    explanation: '',
     icons: ['bi-trophy'],
     ready: true,
   },
   {
-    id: 'timeshift',
-    title: 'Zeiten im Zeitplan verschieben',
-    homeLabel: 'Zeiten verschieben',
-    explanation: 'Verschiebe den Rest des Tages, ohne den Ablauf neu zu generieren.',
-    icons: ['bi-clock-history'],
-    ready: true,
-  },
-  {
-    id: 'stage-research',
-    title: 'Forschung/Projekt auf der Bühne',
-    homeLabel: 'Forschung/Projekt',
+    id: 'stage',
+    title: 'Auf der Bühne',
+    homeLabel: 'Auf der Bühne',
     explanation: 'Jury-Verantwortliche können hier eintragen, welche Teams auf die Bühne sollen. Die Anzahl kommt aus dem Zeitplan.',
     icons: ['bi-easel'],
     ready: true,
@@ -289,13 +291,8 @@ onMounted(async () => {
           v-if="planPath"
           :to="planPath"
           class="cp-app__brand cp-app__brand-link"
-          aria-label="Zur öffentlichen Seite"
       >
-        <img
-            class="cp-app__logo"
-            :src="imageUrl('/flow/flow.png')"
-            alt="FLOW"
-        />
+        ← Online-Zeitplan
       </RouterLink>
       <div v-else class="cp-app__brand">
         <img
@@ -374,7 +371,33 @@ onMounted(async () => {
           <div class="cp-home-brand">
             <div class="cp-home-brand__title">Cockpit</div>
             <div class="cp-home-brand__event">{{ bootstrap?.event_name || slug }}</div>
+            <div class="cp-clock">{{ clockLabel }}</div>
           </div>
+
+          <section class="glass-card liquid-surface-inner cp-now" aria-labelledby="cp-now-title">
+            <div class="cp-now__head">
+              <h2 id="cp-now-title" class="cp-now__title">Zeitplan</h2>
+              <div class="cp-now__rooms">
+                <span id="cp-now-rooms">Räume anzeigen</span>
+                <ToggleSwitch v-model="showRooms" aria-labelledby="cp-now-rooms"/>
+              </div>
+            </div>
+            <p v-if="scheduleError" class="glass-alert-error !mb-0" role="alert">{{ scheduleError }}</p>
+            <p v-if="scheduleLoading" class="cp-muted">Lade…</p>
+            <p v-else-if="schedule && !schedule.has_plan" class="cp-muted">
+              Für diese Veranstaltung gibt es noch keinen Zeitplan.
+            </p>
+            <template v-else-if="schedule">
+              <h3 class="cp-now__label">Jetzt</h3>
+              <CockpitScheduleList :items="schedule.now" :show-rooms="showRooms" empty-text="Gerade läuft nichts."/>
+              <h3 class="cp-now__label">Danach</h3>
+              <CockpitScheduleList
+                  :items="schedule.next"
+                  :show-rooms="showRooms"
+                  empty-text="An diesem Tag kommt nichts mehr."
+              />
+            </template>
+          </section>
 
           <div class="cp-grid" role="list">
             <button
@@ -412,8 +435,8 @@ onMounted(async () => {
             @back="backHome"
         >
           <CockpitResultsPanel
-              v-if="activeTool.id === 'robot-rounds'"
-              :base-path="`/cockpit/${slug}`"
+              v-if="activeTool.id === 'results'"
+              :base-path="basePath"
               :event-id="bootstrap?.event_id ?? null"
               :http="api"
           />
@@ -427,14 +450,9 @@ onMounted(async () => {
               :slug="slug"
               :http="api"
           />
-          <CockpitTimeShiftPanel
-              v-else-if="activeTool.id === 'timeshift'"
-              :base-path="`/cockpit/${slug}`"
-              :http="api"
-          />
           <CockpitStagePresentationPanel
-              v-else-if="activeTool.id === 'stage-research'"
-              :base-path="`/cockpit/${slug}`"
+              v-else-if="activeTool.id === 'stage'"
+              :base-path="basePath"
               :http="api"
           />
           <p v-else class="cp-stub">Kommt bald.</p>
@@ -473,8 +491,11 @@ onMounted(async () => {
 }
 
 .cp-app__brand-link {
+  min-height: 2.5rem;
   text-decoration: none;
-  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text);
   border-radius: 0.35rem;
 }
 
@@ -564,7 +585,7 @@ onMounted(async () => {
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--color-accent, var(--color-text));
+  color: var(--color-text);
   cursor: pointer;
   min-height: 2.5rem;
   display: inline-flex;
@@ -596,6 +617,9 @@ onMounted(async () => {
 
 .cp-pin {
   width: 100%;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
   text-align: center;
   letter-spacing: 0.35em;
   font-size: 1.6rem;
@@ -625,6 +649,52 @@ onMounted(async () => {
   color: var(--color-text);
 }
 
+.cp-clock {
+  margin-top: 0.5rem;
+  font-size: 3.5rem;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.cp-now {
+  padding: 1rem;
+}
+
+.cp-now__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.cp-now__title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.cp-now__rooms {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.cp-now__label {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
 .cp-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -638,7 +708,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  min-height: 7.5rem;
+  min-height: 6.5rem;
   padding: 1rem 0.75rem;
   border: 0;
   cursor: pointer;
@@ -661,9 +731,9 @@ onMounted(async () => {
 }
 
 .cp-grid__icon {
-  font-size: 2rem;
+  font-size: 1.75rem;
   line-height: 1;
-  color: var(--color-accent, var(--color-text));
+  color: var(--color-text-muted);
 }
 
 .cp-grid__title {

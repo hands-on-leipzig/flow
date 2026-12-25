@@ -174,6 +174,7 @@ Route::post('/public-team-form/{slug}/save', [TeamPublicFormController::class, '
 Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/bootstrap', [CockpitController::class, 'bootstrap']);
     Route::post('/session', [CockpitController::class, 'openSession']);
+    Route::get('/schedule', [CockpitController::class, 'schedule']);
     Route::get('/rounds', [CockpitController::class, 'getRounds']);
     Route::put('/rounds', [CockpitController::class, 'saveRounds']);
     Route::get('/results', [CockpitController::class, 'results']);
@@ -181,8 +182,6 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
-    Route::get('/timeshift/bootstrap', [CockpitController::class, 'timeshiftBootstrap']);
-    Route::post('/timeshift/shift', [CockpitController::class, 'timeshiftShift']);
     Route::get('/stage-presentations/bootstrap', [CockpitController::class, 'stagePresentationsBootstrap']);
     Route::put('/stage-presentations/selection', [CockpitController::class, 'stagePresentationsSaveSelection']);
     Route::put('/stage-presentations/lock', [CockpitController::class, 'stagePresentationsSetLock']);

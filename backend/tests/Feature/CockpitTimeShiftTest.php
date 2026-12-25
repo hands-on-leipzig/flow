@@ -231,34 +231,18 @@ class CockpitTimeShiftTest extends TestCase
         $this->assertSame($this->pivot->format('Y-m-d H:i'), $pivot->format('Y-m-d H:i'));
     }
 
-    public function test_endpoint_requires_cockpit_token(): void
-    {
-        $this->getJson('/api/cockpit/day-event/timeshift/bootstrap')->assertUnauthorized();
-        $this->postJson('/api/cockpit/day-event/timeshift/shift', ['minutes' => 5])->assertUnauthorized();
-    }
-
-    public function test_endpoint_rejects_invalid_minutes_and_ignores_client_now(): void
+    public function test_the_app_cannot_shift(): void
     {
         $token = (string) $this->postJson('/api/cockpit/day-event/session', ['pin' => '654321'])->json('token');
         $this->assertNotSame('', $token);
-        $this->seedActivity($this->pivot->copy()->addHour(), 30);
+        $activity = $this->seedActivity($this->pivot->copy()->addHour(), 30);
+        $start = $this->start($activity);
 
         $this->withHeader('X-Cockpit-Token', $token)
-            ->postJson('/api/cockpit/day-event/timeshift/shift', ['minutes' => 7])
-            ->assertStatus(422);
+            ->postJson('/api/cockpit/day-event/timeshift/shift', ['minutes' => 5])
+            ->assertNotFound();
 
-        $this->withHeader('X-Cockpit-Token', $token)
-            ->postJson('/api/cockpit/day-event/timeshift/shift', ['minutes' => 65])
-            ->assertStatus(422);
-
-        // A client-supplied "now" far in the past must not widen the scope.
-        $this->withHeader('X-Cockpit-Token', $token)
-            ->postJson('/api/cockpit/day-event/timeshift/shift', [
-                'minutes' => 5,
-                'now' => $this->pivot->copy()->startOfDay()->format('Y-m-d H:i'),
-            ])
-            ->assertOk()
-            ->assertJsonPath('shifted_count', 1);
+        $this->assertSame($start, $this->start($activity));
     }
 
     private function event(): Event

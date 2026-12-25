@@ -44,6 +44,14 @@ final class EventDayClock
     }
 
     /**
+     * The pivot for a running clock: off the event day pivot() drops the seconds.
+     */
+    public static function live(?string $eventDate, int $eventDays = 1): Carbon
+    {
+        return self::pivot($eventDate, $eventDays)->setSecond(now()->second);
+    }
+
+    /**
      * A chosen time (HH:MM) on an event day, for testing. Null if it is no valid time.
      */
     public static function at(?string $eventDate, int $eventDays, string $time, int $day = 1): ?Carbon

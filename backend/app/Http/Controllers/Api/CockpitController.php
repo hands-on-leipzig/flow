@@ -8,9 +8,9 @@ use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
+use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
-use App\Services\CockpitTimeShiftService;
 use App\Services\EventTitleService;
 use App\Services\SeasonService;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +23,7 @@ class CockpitController extends Controller
         private CockpitService $cockpit,
         private CheckInService $checkIn,
         private ContaoController $contao,
-        private CockpitTimeShiftService $timeShift,
+        private CockpitScheduleService $schedule,
         private CockpitStagePresentationService $stagePresentations,
         private EventTitleService $eventTitles,
         private ScorPublicGame $publicGame,
@@ -101,6 +101,13 @@ class CockpitController extends Controller
         ], $event));
     }
 
+    public function schedule(Request $request, string $slug): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+
+        return response()->json($this->schedule->state($event));
+    }
+
     public function getRounds(Request $request, string $slug): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);
@@ -116,7 +123,7 @@ class CockpitController extends Controller
     }
 
     /**
-     * Programs with a results page in the Cockpit: Challenge (HOT rounds) and Future 8+ (SCOR rounds).
+     * Programs with a results page in the Cockpit: Challenge (HOT rounds) and Future 8+ (SCOR rounds, without the last one).
      */
     public function results(Request $request, string $slug): JsonResponse
     {
@@ -134,7 +141,7 @@ class CockpitController extends Controller
         ]);
 
         try {
-            return response()->json($this->publicGame->saveRounds($event->id, $data['rounds']));
+            return response()->json($this->publicGame->saveRoundsBeforeLast($event->id, $data['rounds']));
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }
@@ -164,26 +171,6 @@ class CockpitController extends Controller
         $event = $this->authorizedEvent($request, $slug);
 
         return response()->json($this->checkIn->overviewAttendance($event));
-    }
-
-    public function timeshiftBootstrap(Request $request, string $slug): JsonResponse
-    {
-        $event = $this->authorizedEvent($request, $slug);
-
-        return response()->json($this->timeShift->state($event));
-    }
-
-    public function timeshiftShift(Request $request, string $slug): JsonResponse
-    {
-        $event = $this->authorizedEvent($request, $slug);
-
-        $minutes = (int) $request->input('minutes');
-        if (! CockpitTimeShiftService::isValidMinutes($minutes)) {
-            return response()->json(['error' => 'Ungültige Anzahl Minuten.'], 422);
-        }
-
-        // "now" is always resolved server-side; a client-supplied value is ignored.
-        return response()->json($this->timeShift->shift($event, $minutes));
     }
 
     public function stagePresentationsBootstrap(Request $request, string $slug): JsonResponse

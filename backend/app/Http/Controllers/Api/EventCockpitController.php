@@ -55,7 +55,7 @@ class EventCockpitController extends Controller
 
     public function results(Event $event): JsonResponse
     {
-        return response()->json($this->results->sections($event, withLastRound: false));
+        return response()->json($this->results->sections($event));
     }
 
     public function saveGameRounds(Request $request, Event $event): JsonResponse
@@ -154,7 +154,6 @@ class EventCockpitController extends Controller
             }
         }
 
-        // Off the event day the pivot drops the seconds; the clock on the page needs them.
-        return EventDayClock::pivot($date, $days)->setSecond(now()->second);
+        return EventDayClock::live($date, $days);
     }
 }

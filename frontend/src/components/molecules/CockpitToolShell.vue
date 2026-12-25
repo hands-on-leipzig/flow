@@ -46,7 +46,7 @@ const emit = defineEmits<{
   position: sticky;
   top: 0;
   z-index: 1;
-  margin: -1rem -1rem 0;
+  margin: 0 -1rem;
   padding: 0.85rem 1rem 0.75rem;
   padding-top: max(0.85rem, env(safe-area-inset-top));
   background: color-mix(in srgb, var(--color-bg, #f4f4f5) 92%, transparent);
@@ -64,7 +64,7 @@ const emit = defineEmits<{
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--color-accent, var(--color-text));
+  color: var(--color-text);
   cursor: pointer;
   min-height: 2.5rem;
   display: inline-flex;
