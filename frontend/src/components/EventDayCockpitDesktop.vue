@@ -120,6 +120,13 @@ watch(eventId, () => {
       </div>
     </section>
 
+    <CockpitResetButton
+        v-if="eventStore.selectedEvent"
+        :key="eventStore.selectedEvent.id"
+        :event="eventStore.selectedEvent"
+        @done="resets++"
+    />
+
     <div class="cp-desk__tools">
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Teams und Helfer:innen</h3>
@@ -167,13 +174,6 @@ watch(eventId, () => {
         />
       </section>
     </div>
-
-    <CockpitResetButton
-        v-if="eventStore.selectedEvent"
-        :key="eventStore.selectedEvent.id"
-        :event="eventStore.selectedEvent"
-        @done="resets++"
-    />
   </div>
 </template>
 
