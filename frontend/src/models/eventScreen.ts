@@ -4,3 +4,9 @@ export type EventScreen = {
   name: string
   slideshow_id: number | null
 }
+
+/** Address a display opens for this screen. */
+export function screenLink(eventId: number, screen: EventScreen): string {
+  const link = `${window.location.origin}/carousel/${eventId}`
+  return screen.number === 1 ? link : `${link}/screen/${screen.number}`
+}

@@ -6,7 +6,7 @@ import {RouterLink} from 'vue-router'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
-import type {EventScreen} from '@/models/eventScreen'
+import {screenLink, type EventScreen} from '@/models/eventScreen'
 
 const props = defineProps<{eventId: number}>()
 
@@ -21,10 +21,7 @@ const deleteMessage = computed(() => toDelete.value
 
 const baseUrl = `/events/${props.eventId}/screens`
 
-function linkOf(screen: EventScreen): string {
-  const link = `${window.location.origin}/carousel/${props.eventId}`
-  return screen.number === 1 ? link : `${link}/screen/${screen.number}`
-}
+const linkOf = (screen: EventScreen) => screenLink(props.eventId, screen)
 
 async function load() {
   try {
