@@ -35,6 +35,8 @@ const props = defineProps<{
   compact?: boolean
 }>()
 
+const emptyLabel = props.compact ? 'Platz bleibt leer' : '!! Platz bleibt leer !!'
+
 const programs = ref<ProgramSection[]>([])
 const hasPlan = ref(true)
 const loading = ref(false)
@@ -174,54 +176,57 @@ onUnmounted(() => {
       </header>
 
       <ol class="cp-stage__slots">
-        <li v-for="slot in section.slots" :key="slot.slot" class="cp-stage__slot liquid-surface-inner">
+        <li v-for="slot in section.slots" :key="slot.slot" class="cp-stage__slot" :class="{'liquid-surface-inner': !compact}">
           <span class="cp-stage__slot-no">{{ slot.slot }}.</span>
 
           <select
               v-if="!section.locked"
-              class="glass-input cp-stage__select"
+              :class="['cp-stage__select', compact ? 'select-input' : 'glass-input']"
               :value="slot.team === null ? '' : String(slot.team)"
               :disabled="busy === section.program"
               :aria-label="`Team für Präsentation ${slot.slot}`"
               @change="onSlotChange(section, slot, ($event.target as HTMLSelectElement).value)"
           >
-            <option value="">!! Platz bleibt leer !!</option>
+            <option value="">{{ emptyLabel }}</option>
             <option v-for="team in optionsFor(section, slot)" :key="team.id" :value="String(team.id)">
               {{ teamLabel(team.name, team.team_number_hot, team.id) }}
             </option>
           </select>
 
-          <span v-else class="cp-stage__locked-team">
-            {{ slot.team == null ? '!! Platz bleibt leer !!' : teamLabel(slot.team_name, slot.team_number_hot, slot.team) }}
+          <span v-else class="cp-stage__locked-team" :class="{'cp-stage__locked-team--empty': slot.team == null}">
+            {{ slot.team == null ? emptyLabel : teamLabel(slot.team_name, slot.team_number_hot, slot.team) }}
           </span>
         </li>
       </ol>
 
-      <button
-          v-if="!section.locked"
-          type="button"
-          class="glass-btn-accent cp-stage__lock"
-          :disabled="busy === section.program"
-          @click="setLock(section, true)"
-      >
-        <i class="bi bi-lock-fill" aria-hidden="true"/>
-        Sperren
-      </button>
+      <div class="cp-stage__foot">
+        <button
+            v-if="!section.locked"
+            type="button"
+            :class="['cp-stage__lock', compact ? 'glass-btn-secondary glass-btn--sm' : 'glass-btn-accent']"
+            :disabled="busy === section.program"
+            @click="setLock(section, true)"
+        >
+          <i class="bi bi-lock-fill" aria-hidden="true"/>
+          Sperren
+        </button>
 
-      <button
-          v-else
-          type="button"
-          class="glass-btn-secondary cp-stage__lock"
-          :disabled="busy === section.program"
-          @click="unlockTarget = section"
-      >
-        <i class="bi bi-unlock-fill" aria-hidden="true"/>
-        Entsperren
-      </button>
+        <button
+            v-else
+            type="button"
+            class="glass-btn-secondary cp-stage__lock"
+            :class="{'glass-btn--sm': compact}"
+            :disabled="busy === section.program"
+            @click="unlockTarget = section"
+        >
+          <i class="bi bi-unlock-fill" aria-hidden="true"/>
+          Entsperren
+        </button>
 
-      <p v-if="section.locked && section.locked_at_time" class="cp-stage__locked-at">
-        Gesperrt um {{ section.locked_at_time }}
-      </p>
+        <p v-if="section.locked && section.locked_at_time" class="cp-stage__locked-at">
+          Gesperrt um {{ section.locked_at_time }}
+        </p>
+      </div>
     </section>
 
     <ConfirmationModal
@@ -315,6 +320,10 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
 }
 
+.cp-stage__foot {
+  display: contents;
+}
+
 .cp-stage__lock {
   width: 100%;
   display: inline-flex;
@@ -354,11 +363,40 @@ onUnmounted(() => {
 
 .cp-stage--compact .cp-stage__slot {
   gap: 0.35rem;
-  padding: 0.3rem 0.5rem;
+  min-height: 1.75rem;
+  padding: 0;
   font-size: 0.875rem;
 }
 
+.cp-stage--compact .cp-stage__slots {
+  gap: 0.35rem;
+}
+
 .cp-stage--compact .cp-stage__select {
-  min-height: 2.25rem;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0 2rem 0 0.65rem;
+  border-radius: var(--field-radius-sm);
+  background-position: right 0.55rem center;
+  background-size: 1rem;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.cp-stage--compact .cp-stage__locked-team--empty {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.cp-stage--compact .cp-stage__foot {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cp-stage--compact .cp-stage__lock {
+  width: auto;
 }
 </style>

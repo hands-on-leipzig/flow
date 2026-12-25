@@ -151,7 +151,7 @@ onUnmounted(() => {
         Es gibt nur eine Runde. Die letzte Runde wird hier nicht freigegeben.
       </p>
       <p v-else-if="!future.rounds.length" class="cp-results__hint">Noch kein Matchplan mit Wertungsrunden.</p>
-      <div v-else class="grid grid-cols-2" :class="compact ? 'gap-2' : 'gap-3 sm:grid-cols-3'">
+      <div v-else :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-3 sm:grid-cols-3'">
         <RoundToggle
             v-for="round in future.rounds"
             :key="round.round"
@@ -242,5 +242,11 @@ onUnmounted(() => {
 .cp-results--compact .cp-results__sub {
   margin: 0;
   font-size: 0.8rem;
+}
+
+.round-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 0.4rem;
 }
 </style>

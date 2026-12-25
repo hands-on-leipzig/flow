@@ -203,7 +203,7 @@ onUnmounted(() => {
 
     <button
         type="button"
-        class="glass-btn-accent cp-shift__submit"
+        :class="['cp-shift__submit', compact ? 'glass-btn-secondary glass-btn--sm' : 'glass-btn-accent']"
         :disabled="busy || loading || locked || nothingLeft"
         @click="showConfirm = true"
     >
@@ -360,6 +360,22 @@ onUnmounted(() => {
   width: 2.25rem;
   height: 2.25rem;
   font-size: 1.2rem;
+}
+
+.cp-shift--compact .cp-shift__step {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.cp-shift--compact .cp-shift__step:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+.cp-shift--compact .cp-shift__submit {
+  width: auto;
+  align-self: flex-end;
 }
 
 .cp-shift--compact .cp-shift__number {

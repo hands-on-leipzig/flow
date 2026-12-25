@@ -119,7 +119,7 @@ onUnmounted(() => {
 
     <div v-if="loading" class="py-8 text-center text-sm text-[var(--color-text-subtle)]">Laden…</div>
 
-    <div v-else-if="rounds" class="grid grid-cols-2" :class="compact ? 'gap-2' : 'gap-3 sm:grid-cols-3'">
+    <div v-else-if="rounds" :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-3 sm:grid-cols-3'">
       <RoundToggle
           v-for="round in roundOptions"
           :key="round.key"
@@ -138,3 +138,11 @@ onUnmounted(() => {
     </p>
   </section>
 </template>
+
+<style scoped>
+.round-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 0.4rem;
+}
+</style>

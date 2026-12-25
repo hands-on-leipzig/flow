@@ -31,9 +31,10 @@ const emit = defineEmits<{ toggle: [] }>()
 }
 
 .round-toggle--compact {
-  min-height: 2.25rem;
+  min-height: 2rem;
   min-width: 0;
-  padding: 0.4rem 0.5rem;
+  padding: 0.3rem 0.4rem;
+  font-size: 0.8125rem;
 }
 
 .round-toggle--on {
@@ -55,5 +56,13 @@ const emit = defineEmits<{ toggle: [] }>()
 
 .round-toggle--on:active:not(:disabled) {
   transform: translateY(2px) scale(0.985);
+}
+
+.round-toggle--on.round-toggle--compact {
+  border-color: color-mix(in srgb, #16a34a 45%, transparent);
+  color: color-mix(in srgb, #16a34a 70%, var(--color-text));
+  background: color-mix(in srgb, #16a34a 16%, transparent);
+  box-shadow: none;
+  transform: none;
 }
 </style>
