@@ -9,7 +9,6 @@ type RobotGamePublicRounds = {
   vr2: boolean;
   vr3: boolean;
   vf: boolean;
-  hf: boolean;
 };
 
 type RoundKey = keyof RobotGamePublicRounds
@@ -31,17 +30,21 @@ const eventStore = useEventStore()
 const resolvedEventId = computed(() => props.eventId ?? eventStore.selectedEvent?.id ?? null)
 const client = computed(() => props.http ?? axios)
 const rounds = ref<RobotGamePublicRounds | null>(null)
-const progress = ref<Partial<Record<RoundKey, { done: number, total: number }>>>({})
+const progress = ref<Partial<Record<RoundKey, { done: number | null, total: number }>>>({})
 const loading = ref(false)
 const saving = ref<RoundKey | null>(null)
 
+/** The semi-final is never made public, its results belong to the award ceremony. */
 const roundOptions: Array<{ key: RoundKey; label: string }> = [
   {key: 'vr1', label: 'Runde 1'},
   {key: 'vr2', label: 'Runde 2'},
   {key: 'vr3', label: 'Runde 3'},
   {key: 'vf', label: 'Viertelfinale'},
-  {key: 'hf', label: 'Halbfinale'},
 ]
+
+/** Small events go straight to the semi-final. */
+const shownRounds = computed(() => roundOptions.filter(({key}) => key !== 'vf' || !!progress.value.vf || !!rounds.value?.vf))
+const scoresMissing = computed(() => Object.values(progress.value).some((round) => round.done === null))
 
 function roundsUrl(): string | null {
   if (props.roundsApiPath) return props.roundsApiPath
@@ -56,7 +59,6 @@ function normalizeRounds(raw: Record<string, unknown>): RobotGamePublicRounds {
     vr2: bool('vr2'),
     vr3: bool('vr3'),
     vf: bool('vf'),
-    hf: bool('hf'),
   }
 }
 
@@ -124,7 +126,7 @@ onUnmounted(() => {
 
     <div v-else-if="rounds" :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-2 sm:grid-cols-3'">
       <RoundToggle
-          v-for="round in roundOptions"
+          v-for="round in shownRounds"
           :key="round.key"
           :on="rounds[round.key]"
           :progress="progress[round.key]"
@@ -137,13 +139,23 @@ onUnmounted(() => {
       </RoundToggle>
     </div>
 
-    <p v-else class="text-sm text-[var(--color-text-muted)]">
+    <p v-if="rounds && scoresMissing" class="round-note">
+      SCORE ist nicht erreichbar. Deshalb fehlt, wie viele Teams fertig sind.
+    </p>
+
+    <p v-if="!loading && !rounds" class="text-sm text-[var(--color-text-muted)]">
       Runden aus SCORE konnten nicht geladen werden.
     </p>
   </section>
 </template>
 
 <style scoped>
+.round-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
 .round-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));

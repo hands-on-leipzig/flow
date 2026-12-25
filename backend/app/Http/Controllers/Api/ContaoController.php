@@ -16,7 +16,8 @@ use Exception;
 
 class ContaoController extends Controller
 {
-    private const PUBLIC_ROUNDS = ['vr1', 'vr2', 'vr3', 'vf', 'hf'];
+    /** The semi-final is never made public: its results belong to the award ceremony. */
+    private const PUBLIC_ROUNDS = ['vr1', 'vr2', 'vr3', 'vf'];
 
     private const PUBLIC_SCORE_URL = 'https://evaluation.hands-on-technology.org/de/score/';
 
@@ -123,7 +124,6 @@ class ContaoController extends Controller
                 $roundsToShow[] = "VR";
             }
             if ($roundShowSetting->vf) $roundsToShow[] = "VF";
-            if ($roundShowSetting->hf) $roundsToShow[] = "HF";
 
             // Get scores for each round
             foreach ($roundsToShow as $round) {
@@ -204,7 +204,7 @@ class ContaoController extends Controller
      * Released rounds: 1 = public, null = not public yet, 0 = hidden by hand.
      * Finished rounds are released here if the event has the automatic release on.
      *
-     * @param  array<string, array{done: int, total: int}>|null  $progress  already loaded numbers
+     * @param  array<string, array{done: int|null, total: int}>|null  $progress  already loaded numbers
      */
     private function getRoundsToShow(Event $event, ?array $progress = null): object
     {
@@ -245,7 +245,6 @@ class ContaoController extends Controller
                 'vr2' => 'nullable|boolean',
                 'vr3' => 'nullable|boolean',
                 'vf' => 'nullable|boolean',
-                'hf' => 'nullable|boolean',
             ]);
 
             // Sicherstellen, dass das Event existiert

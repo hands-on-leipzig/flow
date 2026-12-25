@@ -49,7 +49,7 @@ class RoundProgressServiceTest extends TestCase
         $this->assertSame(['done' => 3, 'total' => 4], $progress['vr1']);
         $this->assertSame(['done' => 1, 'total' => 4], $progress['vr2']);
         $this->assertSame(['done' => 0, 'total' => 4], $progress['vr3']);
-        $this->assertSame(['done' => 0, 'total' => 0], $progress['vf']);
+        $this->assertArrayNotHasKey('vf', $progress);
     }
 
     public function test_no_show_and_empty_places_are_not_waited_for(): void
@@ -79,11 +79,37 @@ class RoundProgressServiceTest extends TestCase
         ], $this->progress());
     }
 
-    public function test_without_hot_there_are_no_numbers(): void
+    public function test_without_score_the_teams_are_still_known(): void
     {
+        $this->seedTeams(FirstProgram::CHALLENGE, 4);
+        $this->seedMatches(FirstProgram::CHALLENGE, [1, 2], [[1, 2], [3, 4]]);
+        $this->planFinals(['r_final_4' => 2]);
         Schema::connection('contao')->drop('hot_round');
 
-        $this->assertSame([], $this->progress());
+        $this->assertSame([
+            'vr1' => ['done' => null, 'total' => 4],
+            'vr2' => ['done' => null, 'total' => 4],
+            'hf' => ['done' => null, 'total' => 4],
+        ], $this->progress());
+        $this->assertSame([], $this->publicChallenge(), 'Nothing goes public without scores');
+    }
+
+    public function test_finals_not_yet_in_score_come_from_the_plan(): void
+    {
+        $this->planFinals(['r_final_8' => 4, 'r_final_4' => 2, 'r_final_2' => 2]);
+
+        $this->assertSame([
+            'vf' => ['done' => 0, 'total' => 8],
+            'hf' => ['done' => 0, 'total' => 4],
+        ], $this->progress());
+    }
+
+    public function test_the_semi_final_is_never_public(): void
+    {
+        DB::table('contao_public_rounds')->insert(['event_id' => 1, 'vf' => 1, 'hf' => 1]);
+        app(ContaoController::class)->saveRoundsToShow(new Request(['hf' => true]), 1);
+
+        $this->assertSame(['vf'], $this->publicChallenge());
     }
 
     public function test_future_counts_by_round_and_ignores_the_test_round(): void
@@ -181,6 +207,19 @@ class RoundProgressServiceTest extends TestCase
         $this->assertSame([true, true, false], $visible());
     }
 
+    /** @param array<string, int> $rounds matches by group code */
+    private function planFinals(array $rounds): void
+    {
+        $match = DB::table('m_activity_type_detail')->insertGetId(['code' => 'r_match']);
+        foreach ($rounds as $code => $matches) {
+            $type = DB::table('m_activity_type_detail')->insertGetId(['code' => $code]);
+            $group = DB::table('activity_group')->insertGetId(['plan' => 1, 'activity_type_detail' => $type]);
+            for ($i = 0; $i < $matches; $i++) {
+                DB::table('activity')->insert(['activity_group' => $group, 'activity_type_detail' => $match]);
+            }
+        }
+    }
+
     /** @param list<array{int, int}> $sheets team, round */
     private function futureSheets(array $sheets): void
     {
@@ -272,6 +311,9 @@ class RoundProgressServiceTest extends TestCase
             'scor_event' => ['event', 'public_rounds'],
             'contao_public_rounds' => ['event_id', 'vr1', 'vr2', 'vr3', 'vf', 'hf'],
             'plan' => ['event'],
+            'm_activity_type_detail' => ['code'],
+            'activity_group' => ['plan', 'activity_type_detail'],
+            'activity' => ['activity_group', 'activity_type_detail'],
             'm_first_program' => ['name', 'sequence', 'logo_stem'],
             'event_program' => ['event', 'first_program', 'draht_id', 'contao_id'],
             'team' => ['event', 'first_program', 'name', 'team_number_hot'],
@@ -292,7 +334,7 @@ class RoundProgressServiceTest extends TestCase
                 Schema::connection($connection ?: null)->create($name, function (Blueprint $table) use ($columns) {
                     in_array('event_id', $columns, true) ? $table->unique('event_id') : $table->id();
                     foreach ($columns as $column) {
-                        in_array($column, ['name', 'kind', 'type', 'logo_stem', 'public_rounds'], true)
+                        in_array($column, ['name', 'kind', 'type', 'logo_stem', 'public_rounds', 'code'], true)
                             ? $table->string($column)->nullable()
                             : $table->integer($column)->nullable();
                     }

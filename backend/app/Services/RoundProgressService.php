@@ -21,39 +21,94 @@ class RoundProgressService
 {
     private const PRELIMINARY_ROUNDS = ['vr1' => 1, 'vr2' => 2, 'vr3' => 3];
 
-    private const FINAL_ROUNDS = ['VF' => 'vf', 'HF' => 'hf'];
+    /** Key by round type in SCORE, with the group code in the plan. */
+    private const FINAL_ROUNDS = ['VF' => ['vf', 'r_final_8'], 'HF' => ['hf', 'r_final_4']];
 
     /**
-     * The teams of the preliminary rounds come from the plan, scores and finals from SCORE (Contao, tables hot_*).
+     * Teams per round come from the plan, scores from SCORE (Contao, tables hot_*).
      * SCORE does not store the round of a sheet: the n-th sheet of a team belongs to round n.
+     * Rounds that are not played are left out. Without a connection to SCORE "done" is null.
      *
-     * @return array<string, array{done: int, total: int}>
+     * @return array<string, array{done: int|null, total: int}>
      */
     public function challenge(Event $event): array
     {
+        $scores = $this->challengeScores($event);
+
+        $progress = [];
+        $teams = $this->teamsByRound($event->id, FirstProgram::CHALLENGE);
+        foreach (self::PRELIMINARY_ROUNDS as $key => $round) {
+            $playing = $teams->get($round, collect());
+            if ($playing->isEmpty()) {
+                continue;
+            }
+            $progress[$key] = [
+                'done' => $scores === null ? null : $playing
+                    ->filter(fn (object $team) => (int) ($scores['sheets'][$team->team_number_hot] ?? 0) >= $round)
+                    ->count(),
+                'total' => $playing->count(),
+            ];
+        }
+
+        $planned = $this->plannedFinals($event->id);
+        foreach (self::FINAL_ROUNDS as $type => [$key, $code]) {
+            // Two teams per match.
+            $total = 2 * (int) ($scores['matches'][$type] ?? $planned[$code] ?? 0);
+            if ($total > 0) {
+                $progress[$key] = [
+                    'done' => $scores === null ? null : min($total, (int) ($scores['finals'][$type] ?? 0)),
+                    'total' => $total,
+                ];
+            }
+        }
+
+        return $progress;
+    }
+
+    /**
+     * @return array{sheets: Collection<int|string, int>, finals: Collection<string, int>, matches: Collection<string, int>}|null
+     */
+    private function challengeScores(Event $event): ?array
+    {
         try {
             $region = (int) (ProgramCatalog::contaoId($event) ?: $event->id);
-            $sheets = $this->hotSheets($region)
-                ->where('r.type', 'VR')
-                ->join('hot_teams as te', 'a.team', '=', 'te.id')
-                ->pluck('te.team_id')
-                ->countBy();
 
-            $progress = [];
-            $teams = $this->teamsByRound($event->id, FirstProgram::CHALLENGE);
-            foreach (self::PRELIMINARY_ROUNDS as $key => $round) {
-                $progress[$key] = $this->count(
-                    $teams->get($round, collect()),
-                    fn (object $team) => (int) ($sheets[$team->team_number_hot] ?? 0) >= $round,
-                );
-            }
-
-            return array_filter($progress) + $this->finals($region);
+            return [
+                'sheets' => $this->hotSheets($region)
+                    ->where('r.type', 'VR')
+                    ->join('hot_teams as te', 'a.team', '=', 'te.id')
+                    ->pluck('te.team_id')
+                    ->countBy(),
+                'finals' => $this->hotSheets($region)
+                    ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
+                    ->pluck('r.type')
+                    ->countBy(),
+                'matches' => DB::connection('contao')->table('hot_round as r')
+                    ->join('hot_tournament as t', 'r.tournament', '=', 't.id')
+                    ->where('t.region', $region)
+                    ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
+                    ->where('r.matches', '>', 0)
+                    ->pluck('r.matches', 'r.type'),
+            ];
         } catch (Throwable $e) {
             Log::warning("Round progress for event {$event->id}: ".$e->getMessage());
 
-            return [];
+            return null;
         }
+    }
+
+    /** @return Collection<string, int> matches by group code */
+    private function plannedFinals(int $eventId): Collection
+    {
+        return DB::table('activity as a')
+            ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
+            ->join('m_activity_type_detail as round', 'round.id', '=', 'ag.activity_type_detail')
+            ->join('m_activity_type_detail as kind', 'kind.id', '=', 'a.activity_type_detail')
+            ->where('ag.plan', DB::table('plan')->where('event', $eventId)->max('id'))
+            ->where('kind.code', 'r_match')
+            ->whereIn('round.code', array_column(self::FINAL_ROUNDS, 1))
+            ->pluck('round.code')
+            ->countBy();
     }
 
     /**
@@ -126,34 +181,6 @@ class RoundProgressService
             'done' => $teams->filter($isScored)->count(),
             'total' => $teams->count(),
         ];
-    }
-
-    /**
-     * Two teams per match. A round SCORE has not set up yet has a total of 0.
-     *
-     * @return array<string, array{done: int, total: int}>
-     */
-    private function finals(int $region): array
-    {
-        $done = $this->hotSheets($region)
-            ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
-            ->pluck('r.type')
-            ->countBy();
-
-        $matches = DB::connection('contao')->table('hot_round as r')
-            ->join('hot_tournament as t', 'r.tournament', '=', 't.id')
-            ->where('t.region', $region)
-            ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
-            ->where('r.matches', '>', 0)
-            ->pluck('r.matches', 'r.type');
-
-        $progress = [];
-        foreach (self::FINAL_ROUNDS as $type => $key) {
-            $total = (int) ($matches[$type] ?? 0) * 2;
-            $progress[$key] = ['done' => min($total, (int) ($done[$type] ?? 0)), 'total' => $total];
-        }
-
-        return $progress;
     }
 
     private function hotSheets(int $region): Builder

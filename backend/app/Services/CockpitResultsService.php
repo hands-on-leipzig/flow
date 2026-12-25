@@ -66,7 +66,7 @@ class CockpitResultsService
             if (! $enabled) {
                 return;
             }
-            foreach (['vr1', 'vr2', 'vr3', 'vf', 'hf'] as $round) {
+            foreach (['vr1', 'vr2', 'vr3', 'vf'] as $round) {
                 DB::table('contao_public_rounds')->where('event_id', $event->id)->where($round, 0)->update([$round => null]);
             }
             $this->publicGame->forgetHiddenRounds($event->id);

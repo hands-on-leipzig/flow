@@ -3,12 +3,12 @@ import {computed} from 'vue'
 
 /**
  * Locked until every team has its score, then selectable with a green border, all green once public.
- * A public round can always be taken back. Without numbers the round stays selectable.
+ * A public round can always be taken back. Without scores ("– von 5") the round stays selectable.
  */
 const props = defineProps<{
   on: boolean
-  /** Teams with a score in the round, shown as "3 von 5". */
-  progress?: { done: number, total: number } | null
+  /** Teams with a score in the round, shown as "3 von 5". Scores unknown: null. */
+  progress?: { done: number | null, total: number } | null
   busy?: boolean
   disabled?: boolean
   compact?: boolean
@@ -16,8 +16,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ toggle: [] }>()
 
-const complete = computed(() => !!props.progress && props.progress.total > 0 && props.progress.done >= props.progress.total)
-const locked = computed(() => !props.on && !!props.progress && !complete.value)
+const known = computed(() => props.progress && props.progress.done !== null)
+const complete = computed(() => !!props.progress && props.progress.done !== null && props.progress.done >= props.progress.total)
+const locked = computed(() => !props.on && !!known.value && !complete.value)
 </script>
 
 <template>
@@ -29,7 +30,7 @@ const locked = computed(() => !props.on && !!props.progress && !complete.value)
       @click="emit('toggle')"
   >
     <slot/>
-    <span v-if="progress && progress.total > 0" class="round-toggle__progress">{{ progress.done }} von {{ progress.total }}</span>
+    <span v-if="progress" class="round-toggle__progress">{{ progress.done ?? '–' }} von {{ progress.total }}</span>
   </button>
 </template>
 

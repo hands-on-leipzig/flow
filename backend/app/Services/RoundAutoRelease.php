@@ -6,7 +6,7 @@ use App\Models\Event;
 
 /**
  * Which rounds go public by themselves: every team has its score and at least one team
- * has a score in the next round. The last round has no next one and is always released by hand.
+ * has a score in the next round. The last round has no next one and never goes public by itself.
  * A round taken back by hand stays hidden, see the callers.
  */
 class RoundAutoRelease
@@ -19,7 +19,7 @@ class RoundAutoRelease
     }
 
     /**
-     * @param  array<string, array{done: int, total: int}>|null  $progress  already loaded numbers
+     * @param  array<string, array{done: int|null, total: int}>|null  $progress  already loaded numbers
      * @return list<string> keys as in contao_public_rounds
      */
     public function challenge(Event $event, ?array $progress = null): array
@@ -51,7 +51,7 @@ class RoundAutoRelease
      * @template T of int|string
      *
      * @param  list<T>  $order
-     * @param  array<T, array{done: int, total: int}>  $progress
+     * @param  array<T, array{done: int|null, total: int}>  $progress
      * @return list<T>
      */
     private function due(array $order, array $progress): array
@@ -60,7 +60,7 @@ class RoundAutoRelease
         foreach ($order as $index => $round) {
             $next = $order[$index + 1] ?? null;
             $scores = $progress[$round] ?? null;
-            if ($next !== null && $scores !== null
+            if ($next !== null && isset($scores['done'])
                 && $scores['done'] >= $scores['total']
                 && ($progress[$next]['done'] ?? 0) > 0) {
                 $due[] = $round;
