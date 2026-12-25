@@ -8,7 +8,6 @@ use App\Models\SlideShow;
 use App\Services\EventScreenService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class EventScreenController extends Controller
 {
@@ -16,10 +15,7 @@ class EventScreenController extends Controller
 
     public function index(Event $event): JsonResponse
     {
-        return response()->json([
-            'screens' => $this->screens->screens($event),
-            'slideshows' => SlideShow::query()->where('event', $event->id)->orderBy('id')->get(['id', 'name']),
-        ]);
+        return response()->json($this->screens->state($event));
     }
 
     public function store(Event $event): JsonResponse
@@ -33,7 +29,7 @@ class EventScreenController extends Controller
     {
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:60'],
-            'slideshow' => ['sometimes', 'required', 'integer', Rule::exists('slideshow', 'id')->where('event', $event->id)],
+            'slideshow' => ['sometimes', 'required', 'integer', EventScreenService::slideshowRule($event)],
         ]);
         $this->screens->update($event, $number, $data);
 

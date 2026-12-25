@@ -123,6 +123,7 @@ watch(eventId, () => {
         <CockpitPeopleBox
             v-if="eventId"
             :key="eventId"
+            compact
             :base-path="basePath"
             :http="axios"
             @changed="peopleChanges++"
@@ -130,7 +131,14 @@ watch(eventId, () => {
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Slide-Show</h3>
-        <CockpitScreensBox v-if="eventId" :key="eventId" :event-id="eventId" :http="axios"/>
+        <CockpitScreensBox
+            v-if="eventId"
+            :key="eventId"
+            compact
+            :path="`/events/${eventId}/screens`"
+            :event-id="eventId"
+            :http="axios"
+        />
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Ergebnisse</h3>

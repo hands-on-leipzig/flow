@@ -182,6 +182,13 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
+    Route::get('/attendance-totals', [CockpitController::class, 'attendanceTotals']);
+    Route::get('/subjects/{subjectType}/{subjectId}/contacts', [CockpitController::class, 'subjectContacts'])
+        ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+    Route::put('/subjects/{subjectType}/{subjectId}/status', [CockpitController::class, 'setSubjectStatus'])
+        ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+    Route::get('/screens', [CockpitController::class, 'screens']);
+    Route::put('/screens/{number}', [CockpitController::class, 'switchScreen'])->whereNumber('number');
     Route::get('/stage-presentations/bootstrap', [CockpitController::class, 'stagePresentationsBootstrap']);
     Route::put('/stage-presentations/selection', [CockpitController::class, 'stagePresentationsSaveSelection']);
     Route::put('/stage-presentations/lock', [CockpitController::class, 'stagePresentationsSetLock']);

@@ -7,8 +7,8 @@ import {imageUrl} from '@/utils/images'
 import {publicPlanPath} from '@/utils/publicPlanPath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
 import CockpitToolShell from '@/components/molecules/CockpitToolShell.vue'
-import CockpitPhonebookPanel from '@/components/molecules/CockpitPhonebookPanel.vue'
-import CockpitOverviewPanel from '@/components/molecules/CockpitOverviewPanel.vue'
+import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
+import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
@@ -26,8 +26,7 @@ type Bootstrap = {
 }
 
 type CockpitToolId =
-  | 'overview'
-  | 'phonebook'
+  | 'people'
   | 'slideshow'
   | 'results'
   | 'stage'
@@ -39,7 +38,6 @@ type CockpitTool = {
   explanation: string
   /** One or more Bootstrap icons (nav: Teams bi-people, Helfer:innen bi-person-heart). */
   icons: string[]
-  ready: boolean
 }
 
 const route = useRoute()
@@ -123,28 +121,18 @@ const {
 
 const tools: CockpitTool[] = [
   {
-    id: 'overview',
+    id: 'people',
     title: 'Teams und Helfer:innen',
     homeLabel: 'Teams und Helfer:innen',
     explanation: '',
     icons: ['bi-people', 'bi-person-heart'],
-    ready: true,
-  },
-  {
-    id: 'phonebook',
-    title: 'Telefonbuch',
-    homeLabel: 'Telefonbuch',
-    explanation: '',
-    icons: ['bi-telephone'],
-    ready: true,
   },
   {
     id: 'slideshow',
     title: 'Slide-Show',
     homeLabel: 'Slide-Show',
-    explanation: 'Wähle, welche Slide-Show im Karussell läuft.',
+    explanation: 'Wähle, welche Slide-Show auf welchem Bildschirm läuft.',
     icons: ['bi-images'],
-    ready: false,
   },
   {
     id: 'results',
@@ -152,7 +140,6 @@ const tools: CockpitTool[] = [
     homeLabel: 'Ergebnisse',
     explanation: '',
     icons: ['bi-trophy'],
-    ready: true,
   },
   {
     id: 'stage',
@@ -160,7 +147,6 @@ const tools: CockpitTool[] = [
     homeLabel: 'Auf der Bühne',
     explanation: 'Jury-Verantwortliche können hier eintragen, welche Teams auf die Bühne sollen. Die Anzahl kommt aus dem Zeitplan.',
     icons: ['bi-easel'],
-    ready: true,
   },
 ]
 
@@ -177,6 +163,13 @@ function openTool(toolId: CockpitToolId) {
     if (mainEl.value) mainEl.value.scrollTop = 0
     else window.scrollTo({top: 0})
   })
+}
+
+const peopleBox = ref<InstanceType<typeof CockpitPeopleBox> | null>(null)
+
+/** Inside „Teams und Helfer:innen“ the list goes back to the counts first. */
+function onToolBack() {
+  if (!peopleBox.value?.back()) backHome()
 }
 
 function backHome() {
@@ -415,7 +408,6 @@ onMounted(async () => {
                 <i v-for="icon in tool.icons" :key="icon" class="bi cp-grid__icon" :class="icon"/>
               </span>
               <span class="cp-grid__title">{{ tool.homeLabel }}</span>
-              <span v-if="!tool.ready" class="cp-grid__badge">Bald</span>
             </button>
           </div>
         </div>
@@ -435,7 +427,7 @@ onMounted(async () => {
         <CockpitToolShell
             :title="activeTool.title"
             :explanation="activeTool.explanation"
-            @back="backHome"
+            @back="onToolBack"
         >
           <CockpitResultsPanel
               v-if="activeTool.id === 'results'"
@@ -443,14 +435,10 @@ onMounted(async () => {
               :event-id="bootstrap?.event_id ?? null"
               :http="api"
           />
-          <CockpitOverviewPanel
-              v-else-if="activeTool.id === 'overview'"
-              :slug="slug"
-              :http="api"
-          />
-          <CockpitPhonebookPanel
-              v-else-if="activeTool.id === 'phonebook'"
-              :slug="slug"
+          <CockpitPeopleBox
+              v-else-if="activeTool.id === 'people'"
+              ref="peopleBox"
+              :base-path="basePath"
               :http="api"
           />
           <CockpitStagePresentationPanel
@@ -458,7 +446,12 @@ onMounted(async () => {
               :base-path="basePath"
               :http="api"
           />
-          <p v-else class="cp-stub">Kommt bald.</p>
+          <CockpitScreensBox
+              v-else-if="activeTool.id === 'slideshow' && bootstrap"
+              :path="`${basePath}/screens`"
+              :event-id="bootstrap.event_id"
+              :http="api"
+          />
         </CockpitToolShell>
       </template>
     </main>
@@ -728,26 +721,5 @@ onMounted(async () => {
   font-weight: 700;
   line-height: 1.25;
   color: var(--color-text);
-}
-
-.cp-grid__badge {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-muted) 14%, transparent);
-  border-radius: 999px;
-  padding: 0.15rem 0.45rem;
-}
-
-.cp-stub {
-  margin: 0;
-  padding: 1.25rem 0;
-  font-size: 1rem;
-  color: var(--color-text-muted);
 }
 </style>

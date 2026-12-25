@@ -11,6 +11,7 @@ use App\Services\CockpitResultsService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
+use App\Services\EventScreenService;
 use App\Services\EventTitleService;
 use App\Services\SeasonService;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,7 @@ class CockpitController extends Controller
         private EventTitleService $eventTitles,
         private ScorPublicGame $publicGame,
         private CockpitResultsService $results,
+        private EventScreenService $screens,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -180,6 +182,46 @@ class CockpitController extends Controller
         $event = $this->authorizedEvent($request, $slug);
 
         return response()->json($this->checkIn->overviewAttendance($event));
+    }
+
+    /** Checked-in counts per program, as in the Check-In app. */
+    public function attendanceTotals(Request $request, string $slug): JsonResponse
+    {
+        return response()->json($this->checkIn->overview($this->authorizedEvent($request, $slug)));
+    }
+
+    public function subjectContacts(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+
+        return response()->json(['contacts' => $this->checkIn->callContacts($event, $subjectType, $subjectId)]);
+    }
+
+    public function setSubjectStatus(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate(['status' => ['required', 'in:open,checked_in,no_show']]);
+        $status = $data['status'] === 'open' ? null : $data['status'];
+        $this->checkIn->setStatusFromCockpit($event, $subjectType, $subjectId, $status);
+
+        return response()->json(['status' => $status]);
+    }
+
+    public function screens(Request $request, string $slug): JsonResponse
+    {
+        return response()->json($this->screens->state($this->authorizedEvent($request, $slug)));
+    }
+
+    /** The app only switches; adding, naming and deleting screens is done in FLOW. */
+    public function switchScreen(Request $request, string $slug, int $number): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate([
+            'slideshow' => ['required', 'integer', EventScreenService::slideshowRule($event)],
+        ]);
+        $this->screens->update($event, $number, $data);
+
+        return response()->json($this->screens->state($event));
     }
 
     public function stagePresentationsBootstrap(Request $request, string $slug): JsonResponse
