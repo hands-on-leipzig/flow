@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import {programLogoSrc} from '@/utils/images'
+import {statusIcon} from '@/utils/attendanceStatus'
 
 const props = withDefaults(defineProps<{
   label: string
@@ -39,12 +40,6 @@ const programSrc = computed(() =>
 const showSub = computed(() =>
   !!(props.logoStem || props.scopeIcon || props.subtitle),
 )
-
-function statusIcon(status: string | null | undefined) {
-  if (status === 'no_show') return 'bi-x-circle-fill'
-  if (status === 'checked_in') return 'bi-check-circle-fill'
-  return 'bi-circle'
-}
 
 function telHref(mobile: string) {
   return `tel:${mobile.replace(/[^\d+]/g, '')}`

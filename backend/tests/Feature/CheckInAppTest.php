@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -95,16 +96,15 @@ class CheckInAppTest extends TestCase
         $this->getJson(self::BASE.'/roster?scope=teams')->assertOk()
             ->assertJsonPath('sections.0.groups.0.items.0.status', null);
 
-        $this->postJson(self::BASE.'/team/1/check-in')->assertOk()
-            ->assertJsonPath('status', 'checked_in')->assertJsonPath('reception_note', 'kommt später');
-        $service = app(CheckInService::class);
-        foreach (['no_show', null, 'checked_in', null] as $status) {
-            $service->setStatusFromCockpit($this->event(), CheckIn::SUBJECT_TEAM, 1, $status);
-            $this->getJson(self::BASE.'/team/1')->assertOk()
-                ->assertJsonPath('status', $status)
+        foreach (['checked_in', 'no_show', 'open', 'checked_in', 'open'] as $status) {
+            $this->setStatus($status)->assertOk()
+                ->assertJsonPath('status', $status === 'open' ? null : $status)
                 ->assertJsonPath('checked_in_at', $status === 'checked_in' ? '2026-11-14 09:00' : null)
                 ->assertJsonPath('reception_note', 'kommt später');
         }
+        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, 1, 'no_show', 'Cockpit');
+        $this->getJson(self::BASE.'/team/1')->assertOk()->assertJsonPath('reception_note', 'kommt später');
+        $this->setStatus('open')->assertOk();
 
         $note('');
         $this->assertSame(0, CheckIn::query()->count());
@@ -118,6 +118,47 @@ class CheckInAppTest extends TestCase
         $this->patchJson(self::BASE.'/team/1/note', ['reception_note' => 'abgesagt'])->assertOk()
             ->assertJsonPath('status', 'no_show')->assertJsonPath('reception_note', 'abgesagt');
         $this->assertTrue((bool) DB::table('team_plan')->where('team', 1)->value('noshow'));
+    }
+
+    public function test_the_reception_sets_and_takes_back_a_no_show(): void
+    {
+        $this->setStatus('no_show')->assertUnauthorized();
+        $this->unlock();
+
+        $this->setStatus('no_show', 'Bus defekt')->assertOk()
+            ->assertJsonPath('no_show_reason', 'Bus defekt')->assertJsonPath('no_show_source', 'Check-In');
+        $this->assertTrue($this->flag());
+        $this->setStatus('checked_in')->assertOk()->assertJsonPath('no_show_reason', null);
+        $this->assertFalse($this->flag());
+
+        // The first check-in time counts.
+        Carbon::setTestNow('2026-11-14 08:30:00');
+        $this->setStatus('checked_in')->assertOk()->assertJsonPath('checked_in_at', '2026-11-14 09:00');
+
+        // Without a reason, and one from the team list, which has no source.
+        $this->setStatus('no_show')->assertOk()->assertJsonPath('no_show_reason', null);
+        $this->setStatus('open')->assertOk();
+        DB::table('team_plan')->where('team', 1)->update(['noshow' => true]);
+        $this->getJson(self::BASE.'/team/1/status')->assertOk()
+            ->assertJsonPath('status', 'no_show')->assertJsonPath('no_show_source', null);
+        $this->setStatus('checked_in')->assertOk();
+        $this->assertFalse($this->flag());
+
+        $this->setStatus('quatsch')->assertUnprocessable();
+        $this->putJson(self::BASE.'/team/2/status', ['status' => 'no_show'])->assertNotFound();
+    }
+
+    public function test_the_list_has_everybody_by_status(): void
+    {
+        DB::table('team')->insert(['id' => 3, 'name' => 'Beta', 'event' => 1, 'first_program' => self::C]);
+        $this->unlock();
+        $this->setStatus('checked_in')->assertOk();
+
+        $sections = $this->getJson(self::BASE.'/roster?scope=teams')->assertOk()->json('sections');
+        $this->assertSame(['open', 'no_show', 'checked_in'], array_column($sections, 'key'));
+        $this->assertSame(['Beta'], array_column($sections[0]['groups'][0]['items'], 'label'));
+        $this->assertSame([], $sections[1]['groups']);
+        $this->assertSame(['Alpha'], array_column($sections[2]['groups'][0]['items'], 'label'));
     }
 
     public function test_closed_expired_and_foreign(): void
@@ -138,6 +179,16 @@ class CheckInAppTest extends TestCase
     {
         $token = (string) $this->postJson(self::BASE.'/session', ['pin' => '123456'])->assertOk()->json('token');
         $this->withHeader('X-Check-In-Token', $token);
+    }
+
+    private function setStatus(string $status, ?string $reason = null): TestResponse
+    {
+        return $this->putJson(self::BASE.'/team/1/status', ['status' => $status, 'reason' => $reason]);
+    }
+
+    private function flag(): bool
+    {
+        return (bool) DB::table('team_plan')->where('team', 1)->value('noshow');
     }
 
     private function event(): Event

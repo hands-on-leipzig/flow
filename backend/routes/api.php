@@ -145,9 +145,9 @@ Route::prefix('check-in/{slug}')->group(function () {
     Route::get('/share', [CheckInController::class, 'share']);
     Route::get('/{subjectType}/{subjectId}', [CheckInController::class, 'show'])
         ->where('subjectType', 'team|volunteer');
-    Route::post('/{subjectType}/{subjectId}/check-in', [CheckInController::class, 'checkIn'])
+    Route::get('/{subjectType}/{subjectId}/status', [CheckInController::class, 'status'])
         ->where('subjectType', 'team|volunteer');
-    Route::post('/{subjectType}/{subjectId}/no-show', [CheckInController::class, 'noShow'])
+    Route::put('/{subjectType}/{subjectId}/status', [CheckInController::class, 'setStatus'])
         ->where('subjectType', 'team|volunteer');
     Route::patch('/{subjectType}/{subjectId}/note', [CheckInController::class, 'updateNote'])
         ->where('subjectType', 'team|volunteer');

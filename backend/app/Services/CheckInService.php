@@ -1229,79 +1229,55 @@ class CheckInService
             ->all();
     }
 
-    public function checkIn(Event $event, string $subjectType, int $subjectId): CheckIn
+    /** Status, time, reason and note only; the full detail also asks DRAHT. */
+    public function status(Event $event, string $subjectType, int $subjectId): array
     {
         $this->assertSubjectExists($event, $subjectType, $subjectId);
 
-        if ($this->noShows->records($event)->get($subjectType.':'.$subjectId)?->isNoShow()) {
-            throw new \RuntimeException('NO_SHOW_BLOCKED');
-        }
-
-        $record = $this->findRecord($event, $subjectType, $subjectId);
-
-        if (! $record) {
-            $record = new CheckIn([
-                'event' => $event->id,
-                'subject_type' => $subjectType,
-                'subject_id' => $subjectId,
-            ]);
-        }
-
-        $record->status = CheckIn::STATUS_CHECKED_IN;
-        $record->checked_in_at = now();
-        $record->no_show_reason = null;
-        $record->no_show_source = null;
-        $record->save();
-
-        return $record;
-    }
-
-    public function markNoShow(
-        Event $event,
-        string $subjectType,
-        int $subjectId,
-        ?string $reason,
-        ?string $source,
-    ): CheckIn {
-        $this->assertSubjectExists($event, $subjectType, $subjectId);
-
-        $record = $this->findRecord($event, $subjectType, $subjectId) ?? new CheckIn([
-            'event' => $event->id,
-            'subject_type' => $subjectType,
-            'subject_id' => $subjectId,
-        ]);
-
-        $this->noShows->setOnTheDay($record, $event, $reason, $source);
-
-        return $record;
+        return $this->recordStatusPayload($this->noShows->records($event)->get($subjectType.':'.$subjectId));
     }
 
     /**
-     * Cockpit: set one of the three states; null means open again.
+     * From Check-In or Cockpit: set one of the three states; null means open again.
      * An unchanged state keeps time and reason, the note stays in any case.
+     *
+     * @param  string  $source  where it was set, shown with a no-show
      */
-    public function setStatusFromCockpit(Event $event, string $subjectType, int $subjectId, ?string $status): void
-    {
-        $this->assertSubjectExists($event, $subjectType, $subjectId);
-
-        $current = $this->noShows->records($event)->get($subjectType.':'.$subjectId);
-        if ($this->recordStatusPayload($current)['status'] === $status) {
+    public function setStatus(
+        Event $event,
+        string $subjectType,
+        int $subjectId,
+        ?string $status,
+        string $source,
+        ?string $reason = null,
+    ): void {
+        if ($this->status($event, $subjectType, $subjectId)['status'] === $status) {
             return;
         }
 
-        if ($status === CheckIn::STATUS_NO_SHOW) {
-            $this->markNoShow($event, $subjectType, $subjectId, null, 'Cockpit');
-
-            return;
-        }
-
-        DB::transaction(function () use ($event, $subjectType, $subjectId, $status) {
-            $this->noShows->lift($event, $subjectType, $subjectId);
-            if ($status === CheckIn::STATUS_CHECKED_IN) {
-                $this->checkIn($event, $subjectType, $subjectId);
-            } else {
-                $this->findRecord($event, $subjectType, $subjectId)?->reopen();
+        DB::transaction(function () use ($event, $subjectType, $subjectId, $status, $source, $reason) {
+            if ($status !== CheckIn::STATUS_NO_SHOW) {
+                $this->noShows->lift($event, $subjectType, $subjectId);
             }
+            $record = $this->findRecord($event, $subjectType, $subjectId);
+            if ($status === null) {
+                $record?->reopen();
+
+                return;
+            }
+
+            $record ??= new CheckIn(['event' => $event->id, 'subject_type' => $subjectType, 'subject_id' => $subjectId]);
+            if ($status === CheckIn::STATUS_NO_SHOW) {
+                $this->noShows->setOnTheDay($record, $event, $reason, $source);
+
+                return;
+            }
+            $record->fill([
+                'status' => $status,
+                'checked_in_at' => now(),
+                'no_show_reason' => null,
+                'no_show_source' => null,
+            ])->save();
         });
     }
 
@@ -1613,10 +1589,10 @@ class CheckInService
     }
 
     /**
-     * Open + no-show lists for Teams or Helfer:innen (checked-in omitted).
+     * Teams or Helfer:innen of the event by status.
      * Status sections first; within each, same program/scope order as overview.
      *
-     * @return array{scope: string, title: string, sections: list<array{key: string, label: string, groups: list<array{kind: string, program_id: ?int, logo_stem: ?string, items: list<array<string, mixed>>}>}>}
+     * @return array{scope: string, sections: list<array{key: string, label: string, groups: list<array{kind: string, program_id: ?int, logo_stem: ?string, items: list<array<string, mixed>>}>}>}
      */
     public function roster(Event $event, string $scope): array
     {
@@ -1631,28 +1607,29 @@ class CheckInService
 
         if ($scope === 'teams') {
             $items = $this->teamRosterItems($event, $records);
-            $title = 'Fehlende Teams';
         } else {
             $items = $this->helperRosterItems($event, $records);
-            $title = 'Fehlende Helfer:innen';
         }
 
-        $open = array_values(array_filter($items, fn (array $hit) => ($hit['status'] ?? null) === null));
-        $noShow = array_values(array_filter($items, fn (array $hit) => ($hit['status'] ?? null) === CheckIn::STATUS_NO_SHOW));
+        $withStatus = fn (?string $status) => array_values(array_filter($items, fn (array $hit) => $hit['status'] === $status));
 
         return [
             'scope' => $scope,
-            'title' => $title,
             'sections' => [
                 [
                     'key' => 'open',
                     'label' => 'Noch offen',
-                    'groups' => $this->rosterGroups($open, $scope),
+                    'groups' => $this->rosterGroups($withStatus(null), $scope),
                 ],
                 [
                     'key' => 'no_show',
                     'label' => 'No-Show',
-                    'groups' => $this->rosterGroups($noShow, $scope),
+                    'groups' => $this->rosterGroups($withStatus(CheckIn::STATUS_NO_SHOW), $scope),
+                ],
+                [
+                    'key' => 'checked_in',
+                    'label' => 'Eingecheckt',
+                    'groups' => $this->rosterGroups($withStatus(CheckIn::STATUS_CHECKED_IN), $scope),
                 ],
             ],
         ];
@@ -1686,9 +1663,6 @@ class CheckInService
         foreach ($rows as $row) {
             $id = (int) $row->id;
             $record = $records->get($id);
-            if ($record?->isCheckedIn()) {
-                continue;
-            }
 
             $label = trim((string) ($row->name ?? ''));
             $items[] = array_merge([
@@ -1717,9 +1691,6 @@ class CheckInService
         foreach ($this->staffedHelpersGrouped($event->id) as $row) {
             $id = (int) $row->id;
             $record = $records->get($id);
-            if ($record?->isCheckedIn()) {
-                continue;
-            }
 
             $roleLabels = $row->role_labels ? explode('||', $row->role_labels) : [];
             $scopeKind = $this->helperScopeKind($row);

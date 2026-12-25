@@ -6,7 +6,14 @@ import QRCode from 'qrcode'
 import {imageUrl, programLogoSrc} from '@/utils/images'
 import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
-import {photoConsentStatusClass} from '@/utils/photoConsentStatus'
+import {
+  ATTENDANCE_FILTERS,
+  ATTENDANCE_REFRESH_MS,
+  matchesAttendanceFilter,
+  statusTitle,
+  type AttendanceFilter,
+} from '@/utils/attendanceStatus'
+import CheckInDetail, {type CheckInHit} from '@/components/molecules/CheckInDetail.vue'
 import PersonListHit from '@/components/molecules/PersonListHit.vue'
 
 defineOptions({name: 'CheckInReception'})
@@ -17,42 +24,6 @@ type Bootstrap = {
   slug: string
   enabled: boolean
   public_link: string | null
-}
-
-type SearchHit = {
-  subject_type: 'team' | 'volunteer'
-  subject_id: number
-  label: string
-  subtitle?: string | null
-  program_id?: number | null
-  program_name?: string | null
-  logo_stem?: string | null
-  scope_kind?: 'cross' | 'program' | 'local' | string | null
-  status: 'checked_in' | 'no_show' | null
-  checked_in_at?: string | null
-}
-
-type DisplayField = {
-  key: string
-  kind: 'photo_consent' | 'text' | string
-  label: string
-  value: string
-  status?: 'pending' | 'granted' | 'denied'
-}
-
-type Detail = SearchHit & {
-  room?: string | null
-  info_text?: string | null
-  role_labels?: string[]
-  reception_note?: string | null
-  no_show_reason?: string | null
-  no_show_source?: string | null
-  next_activities?: Array<{start: string | null; room?: string | null; title: string}>
-  display_fields?: DisplayField[]
-  coaches_count?: number | null
-  players_count?: number | null
-  people_count?: number | null
-  call_contacts?: Array<{name: string; mobile: string}>
 }
 
 type OverviewLine = {
@@ -79,18 +50,17 @@ type RosterGroup = {
   kind: 'cross' | 'program' | 'local' | string
   program_id?: number | null
   logo_stem?: string | null
-  items: SearchHit[]
+  items: CheckInHit[]
 }
 
 type RosterSection = {
-  key: 'open' | 'no_show' | string
+  key: string
   label: string
   groups: RosterGroup[]
 }
 
 type Roster = {
   scope: 'teams' | 'helpers'
-  title: string
   sections: RosterSection[]
 }
 
@@ -104,28 +74,18 @@ const pinError = ref('')
 const token = ref('')
 const unlocking = ref(false)
 
-const view = ref<'home' | 'detail' | 'qr' | 'noshow' | 'roster'>('home')
+const view = ref<'home' | 'detail' | 'qr' | 'roster'>('home')
 const query = ref('')
 const searching = ref(false)
-const results = ref<SearchHit[]>([])
-const detail = ref<Detail | null>(null)
-const detailLoading = ref(false)
+const results = ref<CheckInHit[]>([])
+/** Open in the detail view; stays while the PIN is asked again, so no note is lost. */
+const subject = ref<CheckInHit | null>(null)
 const searchError = ref('')
-const note = ref('')
-const savedNote = ref('')
-const noteStatus = ref<'' | 'saving' | 'saved' | 'failed'>('')
-const actionBusy = ref(false)
-const actionError = ref('')
-const confirmRecheck = ref(false)
-const showCallPicker = ref(false)
-
-const noShowReason = ref('')
-const noShowSource = ref('')
-
 const overview = ref<Overview | null>(null)
 const overviewError = ref('')
 const roster = ref<Roster | null>(null)
 const rosterScope = ref<'teams' | 'helpers' | null>(null)
+const rosterFilter = ref<AttendanceFilter>('absent')
 const rosterLoading = ref(false)
 const rosterError = ref('')
 const organizer = ref<{name: string; mobile: string | null} | null>(null)
@@ -205,10 +165,8 @@ async function unlock() {
     sessionStorage.setItem(storageKey.value, data.token)
     pin.value = ''
     logUnlocked()
-    // Whoever was thrown out goes on where they were, with their note.
-    if (view.value === 'detail') void saveNote()
+    reloadView()
     await loadOrganizer()
-    await loadOverview()
   } catch (e: any) {
     const status = e?.response?.status
     if (status === 423) {
@@ -235,21 +193,23 @@ function onQueryInput() {
 
 let searchNo = 0
 
-async function runSearch() {
+async function runSearch(silent = false) {
   const no = ++searchNo
   const q = query.value.trim()
-  searchError.value = ''
+  if (!silent) searchError.value = ''
   if (q.length < 2) {
     results.value = []
     searching.value = false
     return
   }
-  searching.value = true
+  if (!silent) searching.value = true
   try {
     const {data} = await api.get(`/check-in/${slug.value}/search`, {params: {q}})
-    if (no === searchNo) results.value = data.results || []
-  } catch {
     if (no !== searchNo) return
+    results.value = data.results || []
+    searchError.value = ''
+  } catch {
+    if (no !== searchNo || silent) return
     results.value = []
     searchError.value = 'Die Suche hat nicht geklappt. Bitte Verbindung prüfen und noch einmal versuchen.'
   } finally {
@@ -257,109 +217,9 @@ async function runSearch() {
   }
 }
 
-async function openDetail(hit: SearchHit) {
+function openDetail(hit: CheckInHit) {
+  subject.value = hit
   view.value = 'detail'
-  detailLoading.value = true
-  noteStatus.value = ''
-  actionError.value = ''
-  confirmRecheck.value = false
-  showCallPicker.value = false
-  try {
-    const {data} = await api.get(`/check-in/${slug.value}/${hit.subject_type}/${hit.subject_id}`)
-    detail.value = data
-    note.value = savedNote.value = data.reception_note || ''
-  } catch (e: any) {
-    actionError.value = e?.response?.data?.error || 'Laden fehlgeschlagen.'
-    detail.value = null
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-let noteRequest: Promise<boolean> | null = null
-
-/** Saves the note if it changed; false if that failed. */
-async function saveNote(): Promise<boolean> {
-  if (noteRequest) await noteRequest
-  if (!detail.value || note.value.trim() === savedNote.value.trim()) return true
-  const {subject_type: type, subject_id: id} = detail.value
-  const text = note.value
-  noteStatus.value = 'saving'
-  noteRequest = api.patch(`/check-in/${slug.value}/${type}/${id}/note`, {reception_note: text})
-      .then(() => {
-        savedNote.value = text
-        noteStatus.value = 'saved'
-        return true
-      })
-      .catch(() => {
-        noteStatus.value = 'failed'
-        return false
-      })
-  const ok = await noteRequest
-  noteRequest = null
-  return ok
-}
-
-function saveNoteWhenHidden() {
-  if (document.visibilityState === 'hidden' && unlocked.value) void saveNote()
-}
-
-async function doCheckIn() {
-  if (!detail.value) return
-  if (detail.value.status === 'no_show') {
-    actionError.value = 'No-Show — bitte Organisator:in kontaktieren.'
-    return
-  }
-  if (detail.value.status === 'checked_in' && !confirmRecheck.value) {
-    confirmRecheck.value = true
-    return
-  }
-  actionBusy.value = true
-  actionError.value = ''
-  try {
-    await saveNote()
-    const {data} = await api.post(
-        `/check-in/${slug.value}/${detail.value.subject_type}/${detail.value.subject_id}/check-in`,
-    )
-    detail.value = data
-    confirmRecheck.value = false
-  } catch (e: any) {
-    actionError.value = e?.response?.data?.error || 'Check-In fehlgeschlagen.'
-  } finally {
-    actionBusy.value = false
-  }
-}
-
-function openNoShowForm() {
-  void saveNote()
-  noShowReason.value = detail.value?.no_show_reason || ''
-  noShowSource.value = detail.value?.no_show_source || ''
-  view.value = 'noshow'
-}
-
-async function submitNoShow() {
-  if (!detail.value) return
-  if (!noShowReason.value.trim() || !noShowSource.value.trim()) {
-    actionError.value = 'Grund und Quelle sind Pflicht.'
-    return
-  }
-  actionBusy.value = true
-  actionError.value = ''
-  try {
-    const {data} = await api.post(
-        `/check-in/${slug.value}/${detail.value.subject_type}/${detail.value.subject_id}/no-show`,
-        {
-          no_show_reason: noShowReason.value.trim(),
-          no_show_source: noShowSource.value.trim(),
-        },
-    )
-    detail.value = data
-    view.value = 'detail'
-  } catch (e: any) {
-    actionError.value = e?.response?.data?.error || 'No-Show speichern fehlgeschlagen.'
-  } finally {
-    actionBusy.value = false
-  }
 }
 
 async function loadOverview() {
@@ -372,19 +232,30 @@ async function loadOverview() {
   }
 }
 
-async function openRoster(scope: 'teams' | 'helpers') {
+function openRoster(scope: 'teams' | 'helpers') {
   rosterScope.value = scope
+  rosterFilter.value = 'absent'
+  roster.value = null
   view.value = 'roster'
-  rosterLoading.value = true
-  rosterError.value = ''
+  void loadRoster()
+}
+
+let rosterNo = 0
+
+async function loadRoster(silent = false) {
+  const no = ++rosterNo
+  if (!silent) rosterLoading.value = true
   try {
-    const {data} = await api.get(`/check-in/${slug.value}/roster`, {params: {scope}})
+    const {data} = await api.get(`/check-in/${slug.value}/roster`, {params: {scope: rosterScope.value}})
+    if (no !== rosterNo) return
     roster.value = data
-  } catch (e: any) {
+    rosterError.value = ''
+  } catch {
+    if (no !== rosterNo || silent) return
     roster.value = null
-    rosterError.value = e?.response?.data?.error || 'Liste konnte nicht geladen werden.'
+    rosterError.value = 'Die Liste konnte nicht geladen werden. Bitte Verbindung prüfen.'
   } finally {
-    rosterLoading.value = false
+    if (no === rosterNo) rosterLoading.value = false
   }
 }
 
@@ -434,24 +305,17 @@ async function shareStatus() {
 function backHome() {
   rosterScope.value = null
   roster.value = null
+  subject.value = null
   view.value = 'home'
-  detail.value = null
-  confirmRecheck.value = false
-  showCallPicker.value = false
-  actionError.value = ''
   void runSearch()
   void loadOverview()
 }
 
-async function backFromDetail() {
-  // If saving fails the error shows first; going back again leaves without the note.
-  if (noteStatus.value !== 'failed' && !(await saveNote())) return
-  detail.value = null
-  confirmRecheck.value = false
-  showCallPicker.value = false
-  actionError.value = ''
+function backFromDetail() {
+  subject.value = null
   if (rosterScope.value) {
-    void openRoster(rosterScope.value)
+    view.value = 'roster'
+    void loadRoster(true)
     return
   }
   backHome()
@@ -469,37 +333,22 @@ function hitScopeIcon(hit: {scope_kind?: string | null}) {
   return ''
 }
 
-function rosterHitLogoStem(hit: SearchHit, group: RosterGroup): string | null {
+function rosterHitLogoStem(hit: CheckInHit, group: RosterGroup): string | null {
   return hit.logo_stem || (group.kind === 'program' ? group.logo_stem : null) || null
 }
 
-function rosterHitScopeIcon(hit: SearchHit, group: RosterGroup): string {
+function rosterHitScopeIcon(hit: CheckInHit, group: RosterGroup): string {
   return hitScopeIcon(hit) || rosterGroupIcon(group)
 }
 
-function rosterSectionEmpty(section: RosterSection) {
-  return !section.groups.some((group) => group.items.length > 0)
-}
-
-const callContacts = computed(() => detail.value?.call_contacts || [])
-
-function telHref(mobile: string) {
-  return `tel:${mobile.replace(/[^\d+]/g, '')}`
-}
+/** What the filter leaves over; sections without anybody are not shown. */
+const rosterSections = computed(() => (roster.value?.sections ?? []).filter((section) => section.groups.some(
+    (group) => group.items.some((hit) => matchesAttendanceFilter(rosterFilter.value, hit.status)),
+)))
 
 function statusLabel(hit: {status: string | null; checked_in_at?: string | null}) {
-  if (hit.status === 'no_show') return 'No-Show'
-  if (hit.status === 'checked_in') {
-    const time = checkInTime(hit)
-    return time ? `Da · ${time}` : 'Da'
-  }
-  return 'Offen'
-}
-
-function statusIcon(status: string | null) {
-  if (status === 'no_show') return 'bi-x-circle-fill'
-  if (status === 'checked_in') return 'bi-check-circle-fill'
-  return 'bi-circle'
+  const time = checkInTime(hit)
+  return time ? `${statusTitle(hit.status)} · ${time}` : statusTitle(hit.status)
 }
 
 /** Display check-in time as hh:mm when present. */
@@ -509,31 +358,6 @@ function checkInTime(hit: {checked_in_at?: string | null}): string | null {
   const match = raw.match(/(\d{1,2}):(\d{2})/)
   if (!match) return null
   return `${match[1].padStart(2, '0')}:${match[2]}`
-}
-
-function roleLabel(hit: {subject_type?: string; subtitle?: string | null; role_labels?: string[]}) {
-  if (hit.subtitle) return hit.subtitle
-  if (hit.subject_type === 'team') return 'Team'
-  if (hit.role_labels?.length) return hit.role_labels.join(', ')
-  return ''
-}
-
-/** Team subtitle with coach/member counts when DRAHT people data is available. */
-function teamPeopleSubtitle(detail: Detail): string {
-  const base = roleLabel(detail) || 'Team'
-  if (detail.subject_type !== 'team') return base
-  if (
-    detail.coaches_count == null
-    || detail.players_count == null
-    || detail.people_count == null
-  ) {
-    return base
-  }
-  return `${base} – ${detail.coaches_count} Coach:innen, ${detail.players_count} Team-Mitglieder (${detail.people_count} gesamt)`
-}
-
-function detailExtraFields(detail: Detail | null): DisplayField[] {
-  return (detail?.display_fields || []).filter((field) => field.kind !== 'photo_consent')
 }
 
 function statsLogo(line: OverviewLine) {
@@ -571,7 +395,8 @@ const homeHelperStats = computed(() => overview.value?.helpers || [])
 watch(slug, async () => {
   didLog = false
   view.value = 'home'
-  detail.value = null
+  subject.value = null
+  organizer.value = null
   token.value = sessionStorage.getItem(storageKey.value) || ''
   await loadBootstrap()
   if (unlocked.value) {
@@ -581,10 +406,29 @@ watch(slug, async () => {
   }
 })
 
-onUnmounted(() => document.removeEventListener('visibilitychange', saveNoteWhenHidden))
+/** Several people check in at once: keep what is on screen up to date. */
+function refresh() {
+  if (unlocked.value && document.visibilityState === 'visible') reloadView()
+}
+
+function reloadView() {
+  if (view.value === 'home') {
+    void loadOverview()
+    if (!searching.value && query.value.trim().length >= 2) void runSearch(true)
+  } else if (view.value === 'roster' && !rosterLoading.value) {
+    void loadRoster(true)
+  }
+}
+
+let timer: ReturnType<typeof setInterval> | undefined
+
+onUnmounted(() => {
+  clearInterval(timer)
+  if (searchTimer) clearTimeout(searchTimer)
+})
 
 onMounted(async () => {
-  document.addEventListener('visibilitychange', saveNoteWhenHidden)
+  timer = setInterval(refresh, ATTENDANCE_REFRESH_MS)
   token.value = sessionStorage.getItem(storageKey.value) || ''
   await loadBootstrap()
   if (unlocked.value) {
@@ -793,16 +637,30 @@ onMounted(async () => {
       <template v-else-if="unlocked && view === 'roster'">
         <div class="ci-panel">
           <button type="button" class="ci-link" @click="backHome">← Zurück</button>
-          <h1 class="ci-panel__h">{{ roster?.title || (rosterScope === 'helpers' ? 'Fehlende Helfer:innen' : 'Fehlende Teams') }}</h1>
+          <h1 class="ci-panel__h">{{ rosterScope === 'helpers' ? 'Helfer:innen' : 'Teams' }}</h1>
+          <div class="glass-segment ci-roster__filter" role="group" aria-label="Filter">
+            <button
+                v-for="item in ATTENDANCE_FILTERS"
+                :key="item.id"
+                type="button"
+                class="glass-segment__btn"
+                :class="{'glass-segment__btn--active': rosterFilter === item.id}"
+                :aria-pressed="rosterFilter === item.id"
+                @click="rosterFilter = item.id"
+            >
+              {{ item.label }}
+            </button>
+          </div>
           <p v-if="rosterLoading" class="ci-muted">Laden…</p>
-          <p v-else-if="rosterError" class="glass-alert-error !mb-0">{{ rosterError }}</p>
+          <p v-else-if="rosterError" class="glass-alert-error !mb-0" role="alert">{{ rosterError }}</p>
+          <p v-else-if="roster && !rosterSections.length" class="ci-muted">Keine Einträge für diesen Filter.</p>
           <template v-else-if="roster">
             <section
-                v-for="section in roster.sections"
+                v-for="section in rosterSections"
                 :key="section.key"
                 class="ci-roster__section"
             >
-              <p v-if="rosterSectionEmpty(section)" class="ci-muted ci-roster__empty">Niemand</p>
+              <h2 class="ci-roster__heading">{{ section.label }}</h2>
               <ul
                   v-for="(group, gi) in section.groups"
                   :key="`${section.key}-${group.kind}-${group.program_id ?? gi}`"
@@ -817,226 +675,13 @@ onMounted(async () => {
                       :scope-icon="rosterHitScopeIcon(hit, group)"
                       :status="hit.status"
                       :status-title="statusLabel(hit)"
+                      :time="checkInTime(hit)"
                       @select="openDetail(hit)"
                   />
                 </li>
               </ul>
             </section>
           </template>
-        </div>
-      </template>
-
-      <template v-else-if="unlocked && view === 'detail'">
-        <div class="ci-panel">
-          <button type="button" class="ci-link" @click="backFromDetail">← Zurück</button>
-          <div v-if="detailLoading" class="ci-muted">Laden…</div>
-          <template v-else-if="detail">
-            <div class="ci-hit ci-hit--detail liquid-surface-inner" aria-live="polite">
-              <div class="ci-hit__row">
-                <span class="ci-hit__label">{{ detail.label }}</span>
-                <span class="ci-hit__trailing">
-                  <span v-if="checkInTime(detail)" class="ci-hit__time">{{ checkInTime(detail) }}</span>
-                  <a
-                      v-if="callContacts.length === 1"
-                      class="ci-call"
-                      :href="telHref(callContacts[0].mobile)"
-                      :title="`Anrufen (${callContacts[0].name})`"
-                  >
-                    <i class="bi bi-telephone-fill" aria-hidden="true"/>
-                    <span class="sr-only">Anrufen</span>
-                  </a>
-                  <button
-                      v-else-if="callContacts.length > 1"
-                      type="button"
-                      class="ci-call"
-                      title="Coach anrufen"
-                      @click="showCallPicker = true"
-                  >
-                    <i class="bi bi-telephone-fill" aria-hidden="true"/>
-                    <span class="sr-only">Coach wählen und anrufen</span>
-                  </button>
-                  <button
-                      v-else
-                      type="button"
-                      class="ci-call ci-call--disabled"
-                      disabled
-                      aria-disabled="true"
-                      title="Keine Nummer gespeichert"
-                  >
-                    <i class="bi bi-telephone-fill" aria-hidden="true"/>
-                    <span class="sr-only">Keine Nummer gespeichert</span>
-                  </button>
-                  <span
-                      class="ci-hit__status"
-                      :class="{
-                        'ci-hit__status--in': detail.status === 'checked_in',
-                        'ci-hit__status--no': detail.status === 'no_show',
-                      }"
-                      :title="statusLabel(detail)"
-                  >
-                    <i
-                        class="bi"
-                        :class="statusIcon(detail.status)"
-                        aria-hidden="true"
-                    />
-                    <span class="sr-only">{{ statusLabel(detail) }}</span>
-                  </span>
-                </span>
-              </div>
-              <div v-if="detail.logo_stem || hitScopeIcon(detail) || roleLabel(detail)" class="ci-hit__row ci-hit__row--sub">
-                <img
-                    v-if="detail.logo_stem"
-                    class="ci-hit__program"
-                    :src="programLogoSrc({logo_stem: detail.logo_stem})"
-                    alt=""
-                    aria-hidden="true"
-                />
-                <i
-                    v-else-if="hitScopeIcon(detail)"
-                    class="bi ci-hit__program-icon"
-                    :class="hitScopeIcon(detail)"
-                    aria-hidden="true"
-                />
-                <span v-if="roleLabel(detail)" class="ci-hit__sub">
-                  {{ detail.subject_type === 'team' ? teamPeopleSubtitle(detail) : roleLabel(detail) }}
-                </span>
-              </div>
-              <div
-                  v-if="detail.display_fields?.length"
-                  class="ci-display-fields"
-              >
-                <template v-for="field in detail.display_fields" :key="field.key">
-                  <div
-                      v-if="field.kind === 'photo_consent'"
-                      class="ci-photo-consent"
-                      :class="photoConsentStatusClass(field.status ?? 'pending')"
-                      role="status"
-                  >
-                    <i class="bi bi-camera ci-photo-consent__icon" aria-hidden="true"/>
-                    <span>{{ field.value }}</span>
-                  </div>
-                </template>
-                <div
-                    v-if="detailExtraFields(detail).length"
-                    class="ci-display-chips"
-                >
-                  <span
-                      v-for="field in detailExtraFields(detail)"
-                      :key="field.key"
-                      class="ci-chip"
-                      :title="`${field.label}: ${field.value}`"
-                  >
-                    <span class="ci-chip__label">{{ field.label }}</span>
-                    <span class="ci-chip__value">{{ field.value }}</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div
-                v-if="showCallPicker && callContacts.length > 1"
-                class="ci-call-picker liquid-surface-inner"
-                role="dialog"
-                aria-label="Coach anrufen"
-            >
-              <div class="ci-call-picker__title">Wen anrufen?</div>
-              <ul class="ci-call-picker__list">
-                <li v-for="(contact, idx) in callContacts" :key="`${contact.mobile}-${idx}`">
-                  <a
-                      class="ci-call-picker__item"
-                      :href="telHref(contact.mobile)"
-                      @click="showCallPicker = false"
-                  >
-                    <span class="ci-call-picker__name">{{ contact.name }}</span>
-                    <i class="bi bi-telephone-fill" aria-hidden="true"/>
-                  </a>
-                </li>
-              </ul>
-              <button type="button" class="ci-link ci-call-picker__cancel" @click="showCallPicker = false">
-                Abbrechen
-              </button>
-            </div>
-
-            <div v-if="detail.info_text" class="ci-card glass-card liquid-surface-inner">
-              <div class="ci-card__label">Hinweis</div>
-              <div class="ci-card__value ci-card__value--pre">{{ detail.info_text }}</div>
-            </div>
-
-            <div v-if="detail.room" class="ci-card glass-card liquid-surface-inner">
-              <div class="ci-card__label">Raum</div>
-              <div class="ci-card__value">{{ detail.room }}</div>
-            </div>
-
-            <div v-if="detail.next_activities?.length" class="ci-card glass-card liquid-surface-inner">
-              <div class="ci-card__label">Nächste Aktivitäten</div>
-              <ul class="ci-acts">
-                <li v-for="(act, idx) in detail.next_activities" :key="idx" class="ci-acts__item">
-                  <span class="ci-acts__time">{{ act.start || '—' }}</span>
-                  <span class="ci-acts__body">
-                    <span class="ci-acts__room">{{ act.room || 'Raum offen' }}</span>
-                    <span class="ci-acts__title">{{ act.title }}</span>
-                  </span>
-                </li>
-              </ul>
-            </div>
-
-            <label class="ci-label" for="ci-note">Notiz</label>
-            <textarea
-                id="ci-note"
-                v-model="note"
-                rows="3"
-                class="glass-input ci-input"
-                @input="noteStatus = ''"
-                @blur="saveNote"
-            />
-            <p v-if="noteStatus === 'failed'" class="glass-alert-error !mb-0" role="alert">
-              Die Notiz ist noch nicht gespeichert. Bitte Verbindung prüfen.
-            </p>
-            <p v-else class="ci-muted ci-note-status" role="status">
-              {{ noteStatus === 'saving' ? 'Wird gespeichert…' : noteStatus === 'saved' ? 'Notiz gespeichert.' : 'Die Notiz wird beim Verlassen des Feldes gespeichert.' }}
-            </p>
-
-            <p v-if="actionError" class="glass-alert-error !mb-0">{{ actionError }}</p>
-            <p v-if="confirmRecheck" class="glass-alert-warning !mb-0">Bereits eingecheckt — erneut bestätigen?</p>
-
-            <div class="ci-actions">
-              <button
-                  type="button"
-                  class="glass-btn-accent"
-                  :disabled="actionBusy || detail.status === 'no_show'"
-                  @click="doCheckIn"
-              >
-                {{ detail.status === 'checked_in' ? (confirmRecheck ? 'Erneut check-in' : 'Check-In') : 'Check-In' }}
-              </button>
-              <button
-                  type="button"
-                  class="ci-btn-danger"
-                  :disabled="actionBusy || detail.status === 'no_show'"
-                  @click="openNoShowForm"
-              >
-                No-Show
-              </button>
-            </div>
-            <p v-if="detail.status === 'no_show'" class="ci-muted">
-              No-Show erfasst. Check-In nur über Organisator:in möglich.
-            </p>
-          </template>
-        </div>
-      </template>
-
-      <template v-else-if="unlocked && view === 'noshow'">
-        <div class="ci-panel">
-          <button type="button" class="ci-link" @click="view = 'detail'">← Zurück</button>
-          <h1 class="ci-panel__h">No-Show</h1>
-          <p class="ci-muted">{{ detail?.label }}</p>
-          <label class="ci-label" for="ci-reason">Grund</label>
-          <textarea id="ci-reason" v-model="noShowReason" rows="2" class="glass-input ci-input"/>
-          <label class="ci-label" for="ci-source">Wie wurde die Info übermittelt?</label>
-          <textarea id="ci-source" v-model="noShowSource" rows="2" class="glass-input ci-input"/>
-          <p v-if="actionError" class="glass-alert-error !mb-0">{{ actionError }}</p>
-          <button type="button" class="ci-btn-danger ci-btn-block" :disabled="actionBusy" @click="submitNoShow">
-            No-Show speichern
-          </button>
         </div>
       </template>
 
@@ -1049,6 +694,17 @@ onMounted(async () => {
           <p v-if="bootstrap?.public_link" class="ci-muted ci-break">{{ bootstrap.public_link }}</p>
         </div>
       </template>
+
+      <CheckInDetail
+          v-if="view === 'detail' && subject && bootstrap?.enabled"
+          v-show="unlocked"
+          :key="`${subject.subject_type}-${subject.subject_id}`"
+          :base-path="`/check-in/${slug}`"
+          :http="api"
+          :hit="subject"
+          :active="unlocked"
+          @back="backFromDetail"
+      />
     </main>
   </div>
 </template>
@@ -1186,22 +842,12 @@ onMounted(async () => {
   margin: 0;
 }
 
-.ci-label {
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-}
-
 .ci-input,
 .ci-pin {
   width: 100%;
   border: 1px solid var(--color-border);
   background: var(--color-bg-elevated);
   color: var(--color-text);
-}
-
-.ci-note-status {
-  margin-top: -0.5rem;
-  font-size: 0.8rem;
 }
 
 .ci-pin {
@@ -1213,39 +859,6 @@ onMounted(async () => {
 
 .ci-btn-block {
   width: 100%;
-}
-
-.ci-btn-danger {
-  padding: 0.5rem 1rem;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, #dc2626 55%, var(--color-border-strong));
-  background: color-mix(in srgb, #dc2626 12%, var(--color-bg-muted));
-  color: color-mix(in srgb, #dc2626 75%, var(--color-text));
-  cursor: pointer;
-}
-
-.ci-btn-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, #dc2626 18%, var(--color-bg-muted));
-}
-
-.ci-btn-danger:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.ci-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.ci-actions .glass-btn-accent,
-.ci-actions .ci-btn-danger {
-  width: 100%;
-  padding: 0.85rem 1rem;
-  font-size: 1rem;
 }
 
 .ci-list {
@@ -1289,19 +902,8 @@ onMounted(async () => {
   margin-top: 1rem;
 }
 
-.ci-roster__empty {
-  margin: 0 0 0.75rem;
-}
-
 .ci-roster__group {
   margin-bottom: 0.75rem;
-}
-
-.ci-hit__program-icon {
-  flex-shrink: 0;
-  font-size: 1rem;
-  line-height: 1;
-  color: var(--color-text-muted);
 }
 
 .ci-stats__heading {
@@ -1374,299 +976,6 @@ onMounted(async () => {
   color: var(--color-text);
 }
 
-.ci-hit {
-  width: 100%;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.85rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--liquid-border-soft);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.ci-hit:hover {
-  background: var(--color-bg-hover);
-}
-
-.ci-hit--detail {
-  cursor: default;
-}
-
-.ci-hit--detail:hover {
-  background: inherit;
-}
-
-.ci-hit__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.ci-hit__row--sub {
-  justify-content: flex-start;
-  gap: 0.45rem;
-}
-
-.ci-photo-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  margin-top: 0.45rem;
-  padding: 0.4rem 0.55rem;
-  border-radius: var(--radius, 0.5rem);
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.ci-photo-consent__icon {
-  flex-shrink: 0;
-  margin-top: 0.05rem;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.ci-display-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.45rem;
-}
-
-.ci-display-fields .ci-photo-consent {
-  margin-top: 0;
-}
-
-.ci-display-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.ci-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3rem;
-  max-width: 100%;
-  padding: 0.2rem 0.5rem;
-  border-radius: 999px;
-  border: 1px solid var(--liquid-border-soft);
-  background: var(--color-bg-elevated);
-  font-size: 0.75rem;
-  line-height: 1.25;
-}
-
-.ci-chip__label {
-  color: var(--color-text-muted);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.ci-chip__value {
-  color: var(--color-text);
-  font-weight: 650;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ci-hit__label {
-  font-weight: 700;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ci-hit__trailing {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-shrink: 0;
-}
-
-.ci-call {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  color: var(--color-accent);
-  font-size: 1.05rem;
-  line-height: 1;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.ci-call:hover {
-  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
-}
-
-.ci-call--disabled,
-.ci-call:disabled {
-  background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
-  color: var(--color-text-muted);
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.ci-call-picker {
-  margin: 0.65rem 0 0.85rem;
-  padding: 0.85rem 1rem;
-}
-
-.ci-call-picker__title {
-  margin: 0 0 0.55rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.ci-call-picker__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.ci-call-picker__item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius);
-  background: var(--color-bg-elevated);
-  color: var(--color-text);
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.ci-call-picker__item:hover {
-  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-bg-elevated));
-}
-
-.ci-call-picker__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ci-call-picker__cancel {
-  margin-top: 0.55rem;
-}
-
-.ci-hit__time {
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
-}
-
-.ci-hit__program {
-  width: 1.15rem;
-  height: 1.15rem;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.ci-hit__sub {
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-}
-
-.ci-hit__status {
-  font-size: 1.25rem;
-  line-height: 1;
-  flex-shrink: 0;
-  color: var(--color-text-muted);
-}
-
-.ci-hit__status--in {
-  color: #059669;
-}
-
-.ci-hit__status--no {
-  color: #dc2626;
-}
-
-.ci-card {
-  padding: 0.85rem;
-  text-align: left;
-}
-
-.ci-card__label {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  margin-bottom: 0.25rem;
-}
-
-.ci-card__value {
-  font-weight: 700;
-  font-size: 1.05rem;
-  color: var(--color-text);
-}
-
-.ci-card__value--pre {
-  white-space: pre-wrap;
-  font-weight: 500;
-  font-size: 0.95rem;
-}
-
-.ci-acts {
-  list-style: none;
-  margin: 0.35rem 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.ci-acts__item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.ci-acts__time {
-  flex-shrink: 0;
-  min-width: 3rem;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.95rem;
-  padding-top: 0.1rem;
-}
-
-.ci-acts__body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-}
-
-.ci-acts__room {
-  font-weight: 750;
-  font-size: 1.15rem;
-  line-height: 1.2;
-  color: var(--color-text);
-}
-
-.ci-acts__title {
-  font-size: 0.9rem;
-  color: var(--color-text-muted);
-}
-
 .ci-link {
   border: 0;
   background: transparent;
@@ -1694,5 +1003,22 @@ onMounted(async () => {
 
 .ci-break {
   word-break: break-all;
+}
+
+.ci-roster__filter .glass-segment__btn {
+  flex: 1;
+}
+
+.ci-roster__filter .glass-segment__btn--active {
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.ci-roster__heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
 }
 </style>

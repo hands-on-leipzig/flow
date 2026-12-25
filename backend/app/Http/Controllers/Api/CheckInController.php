@@ -110,45 +110,26 @@ class CheckInController extends Controller
         return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
     }
 
-    public function checkIn(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    /** Cheap enough to be asked again and again while a detail page is open. */
+    public function status(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         [$event] = $this->authorizedEvent($request, $slug);
-        $this->assertSubjectType($subjectType);
 
-        try {
-            $this->checkIn->checkIn($event, $subjectType, $subjectId);
-        } catch (\RuntimeException $e) {
-            if ($e->getMessage() === 'NO_SHOW_BLOCKED') {
-                return response()->json([
-                    'error' => 'No-Show — bitte Organisator:in kontaktieren.',
-                    'code' => 'NO_SHOW_BLOCKED',
-                ], 409);
-            }
-            throw $e;
-        }
-
-        return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
-    public function noShow(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
+    public function setStatus(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         [$event] = $this->authorizedEvent($request, $slug);
-        $this->assertSubjectType($subjectType);
-
         $data = $request->validate([
-            'no_show_reason' => 'required|string|min:1',
-            'no_show_source' => 'required|string|min:1',
+            'status' => 'required|in:open,checked_in,no_show',
+            'reason' => 'nullable|string|max:1000',
         ]);
 
-        $this->checkIn->markNoShow(
-            $event,
-            $subjectType,
-            $subjectId,
-            $data['no_show_reason'],
-            $data['no_show_source'],
-        );
+        $status = $data['status'] === 'open' ? null : $data['status'];
+        $this->checkIn->setStatus($event, $subjectType, $subjectId, $status, 'Check-In', $data['reason'] ?? null);
 
-        return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
     public function updateNote(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
@@ -162,7 +143,7 @@ class CheckInController extends Controller
 
         $this->checkIn->updateNote($event, $subjectType, $subjectId, $data['reception_note'] ?? null);
 
-        return response()->json($this->checkIn->detail($event, $subjectType, $subjectId));
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
     public function overview(Request $request, string $slug): JsonResponse
