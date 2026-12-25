@@ -105,7 +105,16 @@ class CockpitController extends Controller
     {
         $event = $this->authorizedEvent($request, $slug);
 
-        return response()->json($this->schedule->state($event));
+        $pivot = null;
+        $testClock = $request->query('test_clock');
+        if (is_string($testClock) && $testClock !== '') {
+            $pivot = $this->cockpit->testClock($event, $testClock);
+            if (! $pivot) {
+                return response()->json(['error' => 'Die Test-Uhr ist abgelaufen. Bitte in FLOW neu einstellen.'], 422);
+            }
+        }
+
+        return response()->json($this->schedule->state($event, $pivot));
     }
 
     public function getRounds(Request $request, string $slug): JsonResponse

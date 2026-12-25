@@ -9,6 +9,7 @@ use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
 use App\Services\CockpitScheduleService;
+use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\CockpitTimeShiftService;
 use App\Support\EventDayClock;
@@ -31,7 +32,26 @@ class EventCockpitController extends Controller
         private ContaoController $contao,
         private CheckInService $checkIn,
         private CockpitStagePresentationService $stagePresentations,
+        private CockpitService $cockpit,
     ) {}
+
+    /** Admins only: a test clock for the preview of the Cockpit app. */
+    public function appTestClock(Request $request, Event $event): JsonResponse
+    {
+        if (! FlowAccess::requestIsAdmin($request)) {
+            return response()->json(['error' => 'Nur für Admins.'], 403);
+        }
+
+        $data = $request->validate([
+            'time' => ['required', 'date_format:H:i'],
+            'day' => ['required', 'integer', 'min:1'],
+        ]);
+        $token = $this->cockpit->makeTestClockToken($event, $data['time'], (int) $data['day']);
+
+        return $token === null
+            ? response()->json(['error' => 'Die Veranstaltung hat kein Datum.'], 422)
+            : response()->json(['token' => $token]);
+    }
 
     public function schedule(Request $request, Event $event): JsonResponse
     {

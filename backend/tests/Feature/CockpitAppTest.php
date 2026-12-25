@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Enums\FirstProgram;
+use App\Http\Middleware\KeycloakJwtMiddleware;
+use App\Models\Event;
+use App\Models\User;
 use App\Services\CockpitService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use Tests\TestCase;
 
 /** The Cockpit app works with a PIN session instead of the FLOW login. */
@@ -64,6 +68,46 @@ class CockpitAppTest extends TestCase
             ->assertJsonPath('next', []);
     }
 
+    public function test_a_test_clock_from_flow_moves_the_schedule(): void
+    {
+        $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->signIn();
+        $this->actingAsUser(admin: false);
+        $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '15:00', 'day' => 1])->assertForbidden();
+
+        $this->actingAsUser(admin: true);
+        $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '25:00', 'day' => 1])->assertStatus(422);
+        $clock = (string) $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '15:00', 'day' => 1])
+            ->assertOk()
+            ->json('token');
+
+        $this->getJson('/api/cockpit/day-event/schedule?test_clock='.urlencode($clock))
+            ->assertOk()
+            ->assertJsonPath('clock.date', '2026-11-14')
+            ->assertJsonPath('clock.time', '15:00:00');
+        $this->getJson('/api/cockpit/day-event/schedule?test_clock=erfunden')->assertStatus(422);
+
+        // The clock is no login, and a session is no clock.
+        $session = app(CockpitService::class)->makeSessionToken(Event::query()->findOrFail(1));
+        $this->getJson('/api/cockpit/day-event/schedule?test_clock='.urlencode($session))->assertStatus(422);
+        $this->withHeader('X-Cockpit-Token', $clock)->getJson('/api/cockpit/day-event/schedule')->assertUnauthorized();
+    }
+
+    public function test_a_test_clock_expires_and_fits_one_event_only(): void
+    {
+        $this->signIn();
+        $cockpit = app(CockpitService::class);
+        $event = Event::query()->findOrFail(1);
+        $token = (string) $cockpit->makeTestClockToken($event, '15:00', 1);
+
+        $other = (new Event)->forceFill(['id' => 2, 'date' => '2026-11-14', 'days' => 1]);
+        $this->assertNotNull($cockpit->testClock($event, $token));
+        $this->assertNull($cockpit->testClock($other, $token));
+
+        Carbon::setTestNow(now()->addHours(CockpitService::SESSION_TTL_HOURS)->addMinute());
+        $this->assertNull($cockpit->testClock($event, $token));
+    }
+
     public function test_the_last_future_round_cannot_be_released(): void
     {
         $future = FirstProgram::FUTURE_8->value;
@@ -83,6 +127,14 @@ class CockpitAppTest extends TestCase
             ->assertJsonPath('rounds.*.visible', [true, false]);
 
         $this->assertSame([1], json_decode(DB::table('scor_event')->value('public_rounds')));
+    }
+
+    private function actingAsUser(bool $admin): void
+    {
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $user->shouldReceive('hasEventAccess')->andReturn(true);
+        $this->actingAs($user);
     }
 
     private function signIn(): void

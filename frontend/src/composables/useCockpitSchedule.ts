@@ -2,7 +2,8 @@ import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import type {CockpitScheduleState} from '@/types/cockpitSchedule'
 
-export type CockpitTestClock = {test_time: string, test_day: number}
+/** Query of a test clock: time and day in FLOW, a signed token in the app. */
+export type CockpitTestClockQuery = {test_time: string, test_day: number} | {test_clock: string}
 
 /**
  * Clock, "Jetzt" and "Danach" for the Cockpit, in FLOW and in the app.
@@ -11,7 +12,7 @@ export type CockpitTestClock = {test_time: string, test_day: number}
 export function useCockpitSchedule(
     http: AxiosInstance,
     basePath: () => string | null,
-    testClock: () => CockpitTestClock | null = () => null,
+    testClock: () => CockpitTestClockQuery | null = () => null,
 ) {
   const state = ref<CockpitScheduleState | null>(null)
   const loading = ref(false)
@@ -24,7 +25,7 @@ export function useCockpitSchedule(
 
   const clockLabel = computed(() => {
     const test = testClock()
-    if (test) return test.test_time
+    if (test) return 'test_time' in test ? test.test_time : (state.value?.clock.time.slice(0, 5) ?? '--:--')
     if (serverSeconds.value === null) return '--:--'
     const total = (serverSeconds.value + Math.max(0, tick.value - answeredAt) / 1000) % 86400
     const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
@@ -75,7 +76,7 @@ export function useCockpitSchedule(
 
   watch(() => {
     const test = testClock()
-    return test ? `${test.test_day} ${test.test_time}` : ''
+    return test ? Object.values(test).join(' ') : ''
   }, () => void load())
 
   let timer: ReturnType<typeof setInterval> | undefined

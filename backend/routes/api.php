@@ -640,6 +640,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/timeshift/shift', [EventCockpitController::class, 'timeshiftShift']);
         Route::get('/results', [EventCockpitController::class, 'results']);
         Route::put('/game-rounds', [EventCockpitController::class, 'saveGameRounds']);
+        Route::post('/app-test-clock', [EventCockpitController::class, 'appTestClock']);
         Route::get('/rounds', [EventCockpitController::class, 'getRounds']);
         Route::put('/rounds', [EventCockpitController::class, 'saveRounds']);
         Route::get('/stage-presentations/bootstrap', [EventCockpitController::class, 'stagePresentationsBootstrap']);

@@ -108,12 +108,18 @@ const unlocked = computed(() => !!token.value && !!bootstrap.value?.enabled)
 
 const basePath = computed(() => `/cockpit/${slug.value}`)
 const showRooms = ref(false)
+/** Set by the preview in FLOW, admins only. */
+const testClock = computed(() => (typeof route.query.test_clock === 'string' ? route.query.test_clock : ''))
 const {
   state: schedule,
   loading: scheduleLoading,
   error: scheduleError,
   clockLabel,
-} = useCockpitSchedule(api, () => (unlocked.value ? basePath.value : null))
+} = useCockpitSchedule(
+    api,
+    () => (unlocked.value ? basePath.value : null),
+    () => (testClock.value ? {test_clock: testClock.value} : null),
+)
 
 const tools: CockpitTool[] = [
   {
@@ -372,6 +378,7 @@ onMounted(async () => {
             <div class="cp-home-brand__title">Cockpit</div>
             <div class="cp-home-brand__event">{{ bootstrap?.event_name || slug }}</div>
             <div class="cp-clock">{{ clockLabel }}</div>
+            <div v-if="testClock" class="cp-clock-test">Test-Uhr</div>
           </div>
 
           <section class="glass-card liquid-surface-inner cp-now" aria-labelledby="cp-now-title">
@@ -656,6 +663,13 @@ onMounted(async () => {
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
+}
+
+.cp-clock-test {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #b91c1c;
 }
 
 .cp-now {
