@@ -1240,7 +1240,7 @@ class CheckInService
      * From Check-In or Cockpit: set one of the three states; null means open again.
      * An unchanged state keeps time and reason, the note stays in any case.
      *
-     * @param  string  $source  where it was set, shown with a no-show
+     * @param  string  $source  who reported a no-show, else the app it was set in; shown with the no-show
      */
     public function setStatus(
         Event $event,

@@ -124,10 +124,11 @@ class CheckInController extends Controller
         $data = $request->validate([
             'status' => 'required|in:open,checked_in,no_show',
             'reason' => 'nullable|string|max:1000',
+            'reported_by' => 'nullable|string|max:255',
         ]);
 
         $status = $data['status'] === 'open' ? null : $data['status'];
-        $this->checkIn->setStatus($event, $subjectType, $subjectId, $status, 'Check-In', $data['reason'] ?? null);
+        $this->checkIn->setStatus($event, $subjectType, $subjectId, $status, $data['reported_by'] ?? 'Check-In', $data['reason'] ?? null);
 
         return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }

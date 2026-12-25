@@ -135,6 +135,10 @@ class CheckInAppTest extends TestCase
         Carbon::setTestNow('2026-11-14 08:30:00');
         $this->setStatus('checked_in')->assertOk()->assertJsonPath('checked_in_at', '2026-11-14 09:00');
 
+        $this->putJson(self::BASE.'/team/1/status', ['status' => 'no_show', 'reported_by' => 'Coach Alex'])->assertOk()
+            ->assertJsonPath('no_show_reason', null)->assertJsonPath('no_show_source', 'Coach Alex');
+        $this->setStatus('open')->assertOk()->assertJsonPath('no_show_source', null);
+
         // Without a reason, and one from the team list, which has no source.
         $this->setStatus('no_show')->assertOk()->assertJsonPath('no_show_reason', null);
         $this->setStatus('open')->assertOk();
