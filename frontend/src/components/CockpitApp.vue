@@ -136,7 +136,7 @@ const tools: CockpitTool[] = [
   },
   {
     id: 'results',
-    title: 'Ergebnisse',
+    title: 'Ergebnisse sichtbar machen',
     homeLabel: 'Ergebnisse',
     explanation: '',
     icons: ['bi-trophy'],

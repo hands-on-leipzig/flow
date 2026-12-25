@@ -152,7 +152,7 @@ watch(eventId, () => {
         />
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
-        <h3 class="glass-card__heading">Ergebnisse</h3>
+        <h3 class="glass-card__heading">Ergebnisse sichtbar machen</h3>
         <CockpitResultsPanel
             v-if="eventId"
             :key="`${eventId}-${resets}`"
