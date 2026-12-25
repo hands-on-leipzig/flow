@@ -37,6 +37,8 @@ const mirrorScreenKeys = computed(() => {
   return noticeMirrorScreenKeysForPath(path)
 })
 
+const allowJump = computed(() => isOverview.value || mirrorScreenKeys.value.length > 0)
+
 /**
  * One condition can have a notice on several screens (e.g. team counts on Ablauf and per program on
  * Reihenfolge). Pages that collect notices from several screens keep only the first screen's version.
@@ -143,8 +145,8 @@ async function restoreAll() {
             />
             <div class="notice-pane__content">
               <p class="notice-pane__body">{{ row.body }}</p>
-              <!-- Red dots look the same on every page, also on their own. The others just inform. -->
-              <ScreenLink v-if="row.kind === 'red_dot' && row.jump_path" :to="row.jump_path" icon/>
+              <!-- Only a red dot is something to do on that page; the others just inform. -->
+              <ScreenLink v-if="allowJump && row.kind === 'red_dot' && row.jump_path" :to="row.jump_path" icon/>
               <button
                   v-if="row.hideable"
                   type="button"
