@@ -4,15 +4,16 @@
  */
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import axios from 'axios'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
 import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import SavingToast from '@/components/atoms/SavingToast.vue'
-import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import MobileLivePreview from '@/components/molecules/MobileLivePreview.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
+import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {showGlassToast} from '@/composables/useGlassToast'
 
 defineOptions({name: 'EventDayCockpit'})
@@ -40,15 +41,52 @@ const pinDraft = ref('')
 const lastSaved = ref({pin: ''})
 const iframeKey = ref(0)
 const iframeLoading = ref(true)
-const showResetConfirm = ref(false)
-const resetBusy = ref(false)
 const previewNonce = ref(Date.now())
 let fieldSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const appUrl = computed(() => {
   const path = settings.value?.app_path
   if (!path) return ''
-  return `${window.location.origin}${path}?preview=${previewNonce.value}`
+  const clock = testClock.value && testClockToken.value ? `&test_clock=${encodeURIComponent(testClockToken.value)}` : ''
+  return `${window.location.origin}${path}?preview=${previewNonce.value}${clock}`
+})
+
+/** Admins can run the preview at another time; the app itself has no setting for it. */
+const {showAdminInline} = useAdminInlineVisibility()
+const chosenClock = ref<TestClock | null>(null)
+const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const testClockToken = ref('')
+const eventDays = computed(() => Math.max(1, Number(event.value?.days) || 1))
+const startTime = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'})
+let clockTimer: ReturnType<typeof setTimeout> | undefined
+let clockRequestNo = 0
+
+async function applyTestClock() {
+  const no = ++clockRequestNo
+  const clock = testClock.value
+  if (!clock || !eventId.value) {
+    const wasOn = !!testClockToken.value
+    testClockToken.value = ''
+    if (wasOn) reloadPreview()
+    return
+  }
+  try {
+    const {data} = await axios.post(`/events/${eventId.value}/cockpit/app-test-clock`, {
+      time: clock.test_time,
+      day: clock.test_day,
+    })
+    if (no !== clockRequestNo) return
+    testClockToken.value = data.token
+    reloadPreview()
+  } catch (e: any) {
+    if (no === clockRequestNo) showGlassToast(e?.response?.data?.error || 'Test-Uhr konnte nicht gestellt werden.', 'error')
+  }
+}
+
+// Typing a time passes through several valid values.
+watch(testClock, () => {
+  clearTimeout(clockTimer)
+  clockTimer = setTimeout(() => void applyTestClock(), 500)
 })
 
 function syncDraftsFromSettings(data: Settings) {
@@ -144,27 +182,15 @@ function onIframeLoad() {
   iframeLoading.value = false
 }
 
-async function confirmReset() {
-  if (!eventId.value || resetBusy.value) return
-  resetBusy.value = true
-  try {
-    await flushFieldSave()
-    await axios.post(`/events/${eventId.value}/cockpit/reset`)
-    showGlassToast('Auswahl für die Bühne zurückgesetzt.', 'success')
-    showResetConfirm.value = false
-    reloadPreview()
-  } catch {
-    showGlassToast('Zurücksetzen fehlgeschlagen.', 'error')
-  } finally {
-    resetBusy.value = false
-  }
-}
-
 watch(eventId, () => {
+  chosenClock.value = null
+  testClockToken.value = ''
+  clockRequestNo++
   void loadSettings()
 }, {immediate: true})
 
 onBeforeUnmount(() => {
+  clearTimeout(clockTimer)
   void flushFieldSave()
 })
 </script>
@@ -172,17 +198,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="vol-page vol-page--fill settings-split">
     <SavingToast ref="saving" message="Wird gespeichert…"/>
-    <ConfirmationModal
-        :show="showResetConfirm"
-        type="danger"
-        title="Cockpit zurücksetzen?"
-        message="Die Auswahl der Teams für „Forschung/Projekt auf der Bühne“ und deren Sperren werden gelöscht. PIN und Zugang bleiben erhalten."
-        confirm-text="Zurücksetzen"
-        cancel-text="Abbrechen"
-        :disable-confirm-button="resetBusy"
-        @confirm="confirmReset"
-        @cancel="showResetConfirm = false"
-    />
 
     <header class="vol-page__header">
       <div>
@@ -192,6 +207,13 @@ onBeforeUnmount(() => {
         </div>
         <p class="vol-page__sub">Einstellen und Ausprobieren der Funktionen zur Steuerung der Veranstaltung</p>
       </div>
+      <CockpitTestClock
+          v-if="showAdminInline"
+          :key="eventId ?? 0"
+          v-model="chosenClock"
+          :days="eventDays"
+          :start-time="startTime"
+      />
     </header>
 
     <NoticePane/>
@@ -205,13 +227,15 @@ onBeforeUnmount(() => {
           <div class="settings-split__left-scroll">
             <div class="settings-split__settings">
               <p class="glass-settings-hint !mb-0 settings-split__header-hint">
-                Diese Funktion ist nur von der öffentlichen Seite verlinkt, wenn die
-                <RouterLink to="/plan/publish" class="glass-settings-hint-link">Öffentliche Seite</RouterLink>
-                auf „volle Details“ gesetzt ist.
+                Diese Funktion ist nur von der öffentlichen Seite verlinkt, wenn unter
+                <ScreenLink to="/plan/publish"/>
+                „Volle Details“ gesetzt ist.
               </p>
 
               <p v-if="settings && !settings.has_slug" class="glass-alert-warning !mb-0 !text-xs">
-                Link zur öffentlichen Seite fehlt — bitte zuerst unter Ausgabe → Öffentliche Seite erzeugen.
+                Link zur öffentlichen Seite fehlt — bitte zuerst unter
+                <ScreenLink to="/plan/publish"/>
+                erzeugen.
               </p>
 
               <section class="glass-card liquid-surface-inner settings-split__tile">
@@ -241,21 +265,6 @@ onBeforeUnmount(() => {
                       @blur="flushFieldSave({revertIncompletePin: true})"
                   />
                 </div>
-              </section>
-
-              <section class="glass-card liquid-surface-inner settings-split__tile">
-                <h2 class="glass-card__heading">Alles zurücksetzen</h2>
-                <p class="glass-settings-hint">
-                  Alle Eingaben zurücksetzen, z.B. nach Tests.
-                </p>
-                <button
-                    type="button"
-                    class="glass-btn-secondary"
-                    :disabled="loading || !eventId"
-                    @click="showResetConfirm = true"
-                >
-                  Cockpit zurücksetzen
-                </button>
               </section>
             </div>
           </div>

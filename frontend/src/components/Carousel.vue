@@ -20,6 +20,8 @@ socket.addListener((msg) => {
 
 const props = defineProps<{
   eventId: number
+  /** Number of the screen; the plain link is screen 1. */
+  screen?: string
 }>();
 
 const plannerPreview = isPlannerPreview();
@@ -72,19 +74,34 @@ function stopHeartbeat() {
   if (!isPlannerPreview() && document.visibilityState === 'visible') beat()
 }
 
-async function fetchSlides() {
-  const response = await axios.get(`/carousel/${props.eventId}/slideshows`);
-  if (response && response.data) {
-    for (const resShow of response.data) {
-      const slides = [];
-      for (let slide of resShow.slides) {
-        slides.push(Slide.fromObject(slide));
-      }
-      resShow.slides = slides;
-      slideshow.value = resShow;
-      showSlide.value = !!slides[0];
-    }
+/** The editor previews one slideshow; a display shows what is chosen for its screen. */
+const previewShowId = plannerPreview ? Number(new URLSearchParams(window.location.search).get('show')) || null : null
+const screenUrl = `/carousel/${props.eventId}/screens/${props.screen ?? 1}`
+
+let requestNo = 0
+
+async function loadShow() {
+  if (previewShowId) {
+    const {data} = await axios.get(`/carousel/${props.eventId}/slideshows`)
+    return data.find((show) => show.id === previewShowId) ?? null
   }
+  const {data} = await axios.get(screenUrl)
+  return data.slideshow
+}
+
+async function fetchSlides() {
+  const no = ++requestNo
+  const show = await loadShow()
+  if (no !== requestNo) return
+  if (show) show.slides = show.slides.map((slide) => Slide.fromObject(slide))
+  if (show?.id !== slideshow.value?.id || slideKey.value >= (show?.slides.length ?? 0)) slideKey.value = 0
+  slideshow.value = show
+  showSlide.value = !!show?.slides.length
+}
+
+async function checkScreen() {
+  const {data} = await axios.get(`${screenUrl}/state`)
+  if (data.slideshow_id !== (slideshow.value?.id ?? null)) await fetchSlides()
 }
 
 function nextSlide() {
@@ -130,14 +147,26 @@ function handleKeyDown(event) {
   }
 }
 
+const SCREEN_CHECK_MS = 10 * 1000
+const REFETCH_MS = 5 * 60 * 1000
+let refetchTimer: ReturnType<typeof setInterval> | undefined
+let screenTimer: ReturnType<typeof setInterval> | undefined
+
+// Without network the display keeps showing what it has.
+const keepShowing = (e: unknown) => console.error('Slideshow could not be loaded:', e)
+
 function startFetchingSlides() {
-  setInterval(function () {
-    fetchSlides()
-  }, 5 * 60 * 1000); // every 5 minutes
+  refetchTimer = setInterval(() => fetchSlides().catch(keepShowing), REFETCH_MS)
+  if (!previewShowId) screenTimer = setInterval(() => checkScreen().catch(keepShowing), SCREEN_CHECK_MS)
 }
 
+onUnmounted(() => {
+  clearInterval(refetchTimer)
+  clearInterval(screenTimer)
+})
+
 onMounted(startFetchingSlides)
-onMounted(fetchSlides)
+onMounted(() => fetchSlides().catch(keepShowing))
 onMounted(startHeartbeat)
 
 onMounted(() => window.addEventListener('keydown', handleKeyDown));
@@ -148,11 +177,14 @@ onUnmounted(stopHeartbeat);
 
 <template>
   <div v-if="showSlide" ref="container" id="container" class="h-screen w-full">
-    <SlideContentRenderer
-        v-for="(slide, index) in slideshow?.slides" :key="index" v-show="index === slideKey"
-        ref="renderers"
-        :slide="slide" :preview="false" :eventId="+props.eventId" :visible="index === slideKey"
-        :defaultTransitionTime="slideshow?.transition_time" @next="nextSlide"/>
+    <!-- Another slideshow starts from scratch, with its own timers -->
+    <div :key="slideshow.id" class="contents">
+      <SlideContentRenderer
+          v-for="(slide, index) in slideshow.slides" :key="index" v-show="index === slideKey"
+          ref="renderers"
+          :slide="slide" :preview="false" :eventId="+props.eventId" :visible="index === slideKey"
+          :defaultTransitionTime="slideshow.transition_time" @next="nextSlide"/>
+    </div>
     <fieldset v-if="plannerPreview" class="test-clock">
       <legend>Test-Uhrzeit</legend>
       <label>

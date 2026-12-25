@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\AudienceSchedule;
 use App\Support\EventDayClock;
+use App\Support\StagePresentationBlock;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,7 @@ class PlanActivityController extends Controller
             $interval = 30;
         }
 
-        $rows = $this->schedule->window($rows, $window, $pivot, $window === 'now' ? 0 : $interval);
+        $rows = $this->schedule->window(StagePresentationBlock::mergeRows($rows), $window, $pivot, $window === 'now' ? 0 : $interval);
 
         return [
             'plan_id' => $planId,

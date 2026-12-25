@@ -3,6 +3,7 @@ import {ref, watch, onMounted} from 'vue'
 import axios from 'axios'
 import dayjs from 'dayjs'
 import {showGlassToast} from '@/composables/useGlassToast'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'CalendarFeedsAdmin'})
 
@@ -140,8 +141,8 @@ onMounted(() => {
       <p class="text-sm text-[var(--color-text-muted)]">
         Vorschau der gespeicherten iCalendar-Einträge. Die Abo-URL kann in Kalender-Apps abonniert werden.
         Kalender-Apps holen den Feed oft erst Stunden später. Neue Texte erscheinen hier sofort nach einem Rebuild —
-        einzeln über Plan/Veröffentlichung/DRAHT, oder gesammelt unter
-        <router-link to="/plan/admin/wartung" class="text-[var(--color-accent)] hover:underline">Wartung</router-link>.
+        einzeln über Plan, Öffentliche Seite oder DRAHT, oder gesammelt unter
+        <ScreenLink to="/plan/admin/wartung"/>.
       </p>
     </div>
 

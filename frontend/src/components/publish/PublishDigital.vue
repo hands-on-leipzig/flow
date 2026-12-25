@@ -14,7 +14,7 @@ defineOptions({name: 'PublishDigital'})
     <header class="vol-page__header">
       <div>
         <div class="vol-page__title-row">
-          <h1 class="vol-page__title">Digitale Ausgabe</h1>
+          <h1 class="vol-page__title">Digital</h1>
           <ScreenHelpButton/>
         </div>
         <p class="vol-page__sub">Erstellen und Testen von Slideshows für den Veranstaltungstag</p>

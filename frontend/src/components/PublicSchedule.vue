@@ -104,6 +104,7 @@ type Activity = {
   activity_type_code?: string | null
   team: number | null
   team_name: string | null
+  jury_team_noshow?: boolean
   table_1: number | null
   table_1_team: number | null
   table_1_team_name: string | null
@@ -522,9 +523,28 @@ function activityHasLinks(activity: Activity): boolean {
   )
 }
 
+/** Teams on stage: one activity per presentation, everybody else watches. */
+const STAGE_CODES = ['c_presentations', 'f8_presentations']
+
+function isStagePresentation(activity: Activity): boolean {
+  return STAGE_CODES.includes(activity.activity_type_code ?? '')
+}
+
+/** The presentation of the team whose schedule is shown. */
+function isOwnPresentation(activity: Activity): boolean {
+  return isStagePresentation(activity)
+      && selectedTeam.value != null
+      && activity.team === selectedTeam.value
+      && selectedRoleMeta.value?.first_program === activity.meta?.first_program_id
+}
+
+function ownPresentationStart(group: Group): string | null {
+  return (group.activities || []).find(isOwnPresentation)?.start_time ?? null
+}
+
 type ActivityLinkRow = {
   place: {kind: 'table' | 'lane', value: number, label: string} | null
-  team: {value: number, label: string} | null
+  team: {value: number, label: string, noshow?: boolean} | null
 }
 
 function activityLinkRows(activity: Activity): ActivityLinkRow[] {
@@ -548,6 +568,7 @@ function activityLinkRows(activity: Activity): ActivityLinkRow[] {
   }
 
   const ownTeam = team(activity.team, activity.team_name)
+  if (ownTeam && isStagePresentation(activity)) ownTeam.noshow = activity.jury_team_noshow
   if (activity.lane) {
     rows.push({
       place: {kind: 'lane', value: activity.lane, label: sliceOptionLabel('lane', activity.lane, program)},
@@ -669,7 +690,8 @@ function roomListLabel(rooms: RoomHint[]): string {
  * Sonst reicht die Gruppe (+ Beschreibung).
  */
 function detailActivities(group: Group): Activity[] {
-  const acts = group.activities || []
+  // On stage only presentations with a team say more than the block itself.
+  const acts = (group.activities || []).filter((a) => !isStagePresentation(a) || a.team_name)
   if (acts.length === 0) return []
 
   const useful = acts.filter((a) => activityAddsDetail(group, a))
@@ -2504,7 +2526,10 @@ watch(
                     >
                       <div v-if="blockRows(block).time" class="public-schedule__block-meta">
                         <span>{{ timeLabel(block.group.start_time) }}–{{ timeLabel(block.group.end_time) }}</span>
-                        <span v-if="blockRows(block).duration" class="public-schedule__block-dur">
+                        <span v-if="ownPresentationStart(block.group)" class="public-schedule__block-own">
+                          Ihr: {{ timeLabel(ownPresentationStart(block.group)) }}
+                        </span>
+                        <span v-else-if="blockRows(block).duration" class="public-schedule__block-dur">
                           {{ durationLabel(block.durationMin) }}
                         </span>
                       </div>
@@ -2513,6 +2538,10 @@ watch(
                           class="public-schedule__block-title"
                           :class="{'public-schedule__block-title--two': blockRows(block).titleLines === 2}"
                       >
+                        <span
+                            v-if="!blockRows(block).time && ownPresentationStart(block.group)"
+                            class="public-schedule__block-own"
+                        >Ihr: {{ timeLabel(ownPresentationStart(block.group)) }} ·</span>
                         {{ block.group.group_meta?.name || 'Programmpunkt' }}
                       </div>
                       <div v-if="blockRows(block).room" class="public-schedule__block-room">
@@ -2859,9 +2888,14 @@ watch(
                             v-if="row.team"
                             type="button"
                             class="public-schedule__pairing-team"
+                            :class="{'public-schedule__pairing-team--own': isOwnPresentation(activity)}"
                             @click="openEntityInfo('team', row.team.value, activity.meta?.first_program_id)"
                         >
-                          <span class="public-schedule__pairing-team-name">{{ row.team.label }}</span>
+                          <span
+                              class="public-schedule__pairing-team-name"
+                              :class="{'line-through opacity-50': row.team.noshow}"
+                          >{{ row.team.label }}</span>
+                          <span v-if="isOwnPresentation(activity)" class="public-schedule__pairing-own">Euer Auftritt</span>
                           <i class="bi bi-chevron-right" aria-hidden="true"/>
                         </button>
                         <span v-else class="public-schedule__pairing-empty">–</span>
@@ -4332,6 +4366,27 @@ watch(
   flex-shrink: 0;
   font-size: 0.7rem;
   color: #cbd5e1;
+}
+
+.public-schedule__pairing-team--own {
+  font-weight: 800;
+  color: #c2410c;
+}
+
+.public-schedule__pairing-own {
+  flex-shrink: 0;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #ffedd5;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.public-schedule__block-own {
+  flex-shrink: 0;
+  font-weight: 800;
+  color: #c2410c;
+  white-space: nowrap;
 }
 
 .public-schedule__pairing-place:active,

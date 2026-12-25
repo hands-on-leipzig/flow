@@ -201,6 +201,12 @@ class AfternoonPausesTest extends TestCase
                     && $roundsInList->contains($row->code)
                     && ($sharedStage || ! str_starts_with($row->code, 'f8_round'))
                     && ($program === null || (int) $row->first_program === $program)))
+            ->each(function ($row) {
+                // The time for changeovers comes after the last presentation and belongs to the stage block.
+                if (str_ends_with($row->code, '_presentations')) {
+                    $row->end = date('Y-m-d H:i:s', strtotime($row->end) + 5 * 60);
+                }
+            })
             ->each(fn ($row) => $row->code = str_ends_with($row->code, '_awards') ? 'awards' : $row->code)
             ->values();
     }

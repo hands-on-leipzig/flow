@@ -5,6 +5,7 @@ import { usePdfExport } from '@/composables/usePdfExport'
 import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {flowFilename} from '@/utils/flowFilename'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 /** One tile for both QR posters: online plan alone, or together with the WLAN data. */
 const eventStore = useEventStore()
@@ -85,7 +86,7 @@ async function loadPosterPreviews() {
             class="pdf-plans__preview"
           />
         </template>
-        <p v-else class="pdf-plans__note">SSID fehlt — unter Vor Ort → WLAN eintragen.</p>
+        <p v-else class="pdf-plans__note">SSID fehlt — unter <ScreenLink to="/plan/publish/wlan"/> eintragen.</p>
         <button
           type="button"
           class="glass-btn-secondary pdf-plans__button !px-3.5 !py-1.5 !text-sm inline-flex items-center gap-2"

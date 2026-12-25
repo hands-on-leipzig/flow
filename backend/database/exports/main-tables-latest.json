@@ -2128,7 +2128,7 @@
             "help_topic": 3,
             "title": "Wie suche ich weitere Helfer:innen?",
             "sort_order": 27,
-            "body": "In FLOW gibt es dazu zwei M\u00f6glichkeiten.\n\n- Die Personenliste l\u00e4sst sich mit einem Klick so filtern, dass nur noch Personen \u00fcberbleiben, die noch nicht Helfer:in der Veranstaltung sind. Diese kann man dann kontaktieren.\n\n- Aus der Zuordnung von Helfer:innen auf Rollen ergibt sich automatisch eine Liste mit konkretem Bedarf pro Rolle. Diese Liste kann auf der \u00f6ffentlichen Seite sichtbar gemacht werden."
+            "body": "In FLOW gibt es dazu zwei M\u00f6glichkeiten.\n\n- Die Liste unter \u201eHelfer:innen \u2192 Personen\u201c l\u00e4sst sich mit einem Klick so filtern, dass nur noch Personen \u00fcberbleiben, die noch nicht Helfer:in der Veranstaltung sind. Diese kann man dann kontaktieren.\n\n- Aus der Zuordnung von Helfer:innen auf Rollen ergibt sich automatisch eine Liste mit konkretem Bedarf pro Rolle. Diese Liste kann auf der \u00f6ffentlichen Seite sichtbar gemacht werden."
         },
         {
             "id": 29,
@@ -2170,7 +2170,7 @@
             "help_topic": 3,
             "title": "Wie ordne ich Helfer:innen den Rollen zu?",
             "sort_order": 34,
-            "body": "Drag-and-Drop von rechts nach links.\n\nAlle Helfer:innen auf der Liste, die noch nicht zugeordnet sind, werden rechts aufgelistet.\n\nZus\u00e4tzlich kann auch die gesamte Personenliste durchsucht werden."
+            "body": "Drag-and-Drop von rechts nach links.\n\nAlle Helfer:innen auf der Liste, die noch nicht zugeordnet sind, werden rechts aufgelistet.\n\nZus\u00e4tzlich kann auch die gesamte Liste unter \u201eHelfer:innen \u2192 Personen\u201c durchsucht werden."
         },
         {
             "id": 38,
@@ -2240,7 +2240,7 @@
             "help_topic": 4,
             "title": "Was bedeutet der rote Punkt in der Navigationsleiste?",
             "sort_order": 44,
-            "body": "Der rote Punkt bedeutet, dass ein Thema Aufmerksamkeit ben\u00f6tigt.\n\nAblauf: Die Anzahl der Teams im Ablauf passt nicht zur Anzahl angemeldeter Teams.\n\nTeams: Es gibt \u00c4nderungen in den Daten der angemeldeten Teams.\n\nR\u00e4ume: Nicht alle Aktivit\u00e4ten und Teams wurden R\u00e4umen zugeordnet.\n\nHelfer:innen: Nicht alle Rollen, die zur Durchf\u00fchrung der Veranstaltung n\u00f6tig sind, wurden besetzt."
+            "body": "Der rote Punkt bedeutet, dass ein Thema Aufmerksamkeit ben\u00f6tigt.\n\nAblauf: Die Anzahl der Teams im Ablauf passt nicht zur Anzahl angemeldeter Teams.\n\nTeams: Es gibt \u00c4nderungen in den Daten der angemeldeten Teams.\n\nVor Ort: Nicht alle Aktivit\u00e4ten und Teams wurden R\u00e4umen zugeordnet.\n\nHelfer:innen: Nicht alle Rollen, die zur Durchf\u00fchrung der Veranstaltung n\u00f6tig sind, wurden besetzt."
         },
         {
             "id": 48,
@@ -2457,7 +2457,7 @@
             "help_topic": 5,
             "title": "Wie w\u00e4hle ich aus, welche Felder in der Check-In-App eingeblendet werden?",
             "sort_order": 77,
-            "body": "F\u00fcr Teams und Helfer getrennt k\u00f6nnen die Felder ausgew\u00e4hlt werden.\n\nWelche Felder es gibt, wird unter Teams \u2192 Teamdaten bzw. Helfer:innen \u2192 Helferliste festgelegt."
+            "body": "Teams und Helfer:innen haben je einen eigenen Tab. Dort w\u00e4hlst du die Felder, die in der App angezeigt werden. Die Fotoerlaubnis ist immer dabei. Der Infotext erscheint in der App als \u201eHinweis\u201c bei jedem Team bzw. jeder Person.\n\nWelche Felder es gibt, wird unter Teams \u2192 Teamdaten bzw. Helfer:innen \u2192 Helfer:innenliste festgelegt."
         },
         {
             "id": 81,
@@ -2496,7 +2496,7 @@
         },
         {
             "id": 86,
-            "help_topic": 2,
+            "help_topic": 7,
             "title": "Was trage ich ein, wenn das WLAN eine Anmeldeseite im Browser hat?",
             "sort_order": 83,
             "body": "Das Passwort leer lassen und die Schritte unter \u201eHinweise\u201c beschreiben."
@@ -2531,10 +2531,10 @@
         },
         {
             "id": 91,
-            "help_topic": 2,
+            "help_topic": 7,
             "title": "Wo gebe ich die WLAN-Daten ein?",
             "sort_order": 88,
-            "body": "Unter Ausgabe \u2192 WLAN vor Ort. Aus Netzwerkname und Passwort entsteht ein QR-Code, der auf den PDFs erscheint. Schon erzeugte PDFs danach neu herunterladen."
+            "body": "Unter Vor Ort \u2192 WLAN. Aus Netzwerkname und Passwort entsteht ein QR-Code, der auf den PDFs erscheint. Schon erzeugte PDFs danach neu herunterladen."
         },
         {
             "id": 92,
@@ -2611,7 +2611,112 @@
             "help_topic": 2,
             "title": "Kann ich eine Vorlage f\u00fcr alle Programm-Kombinationen nutzen?",
             "sort_order": 99,
-            "body": "Ja. Platzhalter von Programmen, die bei deiner Veranstaltung nicht dabei sind, bleiben leer, und Folien nur f\u00fcr diese Programme entfallen. Setze {{?Explore}} auf Folien, die nur f\u00fcr Explore gedacht sind. Gemeldet werden nur noch echte Tippfehler."
+            "body": "Ja. Platzhalter von Programmen, die bei deiner Veranstaltung nicht dabei sind, bleiben leer, und Folien nur f\u00fcr diese Programme entfallen. Setze {{?Explore}} auf Folien, die nur f\u00fcr Explore gedacht sind. Gemeldet werden nur noch echte Tippfehler. Mehr zu Bedingungen steht in der Frage dazu."
+        },
+        {
+            "id": 103,
+            "help_topic": 2,
+            "title": "Wie lasse ich eine Folie nur unter einer Bedingung stehen?",
+            "sort_order": 100,
+            "body": "Schreibe eine Bedingung in ein Textfeld auf der Folie, zum Beispiel {{?Explore}}. Die Folie bleibt nur, wenn die Bedingung stimmt. Mit einem Ausrufezeichen hei\u00dft es \u201enicht\u201c: {{?!Explore}} beh\u00e4lt die Folie, wenn Explore nicht dabei ist.\nStehen mehrere Bedingungen auf einer Folie, m\u00fcssen alle stimmen (\u201eund\u201c). Ein \u201eoder\u201c gibt es nicht. Ersatz: zwei Folien, zum Beispiel eine mit {{?Explore}} und eine mit {{?!Explore}} {{?Challenge}}.\nBedingungen k\u00f6nnen auch Zahlen vergleichen: {{?Challenge.Teams.Anzahl<10}} beh\u00e4lt die Folie bei weniger als 10 Teams, > und = gehen genauso. {{?!Challenge.Teams.Anzahl<10}} hei\u00dft mindestens 10. Einen Bereich bekommst du mit zwei Bedingungen auf einer Folie: {{?Challenge.Teams.Anzahl>8}} {{?Challenge.Teams.Anzahl<17}} hei\u00dft 9 bis 16 Teams. Ein Programm, das nicht dabei ist, z\u00e4hlt als 0, deshalb trifft {{?Explore.Teams.Anzahl=0}} zu, wenn Explore nicht dabei ist. Das geht mit jedem Platzhalter, dessen Wert eine Zahl ist. Ist der Wert keine Zahl, bekommst du eine gelbe Meldung.\nDie Bedingungen d\u00fcrfen zusammen in einem Textfeld stehen, auch in einer Zeile, oder verteilt auf der Folie. FLOW l\u00f6scht nur den Text, das leere Textfeld bleibt. Tipp: Lege es klein an den Rand oder neben die Folie. In den Notizen werden Bedingungen nicht gelesen."
+        },
+        {
+            "id": 104,
+            "help_topic": 2,
+            "title": "Wie bekomme ich die WLAN-Angaben in die PowerPoint?",
+            "sort_order": 101,
+            "body": "{{WLAN.Hinweis}} setzt den Hinweistext zum WLAN ein, den du in FLOW eingetragen hast. Ohne Hinweis bleibt die Stelle leer. Mit {{?WLAN}} bleibt eine Folie nur, wenn ein WLAN-Name eingetragen ist, mit {{?!WLAN}} nur, wenn keiner eingetragen ist. So bleibt mit beiden Folien immer genau eine \u00fcbrig."
+        },
+        {
+            "id": 105,
+            "help_topic": 2,
+            "title": "Kann ich Folien in der Vorlage verstecken?",
+            "sort_order": 102,
+            "body": "Ja. Ausgeblendete Folien kommen nicht in die gef\u00fcllte PowerPoint, und ihre Platzhalter werden nicht gemeldet. Tipp: Nutze sie als Notiz- oder Spickzettel-Folie in deiner Vorlage."
+        },
+        {
+            "id": 106,
+            "help_topic": 5,
+            "title": "Was zeigt der Zeitplan, und wie verschiebe ich ihn?",
+            "sort_order": 78,
+            "body": "Oben stehen \u201eJetzt\u201c und \u201eDanach\u201c mit der Uhrzeit, mit \u201eR\u00e4ume anzeigen\u201c auch die R\u00e4ume. Mit \u201eVerschieben\u201c rutschen alle kommenden Zeiten in 5-Minuten-Schritten nach hinten. Das l\u00e4sst sich nicht r\u00fcckg\u00e4ngig machen. Bei gesperrtem Plan geht es nicht."
+        },
+        {
+            "id": 107,
+            "help_topic": 5,
+            "title": "Wie finde ich ein Team oder eine Helfer:in, und was bedeuten Offen, Eingecheckt und No-Show?",
+            "sort_order": 79,
+            "body": "Suche nach Name, Team, Rolle oder Raum. Beim Raum siehst du, wer laut Zeitplan jetzt, sp\u00e4ter oder vorhin dort ist. Selbst angelegte Rollen haben keinen Raum und erscheinen bei der Raumsuche nicht.\nEin Tipp auf den Eintrag zeigt die Telefonnummern und setzt den Stand: Offen, Eingecheckt oder No-Show. Vorher kommt eine R\u00fcckfrage. Beim No-Show kannst du freiwillig einen Grund und \u201eVon wem gemeldet?\u201c eintragen. Beides steht danach als Zeile unter dem Namen, zum Beispiel \u201eBus defekt \u00b7 gemeldet von Coach Alex\u201c. Ein Tipp darauf zeigt den ganzen Text. Stand und Angaben sind in der Check-In-App und im Cockpit immer dieselben. Eine Notiz aus der Check-In-App bleibt dabei erhalten."
+        },
+        {
+            "id": 108,
+            "help_topic": 5,
+            "title": "Wie steuere ich die Slide-Show der Bildschirme?",
+            "sort_order": 80,
+            "body": "W\u00e4hle f\u00fcr jeden Bildschirm eine Slide-Show. Nach der Auswahl dauert es etwa 15 Sekunden, bis der Bildschirm die neue Slide-Show zeigt."
+        },
+        {
+            "id": 109,
+            "help_topic": 5,
+            "title": "Wie w\u00e4hle ich Teams f\u00fcr die B\u00fchne?",
+            "sort_order": 81,
+            "body": "Unter \u201eAuf der B\u00fchne\u201c w\u00e4hlst du Teams f\u00fcr \u201eForschung\/Projekte auf der B\u00fchne\u201c. Gesperrte Teams stehen \u00f6ffentlich im Online-Zeitplan. Entsperren nimmt sie wieder heraus. No-Show-Teams kannst du nicht w\u00e4hlen. \u00c4ltere Pl\u00e4ne m\u00fcssen daf\u00fcr einmal neu erzeugt werden."
+        },
+        {
+            "id": 110,
+            "help_topic": 5,
+            "title": "Wie mache ich Ergebnisse sichtbar?",
+            "sort_order": 82,
+            "body": "In der Box \u201eErgebnisse sichtbar machen\u201c gibt es f\u00fcr jede Runde ein Feld. Die Zahl zeigt, wie viele Teams eine best\u00e4tigte Wertung haben, zum Beispiel \u201e3 von 5\u201c. Blass und gesperrt: noch nicht alle Teams sind fertig. Gr\u00fcner Rand: alle sind fertig, du kannst die Runde freigeben. Ganz gr\u00fcn: \u00f6ffentlich sichtbar, auf den Ergebnis-Folien der Slide-Show. Das kannst du jederzeit zur\u00fccknehmen.\nFertig hei\u00dft: Die Wertung in SCORE ist von Schiedsrichter:in und Team best\u00e4tigt. No-Show-Teams z\u00e4hlen nicht mit. Fehlt ein Team und blockiert die Runde, setze es auf No-Show."
+        },
+        {
+            "id": 111,
+            "help_topic": 5,
+            "title": "Was macht der Schalter \u201eAutomatisch sichtbar machen, wenn n\u00e4chste Runde schon l\u00e4uft\u201c?",
+            "sort_order": 83,
+            "body": "Es gibt einen Schalter f\u00fcr die ganze Veranstaltung, er gilt f\u00fcr Challenge und Future zusammen und ist am Anfang an. Eine Runde wird dann von selbst \u00f6ffentlich, wenn alle Teams fertig sind und in der n\u00e4chsten Runde mindestens ein Team eine best\u00e4tigte Wertung hat.\nDie letzte Runde steht bei beiden Programmen gar nicht im Cockpit und wird dort nie \u00f6ffentlich. Bei der Challenge ist das das Halbfinale, sein Ergebnis geh\u00f6rt in die Preisverleihung. Das Viertelfinale erscheint nur, wenn es gespielt wird. Steht im Feld \u201e\u2013 von 6\u201c, ist SCORE gerade nicht erreichbar. Dann wartet die Automatik, du kannst die Runde aber von Hand freigeben. Nimmst du eine Runde von Hand zur\u00fcck, bleibt sie aus, bis du sie wieder freigibst oder den Schalter aus- und wieder einschaltest. Schaltest du aus, bleibt \u00d6ffentliches \u00f6ffentlich."
+        },
+        {
+            "id": 112,
+            "help_topic": 5,
+            "title": "Wie setze ich im Cockpit alles zur\u00fcck?",
+            "sort_order": 84,
+            "body": "\u201eAlles zur\u00fccksetzen\u201c l\u00f6scht die B\u00fchnen-Teams und Sperren und nimmt die Freigaben der Ergebnisse zur\u00fcck. Auf Wunsch l\u00f6scht es auch Eingecheckt, No-Show und Notizen, auch f\u00fcr die Check-In-App. No-Shows aus der Teamliste bleiben. Verschobene Zeiten bleiben. Bei eingeschalteter Automatik werden fertige Runden danach wieder sichtbar."
+        },
+        {
+            "id": 113,
+            "help_topic": 5,
+            "title": "Wie \u00f6ffne ich die Check-In-App am Empfang?",
+            "sort_order": 85,
+            "body": "Du \u00f6ffnest sie \u00fcber die \u00f6ffentliche Seite und gibst die PIN ein. Der Link steht dort nur, wenn die App ge\u00f6ffnet und unter Ausgabe \u2192 \u00d6ffentliche Seite \u201eVolle Details\u201c gesetzt ist. Nach 24 Stunden fragt die App erneut nach der PIN, du machst dann an derselben Stelle weiter. Mehrere Ger\u00e4te gleichzeitig sind m\u00f6glich, die Anzeige aktualisiert sich alle 20 Sekunden. Oben findest du den Link zum Online-Zeitplan, den QR-Code der \u00f6ffentlichen Seite und den Anruf bei der Organisator:in."
+        },
+        {
+            "id": 114,
+            "help_topic": 5,
+            "title": "Wie finde ich Teams und Helfer:innen in der App?",
+            "sort_order": 86,
+            "body": "Suche nach Name, Team oder Rolle. Darunter steht, wie viele Teams und Helfer:innen schon eingecheckt sind, zum Beispiel \u201e3 von 20\u201c. Ein Tipp auf die Zahlen \u00f6ffnet die Liste. Mit den Filtern Alle, Eingecheckt und Fehlt siehst du, wer noch offen ist und wer No-Show ist. Eine Raumsuche gibt es nur im Cockpit.\nBeim Team oder bei der Person siehst du die Fotoerlaubnis, die gew\u00e4hlten Felder, den Hinweis, bei Teams den Raum, die n\u00e4chsten zwei Aktivit\u00e4ten mit Raum und den Anruf. Helfer:innen sehen nur, was f\u00fcr ihre Gruppe oder ihren Tisch gilt. Selbst angelegte Rollen haben keine Zeiten."
+        },
+        {
+            "id": 115,
+            "help_topic": 5,
+            "title": "Wie checke ich jemanden ein oder melde ein No-Show?",
+            "sort_order": 87,
+            "body": "Es gibt drei St\u00e4nde: Offen, Eingecheckt und No-Show. Du kannst in jede Richtung wechseln, auch nur mit der PIN. Einchecken aus \u201eOffen\u201c geht ohne R\u00fcckfrage, alles andere mit. Die erste Uhrzeit des Check-Ins bleibt.\nBeim No-Show kannst du freiwillig einen Grund und \u201eVon wem gemeldet?\u201c eintragen. Beides steht danach dort. \u00c4ndern kannst du es, indem du auf \u201eOffen\u201c und dann wieder auf No-Show setzt.\nEin No-Show bei einem Team wirkt sofort im Online-Zeitplan, in neuen Drucksachen, bei der Auswahl f\u00fcr die B\u00fchne und im Cockpit. Bei Helfer:innen wirkt es nur in der Check-In-App und im Cockpit."
+        },
+        {
+            "id": 116,
+            "help_topic": 5,
+            "title": "Wie schreibe ich eine Notiz?",
+            "sort_order": 88,
+            "body": "Die Notiz speicherst du, indem du das Feld verl\u00e4sst. Das geht auch vor dem Check-In, zum Beispiel \u201ekommt 30 Minuten sp\u00e4ter\u201c. Sie bleibt bei jedem Wechsel des Standes erhalten, auch wenn er im Cockpit gesetzt wird. Nur das Zur\u00fccksetzen l\u00f6scht alle Notizen."
+        },
+        {
+            "id": 117,
+            "help_topic": 5,
+            "title": "Wie setze ich den Check-In zur\u00fcck?",
+            "sort_order": 89,
+            "body": "Auf der Seite \u201eCheck-In App\u201c gibt es \u201eCheck-In zur\u00fccksetzen\u201c, zum Beispiel nach Tests. Das l\u00f6scht alle Check-Ins, No-Shows und Notizen vom Empfang, auch im Cockpit. Das l\u00e4sst sich nicht r\u00fcckg\u00e4ngig machen. No-Shows aus der Teamliste, die PIN, die \u00d6ffnung und die Infotexte bleiben."
         }
     ],
     "m_help_action_screen": [
@@ -3239,6 +3344,96 @@
             "id": 128,
             "help_action": 102,
             "help_screen": 27
+        },
+        {
+            "id": 129,
+            "help_action": 103,
+            "help_screen": 27
+        },
+        {
+            "id": 130,
+            "help_action": 104,
+            "help_screen": 27
+        },
+        {
+            "id": 131,
+            "help_action": 105,
+            "help_screen": 27
+        },
+        {
+            "id": 132,
+            "help_action": 106,
+            "help_screen": 28
+        },
+        {
+            "id": 146,
+            "help_action": 107,
+            "help_screen": 11
+        },
+        {
+            "id": 133,
+            "help_action": 107,
+            "help_screen": 28
+        },
+        {
+            "id": 134,
+            "help_action": 108,
+            "help_screen": 28
+        },
+        {
+            "id": 135,
+            "help_action": 109,
+            "help_screen": 28
+        },
+        {
+            "id": 137,
+            "help_action": 110,
+            "help_screen": 11
+        },
+        {
+            "id": 136,
+            "help_action": 110,
+            "help_screen": 28
+        },
+        {
+            "id": 139,
+            "help_action": 111,
+            "help_screen": 11
+        },
+        {
+            "id": 138,
+            "help_action": 111,
+            "help_screen": 28
+        },
+        {
+            "id": 140,
+            "help_action": 112,
+            "help_screen": 28
+        },
+        {
+            "id": 141,
+            "help_action": 113,
+            "help_screen": 10
+        },
+        {
+            "id": 142,
+            "help_action": 114,
+            "help_screen": 10
+        },
+        {
+            "id": 143,
+            "help_action": 115,
+            "help_screen": 10
+        },
+        {
+            "id": 144,
+            "help_action": 116,
+            "help_screen": 10
+        },
+        {
+            "id": 145,
+            "help_action": 117,
+            "help_screen": 10
         }
     ],
     "m_help_screen": [
@@ -3265,7 +3460,7 @@
         {
             "id": 3,
             "key": "teams-program",
-            "name": "Details pro Team",
+            "name": "Reihenfolge",
             "route_path": "\/plan\/teams\/:program",
             "description": "Hier werden die Detaildaten der Teams aus der Anmeldung und ihre Zuordnung im Ablauf gezeigt.",
             "must_do": "Wenn es \u00c4nderungen in der Anmeldung gibt, m\u00fcssen diese nach FLOW \u00fcbernommen werden. Dazu geh\u00f6ren Anmeldungen, Abmeldungen und Namens\u00e4nderungen.\n\nDas passiert bewusst nicht automatisch, damit es keine \u00dcberraschungen gibt, weil sich die Daten heimlich ver\u00e4ndert haben.",
@@ -3279,7 +3474,7 @@
             "route_path": "\/plan\/volunteers\/roster",
             "description": "Zu jede:r Helfer:in k\u00f6nnen in FLOW zus\u00e4tzliche Daten gespeichert werden, die sich auf die Veranstaltung beziehen.",
             "must_do": "Nichts. Der gesamte Bereich \u201eHelfer:innen\u201c ist optional.",
-            "can_do": "Personen aus der Kontaktliste in die Helfer:innenliste \u00fcbernehmen.\n\nF\u00fcr die Daten, die man pro Helfer:in zus\u00e4tzlich braucht, passende Spalten anlegen.\n\nDie Daten k\u00f6nnen direkt in die Tabelle eingegeben werden. Zus\u00e4tzlich gibt es die M\u00f6glichkeit, ein automatisch generiertes Web-Formular zu nutzen, in das die Helfer:innen die Daten selber eintragen.\n\nWas zum Thema Essen abgefragt wird, kann passend zur Veranstaltung eingestellt werden. Die Einstellungen greifen auch f\u00fcr die Teams, sodass die Zahlen der beiden Abfragen zusammengefasst werden k\u00f6nnen.\n\nDie angezeigten Daten k\u00f6nnen als Excel-Datei heruntergeladen werden. Und es gibt eine Funktion, um E-Mails an Helfer:innen zu schreiben.",
+            "can_do": "Personen aus der Seite \u201ePersonen\u201c in die Helfer:innenliste \u00fcbernehmen.\n\nF\u00fcr die Daten, die man pro Helfer:in zus\u00e4tzlich braucht, passende Spalten anlegen.\n\nDie Daten k\u00f6nnen direkt in die Tabelle eingegeben werden. Zus\u00e4tzlich gibt es die M\u00f6glichkeit, ein automatisch generiertes Web-Formular zu nutzen, in das die Helfer:innen die Daten selber eintragen.\n\nWas zum Thema Essen abgefragt wird, kann passend zur Veranstaltung eingestellt werden. Die Einstellungen greifen auch f\u00fcr die Teams, sodass die Zahlen der beiden Abfragen zusammengefasst werden k\u00f6nnen.\n\nDie angezeigten Daten k\u00f6nnen als Excel-Datei heruntergeladen werden. Und es gibt eine Funktion, um E-Mails an Helfer:innen zu schreiben.",
             "sort_order": 6
         },
         {
@@ -3319,17 +3514,17 @@
             "route_path": "\/plan\/live\/check-in",
             "description": "Die Check-In-App ersetzt das Ausdrucken von Team- und Helfer:innen-Listen und manuelles Abhaken.",
             "must_do": "Nichts. Der gesamte Bereich \u201eam Tag\u201c ist optional.",
-            "can_do": "Die Check-In-App ein- und ausschalten. Den PIN-Code \u00e4ndern.\n\nF\u00fcr Teams und Helfer:innen jeweils ausw\u00e4hlen, welche Informationen in der App angezeigt werden und welche Informationen beim Check-In erfasst werden.\n\nAlle Check-In-Daten zur\u00fccksetzen.",
+            "can_do": "Die Check-In-App ein- und ausschalten. Den PIN-Code \u00e4ndern.\n\nF\u00fcr Teams und Helfer:innen jeweils ausw\u00e4hlen, welche Informationen in der App angezeigt werden, und einen Infotext schreiben.\n\nAlle Check-In-Daten zur\u00fccksetzen.",
             "sort_order": 8
         },
         {
             "id": 11,
             "key": "live-cockpit",
             "name": "Cockpit App",
-            "route_path": "\/plan\/live\/cockpit",
+            "route_path": "\/plan\/live\/cockpit-app",
             "description": "Die Cockpit-App erm\u00f6glicht einen einfachen Zugang zu den wichtigsten Funktionen, die am Tag der Veranstaltung ben\u00f6tigt werden.",
             "must_do": "Nichts. Der gesamte Bereich \u201eam Tag\u201c ist optional.",
-            "can_do": "Die Cockpit-App ein- und ausschalten. Den PIN-Code \u00e4ndern.\n\nAlle Cockpit-App-Daten zur\u00fccksetzen.",
+            "can_do": "Die Cockpit-App ein- und ausschalten. Den PIN-Code \u00e4ndern.\n\nDas Zur\u00fccksetzen findest du auf der Seite \u201eCockpit\u201c.",
             "sort_order": 9
         },
         {
@@ -3455,7 +3650,7 @@
         {
             "id": 24,
             "key": "publish-wlan",
-            "name": "WLAN vor Ort",
+            "name": "WLAN",
             "route_path": "\/plan\/publish\/wlan",
             "description": "Hier werden die Zugangsdaten f\u00fcr das WLAN am Veranstaltungsort eingetragen.",
             "must_do": "Nichts. Nur ausf\u00fcllen, wenn es vor Ort ein WLAN f\u00fcr Teams, Helfer:innen und Besucher:innen gibt.",
@@ -3491,6 +3686,16 @@
             "must_do": "Nichts. Die Seite ist ein Angebot.",
             "can_do": "Eine vorbereitete Vorlage f\u00fcllen oder zum Bearbeiten herunterladen.\nEine eigene PowerPoint hochladen und gef\u00fcllt zur\u00fcckbekommen.\nPlatzhalter nachschlagen und kopieren.\nZeiten und Orte der Veranstaltung und die Einteilung der Gruppen einsetzen.",
             "sort_order": 22
+        },
+        {
+            "id": 28,
+            "key": "live-cockpit-desktop",
+            "name": "Cockpit",
+            "route_path": "\/plan\/live\/cockpit",
+            "description": "Hier steuerst du die Veranstaltung am Tag: Zeitplan, Teams und Helfer:innen, Slide-Show, B\u00fchne und Ergebnisse.",
+            "must_do": "Nichts. Der gesamte Bereich \u201eam Tag\u201c ist optional.",
+            "can_do": "Zeiten verschieben.\nTeams und Helfer:innen suchen, als eingecheckt oder No-Show setzen.\nDie Slide-Show der Bildschirme w\u00e4hlen.\nTeams f\u00fcr die B\u00fchne w\u00e4hlen.\nErgebnisse sichtbar machen.\nAlles zur\u00fccksetzen, zum Beispiel nach Tests.",
+            "sort_order": 9
         }
     ],
     "m_help_topic": [
@@ -3533,7 +3738,7 @@
         {
             "id": 7,
             "key": "rooms",
-            "name": "R\u00e4ume",
+            "name": "Vor Ort",
             "sort_order": 5
         },
         {
@@ -132978,7 +133183,7 @@
             "key": "draht_closed",
             "kind": "time",
             "condition_key": null,
-            "help_screen": 3,
+            "help_screen": 2,
             "title": null,
             "body": "Coach:innen k\u00f6nnen Teamdaten nur bis zur \u201eFrist Teilnehmende\u201c in JOIN \u00e4ndern. Danach lassen sich Teamnamen noch auf der Seite Teamdaten \u00e4ndern.",
             "sort_order": 15,
@@ -143157,7 +143362,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-23T19:39:03.559566Z",
+        "exported_at": "2026-12-25T19:21:57.593717Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",

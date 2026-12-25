@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
-import {RouterLink, useRoute} from 'vue-router'
+import {useRoute} from 'vue-router'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {useEventStore} from '@/stores/event'
 import {useNoticeStore, type NoticeMessage} from '@/stores/notice'
 import {HELP_SCREEN_KEY_BY_PATH, noticeMirrorScreenKeysForPath, TEAMS_PROGRAM_HELP_KEY} from '@/utils/helpRoutes'
 import {programCompact} from '@/utils/eventPrograms'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'NoticePane'})
 
@@ -143,13 +144,9 @@ async function restoreAll() {
                 aria-hidden="true"
             />
             <div class="notice-pane__content">
-              <component
-                  :is="allowJump && row.jump_path ? RouterLink : 'p'"
-                  v-bind="allowJump && row.jump_path ? {to: row.jump_path} : {}"
-                  class="notice-pane__body"
-              >
-                {{ row.body }}
-              </component>
+              <p class="notice-pane__body">{{ row.body }}</p>
+              <!-- Only a red dot is something to do on that page; the others just inform. -->
+              <ScreenLink v-if="allowJump && row.kind === 'red_dot' && row.jump_path" :to="row.jump_path" icon/>
               <button
                   v-if="row.hideable"
                   type="button"
@@ -311,11 +308,6 @@ async function restoreAll() {
   min-width: 0;
   margin: 0;
   color: inherit;
-  text-decoration: none;
-}
-
-.notice-pane__body[href]:hover {
-  text-decoration: underline;
 }
 
 .notice-pane__today {

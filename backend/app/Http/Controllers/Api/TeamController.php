@@ -19,6 +19,8 @@ use App\Models\TeamPlan;
 use App\Models\Plan;
 use App\Http\Controllers\Api\PlanController;
 use App\Services\EventAttentionService;
+use App\Services\NoShowService;
+use App\Services\StagePresentationPlanSync;
 use App\Services\TeamJuryAssignmentService;
 use App\Services\TeamSyncService;
 use Illuminate\Http\Request;
@@ -136,16 +138,11 @@ class TeamController extends Controller
 
         $eventId = null;
         if (isset($data['noshow'])) {
-            // Update noshow in team_plan for the current event's plan
+            // Counts everywhere: schedule, print, stage selection, Check-In and Cockpit
             $event = Event::find($team->event);
             if ($event) {
                 $eventId = $event->id;
-                $plan = Plan::where('event', $event->id)->first();
-                if ($plan) {
-                    TeamPlan::where('team', $team->id)
-                        ->where('plan', $plan->id)
-                        ->update(['noshow' => $data['noshow']]);
-                }
+                app(NoShowService::class)->setInTeamList($event, (int) $team->id, (bool) $data['noshow']);
             }
         } else {
             $eventId = $team->event;
@@ -276,6 +273,7 @@ class TeamController extends Controller
                     'noshow' => $noshowByTeam[$item['team_id']] ?? false,
                 ]);
             }
+            app(StagePresentationPlanSync::class)->applyToPlan((int) $plan->id);
         });
 
         // Update attention status after reordering teams
@@ -415,6 +413,7 @@ class TeamController extends Controller
                     ->where('plan', $planId)
                     ->update(['team_number_plan' => $index + 1]);
             }
+            app(StagePresentationPlanSync::class)->applyToPlan((int) $planId);
         });
 
         Log::info("Renumbered team_plan entries for plan $planId, program $programId - new sequential order 1-" . count($teamPlanEntries));

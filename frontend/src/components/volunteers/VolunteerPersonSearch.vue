@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
 
-const volunteersPeopleRoute = {name: 'volunteers-people'} as const
 
 const props = defineProps<{
   pool: VolunteerPersonRef[]
@@ -55,17 +54,13 @@ function onChipClick(person: VolunteerPersonRef) {
           :disabled="!hasPeople"
           autocomplete="off"
       />
-      <RouterLink
-          v-if="!hasPeople"
-          :to="volunteersPeopleRoute"
-          class="vol-person-search-empty-link"
-      >
-        Bitte Personen anlegen.
-      </RouterLink>
+      <span v-if="!hasPeople" class="vol-person-search-empty">
+        <span>Anlegen unter <ScreenLink to="/plan/volunteers"/></span>
+      </span>
     </div>
     <div v-if="search.trim()" class="vol-search-results">
       <p v-if="!matches.length" class="vol-muted">
-        Keine Treffer in der Personenliste.
+        Keine Treffer unter Personen.
       </p>
       <div v-else class="vol-search-chips">
         <button

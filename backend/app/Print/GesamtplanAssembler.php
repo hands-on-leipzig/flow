@@ -6,6 +6,7 @@ namespace App\Print;
 
 use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
+use App\Support\StagePresentationBlock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -58,7 +59,7 @@ final class GesamtplanAssembler
 
         $seen = [];
         $items = [];
-        foreach ($rows as $row) {
+        foreach (StagePresentationBlock::mergeRows($rows) as $row) {
             $activityId = (int) ($row->activity_id ?? 0);
             if ($activityId > 0) {
                 if (isset($seen[$activityId])) {

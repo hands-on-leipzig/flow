@@ -23,12 +23,20 @@ class CockpitTimeShiftService
 
     public const STEP_MINUTES = 5;
 
+    public static function isValidMinutes(int $minutes): bool
+    {
+        return $minutes >= self::MIN_MINUTES
+            && $minutes <= self::MAX_MINUTES
+            && $minutes % self::STEP_MINUTES === 0;
+    }
+
     /**
+     * @param  Carbon|null  $now  Only for the admin test clock in FLOW; the app always uses the server clock.
      * @return array{plan_id: int, locked: bool, current_day_date: string, now_time: string, end_of_day_time: ?string, upcoming_end_time: ?string, upcoming_count: int}
      */
-    public function state(Event $event): array
+    public function state(Event $event, ?Carbon $now = null): array
     {
-        [$planId, $locked, $pivot] = $this->context($event);
+        [$planId, $locked, $pivot] = $this->context($event, $now);
         $day = $pivot->format('Y-m-d');
 
         return [
@@ -44,9 +52,9 @@ class CockpitTimeShiftService
     /**
      * @return array{shifted_count: int, current_day_date: string, end_of_day_time: ?string, upcoming_end_time: ?string}
      */
-    public function shift(Event $event, int $minutes): array
+    public function shift(Event $event, int $minutes, ?Carbon $now = null): array
     {
-        [$planId, $locked, $pivot] = $this->context($event);
+        [$planId, $locked, $pivot] = $this->context($event, $now);
 
         if ($locked) {
             abort(423, 'Der Plan ist gesperrt.');
@@ -78,7 +86,7 @@ class CockpitTimeShiftService
     /**
      * @return array{0: int, 1: bool, 2: Carbon}
      */
-    private function context(Event $event): array
+    private function context(Event $event, ?Carbon $now): array
     {
         $plan = DB::table('plan')
             ->where('event', $event->id)
@@ -92,7 +100,7 @@ class CockpitTimeShiftService
         return [
             (int) $plan->id,
             (bool) ($plan->locked ?? false),
-            EventDayClock::pivot(
+            $now ?? EventDayClock::pivot(
                 $event->date ? Carbon::parse($event->date)->format('Y-m-d') : null,
                 max(1, (int) ($event->days ?? 1)),
             ),

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import {onMounted, ref} from 'vue'
+import {computed, onMounted, onUnmounted, ref, useId} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import RoundToggle from '@/components/atoms/RoundToggle.vue'
+import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import RobotGameRoundsPanel from '@/components/molecules/RobotGameRoundsPanel.vue'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
 
@@ -11,30 +12,50 @@ defineOptions({name: 'CockpitResultsPanel'})
 type ProgramHead = {
   program_label: string
   logo_stem: string | null
+  sequence?: number
 }
-type GameRound = { round: number, label: string, visible: boolean }
+type GameRound = { round: number, label: string, visible: boolean, progress?: { done: number, total: number } | null }
 
 const props = defineProps<{
-  slug: string
+  /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
+  basePath: string
   eventId: number | null
   http: AxiosInstance
+  /** Smaller type and buttons for the box in FLOW. */
+  compact?: boolean
 }>()
 
 const loading = ref(false)
 const error = ref('')
 const challenge = ref<ProgramHead | null>(null)
-const future = ref<(ProgramHead & { rounds: GameRound[] }) | null>(null)
+const future = ref<(ProgramHead & { rounds: GameRound[], only_last?: boolean }) | null>(null)
 const savingRound = ref<number | null>(null)
+const autoRelease = ref(true)
+const savingAuto = ref(false)
+/** Reloads the Challenge rounds after the switch changed. */
+const autoChanges = ref(0)
+const autoLabelId = useId()
 
-async function load() {
-  loading.value = true
-  error.value = ''
+/** Programs follow the catalog order. */
+const futureFirst = computed(() => !!future.value && !!challenge.value
+  && (future.value.sequence ?? 999) < (challenge.value.sequence ?? 999))
+
+let requestNo = 0
+
+async function load(silent = false) {
+  const no = ++requestNo
+  if (!silent) {
+    loading.value = true
+    error.value = ''
+  }
   try {
-    const {data} = await props.http.get(`/cockpit/${props.slug}/results`)
+    const {data} = await props.http.get(`${props.basePath}/results`)
+    if (no !== requestNo) return
+    autoRelease.value = data?.auto_release ?? true
     challenge.value = data?.challenge ?? null
     future.value = data?.future ? {...data.future, rounds: data.future.rounds ?? []} : null
   } catch (e: any) {
-    error.value = e?.response?.data?.error || 'Ergebnisanzeige konnte nicht geladen werden.'
+    if (!silent) error.value = e?.response?.data?.error || 'Ergebnisanzeige konnte nicht geladen werden.'
   } finally {
     loading.value = false
   }
@@ -42,14 +63,20 @@ async function load() {
 
 async function toggleGameRound(round: GameRound) {
   if (!future.value || savingRound.value !== null) return
+  requestNo++ // a reload still under way must not undo the click
+  error.value = ''
   const previous = round.visible
   round.visible = !previous
   savingRound.value = round.round
   try {
-    const {data} = await props.http.put(`/cockpit/${props.slug}/game-rounds`, {
-      rounds: future.value.rounds.filter((r) => r.visible).map((r) => r.round),
+    const {data} = await props.http.put(`${props.basePath}/game-round`, {
+      round: round.round,
+      visible: round.visible,
     })
-    future.value.rounds = data?.rounds ?? future.value.rounds
+    for (const saved of (data?.rounds ?? []) as GameRound[]) {
+      const shown = future.value.rounds.find((r) => r.round === saved.round)
+      if (shown) shown.visible = saved.visible
+    }
   } catch (e: any) {
     round.visible = previous
     error.value = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
@@ -58,18 +85,61 @@ async function toggleGameRound(round: GameRound) {
   }
 }
 
-onMounted(load)
+async function setAutoRelease(enabled: boolean) {
+  if (savingAuto.value) return
+  requestNo++ // a reload still under way must not undo the click
+  error.value = ''
+  autoRelease.value = enabled
+  savingAuto.value = true
+  try {
+    await props.http.put(`${props.basePath}/auto-release`, {enabled})
+    autoChanges.value++
+    await load(true)
+  } catch (e: any) {
+    autoRelease.value = !enabled
+    error.value = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
+  } finally {
+    savingAuto.value = false
+  }
+}
+
+let refreshTimer: ReturnType<typeof setInterval> | undefined
+
+onMounted(() => {
+  void load()
+  refreshTimer = setInterval(() => {
+    if (savingRound.value === null && !savingAuto.value && document.visibilityState === 'visible') void load(true)
+  }, 60_000)
+})
+
+onUnmounted(() => {
+  if (refreshTimer) clearInterval(refreshTimer)
+})
 </script>
 
 <template>
-  <div class="cp-results">
+  <div class="cp-results" :class="{'cp-results--compact': compact}">
     <p v-if="error" class="glass-alert-error !mb-0">{{ error }}</p>
     <p v-if="loading" class="cp-results__hint">Lade…</p>
     <p v-else-if="!challenge && !future" class="cp-results__hint">
       Für diese Veranstaltung gibt es keine Spielergebnisse.
     </p>
 
-    <section v-if="challenge" class="cp-results__program glass-card liquid-surface-inner">
+    <div v-if="challenge || future" class="cp-results__auto">
+      <ToggleSwitch
+          :model-value="autoRelease"
+          :disabled="savingAuto"
+          :aria-labelledby="autoLabelId"
+          @update:model-value="setAutoRelease"
+      />
+      <span :id="autoLabelId">Automatisch sichtbar machen, wenn nächste Runde schon läuft</span>
+    </div>
+
+    <section
+        v-if="challenge"
+        class="cp-results__program"
+        :class="{'glass-card liquid-surface-inner': !compact, 'cp-results__program--second': futureFirst}"
+    >
       <header class="cp-results__head">
         <img
             v-if="challenge.logo_stem"
@@ -85,14 +155,20 @@ onMounted(load)
         </div>
       </header>
       <RobotGameRoundsPanel
+          :key="autoChanges"
           embedded
           :event-id="eventId"
-          :rounds-api-path="`/cockpit/${slug}/rounds`"
+          :rounds-api-path="`${basePath}/rounds`"
+          :compact="compact"
           :http="http"
       />
     </section>
 
-    <section v-if="future" class="cp-results__program glass-card liquid-surface-inner">
+    <section
+        v-if="future"
+        class="cp-results__program"
+        :class="{'glass-card liquid-surface-inner': !compact, 'cp-results__program--first': futureFirst}"
+    >
       <header class="cp-results__head">
         <img
             v-if="future.logo_stem"
@@ -107,14 +183,19 @@ onMounted(load)
           <p class="cp-results__sub">Spiel</p>
         </div>
       </header>
-      <p v-if="!future.rounds.length" class="cp-results__hint">Noch kein Matchplan mit Wertungsrunden.</p>
-      <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <p v-if="future.only_last" class="cp-results__hint">
+        Es gibt nur eine Runde. Die letzte Runde wird hier nicht freigegeben.
+      </p>
+      <p v-else-if="!future.rounds.length" class="cp-results__hint">Noch kein Matchplan mit Wertungsrunden.</p>
+      <div v-else :class="compact ? 'round-grid' : 'grid grid-cols-2 gap-2 sm:grid-cols-3'">
         <RoundToggle
             v-for="round in future.rounds"
             :key="round.round"
             :on="round.visible"
+            :progress="round.progress"
             :busy="savingRound === round.round"
             :disabled="savingRound !== null"
+            :compact="compact"
             @toggle="toggleGameRound(round)"
         >
           {{ round.label }}
@@ -135,6 +216,15 @@ onMounted(load)
   margin: 0;
   font-size: 0.9rem;
   color: var(--color-text-muted);
+}
+
+.cp-results__auto {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--color-text);
 }
 
 .cp-results__program {
@@ -172,5 +262,37 @@ onMounted(load)
   margin: 0.1rem 0 0;
   font-size: 0.85rem;
   color: var(--color-text-muted);
+}
+
+.cp-results__program--first {
+  order: 1;
+}
+
+.cp-results__program--second {
+  order: 2;
+}
+
+.cp-results--compact .cp-results__program {
+  gap: 0.5rem;
+  padding: 0;
+}
+
+.cp-results--compact .cp-results__logo {
+  height: 1.75rem;
+}
+
+.cp-results--compact .cp-results__title {
+  font-size: 0.95rem;
+}
+
+.cp-results--compact .cp-results__sub {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.round-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 0.4rem;
 }
 </style>

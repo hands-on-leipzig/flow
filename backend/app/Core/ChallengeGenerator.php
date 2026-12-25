@@ -719,15 +719,30 @@ class ChallengeGenerator implements ChallengeShapedLead
         $this->robotGame->insertFinalRound($teamCount);
     }
 
+    /**
+     * One activity per presentation, back to back from the start; the team slot stays empty until the
+     * Cockpit locks the selection (StagePresentationPlanSync). The 5 minutes for changeovers come last.
+     */
     public function presentations(): void
     {
-        $duration = $this->pp('c_presentations') * $this->pp('c_duration_presentation') + 5;
+        $count = (int) $this->pp('c_presentations');
+        $each = (int) $this->pp('c_duration_presentation');
+        $changeover = 5;
 
-        $this->writer->withGroup('c_presentations', function () use ($duration) {
-            $this->writer->insertActivity('c_presentations', $this->rTime, $duration);
+        $this->writer->withGroup('c_presentations', function () use ($count, $each, $changeover) {
+            if ($count < 1 || $each < 1) {
+                $this->writer->insertActivity('c_presentations', $this->rTime, $changeover);
+
+                return;
+            }
+            $time = $this->rTime->copy();
+            for ($i = 0; $i < $count; $i++) {
+                $this->writer->insertActivity('c_presentations', $time, $each);
+                $time->addMinutes($each);
+            }
         });
 
-        $this->rTime->addMinutes($duration);
+        $this->rTime->addMinutes($count * $each + $changeover);
     }
 
     /** Pause before the awards; ceremony clock follows robot game, then judging if later. */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
-import {RouterLink, useRoute} from 'vue-router'
+import {useRoute} from 'vue-router'
 import axios from 'axios'
 import HelpActionFeedback from '@/components/atoms/HelpActionFeedback.vue'
 import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
@@ -10,6 +10,7 @@ import {apiError} from '@/utils/apiError'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {isEntwicklungEnvironment} from '@/constants/adminNav'
 import {HELP_SCREEN_KEY_BY_PATH, helpJumpPath, isHelpScreenCurrent, TEAMS_PROGRAM_HELP_KEY} from '@/utils/helpRoutes'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'ScreenHelpButton'})
 
@@ -298,29 +299,15 @@ function screenHref(screen: ActionScreen): string {
                 <HelpActionFeedback :action-id="action.id"/>
               </div>
               <div v-if="otherScreens(action).length" class="screen-help-panel__pages">
-                <RouterLink
-                    v-for="screen in otherScreens(action)"
-                    :key="screen.id"
-                    :to="screenHref(screen)"
-                    class="screen-help-panel__page"
-                >
-                  {{ screen.name }}
-                  <i class="bi bi-arrow-right" aria-hidden="true"/>
-                </RouterLink>
+                <ScreenLink v-for="screen in otherScreens(action)" :key="screen.id" :to="screenHref(screen)" icon/>
               </div>
             </details>
           </section>
           <p v-if="screenKey === 'schedule-general'">
-            <RouterLink to="/plan/help/generator" class="screen-help-panel__page" @click="open = false">
-              So funktioniert der Generator
-              <i class="bi bi-arrow-right" aria-hidden="true"/>
-            </RouterLink>
+            <ScreenLink to="/plan/help/generator" icon @click="open = false"/>
           </p>
           <p class="screen-help-panel__catalog">
-            <RouterLink to="/plan/help" class="screen-help-panel__page" @click="open = false">
-              Alle Hilfe-Themen
-              <i class="bi bi-arrow-right" aria-hidden="true"/>
-            </RouterLink>
+            <ScreenLink to="/plan/help" icon @click="open = false"/>
           </p>
         </div>
       </aside>
@@ -414,24 +401,6 @@ function screenHref(screen: ActionScreen): string {
   align-items: center;
   gap: 0.4rem 0.65rem;
   margin-top: 0.75rem;
-}
-.screen-help-panel__page {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.15rem 0;
-  color: var(--color-accent);
-  font-size: 0.875rem;
-  font-weight: 500;
-  line-height: 1.3;
-  text-decoration: none;
-}
-.screen-help-panel__page:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.14em;
-}
-.screen-help-panel__page i {
-  font-size: 0.8em;
 }
 .screen-help-panel__catalog {
   margin-top: 0.25rem;

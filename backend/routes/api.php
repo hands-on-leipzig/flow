@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\CockpitController;
 use App\Http\Controllers\Api\ContaoController;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EnrollmentsController;
+use App\Http\Controllers\Api\EventCockpitController;
+use App\Http\Controllers\Api\EventScreenController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
@@ -94,6 +96,8 @@ Route::get('/profile', function (Illuminate\Http\Request $request) {
 // Public routes (no authentication required)
 Route::get('/carousel/{event}/slideshows', [CarouselController::class, 'getPublicSlideshowForEvent']);
 Route::get('/carousel/{event}/slide/{slide}', [CarouselController::class, 'getPublicSingleSlide']);
+Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
+Route::get('/carousel/{event}/screens/{number}/state', [EventScreenController::class, 'state'])->whereNumber('number');
 Route::get('/plans/action-now/{planId}', [PlanActivityController::class, 'actionNow']); // optional: ?room=24&point_in_time=YYYY-MM-DD HH:mm
 Route::get('/plans/action-next/{planId}', [PlanActivityController::class, 'actionNext']); // optional: ?room=24&interval=15&point_in_time=...
 Route::get('/plans/action-upcoming/{planId}', [PlanActivityController::class, 'actionUpcoming']); // now + next; optional: ?room=24&interval=15
@@ -138,12 +142,11 @@ Route::prefix('check-in/{slug}')->group(function () {
     Route::get('/overview', [CheckInController::class, 'overview']);
     Route::get('/roster', [CheckInController::class, 'roster']);
     Route::get('/organizer', [CheckInController::class, 'organizerContact']);
-    Route::get('/share', [CheckInController::class, 'share']);
     Route::get('/{subjectType}/{subjectId}', [CheckInController::class, 'show'])
         ->where('subjectType', 'team|volunteer');
-    Route::post('/{subjectType}/{subjectId}/check-in', [CheckInController::class, 'checkIn'])
+    Route::get('/{subjectType}/{subjectId}/status', [CheckInController::class, 'status'])
         ->where('subjectType', 'team|volunteer');
-    Route::post('/{subjectType}/{subjectId}/no-show', [CheckInController::class, 'noShow'])
+    Route::put('/{subjectType}/{subjectId}/status', [CheckInController::class, 'setStatus'])
         ->where('subjectType', 'team|volunteer');
     Route::patch('/{subjectType}/{subjectId}/note', [CheckInController::class, 'updateNote'])
         ->where('subjectType', 'team|volunteer');
@@ -170,15 +173,22 @@ Route::post('/public-team-form/{slug}/save', [TeamPublicFormController::class, '
 Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/bootstrap', [CockpitController::class, 'bootstrap']);
     Route::post('/session', [CockpitController::class, 'openSession']);
+    Route::get('/schedule', [CockpitController::class, 'schedule']);
     Route::get('/rounds', [CockpitController::class, 'getRounds']);
     Route::put('/rounds', [CockpitController::class, 'saveRounds']);
     Route::get('/results', [CockpitController::class, 'results']);
-    Route::put('/game-rounds', [CockpitController::class, 'saveGameRounds']);
+    Route::put('/game-round', [CockpitController::class, 'saveGameRound']);
+    Route::put('/auto-release', [CockpitController::class, 'saveAutoRelease']);
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
-    Route::get('/timeshift/bootstrap', [CockpitController::class, 'timeshiftBootstrap']);
-    Route::post('/timeshift/shift', [CockpitController::class, 'timeshiftShift']);
+    Route::get('/attendance-totals', [CockpitController::class, 'attendanceTotals']);
+    Route::get('/subjects/{subjectType}/{subjectId}/contacts', [CockpitController::class, 'subjectContacts'])
+        ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+    Route::put('/subjects/{subjectType}/{subjectId}/status', [CockpitController::class, 'setSubjectStatus'])
+        ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+    Route::get('/screens', [CockpitController::class, 'screens']);
+    Route::put('/screens/{number}', [CockpitController::class, 'switchScreen'])->whereNumber('number');
     Route::get('/stage-presentations/bootstrap', [CockpitController::class, 'stagePresentationsBootstrap']);
     Route::put('/stage-presentations/selection', [CockpitController::class, 'stagePresentationsSaveSelection']);
     Route::put('/stage-presentations/lock', [CockpitController::class, 'stagePresentationsSetLock']);
@@ -624,7 +634,33 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/reset', [CheckInController::class, 'reset']);
     });
 
-    Route::prefix('events/{event}/cockpit')->group(function () {
+    Route::prefix('events/{event}/screens')->middleware('event.access')->group(function () {
+        Route::get('/', [EventScreenController::class, 'index']);
+        Route::post('/', [EventScreenController::class, 'store']);
+        Route::put('/{number}', [EventScreenController::class, 'update'])->whereNumber('number');
+        Route::delete('/{number}', [EventScreenController::class, 'destroy'])->whereNumber('number');
+    });
+
+    Route::prefix('events/{event}/cockpit')->middleware('event.access')->group(function () {
+        Route::get('/schedule', [EventCockpitController::class, 'schedule']);
+        Route::get('/timeshift/bootstrap', [EventCockpitController::class, 'timeshiftBootstrap']);
+        Route::post('/timeshift/shift', [EventCockpitController::class, 'timeshiftShift']);
+        Route::get('/results', [EventCockpitController::class, 'results']);
+        Route::put('/game-round', [EventCockpitController::class, 'saveGameRound']);
+        Route::put('/auto-release', [EventCockpitController::class, 'saveAutoRelease']);
+        Route::post('/app-test-clock', [EventCockpitController::class, 'appTestClock']);
+        Route::get('/rounds', [EventCockpitController::class, 'getRounds']);
+        Route::put('/rounds', [EventCockpitController::class, 'saveRounds']);
+        Route::get('/stage-presentations/bootstrap', [EventCockpitController::class, 'stagePresentationsBootstrap']);
+        Route::put('/stage-presentations/selection', [EventCockpitController::class, 'stagePresentationsSaveSelection']);
+        Route::put('/stage-presentations/lock', [EventCockpitController::class, 'stagePresentationsSetLock']);
+        Route::get('/attendance-totals', [EventCockpitController::class, 'attendanceTotals']);
+        Route::get('/overview', [EventCockpitController::class, 'overview']);
+        Route::get('/phonebook', [EventCockpitController::class, 'phonebook']);
+        Route::get('/subjects/{subjectType}/{subjectId}/contacts', [EventCockpitController::class, 'subjectContacts'])
+            ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
+        Route::put('/subjects/{subjectType}/{subjectId}/status', [EventCockpitController::class, 'setSubjectStatus'])
+            ->whereIn('subjectType', ['team', 'volunteer'])->whereNumber('subjectId');
         Route::get('/settings', [CockpitController::class, 'getSettings']);
         Route::put('/settings', [CockpitController::class, 'updateSettings']);
         Route::post('/reset', [CockpitController::class, 'reset']);

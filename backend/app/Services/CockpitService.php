@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Support\EventDayClock;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Crypt;
 
@@ -103,6 +104,54 @@ class CockpitService
             'app' => self::SESSION_APP,
             'issued_at' => now()->toIso8601String(),
         ]));
+    }
+
+    public const TEST_CLOCK_APP = 'cockpit-test-clock';
+
+    /**
+     * Lets the app preview in FLOW run at another time. The app has no FLOW login, so an admin gets
+     * this signed token in FLOW and the preview hands it back. Null if the time does not fit the event.
+     */
+    public function makeTestClockToken(Event $event, string $time, int $day): ?string
+    {
+        if (! $this->clockAt($event, $time, $day)) {
+            return null;
+        }
+
+        return Crypt::encryptString(json_encode([
+            'event_id' => (int) $event->id,
+            'app' => self::TEST_CLOCK_APP,
+            'time' => $time,
+            'day' => $day,
+            'issued_at' => now()->toIso8601String(),
+        ]));
+    }
+
+    public function testClock(Event $event, string $token): ?Carbon
+    {
+        try {
+            $payload = json_decode(Crypt::decryptString($token), true);
+            if (! is_array($payload)
+                || ($payload['app'] ?? null) !== self::TEST_CLOCK_APP
+                || ($payload['event_id'] ?? null) !== (int) $event->id
+                || ! $this->sessionIssuedAtIsFresh($payload['issued_at'] ?? null)) {
+                return null;
+            }
+
+            return $this->clockAt($event, (string) $payload['time'], (int) $payload['day']);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function clockAt(Event $event, string $time, int $day): ?Carbon
+    {
+        return EventDayClock::at(
+            $event->date ? Carbon::parse($event->date)->format('Y-m-d') : null,
+            max(1, (int) ($event->days ?? 1)),
+            $time,
+            $day,
+        );
     }
 
     public function eventIdFromSessionToken(?string $token): ?int

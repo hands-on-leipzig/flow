@@ -1,6 +1,6 @@
 <script setup>
 import {computed, ref, onMounted, watch} from 'vue'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useNoticeStore} from '@/stores/notice'
@@ -273,8 +273,10 @@ onMounted(async () => {
 
     <p v-if="registrationChanged" class="team-list__registration-hint">
       <i class="bi bi-arrow-repeat" aria-hidden="true"/>
-      Die Anmeldung hat Änderungen, die noch nicht in FLOW sind. Bitte übernimm sie zuerst in den
-      <RouterLink to="/plan/teams/data">Teamdaten</RouterLink>.
+      <span>
+        Die Anmeldung hat Änderungen, die noch nicht in FLOW sind. Bitte übernimm sie zuerst unter
+        <ScreenLink to="/plan/teams/data"/>.
+      </span>
     </p>
 
     <TeamsSyncTables
@@ -345,12 +347,6 @@ onMounted(async () => {
   background: #fff1e4;
   color: #9a3412;
   font-size: 0.84rem;
-}
-
-.team-list__registration-hint a {
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
 }
 
 .team-list__note {

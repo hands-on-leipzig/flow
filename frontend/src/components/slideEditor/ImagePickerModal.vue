@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue';
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 interface PickerImage {
   title?: string
@@ -76,9 +77,7 @@ function onDrop(event: DragEvent) {
         </div>
 
         <div class="glass-modal-footer flex items-center justify-between gap-3">
-          <router-link v-if="allowUpload" to="/plan/publish/logos" class="text-sm">
-            <i class="bi bi-box-arrow-up-right"></i> Logos verwalten
-          </router-link>
+          <ScreenLink v-if="allowUpload" to="/plan/publish/logos" icon new-tab/>
           <span v-else></span>
           <button type="button" class="glass-btn-secondary" @click="emit('close')">Abbrechen</button>
         </div>

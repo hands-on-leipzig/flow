@@ -545,10 +545,10 @@ onActivated(() => {
           <a
               v-if="publicEventUrl"
               :href="publicEventUrl"
-              class="vol-roster-publish__link"
+              class="glass-settings-hint-link"
               target="_blank"
               rel="noopener"
-          >Die öffentliche Seite des Events</a><template v-else>Die öffentliche Seite des Events</template>
+          >Die öffentliche Seite des Events <i class="bi bi-box-arrow-up-right" role="img" aria-label="öffnet in neuem Tab"/></a><template v-else>Die öffentliche Seite des Events</template>
           führt dahin, wenn du sie einschaltest.
         </p>
         <div class="vol-roster-publish__deadlines">

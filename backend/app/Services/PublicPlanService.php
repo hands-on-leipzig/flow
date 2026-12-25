@@ -8,6 +8,7 @@ use App\Support\ProgramCatalog;
 use App\Support\ProgramPresence;
 use App\Support\RoleDifferentiation;
 use App\Support\RoleScheduleSlice;
+use App\Support\StagePresentationBlock;
 use App\Support\TableFieldLabels;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -275,6 +276,7 @@ class PublicPlanService
         $team = isset($query['team']) && $query['team'] !== '' ? (int) $query['team'] : null;
         $lane = isset($query['lane']) && $query['lane'] !== '' ? (int) $query['lane'] : null;
         $table = isset($query['table']) && $query['table'] !== '' ? (int) $query['table'] : null;
+        $tablePair = isset($query['table_pair']) && $query['table_pair'] !== '' ? (int) $query['table_pair'] : null;
         $includeExpired = ! isset($query['expired']) || $query['expired'] === 'yes' || $query['expired'] === '1' || $query['expired'] === true;
 
         $now = $this->resolveNow(
@@ -291,13 +293,14 @@ class PublicPlanService
             ->whereIn('id', $rows->pluck('activity_id')->filter()->all())
             ->pluck('explore_group', 'id');
 
-        $rows = $rows->filter(function ($row) use ($team, $lane, $table, $role, $params, $exploreGroups) {
+        $rows = $rows->filter(function ($row) use ($team, $lane, $table, $tablePair, $role, $params, $exploreGroups) {
             if (! RoleScheduleSlice::matches(
                 $row,
                 $lane,
                 $table,
                 $team,
                 fn (object $activity, int $teamNumber): bool => $this->activityMatchesTeam($activity, $teamNumber),
+                $tablePair,
             )) {
                 return false;
             }
@@ -502,7 +505,7 @@ class PublicPlanService
         ]];
     }
 
-    private function planParameters(int $planId): array
+    public function planParameters(int $planId): array
     {
         return DB::table('plan_param_value')
             ->join('m_parameter', 'm_parameter.id', '=', 'plan_param_value.parameter')
@@ -686,10 +689,11 @@ class PublicPlanService
             return (int) ($row->slot_team ?? 0) === $team;
         }
 
-        return $row->team === null;
+        // On stage one team presents and all the others watch.
+        return $row->team === null || in_array($code, StagePresentationBlock::CODES, true);
     }
 
-    private function matchesExploreHalfDay(
+    public function matchesExploreHalfDay(
         object $row,
         int $role,
         ?int $team,

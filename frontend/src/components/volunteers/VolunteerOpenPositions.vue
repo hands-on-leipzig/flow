@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {useEventStore} from '@/stores/event'
@@ -81,9 +81,7 @@ async function onHelperSearchToggle(next: boolean) {
       </div>
       <p class="glass-settings-hint !mb-0 vol-roster-publish__hint">
         Offene Positionen können auf der öffentlichen Seite erscheinen. Einstellungen unter
-        <RouterLink to="/plan/publish" class="vol-roster-publish__link">
-          Ausgabe → Öffentliche Seite
-        </RouterLink>.
+        <ScreenLink to="/plan/publish"/>.
       </p>
     </section>
 

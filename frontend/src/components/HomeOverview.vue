@@ -19,6 +19,7 @@ import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import AdminDbIdsBox from '@/components/molecules/AdminDbIdsBox.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'HomeOverview'})
 
@@ -231,9 +232,7 @@ watch(
           <h2 class="glass-card__title">Hilfe & Einstieg</h2>
           <ul class="space-y-2 text-sm">
             <li>
-              <RouterLink to="/plan/help" class="inline-flex items-center gap-2 text-[var(--color-accent)] hover:underline">
-                Hilfe
-              </RouterLink>
+              <ScreenLink to="/plan/help" icon/>
             </li>
           </ul>
         </div>
