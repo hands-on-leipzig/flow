@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Programs whose results are released round by round:
- * Challenge (HOT rounds, loaded separately) and Future 8+ (SCOR rounds).
+ * Challenge (SCORE in Contao, loaded separately) and Future 8+ (SCORE in FLOW).
  */
 class CockpitResultsService
 {

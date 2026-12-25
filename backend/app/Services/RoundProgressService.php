@@ -24,8 +24,8 @@ class RoundProgressService
     private const FINAL_ROUNDS = ['VF' => 'vf', 'HF' => 'hf'];
 
     /**
-     * The teams of the preliminary rounds come from the plan, scores and finals from HOT.
-     * HOT does not store the round of a sheet: the n-th sheet of a team belongs to round n.
+     * The teams of the preliminary rounds come from the plan, scores and finals from SCORE (Contao, tables hot_*).
+     * SCORE does not store the round of a sheet: the n-th sheet of a team belongs to round n.
      *
      * @return array<string, array{done: int, total: int}>
      */

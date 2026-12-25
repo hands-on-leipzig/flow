@@ -138,7 +138,7 @@ onUnmounted(() => {
     </div>
 
     <p v-else class="text-sm text-[var(--color-text-muted)]">
-      Runden aus HOT konnten nicht geladen werden.
+      Runden aus SCORE konnten nicht geladen werden.
     </p>
   </section>
 </template>

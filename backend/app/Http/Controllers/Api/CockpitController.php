@@ -138,7 +138,7 @@ class CockpitController extends Controller
     }
 
     /**
-     * Programs with a results page in the Cockpit: Challenge (HOT rounds) and Future 8+ (SCOR rounds, without the last one).
+     * Programs with a results page in the Cockpit: Challenge (SCORE rounds in Contao) and Future 8+ (SCORE rounds in FLOW, without the last one).
      */
     public function results(Request $request, string $slug): JsonResponse
     {
