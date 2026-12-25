@@ -142,7 +142,6 @@ Route::prefix('check-in/{slug}')->group(function () {
     Route::get('/overview', [CheckInController::class, 'overview']);
     Route::get('/roster', [CheckInController::class, 'roster']);
     Route::get('/organizer', [CheckInController::class, 'organizerContact']);
-    Route::get('/share', [CheckInController::class, 'share']);
     Route::get('/{subjectType}/{subjectId}', [CheckInController::class, 'show'])
         ->where('subjectType', 'team|volunteer');
     Route::get('/{subjectType}/{subjectId}/status', [CheckInController::class, 'status'])

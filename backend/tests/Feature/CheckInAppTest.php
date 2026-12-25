@@ -161,6 +161,24 @@ class CheckInAppTest extends TestCase
         $this->assertSame(['Alpha'], array_column($sections[2]['groups'][0]['items'], 'label'));
     }
 
+    public function test_sharing_the_status_is_gone(): void
+    {
+        $this->unlock();
+        $this->getJson(self::BASE.'/share')->assertNotFound();
+    }
+
+    public function test_a_reset_keeps_no_shows_of_the_team_list(): void
+    {
+        $this->unlock();
+        $this->setStatus('no_show')->assertOk();
+        app(CheckInService::class)->resetRecords($this->event());
+        $this->assertFalse($this->flag());
+
+        DB::table('team_plan')->where('team', 1)->update(['noshow' => true]);
+        app(CheckInService::class)->resetRecords($this->event());
+        $this->assertTrue($this->flag());
+    }
+
     public function test_closed_expired_and_foreign(): void
     {
         $this->unlock();

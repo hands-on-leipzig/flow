@@ -284,24 +284,6 @@ async function loadOrganizer() {
   }
 }
 
-async function shareStatus() {
-  toolsError.value = ''
-  try {
-    const {data} = await api.get(`/check-in/${slug.value}/share`)
-    const text = data.text || ''
-    if (navigator.share) {
-      await navigator.share({title: 'Check-In Status', text})
-    } else if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      toolsError.value = 'Status in Zwischenablage kopiert.'
-    } else {
-      toolsError.value = text
-    }
-  } catch {
-    toolsError.value = 'Teilen fehlgeschlagen.'
-  }
-}
-
 function backHome() {
   rosterScope.value = null
   roster.value = null
@@ -480,9 +462,6 @@ onMounted(async () => {
         >
           <i class="bi bi-telephone" aria-hidden="true"/>
         </button>
-        <button type="button" class="ci-tool" title="Status teilen" @click="shareStatus">
-          <i class="bi bi-share" aria-hidden="true"/>
-        </button>
       </div>
     </header>
 
@@ -630,7 +609,7 @@ onMounted(async () => {
             </button>
           </div>
 
-          <p v-if="toolsError" class="ci-muted">{{ toolsError }}</p>
+          <p v-if="toolsError" class="glass-alert-error !mb-0" role="alert">{{ toolsError }}</p>
         </div>
       </template>
 

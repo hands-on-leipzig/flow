@@ -430,7 +430,9 @@ onBeforeUnmount(() => {
         :show="showResetConfirm"
         type="danger"
         title="Check-In zurücksetzen?"
-        message="Alle Check-In- und No-Show-Einträge sowie Empfangsnotizen dieses Events werden gelöscht. PIN, Öffnung und Infotexte bleiben erhalten."
+        message="Alle Check-Ins, No-Shows und Notizen vom Empfang werden gelöscht. Das gilt auch im Cockpit und lässt sich nicht rückgängig machen.
+
+No-Shows aus der Teamliste bleiben. PIN, Öffnung und Infotexte bleiben ebenfalls."
         confirm-text="Zurücksetzen"
         cancel-text="Abbrechen"
         :disable-confirm-button="resetBusy"

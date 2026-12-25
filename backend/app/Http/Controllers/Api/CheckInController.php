@@ -170,15 +170,6 @@ class CheckInController extends Controller
         ]);
     }
 
-    public function share(Request $request, string $slug): JsonResponse
-    {
-        [$event] = $this->authorizedEvent($request, $slug);
-
-        return response()->json([
-            'text' => $this->checkIn->shareText($event),
-        ]);
-    }
-
     private function eventBySlug(string $slug): Event
     {
         $event = Event::query()
