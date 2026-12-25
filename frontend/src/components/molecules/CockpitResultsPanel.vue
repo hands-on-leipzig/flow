@@ -134,7 +134,6 @@ onUnmounted(() => {
       />
       <span :id="autoLabelId">Automatisch sichtbar machen, wenn nächste Runde schon läuft</span>
     </div>
-    <p v-if="challenge || future" class="cp-results__hint">Die Zahl zeigt, wie viele Teams eine bestätigte Wertung haben.<br>Grüner Rand: alle fertig, bereit zur Freigabe.<br>Ganz grün: öffentlich sichtbar.</p>
 
     <section
         v-if="challenge"
