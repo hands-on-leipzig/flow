@@ -4,6 +4,7 @@
  */
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import axios from 'axios'
+import PageTabs from '@hands-on/glass/page-tabs'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
 import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
@@ -57,6 +58,7 @@ const lastSaved = ref({pin: '', text_teams: '', text_helpers: ''})
 const iframeKey = ref(0)
 const iframeLoading = ref(true)
 const previewNonce = ref(Date.now())
+const activeTab = ref('teams')
 const showResetConfirm = ref(false)
 const resetBusy = ref(false)
 let fieldSaveTimer: ReturnType<typeof setTimeout> | null = null
@@ -502,109 +504,117 @@ No-Shows aus der Teamliste bleiben. PIN, Öffnung und Infotexte bleiben ebenfall
               </section>
 
               <section class="glass-card liquid-surface-inner settings-split__tile">
-                <h2 class="glass-card__heading">Teams</h2>
-                <label class="ci-settings__infotext-label" for="checkin-text-teams">Infotext</label>
-                <textarea
-                    id="checkin-text-teams"
-                    v-model="textTeams"
-                    rows="3"
-                    class="glass-input liquid-surface-control ci-settings__textarea"
-                    :disabled="loading || !eventId"
-                    placeholder="Optionaler Hinweis für alle Teams…"
-                    @blur="flushFieldSave"
-                    @keydown.enter.exact.prevent="flushFieldSave"
+                <PageTabs
+                    compact
+                    class="!mx-0 !mb-3"
+                    aria-label="Teams oder Helfer:innen"
+                    :tabs="[{id: 'teams', label: 'Teams'}, {id: 'helpers', label: 'Helfer:innen'}]"
+                    :model-value="activeTab"
+                    @update:model-value="activeTab = String($event)"
                 />
-                <div class="ci-form-checklist">
-                  <p class="ci-form-checklist-title">Felder in der App</p>
-                  <p class="glass-settings-hint !mb-0">
-                    Welche Felder es gibt, wird unter
-                    <ScreenLink to="/plan/teams/data"/>
-                    festgelegt.
-                  </p>
-                  <div class="ci-form-check ci-form-check--fixed" title="Immer in der App">
-                    <input type="checkbox" :checked="true" disabled>
-                    <span>Fotoerlaubnis</span>
-                  </div>
-                  <label v-if="teamCollectMeal" class="ci-form-check">
-                    <input
-                        type="checkbox"
-                        :checked="teamFixed.meal"
-                        :disabled="loading || !eventId || teamShowBusy"
-                        @change="toggleTeamFixed('meal', ($event.target as HTMLInputElement).checked)"
-                    >
-                    <span>Essen</span>
-                  </label>
-                  <label
-                      v-for="field in teamFields"
-                      :key="field.field_key"
-                      class="ci-form-check"
-                  >
-                    <input
-                        type="checkbox"
-                        :checked="field.check_in_show"
-                        :disabled="loading || !eventId || teamShowBusy"
-                        @change="toggleTeamCustom(field.field_key, ($event.target as HTMLInputElement).checked)"
-                    >
-                    <span>{{ field.label }}</span>
-                  </label>
-                </div>
-              </section>
 
-              <section class="glass-card liquid-surface-inner settings-split__tile">
-                <h2 class="glass-card__heading">Helfer:innen</h2>
-                <label class="ci-settings__infotext-label" for="checkin-text-helpers">Infotext</label>
-                <textarea
-                    id="checkin-text-helpers"
-                    v-model="textHelpers"
-                    rows="3"
-                    class="glass-input liquid-surface-control ci-settings__textarea"
-                    :disabled="loading || !eventId"
-                    placeholder="Optionaler Hinweis für alle Helfer:innen…"
-                    @blur="flushFieldSave"
-                    @keydown.enter.exact.prevent="flushFieldSave"
-                />
-                <div class="ci-form-checklist">
-                  <p class="ci-form-checklist-title">Felder in der App</p>
-                  <p class="glass-settings-hint !mb-0">
-                    Welche Felder es gibt, wird unter
-                    <ScreenLink to="/plan/volunteers/roster"/>
-                    festgelegt.
-                  </p>
-                  <div class="ci-form-check ci-form-check--fixed" title="Immer in der App">
-                    <input type="checkbox" :checked="true" disabled>
-                    <span>Fotoerlaubnis</span>
+                <div v-show="activeTab === 'teams'">
+                  <label class="ci-settings__infotext-label" for="checkin-text-teams">Infotext</label>
+                  <textarea
+                      id="checkin-text-teams"
+                      v-model="textTeams"
+                      rows="3"
+                      class="glass-input liquid-surface-control ci-settings__textarea"
+                      :disabled="loading || !eventId"
+                      placeholder="Optionaler Hinweis für alle Teams…"
+                      @blur="flushFieldSave"
+                      @keydown.enter.exact.prevent="flushFieldSave"
+                  />
+                  <div class="ci-form-checklist">
+                    <p class="ci-form-checklist-title">Felder in der App</p>
+                    <p class="glass-settings-hint !mb-0">
+                      Welche Felder es gibt, wird unter
+                      <ScreenLink to="/plan/teams/data"/>
+                      festgelegt.
+                    </p>
+                    <div class="ci-form-check ci-form-check--fixed" title="Immer in der App">
+                      <input type="checkbox" :checked="true" disabled>
+                      <span>Fotoerlaubnis</span>
+                    </div>
+                    <label v-if="teamCollectMeal" class="ci-form-check">
+                      <input
+                          type="checkbox"
+                          :checked="teamFixed.meal"
+                          :disabled="loading || !eventId || teamShowBusy"
+                          @change="toggleTeamFixed('meal', ($event.target as HTMLInputElement).checked)"
+                      >
+                      <span>Essen</span>
+                    </label>
+                    <label
+                        v-for="field in teamFields"
+                        :key="field.field_key"
+                        class="ci-form-check"
+                    >
+                      <input
+                          type="checkbox"
+                          :checked="field.check_in_show"
+                          :disabled="loading || !eventId || teamShowBusy"
+                          @change="toggleTeamCustom(field.field_key, ($event.target as HTMLInputElement).checked)"
+                      >
+                      <span>{{ field.label }}</span>
+                    </label>
                   </div>
-                  <label v-if="helperCollectTShirt" class="ci-form-check">
-                    <input
-                        type="checkbox"
-                        :checked="helperFixed.t_shirt"
-                        :disabled="loading || !eventId || helperShowBusy"
-                        @change="toggleHelperFixed('t_shirt', ($event.target as HTMLInputElement).checked)"
+                </div>
+                <div v-show="activeTab === 'helpers'">
+                  <label class="ci-settings__infotext-label" for="checkin-text-helpers">Infotext</label>
+                  <textarea
+                      id="checkin-text-helpers"
+                      v-model="textHelpers"
+                      rows="3"
+                      class="glass-input liquid-surface-control ci-settings__textarea"
+                      :disabled="loading || !eventId"
+                      placeholder="Optionaler Hinweis für alle Helfer:innen…"
+                      @blur="flushFieldSave"
+                      @keydown.enter.exact.prevent="flushFieldSave"
+                  />
+                  <div class="ci-form-checklist">
+                    <p class="ci-form-checklist-title">Felder in der App</p>
+                    <p class="glass-settings-hint !mb-0">
+                      Welche Felder es gibt, wird unter
+                      <ScreenLink to="/plan/volunteers/roster"/>
+                      festgelegt.
+                    </p>
+                    <div class="ci-form-check ci-form-check--fixed" title="Immer in der App">
+                      <input type="checkbox" :checked="true" disabled>
+                      <span>Fotoerlaubnis</span>
+                    </div>
+                    <label v-if="helperCollectTShirt" class="ci-form-check">
+                      <input
+                          type="checkbox"
+                          :checked="helperFixed.t_shirt"
+                          :disabled="loading || !eventId || helperShowBusy"
+                          @change="toggleHelperFixed('t_shirt', ($event.target as HTMLInputElement).checked)"
+                      >
+                      <span>T-Shirt Größe</span>
+                    </label>
+                    <label v-if="helperCollectMeal" class="ci-form-check">
+                      <input
+                          type="checkbox"
+                          :checked="helperFixed.meal"
+                          :disabled="loading || !eventId || helperShowBusy"
+                          @change="toggleHelperFixed('meal', ($event.target as HTMLInputElement).checked)"
+                      >
+                      <span>Essen</span>
+                    </label>
+                    <label
+                        v-for="field in helperFields"
+                        :key="field.field_key"
+                        class="ci-form-check"
                     >
-                    <span>T-Shirt Größe</span>
-                  </label>
-                  <label v-if="helperCollectMeal" class="ci-form-check">
-                    <input
-                        type="checkbox"
-                        :checked="helperFixed.meal"
-                        :disabled="loading || !eventId || helperShowBusy"
-                        @change="toggleHelperFixed('meal', ($event.target as HTMLInputElement).checked)"
-                    >
-                    <span>Essen</span>
-                  </label>
-                  <label
-                      v-for="field in helperFields"
-                      :key="field.field_key"
-                      class="ci-form-check"
-                  >
-                    <input
-                        type="checkbox"
-                        :checked="field.check_in_show"
-                        :disabled="loading || !eventId || helperShowBusy"
-                        @change="toggleHelperCustom(field.field_key, ($event.target as HTMLInputElement).checked)"
-                    >
-                    <span>{{ field.label }}</span>
-                  </label>
+                      <input
+                          type="checkbox"
+                          :checked="field.check_in_show"
+                          :disabled="loading || !eventId || helperShowBusy"
+                          @change="toggleHelperCustom(field.field_key, ($event.target as HTMLInputElement).checked)"
+                      >
+                      <span>{{ field.label }}</span>
+                    </label>
+                  </div>
                 </div>
               </section>
 
