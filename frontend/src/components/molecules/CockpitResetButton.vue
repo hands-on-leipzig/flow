@@ -46,10 +46,10 @@ async function reset() {
 
 <template>
   <div class="cp-reset">
-    <span class="cp-reset__hint">Zum Beispiel nach Tests</span>
     <button type="button" class="glass-btn-secondary glass-btn--sm" @click="ask">
       Alles zurücksetzen
     </button>
+    <span class="cp-reset__hint">Zum Beispiel nach Tests</span>
 
     <ConfirmationModal
         :show="open"
@@ -87,7 +87,6 @@ async function reset() {
 .cp-reset {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.75rem;
 }
 

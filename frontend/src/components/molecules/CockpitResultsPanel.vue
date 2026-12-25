@@ -13,7 +13,7 @@ type ProgramHead = {
   logo_stem: string | null
   sequence?: number
 }
-type GameRound = { round: number, label: string, visible: boolean }
+type GameRound = { round: number, label: string, visible: boolean, progress?: { done: number, total: number } | null }
 
 const props = defineProps<{
   /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
@@ -65,7 +65,10 @@ async function toggleGameRound(round: GameRound) {
     const {data} = await props.http.put(`${props.basePath}/game-rounds`, {
       rounds: future.value.rounds.filter((r) => r.visible).map((r) => r.round),
     })
-    future.value.rounds = data?.rounds ?? future.value.rounds
+    for (const saved of (data?.rounds ?? []) as GameRound[]) {
+      const shown = future.value.rounds.find((r) => r.round === saved.round)
+      if (shown) shown.visible = saved.visible
+    }
   } catch (e: any) {
     round.visible = previous
     error.value = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
@@ -96,7 +99,7 @@ onUnmounted(() => {
       Für diese Veranstaltung gibt es keine Spielergebnisse.
     </p>
 
-    <p v-if="challenge || future" class="cp-results__hint">Grün heißt: öffentlich sichtbar.</p>
+    <p v-if="challenge || future" class="cp-results__hint">Grün heißt: öffentlich sichtbar.<br>✓ heißt: alle Matches bestätigt, bereit zur Freigabe.</p>
 
     <section
         v-if="challenge"
@@ -154,6 +157,7 @@ onUnmounted(() => {
             v-for="round in future.rounds"
             :key="round.round"
             :on="round.visible"
+            :progress="round.progress"
             :busy="savingRound === round.round"
             :disabled="savingRound !== null"
             :compact="compact"

@@ -1,0 +1,181 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\FirstProgram;
+use App\Models\Event;
+use App\Services\RoundProgressService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class RoundProgressServiceTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (config('database.default') !== 'sqlite') {
+            $this->markTestSkipped('Requires sqlite.');
+        }
+
+        config(['database.connections.contao' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'tl_']]);
+        DB::purge('contao');
+        $this->createSchema();
+        DB::table('event')->insert(['id' => 1, 'name' => 'Test']);
+        DB::table('plan')->insert(['id' => 1, 'event' => 1]);
+    }
+
+    public function test_challenge_counts_a_match_once_both_teams_are_confirmed(): void
+    {
+        $this->seedTeams(FirstProgram::CHALLENGE, 4);
+        $this->seedMatches(FirstProgram::CHALLENGE, [1, 2, 3], [[1, 2], [3, 4]]);
+        $this->seedHotRound(1, 'VR', 6);
+        // Round 1 complete for teams 1 to 3, team 4 waits for the team's confirmation.
+        foreach ([1, 2, 3] as $team) {
+            $this->hotSheet(1, 10 + $team, $team);
+        }
+        $this->hotSheet(1, 12, 4, confirmedTeam: 0);
+        // Round 2: only team 1.
+        $this->hotSheet(1, 13, 1);
+
+        $progress = $this->progress();
+
+        $this->assertSame(['done' => 1, 'total' => 2], $progress['vr1']);
+        $this->assertSame(['done' => 0, 'total' => 2], $progress['vr2']);
+        $this->assertSame(['done' => 0, 'total' => 2], $progress['vr3']);
+        $this->assertArrayNotHasKey('vf', $progress);
+    }
+
+    public function test_no_show_and_empty_places_are_not_waited_for(): void
+    {
+        $this->seedTeams(FirstProgram::CHALLENGE, 5);
+        // 1 against no-show 2, 3 alone, 4 against 5, a match without any team.
+        $this->seedMatches(FirstProgram::CHALLENGE, [1], [[1, 2], [3, 0], [4, 5], [7, 8]]);
+        DB::table('team_plan')->where('team_number_plan', 2)->update(['noshow' => 1]);
+        $this->seedHotRound(1, 'VR', 9);
+        $this->hotSheet(1, 11, 1);
+        $this->hotSheet(1, 12, 3);
+
+        $this->assertSame(['done' => 2, 'total' => 3], $this->progress()['vr1']);
+    }
+
+    public function test_finals_count_matches_from_hot(): void
+    {
+        $this->seedHotRound(1, 'VF', 4);
+        $this->seedHotRound(2, 'HF', 2);
+        $this->hotSheet(1, 21, 1);
+        $this->hotSheet(1, 21, 2);
+        $this->hotSheet(1, 22, 3);
+
+        $this->assertSame([
+            'vf' => ['done' => 1, 'total' => 4],
+            'hf' => ['done' => 0, 'total' => 2],
+        ], $this->progress());
+    }
+
+    public function test_without_hot_there_are_no_numbers(): void
+    {
+        Schema::connection('contao')->drop('hot_round');
+
+        $this->assertSame([], $this->progress());
+    }
+
+    public function test_future_counts_by_round_and_ignores_the_test_round(): void
+    {
+        $this->seedTeams(FirstProgram::FUTURE_8, 4);
+        $this->seedMatches(FirstProgram::FUTURE_8, [0, 1, 2], [[1, 2], [3, 4]]);
+        foreach ([[1, 1, 1], [2, 1, 1], [3, 1, 1], [4, 1, 0], [1, 2, 1]] as [$team, $round, $confirmed]) {
+            DB::table('scor_sheet')->insert([
+                'event' => 1, 'kind' => 'referee', 'team' => 100 + $team, 'round' => $round,
+                'confirmed_referee' => 1, 'confirmed_team' => $confirmed,
+            ]);
+        }
+
+        $this->assertSame([
+            1 => ['done' => 1, 'total' => 2],
+            2 => ['done' => 0, 'total' => 2],
+        ], app(RoundProgressService::class)->future(Event::find(1)));
+    }
+
+    /** @return array<string, array{done: int, total: int}> */
+    private function progress(): array
+    {
+        return app(RoundProgressService::class)->challenge(Event::find(1));
+    }
+
+    private function seedTeams(FirstProgram $program, int $count): void
+    {
+        for ($i = 1; $i <= $count; $i++) {
+            DB::table('team')->insert([
+                'id' => 100 + $i, 'event' => 1, 'first_program' => $program->value, 'name' => "Team $i", 'team_number_hot' => 1000 + $i,
+            ]);
+            DB::table('team_plan')->insert(['team' => 100 + $i, 'plan' => 1, 'team_number_plan' => $i, 'noshow' => 0]);
+            DB::connection('contao')->table('hot_teams')->insert(['id' => $i, 'team_id' => 1000 + $i]);
+        }
+    }
+
+    /**
+     * @param  list<int>  $rounds
+     * @param  list<array{int, int}>  $pairs
+     */
+    private function seedMatches(FirstProgram $program, array $rounds, array $pairs): void
+    {
+        foreach ($rounds as $round) {
+            foreach ($pairs as [$one, $two]) {
+                DB::table('match')->insert([
+                    'plan' => 1, 'first_program' => $program->value, 'round' => $round, 'table_1_team' => $one, 'table_2_team' => $two,
+                ]);
+            }
+        }
+    }
+
+    private function seedHotRound(int $id, string $type, int $matches): void
+    {
+        DB::connection('contao')->table('hot_tournament')->insertOrIgnore(['id' => 1, 'region' => 1]);
+        DB::connection('contao')->table('hot_round')->insert(['id' => $id, 'tournament' => 1, 'type' => $type, 'matches' => $matches]);
+    }
+
+    private function hotSheet(int $round, int $match, int $team, int $confirmedTeam = 1): void
+    {
+        DB::connection('contao')->table('hot_match')->insertOrIgnore(['id' => $match, 'round' => $round]);
+        DB::connection('contao')->table('hot_assessment')->insert([
+            'matchx' => $match, 'team' => $team, 'confirmed_team' => $confirmedTeam, 'confirmed_referee' => 1,
+        ]);
+    }
+
+    private function createSchema(): void
+    {
+        $tables = [
+            'event' => ['name'],
+            'plan' => ['event'],
+            'm_first_program' => ['name', 'sequence', 'logo_stem'],
+            'event_program' => ['event', 'first_program', 'draht_id', 'contao_id'],
+            'team' => ['event', 'first_program', 'name', 'team_number_hot'],
+            'team_plan' => ['team', 'plan', 'team_number_plan', 'noshow'],
+            'match' => ['plan', 'first_program', 'round', 'table_1_team', 'table_2_team'],
+            'scor_sheet' => ['event', 'kind', 'team', 'round', 'confirmed_referee', 'confirmed_team'],
+        ];
+        $hot = [
+            'hot_tournament' => ['region'],
+            'hot_round' => ['tournament', 'type', 'matches'],
+            'hot_match' => ['round'],
+            'hot_assessment' => ['matchx', 'team', 'confirmed_team', 'confirmed_referee'],
+            'hot_teams' => ['team_id'],
+        ];
+        foreach ([null => $tables, 'contao' => $hot] as $connection => $set) {
+            foreach ($set as $name => $columns) {
+                Schema::connection($connection ?: null)->dropIfExists($name);
+                Schema::connection($connection ?: null)->create($name, function (Blueprint $table) use ($columns) {
+                    $table->id();
+                    foreach ($columns as $column) {
+                        in_array($column, ['name', 'kind', 'type', 'logo_stem'], true)
+                            ? $table->string($column)->nullable()
+                            : $table->integer($column)->nullable();
+                    }
+                });
+            }
+        }
+    }
+}

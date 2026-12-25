@@ -16,7 +16,10 @@ use Illuminate\Support\Facades\DB;
  */
 class CockpitResultsService
 {
-    public function __construct(private ScorPublicGame $publicGame) {}
+    public function __construct(
+        private ScorPublicGame $publicGame,
+        private RoundProgressService $progress,
+    ) {}
 
     /**
      * The last Future round is left out: it is not released from a Cockpit.
@@ -36,7 +39,7 @@ class CockpitResultsService
                 ? $this->head(ProgramEnum::CHALLENGE)
                 : null,
             'future' => in_array(ProgramEnum::FUTURE_8->value, $programs, true)
-                ? $this->head(ProgramEnum::FUTURE_8) + $this->futureRounds($event)
+                ? $this->head(ProgramEnum::FUTURE_8) + $this->withProgress($event, $this->futureRounds($event))
                 : null,
         ];
     }
@@ -66,6 +69,24 @@ class CockpitResultsService
             'logo_stem' => $row->logo_stem ?? null,
             'sequence' => (int) ($row->sequence ?? 999),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $future
+     * @return array<string, mixed>
+     */
+    private function withProgress(Event $event, array $future): array
+    {
+        if ($future['rounds'] === []) {
+            return $future;
+        }
+        $progress = $this->progress->future($event);
+        $future['rounds'] = array_map(
+            fn (array $round) => $round + ['progress' => $progress[$round['round']] ?? null],
+            $future['rounds'],
+        );
+
+        return $future;
     }
 
     /**

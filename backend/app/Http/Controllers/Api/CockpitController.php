@@ -15,6 +15,7 @@ use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\EventScreenService;
 use App\Services\EventTitleService;
+use App\Services\RoundProgressService;
 use App\Services\SeasonService;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -35,6 +36,7 @@ class CockpitController extends Controller
         private CockpitResultsService $results,
         private EventScreenService $screens,
         private CockpitRoomSearchService $roomSearch,
+        private RoundProgressService $progress,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -120,7 +122,12 @@ class CockpitController extends Controller
     {
         $event = $this->authorizedEvent($request, $slug);
 
-        return $this->contao->getRoundsToShowEndpoint($request, $event->id);
+        $response = $this->contao->getRoundsToShowEndpoint($request, $event->id);
+        if ($response->isOk()) {
+            $response->setData((array) $response->getData(true) + ['progress' => (object) $this->progress->challenge($event)]);
+        }
+
+        return $response;
     }
 
     public function saveRounds(Request $request, string $slug): JsonResponse

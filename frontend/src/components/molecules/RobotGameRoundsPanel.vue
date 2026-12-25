@@ -31,6 +31,7 @@ const eventStore = useEventStore()
 const resolvedEventId = computed(() => props.eventId ?? eventStore.selectedEvent?.id ?? null)
 const client = computed(() => props.http ?? axios)
 const rounds = ref<RobotGamePublicRounds | null>(null)
+const progress = ref<Partial<Record<RoundKey, { done: number, total: number }>>>({})
 const loading = ref(false)
 const saving = ref<RoundKey | null>(null)
 
@@ -68,7 +69,10 @@ async function fetchRounds(silent = false) {
   if (!silent) loading.value = true
   try {
     const response = await client.value.get(url)
-    if (no === requestNo) rounds.value = normalizeRounds(response.data)
+    if (no === requestNo) {
+      rounds.value = normalizeRounds(response.data)
+      progress.value = response.data?.progress ?? {}
+    }
   } catch (error) {
     console.error('Error fetching robot game rounds:', error)
   } finally {
@@ -123,6 +127,7 @@ onUnmounted(() => {
           v-for="round in roundOptions"
           :key="round.key"
           :on="rounds[round.key]"
+          :progress="progress[round.key]"
           :busy="saving === round.key"
           :disabled="saving !== null"
           :compact="compact"

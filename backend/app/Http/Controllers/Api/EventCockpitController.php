@@ -13,6 +13,7 @@ use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\CockpitTimeShiftService;
+use App\Services\RoundProgressService;
 use App\Support\EventDayClock;
 use App\Support\FlowAccess;
 use Carbon\Carbon;
@@ -35,6 +36,7 @@ class EventCockpitController extends Controller
         private CockpitStagePresentationService $stagePresentations,
         private CockpitService $cockpit,
         private CockpitRoomSearchService $roomSearch,
+        private RoundProgressService $progress,
     ) {}
 
     /** Admins only: a test clock for the preview of the Cockpit app. */
@@ -96,7 +98,12 @@ class EventCockpitController extends Controller
 
     public function getRounds(Request $request, Event $event): JsonResponse
     {
-        return $this->contao->getRoundsToShowEndpoint($request, $event->id);
+        $response = $this->contao->getRoundsToShowEndpoint($request, $event->id);
+        if ($response->isOk()) {
+            $response->setData((array) $response->getData(true) + ['progress' => (object) $this->progress->challenge($event)]);
+        }
+
+        return $response;
     }
 
     public function saveRounds(Request $request, Event $event): JsonResponse
