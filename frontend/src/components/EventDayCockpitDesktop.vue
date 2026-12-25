@@ -126,6 +126,7 @@ watch(eventId, () => {
             compact
             :base-path="basePath"
             :http="axios"
+            :test-clock="testClock"
             @changed="peopleChanges++"
         />
       </section>

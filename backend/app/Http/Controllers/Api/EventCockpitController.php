@@ -8,6 +8,7 @@ use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
+use App\Services\CockpitRoomSearchService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
@@ -33,6 +34,7 @@ class EventCockpitController extends Controller
         private CheckInService $checkIn,
         private CockpitStagePresentationService $stagePresentations,
         private CockpitService $cockpit,
+        private CockpitRoomSearchService $roomSearch,
     ) {}
 
     /** Admins only: a test clock for the preview of the Cockpit app. */
@@ -141,8 +143,11 @@ class EventCockpitController extends Controller
 
     public function phonebook(Request $request, Event $event): JsonResponse
     {
+        $q = (string) $request->query('q', '');
+
         return response()->json([
-            'contacts' => $this->checkIn->phonebookContacts($event, (string) $request->query('q', '')),
+            'rooms' => $this->roomSearch->search($event, $q, $this->pivot($request, $event)),
+            'contacts' => $this->checkIn->phonebookContacts($event, $q),
         ]);
     }
 

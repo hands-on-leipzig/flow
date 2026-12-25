@@ -502,7 +502,7 @@ class PublicPlanService
         ]];
     }
 
-    private function planParameters(int $planId): array
+    public function planParameters(int $planId): array
     {
         return DB::table('plan_param_value')
             ->join('m_parameter', 'm_parameter.id', '=', 'plan_param_value.parameter')
@@ -689,7 +689,7 @@ class PublicPlanService
         return $row->team === null;
     }
 
-    private function matchesExploreHalfDay(
+    public function matchesExploreHalfDay(
         object $row,
         int $role,
         ?int $team,

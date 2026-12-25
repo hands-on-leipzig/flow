@@ -439,6 +439,7 @@ onMounted(async () => {
               v-else-if="activeTool.id === 'people'"
               ref="peopleBox"
               :base-path="basePath"
+              :test-clock="testClock ? {test_clock: testClock} : null"
               :http="api"
           />
           <CockpitStagePresentationPanel

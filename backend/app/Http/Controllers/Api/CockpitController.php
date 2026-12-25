@@ -8,12 +8,15 @@ use App\Scor\ScorAccessException;
 use App\Scor\ScorPublicGame;
 use App\Services\CheckInService;
 use App\Services\CockpitResultsService;
+use App\Services\CockpitRoomSearchService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\EventScreenService;
 use App\Services\EventTitleService;
 use App\Services\SeasonService;
+use Carbon\Carbon;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,6 +33,7 @@ class CockpitController extends Controller
         private ScorPublicGame $publicGame,
         private CockpitResultsService $results,
         private EventScreenService $screens,
+        private CockpitRoomSearchService $roomSearch,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -107,16 +111,7 @@ class CockpitController extends Controller
     {
         $event = $this->authorizedEvent($request, $slug);
 
-        $pivot = null;
-        $testClock = $request->query('test_clock');
-        if (is_string($testClock) && $testClock !== '') {
-            $pivot = $this->cockpit->testClock($event, $testClock);
-            if (! $pivot) {
-                return response()->json(['error' => 'Die Test-Uhr ist abgelaufen. Bitte in FLOW neu einstellen.'], 422);
-            }
-        }
-
-        return response()->json($this->schedule->state($event, $pivot));
+        return response()->json($this->schedule->state($event, $this->testPivot($request, $event)));
     }
 
     public function getRounds(Request $request, string $slug): JsonResponse
@@ -173,6 +168,7 @@ class CockpitController extends Controller
         $q = (string) $request->query('q', '');
 
         return response()->json([
+            'rooms' => $this->roomSearch->search($event, $q, $this->testPivot($request, $event)),
             'contacts' => $this->checkIn->phonebookContacts($event, $q),
         ]);
     }
@@ -272,6 +268,19 @@ class CockpitController extends Controller
         }
 
         return $event;
+    }
+
+    /** Signed test clock from the preview in FLOW; null means the real clock. */
+    private function testPivot(Request $request, Event $event): ?Carbon
+    {
+        $testClock = $request->query('test_clock');
+        if (! is_string($testClock) || $testClock === '') {
+            return null;
+        }
+
+        return $this->cockpit->testClock($event, $testClock) ?? throw new HttpResponseException(
+            response()->json(['error' => 'Die Test-Uhr ist abgelaufen. Bitte in FLOW neu einstellen.'], 422)
+        );
     }
 
     private function authorizedEvent(Request $request, string $slug): Event

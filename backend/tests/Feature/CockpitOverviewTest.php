@@ -487,6 +487,14 @@ class CockpitOverviewTest extends TestCase
             $table->boolean('noshow')->default(false);
         });
 
+        Schema::dropIfExists('room');
+        Schema::create('room', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('name');
+            $table->unsignedInteger('sequence')->nullable();
+        });
+
         Schema::dropIfExists('plan_param_value');
         Schema::dropIfExists('m_parameter');
         Schema::create('m_parameter', function (Blueprint $table) {
