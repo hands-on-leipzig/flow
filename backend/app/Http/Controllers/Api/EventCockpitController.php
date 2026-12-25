@@ -167,11 +167,10 @@ class EventCockpitController extends Controller
 
     public function setSubjectStatus(Request $request, Event $event, string $subjectType, int $subjectId): JsonResponse
     {
-        $data = $request->validate(['status' => ['required', 'in:open,checked_in,no_show']]);
-        $status = $data['status'] === 'open' ? null : $data['status'];
-        $this->checkIn->setStatus($event, $subjectType, $subjectId, $status, 'Cockpit');
+        $data = $request->validate(CheckInService::STATUS_RULES);
+        $this->checkIn->setStatus($event, $subjectType, $subjectId, $data, 'Cockpit');
 
-        return response()->json(['status' => $status]);
+        return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
     /** Admins may test with another time (test_time, test_day); for everyone else it is ignored. */

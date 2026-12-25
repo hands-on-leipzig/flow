@@ -102,7 +102,7 @@ class CheckInAppTest extends TestCase
                 ->assertJsonPath('checked_in_at', $status === 'checked_in' ? '2026-11-14 09:00' : null)
                 ->assertJsonPath('reception_note', 'kommt später');
         }
-        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, 1, 'no_show', 'Cockpit');
+        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, 1, ['status' => 'no_show'], 'Cockpit');
         $this->getJson(self::BASE.'/team/1')->assertOk()->assertJsonPath('reception_note', 'kommt später');
         $this->setStatus('open')->assertOk();
 

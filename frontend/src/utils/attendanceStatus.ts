@@ -64,3 +64,15 @@ export function statusConsequences(
   if (next === 'checked_in') return app === 'cockpit' ? `${undo} Das gilt wie ein Check-In am Empfang.`.trim() : undo
   return `${undo || 'Der Check-In wird zurückgenommen.'} Eine Notiz bleibt erhalten.`
 }
+
+/** The source of a no-show is who reported it, or the app it was set in, or empty for the team list. */
+export function noShowReporter(source: string | null | undefined): string {
+  return !source || source === 'Cockpit' || source === 'Check-In' ? '' : source
+}
+
+/** Reason and reporter in one line; empty if neither is known. */
+export function noShowSummary(reason: string | null | undefined, source: string | null | undefined): string {
+  const reporter = noShowReporter(source)
+  if (!reporter) return reason ?? ''
+  return reason ? `${reason} · gemeldet von ${reporter}` : `Gemeldet von ${reporter}`
+}

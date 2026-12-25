@@ -145,6 +145,10 @@ class CockpitRoomSearchTest extends TestCase
         $this->assertSame('checked_in', $sections['now'][0]['status']);
         $this->assertSame(['Alpha'], array_column($sections['area'], 'name'));
         $this->assertSame('no_show', $sections['area'][0]['status']);
+
+        DB::table('check_in')->update(['status' => CheckIn::STATUS_NO_SHOW, 'no_show_reason' => 'Krank', 'no_show_source' => 'Kim']);
+        $entry = $this->sections('A13')['now'][0];
+        $this->assertSame(['no_show', 'Krank', 'Kim'], [$entry['status'], $entry['no_show_reason'], $entry['no_show_source']]);
     }
 
     public function test_room_without_plan_or_activities_is_still_found(): void

@@ -32,6 +32,13 @@ class CheckInService
 {
     public const ORGANIZER_M_ROLE = 31;
 
+    /** Input of a status change in Check-In and Cockpit. */
+    public const STATUS_RULES = [
+        'status' => 'required|in:open,checked_in,no_show',
+        'reason' => 'nullable|string|max:1000',
+        'reported_by' => 'nullable|string|max:255',
+    ];
+
     public function __construct(
         private PublicPlanService $publicPlan,
         private NoShowService $noShows,
@@ -313,6 +320,8 @@ class CheckInService
                 'mobile' => $contact['mobile'],
                 'status' => $status['status'],
                 'checked_in_at' => $status['checked_in_at'],
+                'no_show_reason' => $status['no_show_reason'],
+                'no_show_source' => $status['no_show_source'],
             ];
         }
 
@@ -334,6 +343,8 @@ class CheckInService
                 'mobile' => $contact['mobile'],
                 'status' => $status['status'],
                 'checked_in_at' => $status['checked_in_at'],
+                'no_show_reason' => $status['no_show_reason'],
+                'no_show_source' => $status['no_show_source'],
             ];
         }
 
@@ -1237,24 +1248,25 @@ class CheckInService
     }
 
     /**
-     * From Check-In or Cockpit: set one of the three states; null means open again.
+     * From Check-In or Cockpit: set one of the three states.
      * An unchanged state keeps time and reason, the note stays in any case.
      *
-     * @param  string  $source  who reported a no-show, else the app it was set in; shown with the no-show
+     * @param  array{status: string, reason?: ?string, reported_by?: ?string}  $data  see STATUS_RULES
+     * @param  string  $app  shown with a no-show if nobody is named who reported it
      */
     public function setStatus(
         Event $event,
         string $subjectType,
         int $subjectId,
-        ?string $status,
-        string $source,
-        ?string $reason = null,
+        array $data,
+        string $app,
     ): void {
+        $status = $data['status'] === CheckIn::STATUS_OPEN ? null : $data['status'];
         if ($this->status($event, $subjectType, $subjectId)['status'] === $status) {
             return;
         }
 
-        DB::transaction(function () use ($event, $subjectType, $subjectId, $status, $source, $reason) {
+        DB::transaction(function () use ($event, $subjectType, $subjectId, $status, $data, $app) {
             if ($status !== CheckIn::STATUS_NO_SHOW) {
                 $this->noShows->lift($event, $subjectType, $subjectId);
             }
@@ -1267,7 +1279,7 @@ class CheckInService
 
             $record ??= new CheckIn(['event' => $event->id, 'subject_type' => $subjectType, 'subject_id' => $subjectId]);
             if ($status === CheckIn::STATUS_NO_SHOW) {
-                $this->noShows->setOnTheDay($record, $event, $reason, $source);
+                $this->noShows->setOnTheDay($record, $event, $data['reason'] ?? null, $data['reported_by'] ?? $app);
 
                 return;
             }
@@ -1482,6 +1494,8 @@ class CheckInService
                 'logo_stem' => null,
                 'status' => $status['status'],
                 'checked_in_at' => $status['checked_in_at'],
+                'no_show_reason' => $status['no_show_reason'],
+                'no_show_source' => $status['no_show_source'],
             ];
         }
 
@@ -1524,6 +1538,8 @@ class CheckInService
                 'logo_stem' => null,
                 'status' => $status['status'],
                 'checked_in_at' => $status['checked_in_at'],
+                'no_show_reason' => $status['no_show_reason'],
+                'no_show_source' => $status['no_show_source'],
             ];
         }
 

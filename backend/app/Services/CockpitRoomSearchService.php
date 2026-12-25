@@ -65,7 +65,10 @@ class CockpitRoomSearchService
                     $record = $entry['subject_id'] === null
                         ? null
                         : $records->get($entry['subject_type'].':'.$entry['subject_id']);
-                    $entry['status'] = $this->checkIn->recordStatusPayload($record)['status'];
+                    $status = $this->checkIn->recordStatusPayload($record);
+                    $entry['status'] = $status['status'];
+                    $entry['no_show_reason'] = $status['no_show_reason'];
+                    $entry['no_show_source'] = $status['no_show_source'];
                 }
             }
 

@@ -6,12 +6,14 @@
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
+import NoShowFields from '@/components/molecules/NoShowFields.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {programLogoSrc} from '@/utils/images'
 import {
   ATTENDANCE_FILTERS,
   ATTENDANCE_REFRESH_MS,
   matchesAttendanceFilter,
+  noShowSummary,
   otherStatuses,
   statusConsequences,
   statusIcon,
@@ -42,6 +44,8 @@ type Entry = {
   /** Who a no-show concerns: a coach found by the search stands for the team. */
   subject: string
   status: string | null
+  /** Reason and reporter in one line. */
+  noShow: string
   icon: {logo: string | null, bi: string}
   /** null = not loaded yet */
   contacts: Contact[] | null
@@ -90,6 +94,8 @@ const openKey = ref('')
 const contacts = ref<Record<string, Contact[]>>({})
 const contactsError = ref('')
 const target = ref<{entry: Entry, status: AttendanceStatus} | null>(null)
+const reason = ref('')
+const reportedBy = ref('')
 const saving = ref(false)
 
 const tiles = computed(() => [
@@ -116,6 +122,7 @@ function listEntry(leaf: any): Entry {
     subtitle: null,
     subject: leaf.label,
     status: leaf.status,
+    noShow: noShowSummary(leaf.no_show_reason, leaf.no_show_source),
     icon: NO_ICON,
     contacts: contacts.value[key] ?? null,
   }
@@ -150,6 +157,7 @@ const searchEntries = computed<Entry[]>(() => hits.value.map((hit) => ({
   subtitle: hit.subtitle,
   subject: hit.subject_label,
   status: hit.status,
+  noShow: noShowSummary(hit.no_show_reason, hit.no_show_source),
   icon: iconFor(hit.scope_kind, hit.logo_stem),
   contacts: hit.mobile ? [{name: hit.name, mobile: hit.mobile}] : [],
 })))
@@ -165,6 +173,7 @@ function roomEntry(leaf: any): Entry {
     subtitle: [leaf.role, when].filter(Boolean).join(' · ') || null,
     subject: leaf.name ?? '',
     status: leaf.status,
+    noShow: noShowSummary(leaf.no_show_reason, leaf.no_show_source),
     icon: iconFor(leaf.scope_kind, leaf.logo_stem),
     contacts: contacts.value[key] ?? null,
   }
@@ -300,13 +309,22 @@ const confirmMessage = computed(() => {
   return statusConsequences(entry.type, entry.status, status, 'cockpit')
 })
 
+function ask(entry: Entry, status: AttendanceStatus) {
+  reason.value = ''
+  reportedBy.value = ''
+  target.value = {entry, status}
+}
+
 async function applyStatus() {
   if (!target.value || saving.value) return
   const {entry, status} = target.value
   saving.value = true
   let failed = ''
   try {
-    await props.http.put(`${props.basePath}/subjects/${entry.type}/${entry.id}/status`, {status})
+    await props.http.put(`${props.basePath}/subjects/${entry.type}/${entry.id}/status`, {
+      status,
+      ...(status === 'no_show' && {reason: reason.value.trim() || null, reported_by: reportedBy.value.trim() || null}),
+    })
     emit('changed')
   } catch (e: any) {
     failed = e?.response?.data?.error || 'Speichern fehlgeschlagen.'
@@ -455,6 +473,11 @@ onUnmounted(() => {
                 <span class="cp-people__name">
                   {{ entry.label }}
                   <span v-if="entry.subtitle" class="cp-people__sub">{{ entry.subtitle }}</span>
+                  <span
+                      v-if="entry.noShow"
+                      class="cp-people__sub"
+                      :class="{'cp-people__sub--short': openKey !== entry.key}"
+                  >{{ entry.noShow }}</span>
                 </span>
                 <i
                     class="bi cp-people__status"
@@ -487,7 +510,7 @@ onUnmounted(() => {
                       class="glass-btn-secondary cp-people__action"
                       :class="{'glass-btn--sm': compact}"
                       :disabled="saving"
-                      @click="target = {entry, status}"
+                      @click="ask(entry, status)"
                   >
                     {{ statusTitle(status) }}
                   </button>
@@ -509,7 +532,9 @@ onUnmounted(() => {
         :disable-confirm-button="saving"
         @confirm="applyStatus"
         @cancel="target = null"
-    />
+    >
+      <NoShowFields v-if="target?.status === 'no_show'" v-model:reason="reason" v-model:reported-by="reportedBy"/>
+    </ConfirmationModal>
   </div>
 </template>
 
@@ -707,6 +732,13 @@ onUnmounted(() => {
   display: block;
   font-size: 0.8rem;
   color: var(--color-text-muted);
+}
+
+/* One line while the entry is closed. */
+.cp-people__sub--short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cp-people__status {

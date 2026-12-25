@@ -21,6 +21,7 @@ import {programLogoSrc} from '@/utils/images'
 import {photoConsentStatusClass} from '@/utils/photoConsentStatus'
 import {
   ATTENDANCE_REFRESH_MS,
+  noShowReporter,
   otherStatuses,
   statusConsequences,
   statusIcon,
@@ -29,6 +30,7 @@ import {
   type AttendanceStatus,
 } from '@/utils/attendanceStatus'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
+import NoShowFields from '@/components/molecules/NoShowFields.vue'
 
 defineOptions({name: 'CheckInDetail'})
 
@@ -94,11 +96,11 @@ const extraFields = computed(() => (detail.value?.display_fields || []).filter((
 
 const noShowOrigin = computed(() => {
   if (detail.value?.status !== 'no_show') return ''
-  // Holds who reported it, or the app it was set in.
   const source = detail.value.no_show_source
   if (!source) return 'In der Teamliste gesetzt.'
   if (source === 'Cockpit') return 'Im Cockpit gesetzt.'
-  return source === 'Check-In' ? '' : `Gemeldet von: ${source}`
+  const reporter = noShowReporter(source)
+  return reporter && `Gemeldet von: ${reporter}`
 })
 
 async function load() {
@@ -462,12 +464,7 @@ onUnmounted(() => {
         @confirm="target && setStatus(target)"
         @cancel="target = null"
     >
-      <div v-if="target === 'no_show'" class="ci-reason">
-        <label class="ci-label" for="ci-reason">Grund (freiwillig)</label>
-        <textarea id="ci-reason" v-model="reason" rows="2" maxlength="1000" class="glass-input ci-input"/>
-        <label class="ci-label" for="ci-reported-by">Von wem gemeldet? (freiwillig)</label>
-        <input id="ci-reported-by" v-model="reportedBy" type="text" maxlength="255" autocomplete="off" class="glass-input ci-input"/>
-      </div>
+      <NoShowFields v-if="target === 'no_show'" v-model:reason="reason" v-model:reported-by="reportedBy"/>
     </ConfirmationModal>
   </div>
 </template>
@@ -851,12 +848,5 @@ onUnmounted(() => {
 
 .ci-link:hover {
   text-decoration: underline;
-}
-
-.ci-reason {
-  display: grid;
-  gap: 0.35rem;
-  margin-bottom: 1.25rem;
-  text-align: left;
 }
 </style>

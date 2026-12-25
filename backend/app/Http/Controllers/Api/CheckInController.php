@@ -121,14 +121,8 @@ class CheckInController extends Controller
     public function setStatus(Request $request, string $slug, string $subjectType, int $subjectId): JsonResponse
     {
         [$event] = $this->authorizedEvent($request, $slug);
-        $data = $request->validate([
-            'status' => 'required|in:open,checked_in,no_show',
-            'reason' => 'nullable|string|max:1000',
-            'reported_by' => 'nullable|string|max:255',
-        ]);
-
-        $status = $data['status'] === 'open' ? null : $data['status'];
-        $this->checkIn->setStatus($event, $subjectType, $subjectId, $status, $data['reported_by'] ?? 'Check-In', $data['reason'] ?? null);
+        $data = $request->validate(CheckInService::STATUS_RULES);
+        $this->checkIn->setStatus($event, $subjectType, $subjectId, $data, 'Check-In');
 
         return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }

@@ -111,7 +111,7 @@ class CockpitOverviewTest extends TestCase
         [$team, $other] = $this->seedPlannedTeams();
         $this->asEventUser();
         $service = app(CheckInService::class);
-        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, CheckIn::STATUS_CHECKED_IN, 'Check-In');
+        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, ['status' => CheckIn::STATUS_CHECKED_IN], 'Check-In');
 
         $this->putJson('/api/events/1/teams', ['id' => $team, 'noshow' => 1])->assertOk();
 
@@ -120,7 +120,7 @@ class CockpitOverviewTest extends TestCase
         $this->assertSame(CheckIn::STATUS_NO_SHOW, $service->search($this->event(), 'alpha')[0]['status']);
         $this->assertSame($team, $service->roster($this->event(), 'teams')['sections'][1]['groups'][0]['items'][0]['subject_id']);
 
-        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $other, CheckIn::STATUS_NO_SHOW, 'Telefon', 'Stau');
+        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $other, ['status' => CheckIn::STATUS_NO_SHOW, 'reason' => 'Stau', 'reported_by' => 'Telefon'], 'Check-In');
         $service->resetRecords($this->event());
 
         $this->assertSame([true, false], $this->planFlags(), 'Only the no-show set on the day is taken back.');
@@ -136,7 +136,7 @@ class CockpitOverviewTest extends TestCase
         $this->asEventUser();
         $service = app(CheckInService::class);
 
-        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, CheckIn::STATUS_NO_SHOW, 'Mail', 'Krank');
+        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, ['status' => CheckIn::STATUS_NO_SHOW, 'reason' => 'Krank', 'reported_by' => 'Mail'], 'Check-In');
         $this->assertSame([true, false], $this->planFlags());
 
         $this->putJson('/api/events/1/teams', ['id' => $team, 'noshow' => 0])->assertOk();
@@ -146,7 +146,7 @@ class CockpitOverviewTest extends TestCase
 
         // A note is kept when the no-show is taken back.
         $service->updateNote($this->event(), CheckIn::SUBJECT_TEAM, $team, 'Notiz');
-        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, CheckIn::STATUS_NO_SHOW, 'Mail', 'Krank');
+        $service->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, ['status' => CheckIn::STATUS_NO_SHOW, 'reason' => 'Krank', 'reported_by' => 'Mail'], 'Check-In');
         $this->putJson('/api/events/1/teams', ['id' => $team, 'noshow' => 0])->assertOk();
         $this->assertSame([null, null], $this->teamStatuses());
         $this->assertSame(['open', 'Notiz', null], array_values(
@@ -179,7 +179,7 @@ class CockpitOverviewTest extends TestCase
         $this->putJson("$base/volunteer/$helper/status", ['status' => 'open'])->assertOk();
         $this->assertSame([false, false], $this->planFlags());
         $this->assertSame(0, CheckIn::query()->count());
-        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, CheckIn::STATUS_CHECKED_IN, 'Check-In');
+        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, ['status' => CheckIn::STATUS_CHECKED_IN], 'Check-In');
         $this->getJson('/api/events/1/cockpit/attendance-totals')
             ->assertOk()
             ->assertJsonPath('totals.teams_checked_in', 1)
@@ -203,7 +203,9 @@ class CockpitOverviewTest extends TestCase
         $token = (string) $this->postJson("$base/session", ['pin' => '654321'])->json('token');
         $this->withHeader('X-Cockpit-Token', $token);
         $this->getJson("$base/subjects/volunteer/$helper/contacts")->assertOk()->assertJsonPath('contacts.0.mobile', '0170 1');
-        $this->putJson("$base/subjects/team/$team/status", ['status' => 'no_show'])->assertOk();
+        $this->putJson("$base/subjects/team/$team/status", ['status' => 'no_show', 'reason' => 'Bus defekt', 'reported_by' => 'Coach Alex'])->assertOk();
+        $listed = $this->getJson("$base/overview")->assertOk()->json('scopes.0.teams.0');
+        $this->assertSame(['Bus defekt', 'Coach Alex'], [$listed['no_show_reason'], $listed['no_show_source']]);
         $this->assertSame([true, false], $this->planFlags());
         $this->putJson("$base/subjects/team/$team/status", ['status' => 'checked_in'])->assertOk();
         $this->assertSame([false, false], $this->planFlags());
@@ -255,7 +257,7 @@ class CockpitOverviewTest extends TestCase
         [$team] = $this->seedPlannedTeams();
         $foreign = (int) DB::table('team')->insertGetId(['name' => 'Fremd', 'event' => 2, 'first_program' => FirstProgram::CHALLENGE->value]);
         $this->asEventUser();
-        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, CheckIn::STATUS_NO_SHOW, 'Mail', 'Krank');
+        app(CheckInService::class)->setStatus($this->event(), CheckIn::SUBJECT_TEAM, $team, ['status' => CheckIn::STATUS_NO_SHOW, 'reason' => 'Krank', 'reported_by' => 'Mail'], 'Check-In');
 
         $this->putJson("/api/events/1/cockpit/subjects/team/$team/status", ['status' => 'no_show'])->assertOk();
         $this->assertSame('Krank', CheckIn::query()->value('no_show_reason'));
