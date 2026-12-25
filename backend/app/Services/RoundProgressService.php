@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * How many matches of a round are scored: "5 von 8".
+ * How many teams have their score of a round: "3 von 5".
  * Only sheets confirmed by referee and team count, as in the public results.
  * No-show teams and empty places are not waited for.
  * The numbers are an extra: without them the releases still work.
@@ -24,7 +24,7 @@ class RoundProgressService
     private const FINAL_ROUNDS = ['VF' => 'vf', 'HF' => 'hf'];
 
     /**
-     * Preliminary matches come from the plan, scores and finals from HOT.
+     * The teams of the preliminary rounds come from the plan, scores and finals from HOT.
      * HOT does not store the round of a sheet: the n-th sheet of a team belongs to round n.
      *
      * @return array<string, array{done: int, total: int}>
@@ -40,10 +40,10 @@ class RoundProgressService
                 ->countBy();
 
             $progress = [];
-            $matches = $this->matches($event->id, FirstProgram::CHALLENGE);
+            $teams = $this->teamsByRound($event->id, FirstProgram::CHALLENGE);
             foreach (self::PRELIMINARY_ROUNDS as $key => $round) {
                 $progress[$key] = $this->count(
-                    $matches->get($round, collect()),
+                    $teams->get($round, collect()),
                     fn (object $team) => (int) ($sheets[$team->team_number_hot] ?? 0) >= $round,
                 );
             }
@@ -70,9 +70,9 @@ class RoundProgressService
                 ->get(['team', 'round'])
                 ->mapWithKeys(fn (object $sheet) => [$sheet->round.'-'.$sheet->team => true]);
 
-            return $this->matches($event->id, FirstProgram::FUTURE_8)
-                ->map(fn (Collection $matches, int $round) => $this->count(
-                    $matches,
+            return $this->teamsByRound($event->id, FirstProgram::FUTURE_8)
+                ->map(fn (Collection $teams, int $round) => $this->count(
+                    $teams,
                     fn (object $team) => $scored->has($round.'-'.$team->id),
                 ))
                 ->filter()
@@ -85,11 +85,11 @@ class RoundProgressService
     }
 
     /**
-     * Teams of every match, by round. The test round is left out.
+     * Teams that play in a round. The test round is left out.
      *
-     * @return Collection<int, Collection<int, list<object>>>
+     * @return Collection<int, Collection<int, object>>
      */
-    private function matches(int $eventId, FirstProgram $program): Collection
+    private function teamsByRound(int $eventId, FirstProgram $program): Collection
     {
         $planId = DB::table('plan')->where('event', $eventId)->max('id');
         if (! $planId) {
@@ -110,41 +110,35 @@ class RoundProgressService
             ->where('round', '>', 0)
             ->get(['round', 'table_1_team', 'table_2_team'])
             ->groupBy(fn (object $match) => (int) $match->round)
-            ->map(fn (Collection $round) => $round->map(fn (object $match) => array_values(array_filter([
-                $teams->get((int) $match->table_1_team),
-                $teams->get((int) $match->table_2_team),
-            ]))));
+            ->map(fn (Collection $matches) => $teams->only(
+                $matches->flatMap(fn (object $match) => [(int) $match->table_1_team, (int) $match->table_2_team])->all(),
+            ));
     }
 
     /**
-     * @param  Collection<int, list<object>>  $matches
+     * @param  Collection<int, object>  $teams
      * @param  callable(object): bool  $isScored
      * @return array{done: int, total: int}|null
      */
-    private function count(Collection $matches, callable $isScored): ?array
+    private function count(Collection $teams, callable $isScored): ?array
     {
-        $played = $matches->filter(fn (array $teams) => $teams !== []);
-        if ($played->isEmpty()) {
-            return null;
-        }
-
-        return [
-            'done' => $played->filter(fn (array $teams) => collect($teams)->every($isScored))->count(),
-            'total' => $played->count(),
+        return $teams->isEmpty() ? null : [
+            'done' => $teams->filter($isScored)->count(),
+            'total' => $teams->count(),
         ];
     }
 
     /**
+     * Two teams per match.
+     *
      * @return array<string, array{done: int, total: int}>
      */
     private function finals(int $region): array
     {
         $done = $this->hotSheets($region)
             ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
-            ->groupBy('r.type', 'm.id')
-            ->havingRaw('count(*) >= 2')
-            ->get(['r.type', 'm.id'])
-            ->countBy('type');
+            ->pluck('r.type')
+            ->countBy();
 
         return DB::connection('contao')->table('hot_round as r')
             ->join('hot_tournament as t', 'r.tournament', '=', 't.id')
@@ -152,9 +146,9 @@ class RoundProgressService
             ->whereIn('r.type', array_keys(self::FINAL_ROUNDS))
             ->where('r.matches', '>', 0)
             ->pluck('r.matches', 'r.type')
-            ->mapWithKeys(fn ($total, string $type) => [self::FINAL_ROUNDS[$type] => [
-                'done' => min((int) $total, (int) ($done[$type] ?? 0)),
-                'total' => (int) $total,
+            ->mapWithKeys(fn ($matches, string $type) => [self::FINAL_ROUNDS[$type] => [
+                'done' => min((int) $matches * 2, (int) ($done[$type] ?? 0)),
+                'total' => (int) $matches * 2,
             ]])
             ->all();
     }

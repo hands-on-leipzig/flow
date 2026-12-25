@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineProps<{
   on: boolean
-  /** Scored matches of the round, shown as "5 von 8". */
+  /** Teams with a score in the round, shown as "3 von 5". */
   progress?: { done: number, total: number } | null
   busy?: boolean
   disabled?: boolean
@@ -49,7 +49,7 @@ const emit = defineEmits<{ toggle: [] }>()
   opacity: 0.75;
 }
 
-/* All matches scored, but not released yet. */
+/* All teams scored, but not released yet. */
 .round-toggle__progress--complete {
   font-weight: 700;
   opacity: 1;

@@ -27,7 +27,7 @@ class RoundProgressServiceTest extends TestCase
         DB::table('plan')->insert(['id' => 1, 'event' => 1]);
     }
 
-    public function test_challenge_counts_a_match_once_both_teams_are_confirmed(): void
+    public function test_challenge_counts_teams_with_a_confirmed_sheet(): void
     {
         $this->seedTeams(FirstProgram::CHALLENGE, 4);
         $this->seedMatches(FirstProgram::CHALLENGE, [1, 2, 3], [[1, 2], [3, 4]]);
@@ -42,9 +42,9 @@ class RoundProgressServiceTest extends TestCase
 
         $progress = $this->progress();
 
-        $this->assertSame(['done' => 1, 'total' => 2], $progress['vr1']);
-        $this->assertSame(['done' => 0, 'total' => 2], $progress['vr2']);
-        $this->assertSame(['done' => 0, 'total' => 2], $progress['vr3']);
+        $this->assertSame(['done' => 3, 'total' => 4], $progress['vr1']);
+        $this->assertSame(['done' => 1, 'total' => 4], $progress['vr2']);
+        $this->assertSame(['done' => 0, 'total' => 4], $progress['vr3']);
         $this->assertArrayNotHasKey('vf', $progress);
     }
 
@@ -58,10 +58,10 @@ class RoundProgressServiceTest extends TestCase
         $this->hotSheet(1, 11, 1);
         $this->hotSheet(1, 12, 3);
 
-        $this->assertSame(['done' => 2, 'total' => 3], $this->progress()['vr1']);
+        $this->assertSame(['done' => 2, 'total' => 4], $this->progress()['vr1']);
     }
 
-    public function test_finals_count_matches_from_hot(): void
+    public function test_finals_count_two_teams_per_match(): void
     {
         $this->seedHotRound(1, 'VF', 4);
         $this->seedHotRound(2, 'HF', 2);
@@ -70,8 +70,8 @@ class RoundProgressServiceTest extends TestCase
         $this->hotSheet(1, 22, 3);
 
         $this->assertSame([
-            'vf' => ['done' => 1, 'total' => 4],
-            'hf' => ['done' => 0, 'total' => 2],
+            'vf' => ['done' => 3, 'total' => 8],
+            'hf' => ['done' => 0, 'total' => 4],
         ], $this->progress());
     }
 
@@ -94,8 +94,8 @@ class RoundProgressServiceTest extends TestCase
         }
 
         $this->assertSame([
-            1 => ['done' => 1, 'total' => 2],
-            2 => ['done' => 0, 'total' => 2],
+            1 => ['done' => 3, 'total' => 4],
+            2 => ['done' => 1, 'total' => 4],
         ], app(RoundProgressService::class)->future(Event::find(1)));
     }
 
