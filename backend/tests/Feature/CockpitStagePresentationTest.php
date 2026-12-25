@@ -322,29 +322,61 @@ class CockpitStagePresentationTest extends TestCase
 
     // --- no-show --------------------------------------------------------
 
-    public function test_noshow_team_is_not_offered_but_stays_selected(): void
+    public function test_noshow_team_leaves_the_open_selection(): void
+    {
+        [$a, $b, $c] = $this->selectionWithNoShow();
+
+        $section = $this->service()->state($this->event())['programs'][0];
+        $this->assertSame(['Beta', 'Gamma'], array_column($section['teams'], 'name'));
+        $this->assertSame([null, $b, null], array_column($section['slots'], 'team'));
+        $this->assertNull($section['slots'][0]['team_name']);
+
+        // A screen that still shows the team can save the other slots.
+        $again = $this->service()->saveSelection($this->event(), self::CHALLENGE, [$a, $b, $c]);
+        $this->assertSame([null, $b, $c], array_column($again['programs'][0]['slots'], 'team'));
+        $this->assertSame(0, DB::table('stage_presentation_team')->where('team', $a)->count());
+    }
+
+    public function test_noshow_team_is_not_locked_in(): void
+    {
+        [$a, $b] = $this->selectionWithNoShow();
+
+        $section = $this->service()->setLock($this->event(), self::CHALLENGE, true)['programs'][0];
+
+        $this->assertSame([null, $b, null], array_column($section['slots'], 'team'));
+        $this->assertSame(0, DB::table('stage_presentation_team')->where('team', $a)->count());
+    }
+
+    public function test_noshow_after_the_lock_stays_marked_until_unlocked(): void
+    {
+        [$a, $b] = $this->selectionWithNoShow(locked: true);
+
+        $section = $this->service()->state($this->event())['programs'][0];
+        $this->assertSame([$a, $b, null], array_column($section['slots'], 'team'));
+        $this->assertSame([true, false, false], array_column($section['slots'], 'noshow'));
+
+        $section = $this->service()->setLock($this->event(), self::CHALLENGE, false)['programs'][0];
+        $this->assertSame([null, $b, null], array_column($section['slots'], 'team'));
+    }
+
+    /**
+     * Alpha and Beta are selected, then Alpha does not show up.
+     *
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function selectionWithNoShow(bool $locked = false): array
     {
         $this->attach(self::CHALLENGE, teams: 6);
         $a = $this->seedTeam(self::CHALLENGE, 'Alpha');
         $b = $this->seedTeam(self::CHALLENGE, 'Beta');
+        $c = $this->seedTeam(self::CHALLENGE, 'Gamma');
         $this->service()->saveSelection($this->event(), self::CHALLENGE, [$a, $b]);
+        if ($locked) {
+            $this->service()->setLock($this->event(), self::CHALLENGE, true);
+        }
+        DB::table('team_plan')->insert(['team' => $a, 'plan' => 1, 'team_number_plan' => 1, 'noshow' => true]);
 
-        DB::table('team_plan')->insert([
-            'team' => $a,
-            'plan' => 1,
-            'team_number_plan' => 1,
-            'noshow' => true,
-        ]);
-
-        $section = $this->service()->state($this->event())['programs'][0];
-
-        $this->assertSame(['Beta'], array_column($section['teams'], 'name'));
-        $this->assertSame($a, $section['slots'][0]['team']);
-        $this->assertSame('Alpha', $section['slots'][0]['team_name']);
-
-        // Re-saving the other slots must not fail on the no-show team.
-        $again = $this->service()->saveSelection($this->event(), self::CHALLENGE, [$a, null]);
-        $this->assertSame($a, $again['programs'][0]['slots'][0]['team']);
+        return [$a, $b, $c];
     }
 
     // --- reset ----------------------------------------------------------

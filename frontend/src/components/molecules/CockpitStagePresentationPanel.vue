@@ -13,6 +13,8 @@ type Slot = {
   team: number | null
   team_name: string | null
   team_number_hot?: string | null
+  /** Only after the lock; while the selection is open a no-show leaves its slot. */
+  noshow?: boolean
 }
 type ProgramSection = {
   program: string
@@ -49,8 +51,7 @@ const error = ref('')
 const unlockTarget = ref<ProgramSection | null>(null)
 
 /** Options for one slot: everything still available, minus the teams picked in
- * the other slots. A team that was picked and later marked no-show is no
- * longer offered, so it is added back for its own slot to stay visible.
+ * the other slots.
  */
 function teamLabel(name: string | null | undefined, hot: string | null | undefined, fallbackId?: number | null): string {
   const base = (name || '').trim() || (fallbackId != null ? `Team ${fallbackId}` : '—')
@@ -62,17 +63,7 @@ function optionsFor(section: ProgramSection, slot: Slot): TeamOption[] {
   const takenElsewhere = new Set(
     section.slots.filter((s) => s.slot !== slot.slot && s.team !== null).map((s) => s.team as number),
   )
-  const options = section.teams.filter((team) => !takenElsewhere.has(team.id))
-
-  if (slot.team !== null && !options.some((team) => team.id === slot.team)) {
-    options.unshift({
-      id: slot.team,
-      name: slot.team_name || `Team ${slot.team}`,
-      team_number_hot: slot.team_number_hot ?? null,
-    })
-  }
-
-  return options
+  return section.teams.filter((team) => !takenElsewhere.has(team.id))
 }
 
 let requestNo = 0
@@ -199,7 +190,7 @@ onUnmounted(() => {
             </option>
           </select>
 
-          <span v-else class="cp-stage__locked-team" :class="{'cp-stage__locked-team--empty': slot.team == null}">
+          <span v-else class="cp-stage__locked-team" :class="{'cp-stage__locked-team--empty': slot.team == null, 'line-through opacity-50': slot.noshow}">
             {{ slot.team == null ? emptyLabel : teamLabel(slot.team_name, slot.team_number_hot, slot.team) }}
           </span>
         </li>
