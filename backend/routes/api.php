@@ -627,6 +627,8 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('events/{event}/cockpit')->middleware('event.access')->group(function () {
         Route::get('/schedule', [EventCockpitController::class, 'schedule']);
+        Route::get('/timeshift/bootstrap', [EventCockpitController::class, 'timeshiftBootstrap']);
+        Route::post('/timeshift/shift', [EventCockpitController::class, 'timeshiftShift']);
         Route::get('/settings', [CockpitController::class, 'getSettings']);
         Route::put('/settings', [CockpitController::class, 'updateSettings']);
         Route::post('/reset', [CockpitController::class, 'reset']);

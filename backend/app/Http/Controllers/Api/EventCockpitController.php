@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Services\CockpitScheduleService;
+use App\Services\CockpitTimeShiftService;
 use App\Support\EventDayClock;
 use App\Support\FlowAccess;
 use Carbon\Carbon;
@@ -17,11 +18,29 @@ use Illuminate\Http\Request;
  */
 class EventCockpitController extends Controller
 {
-    public function __construct(private CockpitScheduleService $schedule) {}
+    public function __construct(
+        private CockpitScheduleService $schedule,
+        private CockpitTimeShiftService $timeShift,
+    ) {}
 
     public function schedule(Request $request, Event $event): JsonResponse
     {
         return response()->json($this->schedule->state($event, $this->pivot($request, $event)));
+    }
+
+    public function timeshiftBootstrap(Request $request, Event $event): JsonResponse
+    {
+        return response()->json($this->timeShift->state($event, $this->pivot($request, $event)));
+    }
+
+    public function timeshiftShift(Request $request, Event $event): JsonResponse
+    {
+        $minutes = (int) $request->input('minutes');
+        if (! CockpitTimeShiftService::isValidMinutes($minutes)) {
+            return response()->json(['error' => 'Ungültige Anzahl Minuten.'], 422);
+        }
+
+        return response()->json($this->timeShift->shift($event, $minutes, $this->pivot($request, $event)));
     }
 
     /** Admins may test with another time (test_time, test_day); for everyone else it is ignored. */

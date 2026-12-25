@@ -74,6 +74,53 @@ class EventCockpitAccessTest extends TestCase
         $this->assertNotSame($other, substr($time, 0, 5));
     }
 
+    public function test_shift_moves_the_same_activities_the_test_clock_shows_as_next(): void
+    {
+        $this->seedPlan();
+        $this->actingAsUser(admin: true, events: []);
+
+        $this->getJson('/api/events/1/cockpit/timeshift/bootstrap?test_time=10:30&test_day=1')
+            ->assertOk()
+            ->assertJsonPath('now_time', '10:30')
+            ->assertJsonPath('end_of_day_time', '12:00');
+        $this->postJson('/api/events/1/cockpit/timeshift/shift', ['minutes' => 10, 'test_time' => '10:30', 'test_day' => 1])
+            ->assertOk()
+            ->assertJsonPath('shifted_count', 1)
+            ->assertJsonPath('end_of_day_time', '12:10');
+
+        $this->assertSame(
+            ['2027-01-30 10:00:00', '2027-01-30 11:10:00', '2027-01-31 11:00:00'],
+            DB::table('activity')->orderBy('id')->pluck('start')->all(),
+        );
+    }
+
+    public function test_shift_checks_event_access_minutes_and_lock(): void
+    {
+        $this->seedPlan();
+        $this->actingAsUser(admin: false, events: [2]);
+        $this->getJson('/api/events/1/cockpit/timeshift/bootstrap')->assertForbidden();
+        $this->postJson('/api/events/1/cockpit/timeshift/shift', ['minutes' => 10])->assertForbidden();
+
+        $this->actingAsUser(admin: true, events: []);
+        $body = ['test_time' => '08:00', 'test_day' => 1];
+        foreach ([0, 7, 65, -5] as $minutes) {
+            $this->postJson('/api/events/1/cockpit/timeshift/shift', $body + ['minutes' => $minutes])->assertStatus(422);
+        }
+        DB::table('plan')->update(['locked' => true]);
+        $this->postJson('/api/events/1/cockpit/timeshift/shift', $body + ['minutes' => 10])->assertStatus(423);
+
+        $this->assertSame('2027-01-30 10:00:00', DB::table('activity')->orderBy('id')->value('start'));
+    }
+
+    private function seedPlan(): void
+    {
+        DB::table('plan')->insert(['id' => 1, 'event' => 1]);
+        DB::table('activity_group')->insert(['id' => 1, 'plan' => 1]);
+        foreach ([['2027-01-30', '10', '11'], ['2027-01-30', '11', '12'], ['2027-01-31', '11', '12']] as [$day, $from, $to]) {
+            DB::table('activity')->insert(['activity_group' => 1, 'start' => "$day $from:00:00", 'end' => "$day $to:00:00"]);
+        }
+    }
+
     /** @param list<int> $events */
     private function actingAsUser(bool $admin, array $events): void
     {
@@ -85,7 +132,7 @@ class EventCockpitAccessTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['event', 'event_program', 'm_first_program', 'plan'] as $table) {
+        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('event', function (Blueprint $table) {
@@ -108,6 +155,17 @@ class EventCockpitAccessTest extends TestCase
         Schema::create('plan', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->unsignedInteger('event');
+            $table->boolean('locked')->default(false);
+        });
+        Schema::create('activity_group', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->unsignedInteger('plan');
+        });
+        Schema::create('activity', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('activity_group');
+            $table->dateTime('start');
+            $table->dateTime('end');
         });
     }
 }

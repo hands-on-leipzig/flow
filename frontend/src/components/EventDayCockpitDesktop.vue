@@ -11,6 +11,7 @@ import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import CockpitScheduleList from '@/components/molecules/CockpitScheduleList.vue'
+import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
 import type {CockpitScheduleState} from '@/types/cockpitSchedule'
 
 defineOptions({name: 'EventDayCockpitDesktop'})
@@ -28,6 +29,7 @@ const testOn = ref(false)
 const testTime = ref('')
 const testDay = ref(1)
 const testActive = computed(() => showAdminInline.value && testOn.value && /^\d{2}:\d{2}$/.test(testTime.value))
+const testClock = computed(() => testActive.value ? {test_time: testTime.value, test_day: testDay.value} : null)
 const days = computed(() => state.value?.clock.days ?? 1)
 
 /** Server time of the last answer plus the time since then, so a wrong PC clock does not matter. */
@@ -60,7 +62,7 @@ async function load() {
   const no = ++requestNo
   loading.value = !state.value
   try {
-    const params = testActive.value ? {test_time: testTime.value, test_day: testDay.value} : {}
+    const params = testClock.value ?? {}
     const {data} = await axios.get<CockpitScheduleState>(`/events/${id}/cockpit/schedule`, {params})
     if (no !== requestNo) return
     state.value = data
@@ -187,7 +189,15 @@ onUnmounted(() => {
         </section>
         <section class="glass-card liquid-surface-inner cp-desk__box">
           <h3 class="glass-card__heading">Verschieben</h3>
-          <p class="cp-desk__muted">Folgt noch.</p>
+          <CockpitTimeShiftPanel
+              v-if="eventId && state?.has_plan"
+              compact
+              :base-path="`/events/${eventId}/cockpit`"
+              :http="axios"
+              :test-clock="testClock"
+              @shifted="load"
+          />
+          <p v-else class="cp-desk__muted">{{ loading ? 'Lade…' : 'Kein Zeitplan vorhanden.' }}</p>
         </section>
       </div>
     </section>

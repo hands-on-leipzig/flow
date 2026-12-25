@@ -429,7 +429,7 @@ onMounted(async () => {
           />
           <CockpitTimeShiftPanel
               v-else-if="activeTool.id === 'timeshift'"
-              :slug="slug"
+              :base-path="`/cockpit/${slug}`"
               :http="api"
           />
           <CockpitStagePresentationPanel

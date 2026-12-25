@@ -195,11 +195,7 @@ class CockpitController extends Controller
         $event = $this->authorizedEvent($request, $slug);
 
         $minutes = (int) $request->input('minutes');
-        if (
-            $minutes < CockpitTimeShiftService::MIN_MINUTES
-            || $minutes > CockpitTimeShiftService::MAX_MINUTES
-            || $minutes % CockpitTimeShiftService::STEP_MINUTES !== 0
-        ) {
+        if (! CockpitTimeShiftService::isValidMinutes($minutes)) {
             return response()->json(['error' => 'Ungültige Anzahl Minuten.'], 422);
         }
 

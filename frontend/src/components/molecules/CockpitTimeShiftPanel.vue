@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 
@@ -10,9 +10,16 @@ const MAX_MINUTES = 60
 const STEP_MINUTES = 5
 
 const props = defineProps<{
-  slug: string
+  /** API path, e.g. /cockpit/my-slug (app) or /events/1/cockpit (FLOW). */
+  basePath: string
   http: AxiosInstance
+  /** Narrow box in FLOW: only the controls, the page shows the clock. */
+  compact?: boolean
+  /** Admin test clock in FLOW; sent along with every request. */
+  testClock?: {test_time: string, test_day: number} | null
 }>()
+
+const emit = defineEmits<{(e: 'shifted'): void}>()
 
 const REFRESH_MS = 30_000
 
@@ -27,6 +34,10 @@ const error = ref('')
 const result = ref('')
 const showConfirm = ref(false)
 
+const nothingLeft = computed(() => !!props.compact && !loading.value && !error.value && !upcomingEndTime.value)
+const confirmMessage = computed(() => props.testClock
+  ? `Achtung, die Test-Uhr steht auf ${props.testClock.test_time}. Trotzdem wird der echte Zeitplan geändert. Das kann hier nicht rückgängig gemacht werden.`
+  : 'Die Verschiebung kann hier nicht rückgängig gemacht werden.')
 const canDecrease = computed(() => minutes.value > MIN_MINUTES)
 const canIncrease = computed(() => minutes.value < MAX_MINUTES)
 const confirmTitle = computed(() => `Wirklich alles um ${minutes.value} Minuten verschieben?`)
@@ -64,19 +75,24 @@ function increase() {
  * compares against — a phone with a wrong time must not suggest otherwise.
  * A silent refresh keeps it, and the set of activities still to come, current.
  */
+let requestNo = 0
+
 async function loadState(silent = false) {
+  const no = ++requestNo
   if (!silent) {
     loading.value = true
     error.value = ''
   }
   try {
-    const {data} = await props.http.get(`/cockpit/${props.slug}/timeshift/bootstrap`)
+    const {data} = await props.http.get(`${props.basePath}/timeshift/bootstrap`, {params: props.testClock ?? {}})
+    if (no !== requestNo) return
+    error.value = ''
     nowTime.value = data.now_time ?? null
     endOfDayTime.value = data.end_of_day_time ?? null
     upcomingEndTime.value = data.upcoming_end_time ?? null
     locked.value = !!data.locked
   } catch (e: any) {
-    if (!silent) error.value = e?.response?.data?.error || 'Zeiten konnten nicht geladen werden.'
+    if (!silent && no === requestNo) error.value = e?.response?.data?.error || 'Zeiten konnten nicht geladen werden.'
   } finally {
     loading.value = false
   }
@@ -84,23 +100,31 @@ async function loadState(silent = false) {
 
 async function applyShift() {
   showConfirm.value = false
+  requestNo++
   busy.value = true
   error.value = ''
   result.value = ''
   try {
-    const {data} = await props.http.post(`/cockpit/${props.slug}/timeshift/shift`, {
+    const {data} = await props.http.post(`${props.basePath}/timeshift/shift`, {
       minutes: minutes.value,
+      ...(props.testClock ?? {}),
     })
     endOfDayTime.value = data.end_of_day_time ?? null
     upcomingEndTime.value = data.upcoming_end_time ?? null
     nowTime.value = data.now_time ?? nowTime.value
     result.value = `${data.shifted_count} Aktivitäten um ${minutes.value} Minuten verschoben.`
+    emit('shifted')
   } catch (e: any) {
     error.value = e?.response?.data?.error || 'Verschieben fehlgeschlagen.'
   } finally {
     busy.value = false
   }
 }
+
+watch(() => [props.basePath, props.testClock?.test_time, props.testClock?.test_day], () => {
+  result.value = ''
+  void loadState()
+})
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 
@@ -117,13 +141,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="cp-shift">
-    <p class="cp-shift__warning" role="alert">
+  <div class="cp-shift" :class="{'cp-shift--compact': compact}">
+    <p v-if="testClock" class="cp-shift__warning">Test-Uhr an: Verschieben ändert den echten Zeitplan!</p>
+    <p v-if="!compact" class="cp-shift__warning" role="alert">
       <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"/>
       <span>Die Verschiebung kann hier nicht rückgängig gemacht werden!</span>
       <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"/>
     </p>
-    <p class="cp-shift__note">Im Notfall kann der Ablauf in FLOW neu generiert werden.</p>
+    <p v-if="!compact" class="cp-shift__note">Im Notfall kann der Ablauf in FLOW neu generiert werden.</p>
 
     <div class="cp-shift__stepper liquid-surface-inner">
       <button
@@ -150,12 +175,16 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <p class="cp-shift__end">
+    <p v-if="!compact" class="cp-shift__end">
       Es ist jetzt:
       <strong>{{ loading ? '…' : (nowTime || '—') }}</strong>
     </p>
 
-    <p class="cp-shift__end">
+    <p v-if="compact" class="cp-shift__note">
+      <template v-if="nothingLeft">Heute kommt nichts mehr, das sich verschieben lässt.</template>
+      <template v-else>Ende heute: {{ endOfDayTime || '—' }} → <strong>{{ projectedEndTime || '—' }}</strong></template>
+    </p>
+    <p v-else class="cp-shift__end">
       Ende der Veranstaltung wäre dann:
       <strong>{{ loading ? '…' : (projectedEndTime || '—') }}</strong>
     </p>
@@ -166,7 +195,7 @@ onUnmounted(() => {
     <button
         type="button"
         class="glass-btn-accent cp-shift__submit"
-        :disabled="busy || loading || locked"
+        :disabled="busy || loading || locked || nothingLeft"
         @click="showConfirm = true"
     >
       {{ busy ? 'Verschiebe…' : 'Verschieben' }}
@@ -178,7 +207,7 @@ onUnmounted(() => {
         :show="showConfirm"
         type="danger"
         :title="confirmTitle"
-        message="Die Verschiebung kann hier nicht rückgängig gemacht werden."
+        :message="confirmMessage"
         confirm-text="Ja"
         cancel-text="Nein"
         :disable-confirm-button="busy"
@@ -292,5 +321,25 @@ onUnmounted(() => {
 
 .cp-shift__submit {
   width: 100%;
+}
+
+.cp-shift--compact .cp-shift__warning {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.cp-shift--compact .cp-shift__stepper {
+  gap: 0.35rem;
+  padding: 0.4rem;
+}
+
+.cp-shift--compact .cp-shift__step {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.2rem;
+}
+
+.cp-shift--compact .cp-shift__number {
+  font-size: 1.4rem;
 }
 </style>
