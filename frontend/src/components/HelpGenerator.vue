@@ -2,7 +2,7 @@
 /**
  * Hilfe → So funktioniert der Generator: fixed explanation text (FLOW-1590).
  */
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'HelpGenerator'})
 
@@ -39,10 +39,7 @@ function jumpTo(id: string) {
 <template>
   <div class="p-4 lg:p-6 max-w-3xl generator-help">
     <p class="mb-2">
-      <RouterLink to="/plan/help" class="generator-help__link">
-        <i class="bi bi-arrow-left" aria-hidden="true"/>
-        Hilfe
-      </RouterLink>
+      <ScreenLink to="/plan/help" back/>
     </p>
     <h1 class="text-2xl font-bold mb-3">So funktioniert der Generator</h1>
     <p class="mb-4">
@@ -59,10 +56,7 @@ function jumpTo(id: string) {
     <section id="generator-allgemein" class="generator-help__section">
       <h2>1. Allgemein</h2>
       <p class="generator-help__pages">
-        <RouterLink to="/plan/schedule" class="generator-help__link">
-          <i class="bi bi-sliders2-vertical" aria-hidden="true"/>
-          Ablauf → Allgemein
-        </RouterLink>
+        <ScreenLink to="/plan/schedule" icon/>
       </p>
       <h3>Was du vorgibst</h3>
       <ul>
@@ -177,10 +171,7 @@ function jumpTo(id: string) {
     <section id="generator-programme" class="generator-help__section">
       <h2>2. Wie mehrere Programme zusammenspielen</h2>
       <p class="generator-help__pages">
-        <RouterLink to="/plan/schedule/integration" class="generator-help__link">
-          <i class="bi bi-puzzle" aria-hidden="true"/>
-          Ablauf → Integration
-        </RouterLink>
+        <ScreenLink to="/plan/schedule/integration" icon/>
       </p>
       <h3>Future oder Challenge mit Explore</h3>
       <ul>
@@ -203,10 +194,7 @@ function jumpTo(id: string) {
     <section id="generator-zeiten" class="generator-help__section">
       <h2>3. Zeiten</h2>
       <p class="generator-help__pages">
-        <RouterLink to="/plan/schedule/times" class="generator-help__link">
-          <i class="bi bi-clock" aria-hidden="true"/>
-          Ablauf → Zeiten
-        </RouterLink>
+        <ScreenLink to="/plan/schedule/times" icon/>
       </p>
       <p>
         Hier legst du fest, wann die Eröffnung beginnt und wie lange Programmpunkte wie Eröffnung und Preisverleihung
@@ -218,10 +206,7 @@ function jumpTo(id: string) {
     <section id="generator-nachmittag" class="generator-help__section">
       <h2>4. Nachmittag</h2>
       <p class="generator-help__pages">
-        <RouterLink to="/plan/schedule/afternoon" class="generator-help__link">
-          <i class="bi bi-sunset" aria-hidden="true"/>
-          Ablauf → Nachmittag
-        </RouterLink>
+        <ScreenLink to="/plan/schedule/afternoon" icon/>
       </p>
       <p>
         Am Nachmittag laufen die Programmpunkte nacheinander und enden mit der Preisverleihung: bei Future die
@@ -237,10 +222,7 @@ function jumpTo(id: string) {
     <section id="generator-experten" class="generator-help__section">
       <h2>5. Expertenparameter</h2>
       <p class="generator-help__pages">
-        <RouterLink to="/plan/schedule/expert" class="generator-help__link">
-          <i class="bi bi-gear-wide-connected" aria-hidden="true"/>
-          Ablauf → Expertenparameter
-        </RouterLink>
+        <ScreenLink to="/plan/schedule/expert" icon/>
       </p>
       <p>
         <strong>Du musst hier nichts anfassen.</strong> Die voreingestellten Werte haben sich über viele Jahre in der
@@ -251,7 +233,7 @@ function jumpTo(id: string) {
         <li>Jeder Parameter erklärt sich direkt daneben über das Info-Symbol.</li>
         <li>
           Du fragst dich, ob es für deinen Wunsch einen Parameter gibt? Such einfach in der
-          <RouterLink to="/plan/help" class="generator-help__link">Hilfe</RouterLink>.
+          <ScreenLink to="/plan/help"/>.
         </li>
       </ul>
     </section>
@@ -259,14 +241,8 @@ function jumpTo(id: string) {
     <section id="generator-zusatz" class="generator-help__section">
       <h2>6. Zusätzliche Aktivitäten</h2>
       <p class="generator-help__pages">
-        <RouterLink to="/plan/schedule/free" class="generator-help__link">
-          <i class="bi bi-calendar2-plus" aria-hidden="true"/>
-          Freie Blöcke
-        </RouterLink>
-        <RouterLink to="/plan/schedule/slots" class="generator-help__link">
-          <i class="bi bi-grid-3x3-gap" aria-hidden="true"/>
-          Slot-Blöcke
-        </RouterLink>
+        <ScreenLink to="/plan/schedule/free" icon/>
+        <ScreenLink to="/plan/schedule/slots" icon/>
       </p>
       <p>
         <strong>Dem Generator sind sie egal. Sie kommen 1:1 in den Plan</strong>, mit genau den Zeiten, die du eingibst.
@@ -303,16 +279,14 @@ function jumpTo(id: string) {
       </table>
       <p>
         Rote Punkte in der Navigation zeigen offene Räume, fehlende oder überzählige Helfer:innen und eine abweichende
-        Teamzahl. Zeitliche Konflikte bei Slots siehst du auf der Seite Slot-Blöcke.
+        Teamzahl. Zeitliche Konflikte bei Slots siehst du unter
+        <ScreenLink to="/plan/schedule/slots"/>.
       </p>
     </section>
 
     <p class="generator-help__footer">
-      <RouterLink to="/plan/help" class="generator-help__link">Zur Hilfe</RouterLink>
-      <RouterLink to="/plan/schedule" class="generator-help__link">
-        Zum Ablauf
-        <i class="bi bi-arrow-right" aria-hidden="true"/>
-      </RouterLink>
+      <ScreenLink to="/plan/help" icon/>
+      <ScreenLink to="/plan/schedule" icon/>
     </p>
   </div>
 </template>
@@ -326,13 +300,6 @@ function jumpTo(id: string) {
   flex-wrap: wrap;
   gap: 1rem;
   font-size: 0.9375rem;
-}
-.generator-help__link {
-  color: var(--color-accent);
-  font-weight: 500;
-}
-.generator-help__link:hover {
-  text-decoration: underline;
 }
 .generator-help__nav {
   display: flex;

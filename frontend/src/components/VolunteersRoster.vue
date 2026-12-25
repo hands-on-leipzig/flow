@@ -34,6 +34,7 @@ import {usePublicVolunteerDataEntry} from '@/composables/usePublicVolunteerDataE
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 type Person = VolunteerPersonRef
 
@@ -366,7 +367,8 @@ onMounted(() => load())
           />
         </div>
         <p class="glass-settings-hint !mb-0 vol-roster-publish__hint">
-          Helfer:innen können über die öffentliche Seite ihre eigenen Daten eingeben.
+          Helfer:innen können über die öffentliche Seite ihre eigenen Daten eingeben. Einstellungen unter
+          <ScreenLink to="/plan/publish"/>.
         </p>
       </section>
     </div>

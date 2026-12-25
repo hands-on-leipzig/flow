@@ -180,7 +180,7 @@ watch(
               <div
                   v-if="collectTShirt"
                   class="pub-form-fields__row"
-                  title="Immer im Formular, solange T-Shirt in der Helferliste aktiv ist"
+                  title="Immer im Formular, solange T-Shirt in der Helfer:innenliste aktiv ist"
               >
                 <div class="pub-form-fields__check pub-form-fields__check--fixed">
                   <input type="checkbox" :checked="true" disabled>
@@ -194,7 +194,7 @@ watch(
               <div
                   v-if="collectMeal"
                   class="pub-form-fields__check pub-form-fields__check--fixed"
-                  title="Immer im Formular, solange Essen in der Helferliste aktiv ist"
+                  title="Immer im Formular, solange Essen in der Helfer:innenliste aktiv ist"
               >
                 <input type="checkbox" :checked="true" disabled>
                 <span>Essen</span>

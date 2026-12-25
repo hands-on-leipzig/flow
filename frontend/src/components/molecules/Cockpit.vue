@@ -270,7 +270,7 @@ async function selectEvent(row: CockpitEvent) {
     regional_partner: row.regional_partner_id,
   })
   await eventStore.fetchSelectedEvent()
-  await router.push('/overview')
+  await router.push('/plan/overview')
 }
 
 async function downloadExcel() {
@@ -541,7 +541,7 @@ onMounted(async () => {
               </th>
               <th class="px-3 py-2" scope="col">Veränderte Parameter</th>
               <th class="px-3 py-2" scope="col">Extra-Blöcke</th>
-              <th class="px-3 py-2" scope="col">Helferliste</th>
+              <th class="px-3 py-2" scope="col">Helfer:innenliste</th>
               <th class="px-3 py-2" scope="col">
                 <button
                     type="button"

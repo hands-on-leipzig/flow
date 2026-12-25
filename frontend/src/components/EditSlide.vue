@@ -13,6 +13,7 @@ import SavingToast from "@/components/atoms/SavingToast.vue";
 import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 const router = useRouter();
 const props = defineProps<{
@@ -299,13 +300,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
 
   <!-- Header -->
   <div class="flex shrink-0 items-center justify-between border-b pb-3 mb-4 mt-2">
-    <router-link
-        to="/plan/publish/digital"
-        class="flex items-center gap-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
-    >
-      <i class="bi bi-arrow-left"></i>
-      <span>Zurück zur Slideshow</span>
-    </router-link>
+    <ScreenLink to="/plan/publish/digital" back/>
 
     <span v-if="!!slide" class="font-bold">{{ slide.name }}</span>
 

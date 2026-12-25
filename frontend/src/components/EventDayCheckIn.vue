@@ -4,7 +4,7 @@
  */
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import axios from 'axios'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
 import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
@@ -459,13 +459,15 @@ onBeforeUnmount(() => {
           <div class="settings-split__left-scroll">
             <div class="settings-split__settings">
               <p class="glass-settings-hint !mb-0 settings-split__header-hint">
-                Diese Funktion ist nur von der öffentlichen Seite verlinkt, wenn die
-                <RouterLink to="/plan/publish" class="glass-settings-hint-link">Öffentliche Seite</RouterLink>
-                auf „volle Details“ gesetzt ist.
+                Diese Funktion ist nur von der öffentlichen Seite verlinkt, wenn unter
+                <ScreenLink to="/plan/publish"/>
+                „Volle Details“ gesetzt ist.
               </p>
 
               <p v-if="settings && !settings.has_slug" class="glass-alert-warning !mb-0 !text-xs">
-                Link zur öffentlichen Seite fehlt — bitte zuerst unter Ausgabe → Öffentliche Seite erzeugen.
+                Link zur öffentlichen Seite fehlt — bitte zuerst unter
+                <ScreenLink to="/plan/publish"/>
+                erzeugen.
               </p>
 
               <section class="glass-card liquid-surface-inner settings-split__tile">
@@ -514,7 +516,7 @@ onBeforeUnmount(() => {
                   <p class="ci-form-checklist-title">Felder in der App</p>
                   <p class="glass-settings-hint !mb-0">
                     Welche Felder es gibt, wird unter
-                    <RouterLink to="/plan/teams/data" class="glass-settings-hint-link">Teams → Teamdaten</RouterLink>
+                    <ScreenLink to="/plan/teams/data"/>
                     festgelegt.
                   </p>
                   <div class="ci-form-check ci-form-check--fixed" title="Immer in der App">
@@ -563,7 +565,7 @@ onBeforeUnmount(() => {
                   <p class="ci-form-checklist-title">Felder in der App</p>
                   <p class="glass-settings-hint !mb-0">
                     Welche Felder es gibt, wird unter
-                    <RouterLink to="/plan/volunteers/roster" class="glass-settings-hint-link">Helfer:innen → Helfer:innenliste</RouterLink>
+                    <ScreenLink to="/plan/volunteers/roster"/>
                     festgelegt.
                   </p>
                   <div class="ci-form-check ci-form-check--fixed" title="Immer in der App">

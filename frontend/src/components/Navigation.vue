@@ -4,7 +4,6 @@ import {useRoute, useRouter} from 'vue-router'
 import {useEventStore} from '@/stores/event'
 import {useNoticeStore} from '@/stores/notice'
 import {usePlanCacheStore} from '@/stores/planCache'
-import {useProgramsStore} from '@/stores/programs'
 import {useAuth} from '@/composables/useAuth'
 import {useApps} from '@/composables/useApps'
 import {useScheduleWorkspace} from '@/composables/useScheduleWorkspace'
@@ -13,7 +12,9 @@ import {imageUrl} from '@/utils/images'
 import AppSwitcher from '@/components/AppSwitcher.vue'
 import SidebarEventContext from '@/components/molecules/SidebarEventContext.vue'
 import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
-import {eventPrograms, teamPathFor, firstTeamsPath, programCompact, hasAfternoon} from '@/utils/eventPrograms'
+import {eventPrograms, teamPathFor, programCompact} from '@/utils/eventPrograms'
+import {PLAN_NAV, TEAMS_ORDER_PATH, type PlanNavChild} from '@/constants/planNav'
+import {usePlanNavConditions} from '@/composables/usePlanNavConditions'
 import {
   ADMIN_SECTIONS,
   ADMIN_OPS_NAV,
@@ -36,13 +37,11 @@ import SidebarNavItem from '@hands-on/glass/sidebar-nav-item'
 
 const eventStore = useEventStore()
 const noticeStore = useNoticeStore()
-const programsStore = useProgramsStore()
 const planCache = usePlanCacheStore()
 const {isAdmin, initializeUserRoles} = useAuth()
 const {canFlow, canScor, ensure: ensureApps} = useApps()
 const {planLocked} = useScheduleWorkspace()
 const {
-  showAdminInline,
   adminInlinePreference,
   setAdminInlinePreference,
 } = useAdminInlineVisibility()
@@ -84,95 +83,22 @@ type NavEntry = {
   children?: NavChild[]
 }
 
-const teamNavChildren = computed<NavChild[]>(() => {
-  const programPaths = eventPrograms(eventStore.selectedEvent).map(teamPathFor)
-  return [
-    {name: 'Teamdaten', path: '/plan/teams/data', icon: 'bi-table'},
-    ...(programPaths.length
-      ? [{name: 'Reihenfolge', path: programPaths[0], icon: 'bi-sort-numeric-down', alsoPaths: programPaths.slice(1)}]
-      : []),
-  ]
-})
+const {conditions: navConditions} = usePlanNavConditions()
 
-const navEntries = computed<NavEntry[]>(() => [
-  {name: 'Übersicht', path: '/plan/overview', icon: 'bi-house-door'},
-  {
-    name: 'Ablauf',
-    path: '/plan/schedule',
-    icon: 'bi-list-check',
-    children: [
-      {name: 'Allgemein', path: '/plan/schedule', icon: 'bi-sliders2-vertical'},
-      ...(eventPrograms(eventStore.selectedEvent).length > 1
-        ? [{name: 'Integration', path: '/plan/schedule/integration', icon: 'bi-puzzle'}]
-        : []),
-      {name: 'Zeiten', path: '/plan/schedule/times', icon: 'bi-clock'},
-      ...(hasAfternoon(eventStore.selectedEvent, programsStore.afternoonFirstPrograms)
-        ? [{name: 'Nachmittag', path: '/plan/schedule/afternoon', icon: 'bi-sunset'}]
-        : []),
-      {name: 'Expertenparameter', path: '/plan/schedule/expert', icon: 'bi-gear-wide-connected'},
-      ...(showAdminInline.value && !planLocked.value
-        ? [{name: 'Geschützte Parameter', path: '/plan/schedule/protected', icon: 'bi-shield-lock'}]
-        : []),
-    ],
-  },
-  {
-    name: 'Zusätzliche Aktivitäten',
-    path: '/plan/schedule/free',
-    icon: 'bi-calendar-plus',
-    children: [
-      {name: 'Freie Blöcke', path: '/plan/schedule/free', icon: 'bi-calendar2-plus'},
-      {name: 'Slot-Blöcke', path: '/plan/schedule/slots', icon: 'bi-grid-3x3-gap'},
-    ],
-  },
-  {
-    name: 'Teams',
-    path: firstTeamsPath(eventStore.selectedEvent),
-    icon: 'bi-people',
-    children: teamNavChildren.value,
-  },
-  {
-    name: 'Vor Ort',
-    path: '/plan/rooms',
-    icon: 'bi-building',
-    children: [
-      {name: 'Räume', path: '/plan/rooms', icon: 'bi-door-open'},
-      {name: 'WLAN', path: '/plan/publish/wlan', icon: 'bi-wifi'},
-    ],
-  },
-  {
-    name: 'Helfer:innen',
-    path: '/plan/volunteers',
-    icon: 'bi-person-heart',
-    children: [
-      {name: 'Personen', path: '/plan/volunteers', icon: 'bi-person-lines-fill'},
-      {name: 'Helfer:innenliste', path: '/plan/volunteers/roster', icon: 'bi-clipboard-check'},
-      {name: 'Zuordnung', path: '/plan/volunteers/staffing', icon: 'bi-diagram-3'},
-    ],
-  },
-  {
-    name: 'Ausgabe',
-    path: '/plan/publish',
-    icon: 'bi-broadcast',
-    children: [
-      {name: 'Logos', path: '/plan/publish/logos', icon: 'bi-images'},
-      {name: 'Öffentliche Seite', path: '/plan/publish', icon: 'bi-link-45deg'},
-      {name: 'Digital', path: '/plan/publish/digital', icon: 'bi-display'},
-      {name: 'PowerPoint', path: '/plan/publish/powerpoint', icon: 'bi-file-earmark-slides'},
-      {name: 'Drucksachen', path: '/plan/publish/analog', icon: 'bi-printer'},
-      {name: 'Namensschilder', path: '/plan/publish/namensschilder', icon: 'bi-person-badge'},
-    ],
-  },
-  {
-    name: 'am Tag',
-    path: '/plan/live/cockpit',
-    icon: 'bi-play-circle',
-    children: [
-      {name: 'Cockpit', path: '/plan/live/cockpit', icon: 'bi-speedometer2'},
-      {name: 'Cockpit App', path: '/plan/live/cockpit-app', icon: 'bi-phone'},
-      {name: 'Check-In App', path: '/plan/live/check-in', icon: 'bi-person-check'},
-    ],
-  },
-])
+function planNavChildren(children: PlanNavChild[]): NavChild[] {
+  return children.flatMap((child): NavChild[] => {
+    if (child.condition && !navConditions.value[child.condition]) return []
+    if (child.condition === 'protected' && planLocked.value) return []
+    if (child.path !== TEAMS_ORDER_PATH) return [child]
+    const programPaths = eventPrograms(eventStore.selectedEvent).map(teamPathFor)
+    return programPaths.length ? [{...child, path: programPaths[0], alsoPaths: programPaths.slice(1)}] : []
+  })
+}
+
+const navEntries = computed<NavEntry[]>(() => PLAN_NAV.map((entry) => ({
+  ...entry,
+  children: entry.children ? planNavChildren(entry.children) : undefined,
+})))
 
 const isAdminMode = computed(() => route.path.startsWith('/plan/admin'))
 const isScorMode = computed(() => isScorePath(route.path))

@@ -5,7 +5,7 @@
  */
 import {computed, onMounted, ref, watch} from 'vue'
 import axios from 'axios'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
 import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
@@ -467,7 +467,7 @@ onMounted(async () => {
 
               <div class="pub__app-block">
                 <div class="pub__app-row">
-                  <span class="glass-settings-hint-link pub__app-link">Web-Formular für Dateneingabe durch Coach:innen</span>
+                  <span class="pub__app-name">Web-Formular für Dateneingabe durch Coach:innen</span>
                   <ToggleSwitch
                       :model-value="teamDataEntryEnabled"
                       :disabled="teamDataEntryLoading || !eventId"
@@ -476,16 +476,14 @@ onMounted(async () => {
                 </div>
                 <p class="glass-settings-hint !mb-0">
                   Welche Felder es gibt, kann unter
-                  <RouterLink to="/plan/teams/data" class="pub__helper-link">
-                    Teams → Teamdaten
-                  </RouterLink>
+                  <ScreenLink to="/plan/teams/data"/>
                   festgelegt werden.
                 </p>
               </div>
 
               <div class="pub__app-block">
                 <div class="pub__app-row">
-                  <span class="glass-settings-hint-link pub__app-link">Web-Formular für Dateneingabe durch Helfer:innen</span>
+                  <span class="pub__app-name">Web-Formular für Dateneingabe durch Helfer:innen</span>
                   <ToggleSwitch
                       :model-value="volunteerDataEntryEnabled"
                       :disabled="volunteerDataEntryLoading || !eventId"
@@ -494,18 +492,14 @@ onMounted(async () => {
                 </div>
                 <p class="glass-settings-hint !mb-0">
                   Welche Felder es gibt, kann unter
-                  <RouterLink to="/plan/volunteers/roster" class="pub__helper-link">
-                    Helfer:innen → Helfer:innenliste
-                  </RouterLink>
+                  <ScreenLink to="/plan/volunteers/roster"/>
                   festgelegt werden.
                 </p>
               </div>
 
               <div class="pub__app-block">
                 <div class="pub__app-row">
-                  <RouterLink to="/plan/volunteers/staffing" class="glass-settings-hint-link pub__app-link">
-                    Suche nach Helfer:innen
-                  </RouterLink>
+                  <span class="pub__app-name">Suche nach Helfer:innen</span>
                   <ToggleSwitch
                       :model-value="helperSearchEnabled"
                       :disabled="helperSearchLoading || !eventId"
@@ -514,9 +508,7 @@ onMounted(async () => {
                 </div>
                 <p class="glass-settings-hint !mb-0">
                   Zeigt offene Positionen aus
-                  <RouterLink to="/plan/volunteers/staffing" class="pub__helper-link">
-                    Helfer:innen → Zuordnung
-                  </RouterLink>.
+                  <ScreenLink to="/plan/volunteers/staffing"/>.
                 </p>
               </div>
             </section>
@@ -530,9 +522,7 @@ onMounted(async () => {
 
           <div class="pub__app-block">
             <div class="pub__app-row">
-              <RouterLink to="/plan/live/check-in" class="glass-settings-hint-link pub__app-link">
-                Check-In
-              </RouterLink>
+              <span class="pub__app-name">Check-In</span>
               <ToggleSwitch
                   :model-value="checkInEnabled"
                   :disabled="dayAppsLoading || !eventId"
@@ -541,18 +531,13 @@ onMounted(async () => {
             </div>
             <p class="glass-settings-hint !mb-0">
               Details unter
-              <RouterLink to="/plan/live/check-in" class="pub__helper-link">
-                am Tag → Check-In App
-              </RouterLink>
-              .
+              <ScreenLink to="/plan/live/check-in"/>.
             </p>
           </div>
 
           <div class="pub__app-block">
             <div class="pub__app-row">
-              <RouterLink to="/plan/live/cockpit-app" class="glass-settings-hint-link pub__app-link">
-                Cockpit
-              </RouterLink>
+              <span class="pub__app-name">Cockpit</span>
               <ToggleSwitch
                   :model-value="cockpitEnabled"
                   :disabled="dayAppsLoading || !eventId"
@@ -561,10 +546,7 @@ onMounted(async () => {
             </div>
             <p class="glass-settings-hint !mb-0">
               Details unter
-              <RouterLink to="/plan/live/cockpit-app" class="pub__helper-link">
-                am Tag → Cockpit App
-              </RouterLink>
-              .
+              <ScreenLink to="/plan/live/cockpit-app"/>.
             </p>
           </div>
         </section>
@@ -767,7 +749,7 @@ onMounted(async () => {
   gap: 0.75rem;
 }
 
-.pub__app-link {
+.pub__app-name {
   font-size: 0.875rem;
   font-weight: 650;
 }
@@ -789,16 +771,6 @@ onMounted(async () => {
 
 .pub__helper-warn {
   color: var(--color-text-muted);
-}
-
-.pub__helper-link {
-  color: var(--color-accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.pub__helper-link:hover {
-  text-decoration: underline;
 }
 
 .pub__preview {

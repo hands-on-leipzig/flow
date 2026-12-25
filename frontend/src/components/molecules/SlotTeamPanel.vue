@@ -14,6 +14,7 @@ import {
   wallTimeToDatetimeLocal,
 } from '@/utils/extraBlockDateTime'
 import { formatPlanTeamNo, planTeamName } from '@/utils/planTeamLabel'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 export type TeamRow = {
   row_key: string
@@ -487,7 +488,8 @@ function formatTooltipDate(slotDate: string | null): string {
       </div>
 
       <div v-else-if="!teams.length" class="text-sm text-[var(--color-text-subtle)] py-4 text-center">
-        Keine Teams im Ablauf für diesen Slot-Typ.
+        Keine Teams im Ablauf für diesen Slot-Typ. Die Anzahl steht unter
+        <ScreenLink to="/plan/schedule"/>.
       </div>
 
       <template v-else>

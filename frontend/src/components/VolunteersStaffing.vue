@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from 'vue'
-import {RouterLink} from 'vue-router'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import axios from 'axios'
 import draggable from 'vuedraggable'
 import {useEventStore} from '@/stores/event'
@@ -262,7 +262,6 @@ const personSearchMatches = computed(() => {
 
 const hasPersonPool = computed(() => pool.value.length > 0)
 
-const volunteersPeopleRoute = {name: 'volunteers-people'} as const
 
 watch(unassignedPeople, (people) => {
   rosterPool.value = [...people]
@@ -690,7 +689,9 @@ watch(programFilters, () => syncTileFilters())
     <div v-else class="vol-staffing-body">
       <div class="vol-staffing-pane vol-staffing-pane--main">
         <p v-if="!tiles.length" class="vol-sidebar-muted vol-staffing-empty">
-          Noch keine Rollen verfügbar. Rollen werden nach jedem Generieren des Veranstaltungsplans aktualisiert.
+          Noch keine Rollen verfügbar. Sie entstehen, sobald unter
+          <ScreenLink to="/plan/schedule"/>
+          ein Ablauf generiert ist.
         </p>
 
         <VolunteerStaffingFilterBar
@@ -747,17 +748,13 @@ watch(programFilters, () => syncTileFilters())
                 :disabled="!hasPersonPool"
                 autocomplete="off"
             />
-            <RouterLink
-                v-if="!hasPersonPool"
-                :to="volunteersPeopleRoute"
-                class="vol-person-search-empty-link"
-            >
-              Bitte Personen anlegen.
-            </RouterLink>
+            <span v-if="!hasPersonPool" class="vol-person-search-empty">
+              <span>Anlegen unter <ScreenLink to="/plan/volunteers"/></span>
+            </span>
           </div>
           <div v-if="personSearch.trim()" class="vol-search-results">
             <p v-if="!personSearchMatches.length" class="vol-sidebar-muted">
-              Keine Treffer in der Personenliste.
+              Keine Treffer unter Personen.
             </p>
             <draggable
                 v-else
@@ -819,7 +816,9 @@ watch(programFilters, () => syncTileFilters())
           <h2 class="vol-sidebar-heading">Helfer:innen ohne Zuordnung</h2>
 
           <p v-if="!roster.length" class="vol-sidebar-muted">
-            Noch niemand auf der Helfer:innenliste — unter Helfer:innenliste Personen hinzufügen.
+            Noch niemand auf der Helfer:innenliste — unter
+            <ScreenLink to="/plan/volunteers/roster"/>
+            Personen hinzufügen.
           </p>
           <p v-else-if="!unassignedPeople.length" class="vol-sidebar-muted">
             Alle auf der Helfer:innenliste sind zugeordnet.

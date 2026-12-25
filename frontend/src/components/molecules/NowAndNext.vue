@@ -191,7 +191,7 @@ const splitWith = (a: any) => {
 
 function openPreview(id: string | number) {
   if (!id) return
-  window.open(`/preview/${id}`, '_blank', 'noopener')
+  window.open(`/plan/preview/${id}`, '_blank', 'noopener')
 }
 </script>
 

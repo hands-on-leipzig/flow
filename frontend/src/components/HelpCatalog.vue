@@ -6,6 +6,7 @@ import HelpActionFeedback from '@/components/atoms/HelpActionFeedback.vue'
 import {useEventStore} from '@/stores/event'
 import {helpJumpPath} from '@/utils/helpRoutes'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'HelpCatalog'})
 
@@ -163,16 +164,8 @@ function parameterRoutePath(param: CatalogParameter): string {
   }
 }
 
-function parameterJump(param: CatalogParameter): {
-  name: string
-  to: {path: string; query: {parameter: string}}
-} {
-  const path = parameterRoutePath(param)
-  const screen = screens.value.find((row) => row.route_path === path)
-  return {
-    name: screen?.name ?? 'Ablauf',
-    to: {path, query: {parameter: String(param.id)}},
-  }
+function parameterJump(param: CatalogParameter): {path: string; query: {parameter: string}} {
+  return {path: parameterRoutePath(param), query: {parameter: String(param.id)}}
 }
 
 function highlight(text: string): string {
@@ -251,15 +244,7 @@ function escapeHtml(value: string): string {
             <HelpActionFeedback :action-id="action.id"/>
           </div>
           <div v-if="jumpScreens(action).length" class="help-catalog__pages">
-            <RouterLink
-                v-for="row in jumpScreens(action)"
-                :key="row.screen.id"
-                :to="row.to"
-                class="help-catalog__page"
-            >
-              {{ row.screen.name }}
-              <i class="bi bi-arrow-right" aria-hidden="true"/>
-            </RouterLink>
+            <ScreenLink v-for="row in jumpScreens(action)" :key="row.screen.id" :to="row.to" icon/>
           </div>
         </details>
       </section>
@@ -275,10 +260,7 @@ function escapeHtml(value: string): string {
         <summary class="help-catalog__action-title" v-html="highlight(param.ui_label || 'Parameter')"/>
         <p v-if="param.ui_description" class="help-catalog__action-body">{{ param.ui_description }}</p>
         <div class="help-catalog__pages">
-          <RouterLink :to="parameterJump(param).to" class="help-catalog__page">
-            {{ parameterJump(param).name }}
-            <i class="bi bi-arrow-right" aria-hidden="true"/>
-          </RouterLink>
+          <ScreenLink :to="parameterJump(param)" icon/>
         </div>
       </details>
     </section>
@@ -348,23 +330,5 @@ function escapeHtml(value: string): string {
   align-items: center;
   gap: 0.4rem 0.65rem;
   margin-top: 0.75rem;
-}
-.help-catalog__page {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.15rem 0;
-  color: var(--color-accent);
-  font-size: 0.875rem;
-  font-weight: 500;
-  line-height: 1.3;
-  text-decoration: none;
-}
-.help-catalog__page:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.14em;
-}
-.help-catalog__page i {
-  font-size: 0.8em;
 }
 </style>
