@@ -10,6 +10,7 @@ const sections = [
   {id: 'allgemein', label: 'Allgemein'},
   {id: 'programme', label: 'Integration'},
   {id: 'zeiten', label: 'Zeiten'},
+  {id: 'briefings', label: 'Briefings'},
   {id: 'nachmittag', label: 'Nachmittag'},
   {id: 'experten', label: 'Expertenparameter'},
   {id: 'zusatz', label: 'Zusätzliche Aktivitäten'},
@@ -203,8 +204,24 @@ function jumpTo(id: string) {
       <p>Die übrigen Startzeiten berechnet der Generator selbst. Er plant alles so früh wie möglich.</p>
     </section>
 
+    <section id="generator-briefings" class="generator-help__section">
+      <h2>4. Briefings</h2>
+      <p class="generator-help__pages">
+        <ScreenLink to="/plan/schedule/briefings" icon/>
+      </p>
+      <p>
+        Briefings sind die Besprechungen vor Jury, Spielen und Begutachtung. Sie hängen an der Eröffnung und liegen
+        davor oder danach.
+      </p>
+      <p>
+        Hier siehst du für jede Eröffnung die zugehörigen Briefings als Boxen. Du machst sie länger oder kürzer, legst
+        sie vor oder nach die Eröffnung und änderst den Abstand. Abweichungen vom Standard sind orange. Mit „Speichern
+        und neu generieren“ rechnet der Generator den Ablauf neu.
+      </p>
+    </section>
+
     <section id="generator-nachmittag" class="generator-help__section">
-      <h2>4. Nachmittag</h2>
+      <h2>5. Nachmittag</h2>
       <p class="generator-help__pages">
         <ScreenLink to="/plan/schedule/afternoon" icon/>
       </p>
@@ -220,7 +237,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-experten" class="generator-help__section">
-      <h2>5. Expertenparameter</h2>
+      <h2>6. Expertenparameter</h2>
       <p class="generator-help__pages">
         <ScreenLink to="/plan/schedule/expert" icon/>
       </p>
@@ -239,7 +256,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-zusatz" class="generator-help__section">
-      <h2>6. Zusätzliche Aktivitäten</h2>
+      <h2>7. Zusätzliche Aktivitäten</h2>
       <p class="generator-help__pages">
         <ScreenLink to="/plan/schedule/free" icon/>
         <ScreenLink to="/plan/schedule/slots" icon/>
@@ -258,7 +275,7 @@ function jumpTo(id: string) {
     </section>
 
     <section id="generator-nacharbeiten" class="generator-help__section">
-      <h2>7. Teams, Räume und Helfer:innen</h2>
+      <h2>8. Teams, Räume und Helfer:innen</h2>
       <p>
         Der Ablauf kennt Teamnummern und Rollen. Namen, Räume und Personen ordnest du selbst zu. Vorhandene Zuordnungen
         bleiben, passen aber nach manchen Änderungen nicht mehr.
