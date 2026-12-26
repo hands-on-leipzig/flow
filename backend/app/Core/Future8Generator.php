@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Log;
 
 class Future8Generator implements ChallengeShapedLead
 {
+    use PlacesBriefings;
+
     use UsesPlanParameter;
 
     private ActivityWriter $writer;
@@ -155,39 +157,25 @@ class Future8Generator implements ChallengeShapedLead
 
     public function briefings(\DateTime $t): void
     {
-        $this->writer->withGroup('f8_briefing', function () use ($t) {
-            $cursor = new TimeCursor($t);
-            $cursor->subMinutes($this->pp('f8_duration_briefing') + $this->pp('f8_ready_opening_c'));
-            $this->writer->insertActivity('f8_briefing', $cursor, $this->pp('f8_duration_briefing'));
-        });
+        // Coaches always before the opening; in the finale they were briefed on day 1.
+        if (! $this->pp('g_finale')) {
+            $this->writer->withGroup('f8_briefing', function () use ($t) {
+                $this->placeBriefingBefore('f8_briefing', $t, $this->pp('f8_duration_briefing'), abs($this->pp('f8_briefing_gap_c')));
+            });
+        }
 
         $this->writer->withGroup('f8_j_briefing', function () use ($t) {
-            if (! $this->pp('f8_j_briefing_after_opening')) {
-                $cursor = new TimeCursor($t);
-                $cursor->subMinutes($this->pp('f8_j_duration_briefing') + $this->pp('f8_ready_opening_j'));
-                $this->writer->insertActivity('f8_j_briefing', $cursor, $this->pp('f8_j_duration_briefing'));
-            } else {
-                $cursor = $this->jTime->copy();
-                $cursor->addMinutes($this->pp('f8_j_ready_briefing'));
-                $this->writer->insertActivity('f8_j_briefing', $cursor, $this->pp('f8_j_duration_briefing'));
-                $this->jTime->addMinutes($this->pp('f8_j_ready_briefing') + $this->pp('f8_j_duration_briefing'));
-            }
+            $this->placeBriefing('f8_j_briefing', $t, $this->jTime, $this->pp('f8_j_duration_briefing'), $this->pp('f8_briefing_gap_j'));
             $this->jTime->addMinutes($this->pp('f8_j_ready_action'));
         });
 
-        $this->writer->withGroup('f8_r_briefing', function () use ($t) {
-            $duration = $this->pp('f8_r_duration_briefing');
-            if (! $this->pp('f8_r_briefing_after_opening')) {
-                $cursor = new TimeCursor($t);
-                $cursor->subMinutes($duration + $this->pp('f8_ready_opening_r'));
-                $this->writer->insertActivity('f8_r_briefing', $cursor, $duration);
-            } else {
-                $cursor = $this->rTime->copy();
-                $cursor->addMinutes($this->pp('f8_r_ready_briefing'));
-                $this->writer->insertActivity('f8_r_briefing', $cursor, $duration);
-                $this->rTime->addMinutes($this->pp('f8_r_ready_briefing') + $duration);
-            }
+        // Finale day 2 has its own referee briefing duration.
+        $refereeBriefingDuration = $this->pp('g_finale')
+            ? $this->pp('f8_r_duration_briefing_2')
+            : $this->pp('f8_r_duration_briefing');
 
+        $this->writer->withGroup('f8_r_briefing', function () use ($t, $refereeBriefingDuration) {
+            $this->placeBriefing('f8_r_briefing', $t, $this->rTime, $refereeBriefingDuration, $this->pp('f8_briefing_gap_r'));
             $this->rTime->addMinutes($this->pp('f8_r_ready_action'));
         });
     }
@@ -472,13 +460,6 @@ class Future8Generator implements ChallengeShapedLead
             $this->writer->insertActivity('f8_j_deliberations', $this->jTime, $duration);
         });
         $this->jTime->addMinutes($duration);
-    }
-
-    public function syncClocksFrom(ChallengeGenerator|Future8Generator $other): void
-    {
-        $this->cTime->set($other->cTime()->current());
-        $this->jTime->set($other->jTime()->current());
-        $this->rTime->set($other->rTime()->current());
     }
 
     /**

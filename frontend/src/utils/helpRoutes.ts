@@ -25,6 +25,7 @@ export const HELP_SCREEN_KEY_BY_PATH: Record<string, string> = {
   '/plan/schedule/integration': 'schedule-integration',
   '/plan/schedule/times': 'schedule-times',
   '/plan/schedule/afternoon': 'schedule-afternoon',
+  '/plan/schedule/briefings': 'schedule-briefings',
   '/plan/schedule/expert': 'schedule-expert',
   '/plan/schedule/protected': 'schedule-protected',
   '/plan/schedule/free': 'schedule-free',

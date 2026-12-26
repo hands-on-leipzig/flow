@@ -2717,6 +2717,41 @@
             "title": "Wie setze ich den Check-In zur\u00fcck?",
             "sort_order": 89,
             "body": "Auf der Seite \u201eCheck-In App\u201c gibt es \u201eCheck-In zur\u00fccksetzen\u201c, zum Beispiel nach Tests. Das l\u00f6scht alle Check-Ins, No-Shows und Notizen vom Empfang, auch im Cockpit. Das l\u00e4sst sich nicht r\u00fcckg\u00e4ngig machen. No-Shows aus der Teamliste, die PIN, die \u00d6ffnung und die Infotexte bleiben."
+        },
+        {
+            "id": 118,
+            "help_topic": 4,
+            "title": "Wie passe ich die Briefings an?",
+            "sort_order": 103,
+            "body": "Links stehen die Er\u00f6ffnungen mit Startzeit und Dauer. Bei \u201eZugeh\u00f6rige Briefings anpassen\u201c \u00f6ffnet sich rechts ein Fenster. Dort steht die Er\u00f6ffnung als breite Box, die Briefings stehen davor oder danach. Jede Box zeigt Programm, Rolle, Zeit und Dauer. Mit den Symbolen \u00e4nderst du sie. Mit \u201eSpeichern und neu generieren\u201c \u00fcbernimmst du die \u00c4nderungen, mit \u201eAbbrechen\u201c verwirfst du sie."
+        },
+        {
+            "id": 119,
+            "help_topic": 4,
+            "title": "Was bedeuten die Symbole in den Boxen?",
+            "sort_order": 104,
+            "body": "L\u00e4nger und K\u00fcrzer \u00e4ndern die Dauer in 5-Minuten-Schritten. Der Pfeil nach oben oder unten \u00e4ndert den Abstand zur Er\u00f6ffnung. Mit dem Spiegeln-Symbol wechselt das Briefing vor oder nach die Er\u00f6ffnung. Bei Coach:innen gibt es das nicht, ihr Briefing liegt immer davor."
+        },
+        {
+            "id": 120,
+            "help_topic": 4,
+            "title": "Woran sehe ich, was vom Standard abweicht?",
+            "sort_order": 105,
+            "body": "Abweichungen sind orange. F\u00e4hrst du mit der Maus dar\u00fcber, steht dort der Standard. \u201eAuf Standard\u201c setzt alle Briefings dieser Er\u00f6ffnung zur\u00fcck."
+        },
+        {
+            "id": 121,
+            "help_topic": 4,
+            "title": "Was passiert bei \u201eSpeichern und neu generieren\u201c?",
+            "sort_order": 106,
+            "body": "Der Generator erzeugt den Ablauf mit den neuen Briefings neu, alle folgenden Zeiten rechnen sich dazu neu. Bei \u201eAbbrechen\u201c bleibt alles, wie es war. Hast du fr\u00fcher Briefing-Werte bei den Expertenparametern verstellt, \u00fcbernimmt der Generator sie beim n\u00e4chsten Lauf hierher."
+        },
+        {
+            "id": 122,
+            "help_topic": 4,
+            "title": "Wo stelle ich die Briefings am Finale-Tag 1 ein?",
+            "sort_order": 107,
+            "body": "Am Tag 2 des Finales nutzt du dieses Fenster, ohne Coach:innen-Briefing. Das Future-8+-Schiedsrichter:innen-Briefing dauert dort standardm\u00e4\u00dfig 15 Minuten. Die Briefings von Tag 1 stehen weiter bei den Expertenparametern."
         }
     ],
     "m_help_action_screen": [
@@ -3434,6 +3469,31 @@
             "id": 145,
             "help_action": 117,
             "help_screen": 10
+        },
+        {
+            "id": 147,
+            "help_action": 118,
+            "help_screen": 29
+        },
+        {
+            "id": 148,
+            "help_action": 119,
+            "help_screen": 29
+        },
+        {
+            "id": 149,
+            "help_action": 120,
+            "help_screen": 29
+        },
+        {
+            "id": 150,
+            "help_action": 121,
+            "help_screen": 29
+        },
+        {
+            "id": 151,
+            "help_action": 122,
+            "help_screen": 29
         }
     ],
     "m_help_screen": [
@@ -3554,7 +3614,7 @@
             "route_path": "\/plan\/schedule\/times",
             "description": "Hier wird festgelegt, wann Er\u00f6ffnung(en) und Preisverleihung(en) stattfinden und wie lange sie dauern soll(en).",
             "must_do": "Nichts.\nAlle Felder sind mit passenden Standardwerten versorgt.",
-            "can_do": "Den Start der Er\u00f6ffnung \u00e4ndern. Das ist der zentrale Zeitpunkt im Ablauf. Alle anderen Zeiten werden dazu automatisch berechnet.\n\nDie Dauer von Er\u00f6ffnung(en) und Preisverleihung(en) ver\u00e4ndern, z.B. wenn ein wichtiger Mensch kommt, der extra Redezeit braucht.",
+            "can_do": "Den Start der Er\u00f6ffnung \u00e4ndern. Das ist der zentrale Zeitpunkt im Ablauf. Alle anderen Zeiten werden dazu automatisch berechnet.\n\nDie Dauer von Er\u00f6ffnung(en) und Preisverleihung(en) ver\u00e4ndern, z.B. wenn ein wichtiger Mensch kommt, der extra Redezeit braucht.\n\nDie Briefings stellst du unter Ablauf \u2192 Briefings ein.",
             "sort_order": 12
         },
         {
@@ -3696,6 +3756,16 @@
             "must_do": "Nichts. Der gesamte Bereich \u201eam Tag\u201c ist optional.",
             "can_do": "Zeiten verschieben.\nTeams und Helfer:innen suchen, als eingecheckt oder No-Show setzen.\nDie Slide-Show der Bildschirme w\u00e4hlen.\nTeams f\u00fcr die B\u00fchne w\u00e4hlen.\nErgebnisse sichtbar machen.\nAlles zur\u00fccksetzen, zum Beispiel nach Tests.",
             "sort_order": 9
+        },
+        {
+            "id": 29,
+            "key": "schedule-briefings",
+            "name": "Ablauf - Briefings",
+            "route_path": "\/plan\/schedule\/briefings",
+            "description": "Hier legst du fest, wann die Briefings stattfinden und wie lange sie dauern. Briefings sind die Besprechungen mit Coach:innen, Jury, Schiedsrichter:innen und Gutachter:innen rund um die Er\u00f6ffnung.",
+            "must_do": "Nichts.\nAlle Briefings haben passende Standardwerte.",
+            "can_do": "Briefings l\u00e4nger oder k\u00fcrzer machen.\nBriefings vor oder nach die Er\u00f6ffnung legen.\nDen Abstand zur Er\u00f6ffnung \u00e4ndern.\nAlles mit \u201eAuf Standard\u201c zur\u00fccksetzen.",
+            "sort_order": 12
         }
     ],
     "m_help_topic": [
@@ -133318,7 +133388,7 @@
         {
             "id": 8,
             "name": "e1_duration_briefing_t",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -133333,7 +133403,7 @@
         {
             "id": 9,
             "name": "e1_duration_briefing_j",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -133348,7 +133418,7 @@
         {
             "id": 10,
             "name": "e_ready_opening",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -133573,7 +133643,7 @@
         {
             "id": 25,
             "name": "c_duration_briefing",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -133588,7 +133658,7 @@
         {
             "id": 26,
             "name": "j_duration_briefing",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "45",
@@ -133603,7 +133673,7 @@
         {
             "id": 27,
             "name": "r_duration_briefing",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -133618,7 +133688,7 @@
         {
             "id": 28,
             "name": "c_ready_opening_c",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -134098,7 +134168,7 @@
         {
             "id": 92,
             "name": "r_duration_briefing_2",
-            "context": "expert",
+            "context": "briefing",
             "level": 3,
             "type": "integer",
             "value": "15",
@@ -134218,7 +134288,7 @@
         {
             "id": 104,
             "name": "j_ready_briefing",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "10",
@@ -134233,7 +134303,7 @@
         {
             "id": 105,
             "name": "e_ready_briefing",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "10",
@@ -134248,7 +134318,7 @@
         {
             "id": 106,
             "name": "j_briefing_after_opening",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "0",
@@ -134263,7 +134333,7 @@
         {
             "id": 107,
             "name": "e_briefing_after_opening_j",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "0",
@@ -134278,7 +134348,7 @@
         {
             "id": 108,
             "name": "r_ready_briefing",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "10",
@@ -134293,7 +134363,7 @@
         {
             "id": 109,
             "name": "r_briefing_after_opening",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "0",
@@ -134353,7 +134423,7 @@
         {
             "id": 113,
             "name": "e2_duration_briefing_t",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -134368,7 +134438,7 @@
         {
             "id": 114,
             "name": "e2_duration_briefing_j",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -134788,7 +134858,7 @@
         {
             "id": 143,
             "name": "f8_duration_briefing",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -134803,7 +134873,7 @@
         {
             "id": 144,
             "name": "f8_j_duration_briefing",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "45",
@@ -134818,7 +134888,7 @@
         {
             "id": 145,
             "name": "f8_r_duration_briefing",
-            "context": "expert",
+            "context": "briefing",
             "level": 1,
             "type": "integer",
             "value": "30",
@@ -134833,7 +134903,7 @@
         {
             "id": 146,
             "name": "f8_ready_opening_c",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -135133,7 +135203,7 @@
         {
             "id": 167,
             "name": "f8_j_ready_briefing",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "10",
@@ -135148,7 +135218,7 @@
         {
             "id": 168,
             "name": "f8_j_briefing_after_opening",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "0",
@@ -135163,7 +135233,7 @@
         {
             "id": 169,
             "name": "f8_r_ready_briefing",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "10",
@@ -135178,7 +135248,7 @@
         {
             "id": 170,
             "name": "f8_r_briefing_after_opening",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "boolean",
             "value": "0",
@@ -135418,7 +135488,7 @@
         {
             "id": 187,
             "name": "c_ready_opening_j",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -135433,7 +135503,7 @@
         {
             "id": 188,
             "name": "c_ready_opening_r",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -135448,7 +135518,7 @@
         {
             "id": 189,
             "name": "f8_ready_opening_j",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -135463,7 +135533,7 @@
         {
             "id": 190,
             "name": "f8_ready_opening_r",
-            "context": "expert",
+            "context": "protected",
             "level": 1,
             "type": "integer",
             "value": "15",
@@ -135714,6 +135784,171 @@
             "sequence": 75,
             "ui_label": "Pause zwischen Spielrunde und Robot-Game-Runde",
             "ui_description": "Am Finale-Tag 2 wechseln sich Spielrunden und Robot-Game-Runden ab, mit dieser Pause dazwischen"
+        },
+        {
+            "id": 207,
+            "name": "e1_briefing_gap_t",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "-5",
+            "step": "5",
+            "first_program": 2,
+            "sequence": 78,
+            "ui_label": "Abstand Coach:innen-Briefing zur Er\u00f6ffnung (Vormittag)",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Das Coach:innen-Briefing liegt immer davor, deshalb ist der Wert negativ."
+        },
+        {
+            "id": 208,
+            "name": "e2_briefing_gap_t",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "-5",
+            "step": "5",
+            "first_program": 2,
+            "sequence": 79,
+            "ui_label": "Abstand Coach:innen-Briefing zur Er\u00f6ffnung (Nachmittag)",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Das Coach:innen-Briefing liegt immer davor, deshalb ist der Wert negativ."
+        },
+        {
+            "id": 209,
+            "name": "e1_briefing_gap_j",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "20",
+            "step": "5",
+            "first_program": 2,
+            "sequence": 80,
+            "ui_label": "Abstand Gutachter:innen-Briefing zur Er\u00f6ffnung (Vormittag)",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Ein negativer Wert bedeutet davor, ein positiver danach."
+        },
+        {
+            "id": 210,
+            "name": "e2_briefing_gap_j",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "20",
+            "step": "5",
+            "first_program": 2,
+            "sequence": 81,
+            "ui_label": "Abstand Gutachter:innen-Briefing zur Er\u00f6ffnung (Nachmittag)",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Ein negativer Wert bedeutet davor, ein positiver danach."
+        },
+        {
+            "id": 211,
+            "name": "c_briefing_gap_c",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "-5",
+            "step": "5",
+            "first_program": 3,
+            "sequence": 99,
+            "ui_label": "Abstand Coach:innen-Briefing zur Er\u00f6ffnung",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Das Coach:innen-Briefing liegt immer davor, deshalb ist der Wert negativ."
+        },
+        {
+            "id": 212,
+            "name": "c_briefing_gap_j",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "20",
+            "step": "5",
+            "first_program": 3,
+            "sequence": 100,
+            "ui_label": "Abstand Juror:innen-Briefing zur Er\u00f6ffnung",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Ein negativer Wert bedeutet davor, ein positiver danach."
+        },
+        {
+            "id": 213,
+            "name": "c_briefing_gap_r",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "20",
+            "step": "5",
+            "first_program": 3,
+            "sequence": 101,
+            "ui_label": "Abstand Schiedsrichter:innen-Briefing zur Er\u00f6ffnung",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Ein negativer Wert bedeutet davor, ein positiver danach."
+        },
+        {
+            "id": 214,
+            "name": "f8_briefing_gap_c",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "-5",
+            "step": "5",
+            "first_program": 8,
+            "sequence": 100,
+            "ui_label": "Abstand Coach:innen-Briefing zur Er\u00f6ffnung",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Das Coach:innen-Briefing liegt immer davor, deshalb ist der Wert negativ."
+        },
+        {
+            "id": 215,
+            "name": "f8_briefing_gap_j",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "20",
+            "step": "5",
+            "first_program": 8,
+            "sequence": 101,
+            "ui_label": "Abstand Juror:innen-Briefing zur Er\u00f6ffnung",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Ein negativer Wert bedeutet davor, ein positiver danach."
+        },
+        {
+            "id": 216,
+            "name": "f8_briefing_gap_r",
+            "context": "briefing",
+            "level": 1,
+            "type": "integer",
+            "value": "-15",
+            "min": "-60",
+            "max": "20",
+            "step": "5",
+            "first_program": 8,
+            "sequence": 102,
+            "ui_label": "Abstand Schiedsrichter:innen-Briefing zur Er\u00f6ffnung",
+            "ui_description": "Minuten zwischen Briefing und Er\u00f6ffnung. Ein negativer Wert bedeutet davor, ein positiver danach."
+        },
+        {
+            "id": 217,
+            "name": "f8_r_duration_briefing_2",
+            "context": "briefing",
+            "level": 3,
+            "type": "integer",
+            "value": "15",
+            "min": "15",
+            "max": "30",
+            "step": "5",
+            "first_program": 8,
+            "sequence": 139,
+            "ui_label": "Future 8+ Dauer Schiedsrichter:innen-Briefing Tag 2",
+            "ui_description": "Dauer des Briefings am zweiten Tag."
         }
     ],
     "m_parameter_condition": [],
@@ -143362,7 +143597,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-25T19:21:57.593717Z",
+        "exported_at": "2026-12-26T20:52:21.897048Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",

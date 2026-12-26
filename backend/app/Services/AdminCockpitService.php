@@ -469,7 +469,7 @@ class AdminCockpitService
             ->join('m_parameter as mp', 'mp.id', '=', 'ppv.parameter')
             ->whereIn('ppv.plan', $planIds)
             ->where(function ($q) {
-                $q->where('mp.context', 'expert')
+                $q->whereIn('mp.context', ['expert', 'briefing'])
                     ->orWhere(function ($q2) {
                         $q2->where('mp.context', 'input')
                             ->where(function ($q3) {
@@ -497,9 +497,10 @@ class AdminCockpitService
             if (! isset($out[$planId])) {
                 $out[$planId] = ['input' => 0, 'expert' => 0];
             }
-            $context = (string) $row->context;
+            // Briefing settings count as expert changes.
+            $context = $row->context === 'briefing' ? 'expert' : (string) $row->context;
             if ($context === 'input' || $context === 'expert') {
-                $out[$planId][$context] = (int) $row->count;
+                $out[$planId][$context] += (int) $row->count;
             }
         }
 

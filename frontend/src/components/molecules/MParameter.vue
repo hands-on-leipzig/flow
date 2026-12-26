@@ -76,7 +76,7 @@ function toggleProgramFilter(key: ProgramFilterKey) {
 }
 
 // Hilfs-Optionen
-const contexts = ['protected', 'input', 'expert', 'afternoon']
+const contexts = ['protected', 'input', 'expert', 'afternoon', 'briefing']
 const types    = ['integer', 'decimal', 'time', 'date', 'boolean']
 
 // Backend laden
@@ -215,6 +215,7 @@ const contextBarClass = (ctx: string | null | undefined) => {
   switch (ctx) {
     case 'input':     return 'bg-white border border-[var(--color-border)]';
     case 'expert':    return 'bg-blue-500';
+    case 'briefing':  return 'bg-teal-500';
     case 'protected': return 'bg-black';
     case 'afternoon': return 'bg-amber-500';
     default:          return 'bg-gray-200';
