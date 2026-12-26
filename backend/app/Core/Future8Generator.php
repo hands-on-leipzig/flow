@@ -474,13 +474,6 @@ class Future8Generator implements ChallengeShapedLead
         $this->jTime->addMinutes($duration);
     }
 
-    public function syncClocksFrom(ChallengeGenerator|Future8Generator $other): void
-    {
-        $this->cTime->set($other->cTime()->current());
-        $this->jTime->set($other->jTime()->current());
-        $this->rTime->set($other->rTime()->current());
-    }
-
     /**
      * @param  array{rT2MMinutes: int, rA4JMinutes: int}|null  $policyBTiming
      */
