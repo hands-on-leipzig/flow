@@ -306,9 +306,9 @@ function standardText(briefing: Briefing): string {
   align-items: center;
   justify-content: center;
   gap: 0.25rem 1rem;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
-  background: var(--color-accent-soft);
+  background: var(--color-bg-elevated);
   color: var(--color-text);
 }
 
@@ -369,8 +369,6 @@ function standardText(briefing: Briefing): string {
 
 .briefing-box__buttons .briefing-box__flip {
   margin: 0 0.15rem;
-  border-color: var(--color-accent);
-  color: var(--color-accent);
   font-size: 0.85rem;
 }
 
