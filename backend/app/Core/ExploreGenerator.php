@@ -11,6 +11,8 @@ use App\Enums\ExploreMode;
 
 class ExploreGenerator
 {
+    use PlacesBriefings;
+
     private ActivityWriter $writer;
     private TimeCursor $eTime;
     private int $eMode;
@@ -60,12 +62,18 @@ class ExploreGenerator
         } elseif ($this->eMode == ExploreMode::INTEGRATED_AFTERNOON->value) {
             // For afternoon: Explore opening is inserted after RG round 1 (lunch break)
             $this->integratedExplore->duration = 
-                $params->get('e_ready_opening') + 
+                self::afternoonOpeningLead($params) +
                 $params->get('e2_duration_opening') + 
                 $params->get('e_ready_action');
         };
 
 
+    }
+
+    /** Time the afternoon opening keeps before itself: the larger distance of its briefings. */
+    public static function afternoonOpeningLead(PlanParameter $params): int
+    {
+        return max(-(int) $params->get('e2_briefing_gap_t'), -(int) $params->get('e2_briefing_gap_j'));
     }
 
     public function openingsAndBriefings(int $group): void
@@ -128,22 +136,11 @@ class ExploreGenerator
     {
         try {
             $this->writer->withGroup('e_briefing_coach', function () use ($t, $group) {
-                $cursor = new TimeCursor($t);
-                $cursor->subMinutes($this->pp("e{$group}_duration_briefing_t") + $this->pp("e_ready_opening"));
-                $this->writer->insertActivity('e_briefing_coach', $cursor, $this->pp("e{$group}_duration_briefing_t"));
+                $this->placeBriefingBefore('e_briefing_coach', $t, $this->pp("e{$group}_duration_briefing_t"), abs($this->pp("e{$group}_briefing_gap_t")));
             }, $group);
 
             $this->writer->withGroup('e_briefing_judge', function () use ($t, $group) {
-                if (!$this->pp("e_briefing_after_opening_j")) {
-                    $cursor = new TimeCursor($t);
-                    $cursor->subMinutes($this->pp("e{$group}_duration_briefing_j") + $this->pp("e_ready_opening"));
-                    $this->writer->insertActivity('e_briefing_judge', $cursor, $this->pp("e{$group}_duration_briefing_j"));
-                } else {
-                    $cursor = $this->eTime->copy();
-                    $cursor->addMinutes($this->pp("e_ready_briefing"));
-                    $this->writer->insertActivity('e_briefing_judge', $cursor, $this->pp("e{$group}_duration_briefing_j"));
-                    $this->eTime->addMinutes($this->pp("e_ready_briefing") + $this->pp("e{$group}_duration_briefing_j"));
-                }
+                $this->placeBriefing('e_briefing_judge', $t, $this->eTime, $this->pp("e{$group}_duration_briefing_j"), $this->pp("e{$group}_briefing_gap_j"));
             }, $group);
 
             $this->eTime->addMinutes($this->pp("e_ready_action"));

@@ -12,9 +12,9 @@ use Tests\TestCase;
 /** Challenge and Future 8+ share an opening: a briefing after it only delays its own program. */
 class SharedOpeningBriefingsTest extends TestCase
 {
-    private const CHALLENGE_AFTER = ['j_briefing_after_opening' => 1, 'r_briefing_after_opening' => 1];
+    private const CHALLENGE_AFTER = ['c_briefing_gap_j' => 10, 'c_briefing_gap_r' => 10];
 
-    private const FUTURE_AFTER = ['f8_j_briefing_after_opening' => 1, 'f8_r_briefing_after_opening' => 1];
+    private const FUTURE_AFTER = ['f8_briefing_gap_j' => 10, 'f8_briefing_gap_r' => 10];
 
     protected function setUp(): void
     {

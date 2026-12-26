@@ -14,6 +14,8 @@ use App\Enums\FirstProgram;
 
 class ChallengeGenerator implements ChallengeShapedLead
 {
+    use PlacesBriefings;
+
     private ActivityWriter $writer;
     private TimeCursor $rTime;
     private TimeCursor $jTime;
@@ -174,52 +176,27 @@ class ChallengeGenerator implements ChallengeShapedLead
 
     public function briefings(\DateTime $t): void
     {
-        // Coach briefing - skip for finale (already on Day 1)
+        // Coaches always before the opening; in the finale they were briefed on day 1.
         if (!$this->pp('g_finale')) {
             $this->writer->withGroup('c_briefing', function () use ($t) {
-                $cursor = new TimeCursor($t);
-                $cursor->subMinutes($this->pp('c_duration_briefing') + $this->pp('c_ready_opening_c'));
-                $this->writer->insertActivity('c_briefing', $cursor, $this->pp('c_duration_briefing'));
+                $this->placeBriefingBefore('c_briefing', $t, $this->pp('c_duration_briefing'), abs($this->pp('c_briefing_gap_c')));
             });
         }
-        
-        // Jury briefing - same logic for finale and normal events
-        $this->writer->withGroup('j_briefing', function () use ($t) {
-            if (!$this->pp('j_briefing_after_opening')) {
-                $cursor = new TimeCursor($t);
-                $cursor->subMinutes($this->pp('j_duration_briefing') + $this->pp('c_ready_opening_j'));
-                $this->writer->insertActivity('j_briefing', $cursor, $this->pp('j_duration_briefing'));
-                
 
-            } else {
-                $cursor = $this->jTime->copy();
-                $cursor->addMinutes($this->pp('j_ready_briefing'));
-                $this->writer->insertActivity('j_briefing', $cursor, $this->pp('j_duration_briefing'));
-                $this->jTime->addMinutes($this->pp('j_ready_briefing') + $this->pp('j_duration_briefing') );
-            }
+        $this->writer->withGroup('j_briefing', function () use ($t) {
+            $this->placeBriefing('j_briefing', $t, $this->jTime, $this->pp('j_duration_briefing'), $this->pp('c_briefing_gap_j'));
             $this->jTime->addMinutes($this->pp('j_ready_action'));
         });
 
         // Referee briefing - use r_duration_briefing_2 for finale Day 2
-        $refereeBriefingDuration = $this->pp('g_finale') 
-            ? $this->pp('r_duration_briefing_2') 
+        $refereeBriefingDuration = $this->pp('g_finale')
+            ? $this->pp('r_duration_briefing_2')
             : $this->pp('r_duration_briefing');
 
         $this->writer->withGroup('r_briefing', function () use ($t, $refereeBriefingDuration) {
-            if (!$this->pp('r_briefing_after_opening')) {
-                $cursor = new TimeCursor($t);
-                $cursor->subMinutes($refereeBriefingDuration + $this->pp('c_ready_opening_r'));
-                $this->writer->insertActivity('r_briefing', $cursor, $refereeBriefingDuration);
-            } else {
-                $cursor = $this->rTime->copy();
-                $cursor->addMinutes($this->pp('r_ready_briefing'));
-                $this->writer->insertActivity('r_briefing', $cursor, $refereeBriefingDuration);
-                $this->rTime->addMinutes($this->pp('r_ready_briefing') + $refereeBriefingDuration);
-            }
-
+            $this->placeBriefing('r_briefing', $t, $this->rTime, $refereeBriefingDuration, $this->pp('c_briefing_gap_r'));
             $this->rTime->addMinutes($this->pp('r_ready_action'));
         });
-
     }
 
 
