@@ -334,18 +334,23 @@ class PlanGeneratorCore
     }
 
     /**
-     * Ceremony lead writes opening (+ its briefings). When Future is secondary, add Future briefings
-     * and sync its clocks to the lead (coordinator also syncs before morning).
+     * Ceremony lead writes opening (+ its briefings). When Future is secondary, its clocks start at the
+     * end of the same opening and move only by its own briefings.
      * Prefix from slot membership — Policy C is not a fake Explore-in-slot.
      */
     private function openingsForPrograms(bool $exploreInSlot): void
     {
-        $this->lead->openingsAndBriefings($this->ceremonyPrefix($exploreInSlot));
+        $prefix = $this->ceremonyPrefix($exploreInSlot);
+        $this->lead->openingsAndBriefings($prefix);
 
         if ($this->coordinator !== null && $this->future !== null && $this->challenge !== null) {
             // Lead is Challenge: Future briefings only (opening already joint/Challenge).
-            $this->future->briefings($this->challenge->cTime()->current());
-            $this->future->syncClocksFrom($this->challenge);
+            $opensAt = $this->challenge->cTime()->current();
+            $endsAt = (clone $opensAt)->modify('+'.(int) $this->pp("{$prefix}_duration_opening").' minutes');
+            $this->future->cTime()->set($opensAt);
+            $this->future->jTime()->set($endsAt);
+            $this->future->rTime()->set($endsAt);
+            $this->future->briefings($opensAt);
         }
     }
 
@@ -394,20 +399,13 @@ class PlanGeneratorCore
      */
     private function runPolicyCMain(bool $explore = false, ?callable $afterRG1Callback = null): void
     {
-        $openingC = clone $this->challenge->cTime()->current();
-        $openingJ = clone $this->challenge->jTime()->current();
-        $openingR = clone $this->challenge->rTime()->current();
-
         Log::info('PlanGeneratorCore: Policy C parallel solo morning', [
             'plan_id' => $this->pp('g_plan'),
-            'opening' => $openingR->format('H:i'),
+            'opening' => $this->challenge->cTime()->current()->format('H:i'),
         ]);
 
         $this->challenge->main($explore, $afterRG1Callback);
 
-        $this->future->cTime()->set(clone $openingC);
-        $this->future->jTime()->set(clone $openingJ);
-        $this->future->rTime()->set(clone $openingR);
         $this->future->setCoordinateExplore(false);
         $this->future->main(false, null);
     }

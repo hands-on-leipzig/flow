@@ -62,7 +62,8 @@ class GameRoundCoordinator
         $this->challenge->prepareMain();
         $this->future->prepareMain();
         $this->future->setSharedStageMorning(true);
-        $this->future->syncClocksFrom($this->challenge);
+        // Each program keeps its own jury clock; the shared game field waits for both.
+        $this->syncSharedGameClock();
 
         $this->jEarliest = [
             'challenge' => clone $this->challenge->jTime(),
