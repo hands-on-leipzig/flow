@@ -6,6 +6,7 @@ import { computed, reactive, watch } from 'vue'
 import { clockTime, minutesOfDay, type Briefing, type Opening } from '@/composables/useBriefingDialog'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
 import { isParameterChangedFromDefault } from '@/utils/parameterDefault'
+import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 
 const props = defineProps<{ opening: Opening }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -70,7 +71,7 @@ const boxes = computed(() =>
     return {
       briefing,
       key: briefing.distance + briefing.role,
-      title: program?.display_name || program?.name || '',
+      program,
       role: briefing.role === 'judge' && briefing.distance.startsWith('e')
         ? 'Gutachter:innen'
         : ROLE_LABELS[briefing.role],
@@ -78,11 +79,12 @@ const boxes = computed(() =>
       duration,
       gap,
       after,
-      time: `${clockTime(start)}–${clockTime(start + duration)}`,
+      time: `${clockTime(start)} – ${clockTime(start + duration)}`,
+      // Arrows move the box: up is farther before the opening, closer after it.
+      canUp: after ? gap > range.min : gap < range.max,
+      canDown: after ? gap < range.max : gap > range.min,
       canShorten: duration > durationRange.min,
       canLengthen: duration < durationRange.max,
-      canCloser: gap > range.min,
-      canFarther: gap < range.max,
       durationChanged: changed(briefing.duration),
       distanceChanged: changed(briefing.distance),
     }
@@ -113,11 +115,12 @@ function changeDuration(briefing: Briefing, direction: 1 | -1) {
   draft[briefing.duration] = clamp(draft[briefing.duration] + direction * step, min, max)
 }
 
-function changeGap(briefing: Briefing, direction: 1 | -1) {
+function move(briefing: Briefing, direction: 'up' | 'down') {
   const distance = draft[briefing.distance]
   const after = distance > 0
   const { min, max, step } = gapRange(briefing.distance, after)
-  const gap = clamp(Math.abs(distance) + direction * step, min, max)
+  const farther = (direction === 'down') === after
+  const gap = clamp(Math.abs(distance) + (farther ? step : -step), min, max)
   draft[briefing.distance] = after ? gap : -gap
 }
 
@@ -141,7 +144,11 @@ function save() {
   void saveParamsAndGenerate(values)
 }
 
-const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'danach' : 'davor'}`
+/** Tooltip of a changed box. */
+function standardText(briefing: Briefing): string {
+  const gap = defaultOf(briefing.distance)
+  return `Standard: ${defaultOf(briefing.duration)} Min, ${Math.abs(gap)} Min ${gap > 0 ? 'nach' : 'vor'} der Eröffnung`
+}
 </script>
 
 <template>
@@ -184,6 +191,7 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
                 v-if="box.after === side"
                 class="briefing-box"
                 :class="{ 'briefing-box--changed': box.durationChanged || box.distanceChanged }"
+                :title="box.durationChanged || box.distanceChanged ? standardText(box.briefing) : undefined"
                 :style="{
                   minHeight: `${box.duration * PX_PER_MINUTE}px`,
                   marginTop: side ? `${box.gap * PX_PER_MINUTE}px` : undefined,
@@ -191,40 +199,39 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
                   borderTopColor: box.color,
                 }"
             >
-              <div class="briefing-box__title">
-                <span :style="{ color: box.color }">{{ box.title }}</span> {{ box.role }}
+              <div class="briefing-box__logo">
+                <ProgramLogo v-if="box.program" :program="box.program" size="md"/>
               </div>
-              <div class="tabular-nums">{{ box.time }}</div>
-              <div class="tabular-nums">{{ box.duration }} Min · {{ box.gap }} Min {{ box.after ? 'danach' : 'davor' }}</div>
-              <div v-if="box.durationChanged" class="briefing-box__standard">
-                Standard: {{ defaultOf(box.briefing.duration) }} Min
+              <div class="briefing-box__role">{{ box.role }}</div>
+              <div class="tabular-nums" :class="{ 'briefing-box__value--changed': box.distanceChanged }">
+                {{ box.time }}
               </div>
-              <div v-if="box.distanceChanged" class="briefing-box__standard">
-                Standard: {{ standardGap(defaultOf(box.briefing.distance)) }}
+              <div class="tabular-nums" :class="{ 'briefing-box__value--changed': box.durationChanged }">
+                ({{ box.duration }} Min)
               </div>
 
               <div class="briefing-box__buttons">
-                <button type="button" title="Kürzer" aria-label="Kürzer" :disabled="!box.canShorten" @click="changeDuration(box.briefing, -1)">
-                  <i class="bi bi-dash-lg" aria-hidden="true"/>
-                </button>
-                <span>Dauer</span>
                 <button type="button" title="Länger" aria-label="Länger" :disabled="!box.canLengthen" @click="changeDuration(box.briefing, 1)">
                   <i class="bi bi-plus-lg" aria-hidden="true"/>
                 </button>
-              </div>
-              <div class="briefing-box__buttons">
-                <button type="button" title="Weniger Abstand" aria-label="Weniger Abstand" :disabled="!box.canCloser" @click="changeGap(box.briefing, -1)">
+                <button type="button" title="Kürzer" aria-label="Kürzer" :disabled="!box.canShorten" @click="changeDuration(box.briefing, -1)">
                   <i class="bi bi-dash-lg" aria-hidden="true"/>
                 </button>
-                <span>Abstand</span>
-                <button type="button" title="Mehr Abstand" aria-label="Mehr Abstand" :disabled="!box.canFarther" @click="changeGap(box.briefing, 1)">
-                  <i class="bi bi-plus-lg" aria-hidden="true"/>
+                <button
+                    type="button"
+                    class="briefing-box__flip"
+                    :class="{ 'briefing-box__flip--none': !box.briefing.can_flip }"
+                    :title="box.after ? 'Vor die Eröffnung' : 'Nach die Eröffnung'"
+                    :aria-label="box.after ? 'Vor die Eröffnung' : 'Nach die Eröffnung'"
+                    @click="flip(box.briefing)"
+                >
+                  <i class="bi bi-symmetry-horizontal" aria-hidden="true"/>
                 </button>
-              </div>
-              <div v-if="box.briefing.can_flip" class="briefing-box__buttons">
-                <button type="button" class="briefing-box__flip" @click="flip(box.briefing)">
-                  <i class="bi bi-arrow-down-up" aria-hidden="true"/>
-                  {{ box.after ? 'davor' : 'danach' }}
+                <button type="button" title="Nach oben" aria-label="Nach oben" :disabled="!box.canUp" @click="move(box.briefing, 'up')">
+                  <i class="bi bi-arrow-up" aria-hidden="true"/>
+                </button>
+                <button type="button" title="Nach unten" aria-label="Nach unten" :disabled="!box.canDown" @click="move(box.briefing, 'down')">
+                  <i class="bi bi-arrow-down" aria-hidden="true"/>
                 </button>
               </div>
             </article>
@@ -279,7 +286,7 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
 
 .briefing-grid {
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(8.5rem, 1fr));
   column-gap: 0.4rem;
 }
 
@@ -309,7 +316,7 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding: 0.35rem 0.4rem;
+  padding: 0.35rem 0.25rem;
   border: 1px solid var(--color-border);
   border-top-width: 3px;
   border-radius: var(--radius);
@@ -324,25 +331,31 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
   background: color-mix(in srgb, #b45309 10%, transparent);
 }
 
-.briefing-box__title {
+.briefing-box__logo {
+  display: flex;
+  justify-content: center;
+  min-height: 2rem;
+}
+
+.briefing-box__role {
   font-weight: 700;
 }
 
-.briefing-box__standard {
+.briefing-box__value--changed {
   color: #b45309;
-  font-style: italic;
+  font-weight: 700;
 }
 
 .briefing-box__buttons {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
+  gap: 0.15rem;
 }
 
 .briefing-box__buttons button {
-  min-width: 1.6rem;
-  padding: 0.1rem 0.35rem;
+  width: 1.35rem;
+  padding: 0.1rem 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-bg);
@@ -352,5 +365,17 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
 .briefing-box__buttons button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+.briefing-box__buttons .briefing-box__flip {
+  margin: 0 0.15rem;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  font-size: 0.85rem;
+}
+
+/* Coaches cannot flip; the gap keeps the arrows in line with the other boxes. */
+.briefing-box__buttons .briefing-box__flip--none {
+  visibility: hidden;
 }
 </style>
