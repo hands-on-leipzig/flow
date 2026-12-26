@@ -55,6 +55,9 @@ class PlanGeneratorCore
     {
         Log::info("PlanGeneratorCore: Start generation for plan {$planId}");
 
+        // Before the parameters are read: plans may still hold the old briefing settings.
+        app(\App\Services\BriefingParameterConversion::class)->convert($planId);
+
         $params = PlanParameter::load($planId);
         $instance = new self($planId, $params);
 
@@ -277,7 +280,7 @@ class PlanGeneratorCore
         $start = $this->integratedExplore->startTime;
         if ($start !== null) {
             $this->eTime->set($start);
-            $this->eTime->addMinutes((int) $this->pp('e_ready_opening', 0));
+            $this->eTime->addMinutes(ExploreGenerator::afternoonOpeningLead($this->params));
             $this->explore->openingsAndBriefings(2);
         }
         $this->explore->judgingAndDeliberations(2);

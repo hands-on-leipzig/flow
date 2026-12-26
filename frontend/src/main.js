@@ -14,6 +14,7 @@ import ScheduleTimes from "@/components/ScheduleTimes.vue";
 import ScheduleIntegration from "@/components/ScheduleIntegration.vue";
 import ScheduleAfternoon from "@/components/ScheduleAfternoon.vue";
 import ScheduleExpert from "@/components/ScheduleExpert.vue";
+import ScheduleBriefings from "@/components/ScheduleBriefings.vue";
 import ScheduleProtected from "@/components/ScheduleProtected.vue";
 import ScheduleFreeActivities from "@/components/ScheduleFreeActivities.vue";
 import Logos from "@/components/Logos.vue";
@@ -145,6 +146,7 @@ const flowRoutes = [
                     {path: '', name: 'schedule-general', component: ScheduleGeneral},
                     {path: 'integration', name: 'schedule-integration', component: ScheduleIntegration},
                     {path: 'times', name: 'schedule-times', component: ScheduleTimes},
+                    {path: 'briefings', name: 'schedule-briefings', component: ScheduleBriefings},
                     {path: 'afternoon', name: 'schedule-afternoon', component: ScheduleAfternoon},
                     {path: 'expert', name: 'schedule-expert', component: ScheduleExpert},
                     {path: 'protected', name: 'schedule-protected', component: ScheduleProtected},

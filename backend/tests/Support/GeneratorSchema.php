@@ -41,6 +41,7 @@ final class GeneratorSchema
         self::addOwnAfternoonRows();
         self::addDeliberationsLead();
         self::addProgramEndRows();
+        self::addBriefingDistances();
 
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
         self::table('event_program', ['event', 'first_program']);
@@ -109,6 +110,30 @@ final class GeneratorSchema
             $row = (array) DB::table('m_activity_type_detail')->where('code', 'g_end')->first();
             unset($row['id']);
             DB::table('m_activity_type_detail')->insert([...$row, 'code' => $code, 'first_program' => $program]);
+        }
+    }
+
+    /** The briefing distances, for as long as the export in the repo lacks them. */
+    private static function addBriefingDistances(): void
+    {
+        $rows = [
+            'e1_briefing_gap_t' => [2, -5], 'e1_briefing_gap_j' => [2, 20], 'e2_briefing_gap_t' => [2, -5], 'e2_briefing_gap_j' => [2, 20],
+            'c_briefing_gap_c' => [3, -5], 'c_briefing_gap_j' => [3, 20], 'c_briefing_gap_r' => [3, 20],
+            'f8_briefing_gap_c' => [8, -5], 'f8_briefing_gap_j' => [8, 20], 'f8_briefing_gap_r' => [8, 20],
+        ];
+        foreach ($rows as $name => [$program, $max]) {
+            if (! DB::table('m_parameter')->where('name', $name)->exists()) {
+                DB::table('m_parameter')->insert([
+                    'name' => $name, 'context' => 'briefing', 'level' => 1, 'type' => 'integer',
+                    'value' => '-15', 'min' => '-20', 'max' => (string) $max, 'step' => '5', 'first_program' => $program,
+                ]);
+            }
+        }
+        if (! DB::table('m_parameter')->where('name', 'f8_r_duration_briefing_2')->exists()) {
+            DB::table('m_parameter')->insert([
+                'name' => 'f8_r_duration_briefing_2', 'context' => 'briefing', 'level' => 3, 'type' => 'integer',
+                'value' => '15', 'min' => '15', 'max' => '30', 'step' => '5', 'first_program' => 8,
+            ]);
         }
     }
 
