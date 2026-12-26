@@ -187,7 +187,7 @@ class PlanParameterController extends Controller
             $query = DB::table('plan_param_value as ppv')
                 ->join('m_parameter as mp', 'mp.id', '=', 'ppv.parameter')
                 ->where('ppv.plan', $planId)
-                ->where('mp.context', $context)
+                ->whereIn('mp.context', (array) $context)
                 ->where(function ($q) {
                     $q->whereRaw('ppv.set_value <> mp.value')
                     ->orWhere(function ($q2) {
@@ -220,7 +220,7 @@ class PlanParameterController extends Controller
         };
 
         $inputParameters = $baseQuery('input', true);
-        $expertParameters = $baseQuery('expert', false);
+        $expertParameters = $baseQuery(['expert', 'briefing'], false);
 
         // Get overwritten table/field names for this plan's event (per program)
         $plan = DB::table('plan')->where('id', $planId)->first();

@@ -151,6 +151,8 @@ function parameterRoutePath(param: CatalogParameter): string {
   switch (param.context) {
     case 'expert':
       return '/plan/schedule/expert'
+    case 'briefing':
+      return '/plan/schedule/briefings'
     case 'afternoon':
       return '/plan/schedule/afternoon'
     case 'integration':

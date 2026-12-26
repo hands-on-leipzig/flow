@@ -37,6 +37,7 @@ use App\Http\Controllers\Api\NewsController;
 use App\Http\Controllers\Api\NoticeController;
 use App\Http\Controllers\Api\ParameterController;
 use App\Http\Controllers\Api\PlanActivityController;
+use App\Http\Controllers\Api\PlanBriefingsController;
 use App\Http\Controllers\Api\PlanCeremonyTimesController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\PlanExportController;
@@ -346,6 +347,7 @@ Route::middleware(['keycloak'])->group(function () {
     // PlanParameter controller
     // Route::get('/plans/{id}/copy-default', [PlanParameterController::class, 'insertParamsFirst']);
     Route::get('/plans/{planId}/ceremony-times', [PlanCeremonyTimesController::class, 'show']);
+    Route::get('/plans/{planId}/briefings', [PlanBriefingsController::class, 'show']);
     Route::get('/plans/{id}/parameters', [PlanParameterController::class, 'getParametersForPlan']);
     Route::get('/plans/{id}/non-default-parameters', [PlanParameterController::class, 'getNonDefaultParameter']);
     Route::post('/plans/{id}/parameters', [PlanParameterController::class, 'updateParameter']);

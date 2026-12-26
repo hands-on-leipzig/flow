@@ -34,6 +34,7 @@ export const PLAN_NAV: PlanNavEntry[] = [
       {name: 'Allgemein', path: '/plan/schedule', icon: 'bi-sliders2-vertical'},
       {name: 'Integration', path: '/plan/schedule/integration', icon: 'bi-puzzle', condition: 'integration'},
       {name: 'Zeiten', path: '/plan/schedule/times', icon: 'bi-clock'},
+      {name: 'Briefings', path: '/plan/schedule/briefings', icon: 'bi-megaphone'},
       {name: 'Nachmittag', path: '/plan/schedule/afternoon', icon: 'bi-sunset', condition: 'afternoon'},
       {name: 'Expertenparameter', path: '/plan/schedule/expert', icon: 'bi-gear-wide-connected'},
       {name: 'Geschützte Parameter', path: '/plan/schedule/protected', icon: 'bi-shield-lock', condition: 'protected'},

@@ -182,11 +182,20 @@ function isAttachedProgramParam(param: Parameter): boolean {
   return attachedProgramIds.value.has(id)
 }
 
+/** The finale's day-1 briefings have no dialog; their durations stay with the expert parameters. */
+const FINALE_DAY_ONE_BRIEFINGS = new Set([
+  'c_duration_briefing', 'r_duration_briefing', 'f8_duration_briefing', 'f8_r_duration_briefing',
+])
+
+function isFinaleDayOneBriefing(param: Parameter): boolean {
+  return selectedEvent.value?.level === 3 && FINALE_DAY_ONE_BRIEFINGS.has(param.name)
+}
+
 const expertParamsByProgramId = computed(() => {
   const ids = attachedProgramIds.value
   const map: Record<number, Parameter[]> = {}
   for (const param of parameters.value) {
-    if (param.context !== 'expert' || param.level === 3) continue
+    if ((param.context !== 'expert' && !isFinaleDayOneBriefing(param)) || param.level === 3) continue
     const id = Number(param.first_program || 0)
     if (!ids.has(id)) continue
     if (!map[id]) map[id] = []
@@ -217,7 +226,8 @@ const protectedParamsByProgramId = computed(() => {
 function isTimeParam(param: Parameter) {
   return (
     (param.type === 'time' || (param.name && param.name.toLowerCase().includes('duration'))) &&
-    param.context !== 'expert'
+    param.context !== 'expert' &&
+    param.context !== 'briefing'
   )
 }
 
@@ -641,6 +651,33 @@ function handleParamUpdate(param: { name: string; value: any }) {
   getSaveApi().scheduleUpdate(param.name, param.value)
 }
 
+/** Save values and generate at once, also when nothing differs. */
+async function saveParamsAndGenerate(values: Record<string, number>) {
+  await immediateFlushAll()
+  const updates = Object.entries(values).flatMap(([name, value]) => {
+    const param = paramMapByName.value[name]
+    // Unchanged values stay unsaved, so they keep following the default.
+    return param && Number(param.value) !== value ? [{param, value: String(value)}] : []
+  })
+  if (!selectedPlanId.value) return
+  try {
+    if (updates.length > 0) {
+      await axios.post(`/plans/${selectedPlanId.value}/parameters`, {
+        parameters: updates.map(({param, value}) => ({id: param.id, value})),
+      })
+    }
+  } catch (error) {
+    generatorError.value = 'Speichern fehlgeschlagen'
+    errorDetails.value = 'Die Änderungen wurden nicht gespeichert. Bitte versuche es erneut.'
+    return
+  }
+  for (const {param, value} of updates) {
+    param.value = value
+    getSaveApi().setOriginal(param.name, value)
+  }
+  await runGeneratorOnce()
+}
+
 function scheduleBlockTrigger(name: string, value: unknown) {
   const prefixedName = name.startsWith('block_') ? name : `block_${name}`
   getSaveApi().scheduleUpdate(prefixedName, value)
@@ -756,6 +793,7 @@ export function useScheduleWorkspace() {
     ensureLoaded,
     reloadForEventChange,
     handleParamUpdate,
+    saveParamsAndGenerate,
     handleBlockUpdates,
     scheduleBlockTrigger,
     scheduleExtraBlockUpdate,
