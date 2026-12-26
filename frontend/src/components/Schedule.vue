@@ -5,6 +5,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
+import { useBriefingDialog } from '@/composables/useBriefingDialog'
+import BriefingDialog from '@/components/molecules/BriefingDialog.vue'
 import { useScheduleParameterFocus } from '@/composables/useScheduleParameterFocus'
 import ScheduleToast from '@/components/atoms/ScheduleToast.vue'
 import LoaderFlow from '@/components/atoms/LoaderFlow.vue'
@@ -31,6 +33,10 @@ const PAGE_HEADERS: Record<string, {title: string; sub: string}> = {
   'schedule-times': {
     title: 'Ablauf - Zeiten',
     sub: 'Festlegen von Startzeiten und Dauern',
+  },
+  'schedule-briefings': {
+    title: 'Ablauf - Briefings',
+    sub: 'Briefings zu den Eröffnungen einstellen',
   },
   'schedule-afternoon': {
     title: 'Ablauf - Nachmittag',
@@ -84,6 +90,13 @@ const {
 useScheduleParameterFocus(() => loading.value)
 
 const leftWidth = ref(50)
+
+const { openOpening, closeBriefingDialog } = useBriefingDialog()
+// The dialog takes the preview's place, also while the preview lives in its own window.
+const briefingOpening = computed(() => (planLocked.value ? null : openOpening.value))
+const showRight = computed(() => !planPopoutOpen.value || briefingOpening.value !== null)
+// Leaving the page or the plan discards open changes.
+watch(() => [route.name, selectedPlanId.value, planLocked.value], closeBriefingDialog)
 
 const seasonName = computed(() => eventSeasonName(selectedEvent.value))
 const headingTitle = computed(() => getEventTitleShort(selectedEvent.value) || 'Veranstaltung')
@@ -210,8 +223,8 @@ watch(
         <div class="schedule-workspace__split">
           <section
               class="schedule-workspace__left"
-              :class="{ 'schedule-workspace__left--full': planPopoutOpen }"
-              :style="planPopoutOpen ? undefined : { flex: `0 0 ${leftWidth}%` }"
+              :class="{ 'schedule-workspace__left--full': !showRight }"
+              :style="showRight ? { flex: `0 0 ${leftWidth}%` } : undefined"
           >
             <div class="schedule-workspace__settings">
               <div v-if="planLocked" class="glass-alert-error flex flex-col items-start gap-3">
@@ -232,7 +245,7 @@ watch(
               </div>
               <router-view v-else v-slot="{ Component, route: paneRoute }">
                 <keep-alive
-                    include="ScheduleGeneral,ScheduleIntegration,ScheduleTimes,ScheduleAfternoon,ScheduleExpert,ScheduleProtected,ScheduleFreeActivities,ScheduleSlotActivities"
+                    include="ScheduleGeneral,ScheduleIntegration,ScheduleTimes,ScheduleBriefings,ScheduleAfternoon,ScheduleExpert,ScheduleProtected,ScheduleFreeActivities,ScheduleSlotActivities"
                 >
                   <component
                       :is="Component"
@@ -244,7 +257,7 @@ watch(
             </div>
           </section>
 
-          <template v-if="!planPopoutOpen">
+          <template v-if="showRight">
             <PanelSplitter
                 v-model="leftWidth"
                 class="hidden md:flex schedule-workspace__splitter"
@@ -252,7 +265,13 @@ watch(
             />
 
             <section class="schedule-workspace__right">
-              <div class="schedule-workspace__preview">
+              <BriefingDialog
+                  v-if="briefingOpening"
+                  :key="briefingOpening.code"
+                  :opening="briefingOpening"
+                  @close="closeBriefingDialog"
+              />
+              <div v-show="!briefingOpening" v-if="!planPopoutOpen" class="schedule-workspace__preview">
                 <div class="schedule-workspace__preview-bar">
                   <div class="min-w-0 flex-1 space-y-1">
                     <div class="flex flex-wrap items-center justify-between gap-2">
