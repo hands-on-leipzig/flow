@@ -2,7 +2,7 @@
 /**
  * One opening with its briefings: box height and distance stand for minutes. Changes stay local until saved.
  */
-import { computed, reactive } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { clockTime, minutesOfDay, type Briefing, type Opening } from '@/composables/useBriefingDialog'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
 import { isParameterChangedFromDefault } from '@/utils/parameterDefault'
@@ -27,11 +27,18 @@ const briefings = computed(() =>
 )
 
 const draft = reactive<Record<string, number>>({})
-for (const briefing of briefings.value) {
-  for (const name of [briefing.duration, briefing.distance]) {
-    draft[name] = Number(paramByName.value[name].value)
-  }
-}
+// The parameters may arrive after the dialog opens; values already being edited stay.
+watch(
+  briefings,
+  (list) => {
+    for (const briefing of list) {
+      for (const name of [briefing.duration, briefing.distance]) {
+        draft[name] ??= Number(paramByName.value[name].value)
+      }
+    }
+  },
+  { immediate: true },
+)
 
 const opensAt = computed(() => minutesOfDay(props.opening.start))
 const endsAt = computed(() => opensAt.value + props.opening.duration_min)
@@ -67,7 +74,7 @@ const boxes = computed(() =>
       role: briefing.role === 'judge' && briefing.distance.startsWith('e')
         ? 'Gutachter:innen'
         : ROLE_LABELS[briefing.role],
-      color: program?.color_hex || 'var(--color-accent)',
+      color: program?.color_hex ? `#${program.color_hex.replace('#', '')}` : 'var(--color-accent)',
       duration,
       gap,
       after,
@@ -148,7 +155,10 @@ const standardGap = (value: number) => `${Math.abs(value)} Min ${value > 0 ? 'da
     </header>
 
     <div class="briefing-dialog__scroll">
-      <p v-if="boxes.length === 0" class="text-sm text-[var(--color-text-muted)]">
+      <p v-if="parameters.length === 0" class="text-sm text-[var(--color-text-muted)]">
+        Die Briefings werden geladen …
+      </p>
+      <p v-else-if="boxes.length === 0" class="text-sm text-[var(--color-text-muted)]">
         Zu dieser Eröffnung gibt es keine Briefings.
       </p>
       <div v-else class="briefing-grid" :style="{ '--columns': boxes.length }">
