@@ -132,12 +132,6 @@ if [ "$REFRESH_M_TABLES" == "true" ]; then
     exit 1
   fi
   echo "✓ Master tables updated"
-
-  # Needs the parameters from the import above. Safe to run on every deployment.
-  php artisan briefings:convert-parameters || {
-    echo "❌ ERROR: briefing parameter conversion failed"
-    exit 1
-  }
 fi
 
 # Verify migrations (production only)

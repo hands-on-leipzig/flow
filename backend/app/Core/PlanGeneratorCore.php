@@ -55,6 +55,9 @@ class PlanGeneratorCore
     {
         Log::info("PlanGeneratorCore: Start generation for plan {$planId}");
 
+        // Before the parameters are read: plans may still hold the old briefing settings.
+        app(\App\Services\BriefingParameterConversion::class)->convert($planId);
+
         $params = PlanParameter::load($planId);
         $instance = new self($planId, $params);
 
