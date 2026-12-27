@@ -17,6 +17,7 @@ class CockpitResetService
         private CockpitStagePresentationService $stagePresentations,
         private CockpitResultsService $results,
         private NoShowService $noShows,
+        private CockpitVolunteerService $volunteers,
     ) {}
 
     /** @param bool $attendance Also drop what Check-In and Cockpit recorded about teams and helpers. */
@@ -25,6 +26,7 @@ class CockpitResetService
         DB::transaction(function () use ($event, $attendance) {
             $this->stagePresentations->reset($event);
             $this->results->withdraw($event);
+            $this->volunteers->withdraw($event);
             if ($attendance) {
                 $this->noShows->reset($event);
             }

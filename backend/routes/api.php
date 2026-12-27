@@ -193,6 +193,9 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::get('/stage-presentations/bootstrap', [CockpitController::class, 'stagePresentationsBootstrap']);
     Route::put('/stage-presentations/selection', [CockpitController::class, 'stagePresentationsSaveSelection']);
     Route::put('/stage-presentations/lock', [CockpitController::class, 'stagePresentationsSetLock']);
+    Route::get('/volunteers', [CockpitController::class, 'volunteers']);
+    Route::put('/volunteers/public', [CockpitController::class, 'publishVolunteers']);
+    Route::put('/volunteers/{match}', [CockpitController::class, 'chooseVolunteer'])->whereNumber('match');
 });
 
 Route::prefix('contao')->group(function () {
@@ -656,6 +659,9 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/stage-presentations/bootstrap', [EventCockpitController::class, 'stagePresentationsBootstrap']);
         Route::put('/stage-presentations/selection', [EventCockpitController::class, 'stagePresentationsSaveSelection']);
         Route::put('/stage-presentations/lock', [EventCockpitController::class, 'stagePresentationsSetLock']);
+        Route::get('/volunteers', [EventCockpitController::class, 'volunteers']);
+        Route::put('/volunteers/public', [EventCockpitController::class, 'publishVolunteers']);
+        Route::put('/volunteers/{match}', [EventCockpitController::class, 'chooseVolunteer'])->whereNumber('match');
         Route::get('/attendance-totals', [EventCockpitController::class, 'attendanceTotals']);
         Route::get('/overview', [EventCockpitController::class, 'overview']);
         Route::get('/phonebook', [EventCockpitController::class, 'phonebook']);

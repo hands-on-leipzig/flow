@@ -13,6 +13,7 @@ use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\CockpitTimeShiftService;
+use App\Services\CockpitVolunteerService;
 use App\Support\EventDayClock;
 use App\Support\FlowAccess;
 use Carbon\Carbon;
@@ -35,6 +36,7 @@ class EventCockpitController extends Controller
         private CockpitStagePresentationService $stagePresentations,
         private CockpitService $cockpit,
         private CockpitRoomSearchService $roomSearch,
+        private CockpitVolunteerService $volunteers,
     ) {}
 
     /** Admins only: a test clock for the preview of the Cockpit app. */
@@ -137,6 +139,25 @@ class EventCockpitController extends Controller
         ]);
 
         return response()->json($this->stagePresentations->setLock($event, $data['program'], (bool) $data['locked']));
+    }
+
+    public function volunteers(Event $event): JsonResponse
+    {
+        return response()->json($this->volunteers->state($event));
+    }
+
+    public function chooseVolunteer(Request $request, Event $event, int $match): JsonResponse
+    {
+        $data = $request->validate(CockpitVolunteerService::CHOICE_RULES);
+
+        return response()->json($this->volunteers->choose($event, $match, $data['team']));
+    }
+
+    public function publishVolunteers(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+
+        return response()->json($this->volunteers->publish($event, (bool) $data['enabled']));
     }
 
     /** Checked-in counts per program, as in the Check-In app. */

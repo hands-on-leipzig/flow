@@ -18,6 +18,7 @@ import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
 import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
+import CockpitVolunteerPanel from '@/components/molecules/CockpitVolunteerPanel.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
@@ -30,6 +31,8 @@ const {showAdminInline} = useAdminInlineVisibility()
 
 const showRooms = ref(false)
 const peopleChanges = ref(0)
+/** Only with an odd team count. */
+const hasVolunteers = ref(false)
 /** Loads the boxes afresh after a reset. */
 const resets = ref(0)
 
@@ -44,6 +47,7 @@ const days = computed(() => state.value?.clock.days ?? 1)
 
 watch(eventId, () => {
   chosenClock.value = null
+  hasVolunteers.value = false
 }, {flush: 'sync'})
 </script>
 
@@ -129,7 +133,7 @@ watch(eventId, () => {
         @done="resets++"
     />
 
-    <div class="cp-desk__tools">
+    <div class="cp-desk__tools" :class="{'cp-desk__tools--five': hasVolunteers}">
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Teams und Helfer:innen</h3>
         <CockpitPeopleBox
@@ -151,6 +155,18 @@ watch(eventId, () => {
             :path="`/events/${eventId}/screens`"
             :event-id="eventId"
             :http="axios"
+        />
+      </section>
+      <section v-show="hasVolunteers" class="glass-card liquid-surface-inner cp-desk__box">
+        <h3 class="glass-card__heading">Freiwilliges Team</h3>
+        <CockpitVolunteerPanel
+            v-if="eventId"
+            :key="`${eventId}-${resets}`"
+            compact
+            :refresh-key="peopleChanges"
+            :base-path="basePath"
+            :http="axios"
+            @available="hasVolunteers = $event"
         />
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
@@ -267,6 +283,16 @@ watch(eventId, () => {
 @media (min-width: 1280px) {
   .cp-desk__tools {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cp-desk__tools--five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .cp-desk__tools--five {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
   }
 }
 </style>

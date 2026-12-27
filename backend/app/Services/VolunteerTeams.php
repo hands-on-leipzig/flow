@@ -35,16 +35,46 @@ class VolunteerTeams
     {
         foreach (array_keys(self::CODES) as $program) {
             $schedule = $this->schedule($planId, $program);
-            $ratings = [];
-            foreach ($schedule['places'] as $matchId => $place) {
-                $ratings[$matchId] = $this->ratings($schedule, $place);
-            }
-            $teams = self::spread($ratings);
+            [$ratings, $teams] = $this->proposals($schedule);
             foreach ($schedule['places'] as $matchId => $place) {
                 $team = $teams[$matchId] ?? null;
                 $this->store($matchId, $place, $team, $team === null ? VolunteerFit::NONE : $ratings[$matchId][$team]['fit']);
             }
         }
+    }
+
+    /**
+     * All empty places by program, in the order of the rounds, with what assign() would propose right now.
+     * Programs without an empty place are left out. Teams are numbers in the plan.
+     *
+     * @return array<int, array{teams: list<int>, places: list<array{match: int, round: int, opponent: int, possible: list<int>, proposal: int|null}>}>
+     */
+    public function overview(int $planId): array
+    {
+        $overview = [];
+        foreach (array_keys(self::CODES) as $program) {
+            $schedule = $this->schedule($planId, $program);
+            if ($schedule['places'] === []) {
+                continue;
+            }
+            [$ratings, $teams] = $this->proposals($schedule);
+            $places = [];
+            foreach ($schedule['places'] as $matchId => $place) {
+                $places[] = [
+                    'match' => $matchId,
+                    'round' => $place['round'],
+                    'opponent' => $place['opponent'],
+                    'possible' => array_keys($ratings[$matchId]),
+                    'proposal' => $teams[$matchId] ?? null,
+                ];
+            }
+            usort($places, static fn ($a, $b) => $a['round'] <=> $b['round']);
+            $numbers = array_keys($schedule['matches']);
+            sort($numbers);
+            $overview[$program] = ['teams' => $numbers, 'places' => $places];
+        }
+
+        return $overview;
     }
 
     /**
@@ -135,6 +165,17 @@ class VolunteerTeams
         }
 
         return $teamOf;
+    }
+
+    /**
+     * @param  array<string, mixed>  $schedule
+     * @return array{0: array<int, array<int, array{fit: string, missing: int}>>, 1: array<int, int>} ratings and team by match
+     */
+    private function proposals(array $schedule): array
+    {
+        $ratings = array_map(fn (array $place) => $this->ratings($schedule, $place), $schedule['places']);
+
+        return [$ratings, self::spread($ratings)];
     }
 
     /**
