@@ -42,12 +42,16 @@ final class GeneratorSchema
         self::addDeliberationsLead();
         self::addProgramEndRows();
         self::addBriefingDistances();
+        self::addReducedTransfer();
 
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
         self::table('event_program', ['event', 'first_program']);
         self::table('plan', ['event', 'name', 'generator_status', 'last_change']);
         self::table('plan_param_value', ['plan', 'parameter', 'set_value']);
-        self::table('match', ['plan', 'first_program', 'round', 'match_no', 'table_1', 'table_2', 'table_1_team', 'table_2_team']);
+        self::table('match', ['plan', 'first_program', 'round', 'match_no', 'table_1', 'table_2', 'table_1_team', 'table_2_team', 'volunteer_team', 'volunteer_fit']);
+        self::table('team', ['event', 'first_program', 'name', 'team_number_hot']);
+        self::table('team_plan', ['plan', 'team', 'team_number_plan', 'noshow']);
+        self::table('publication', ['event', 'level', 'last_change', 'volunteer_public']);
         self::table('extra_block', [
             'plan', 'first_program', 'name', 'description', 'link', 'duration', 'start', 'end', 'room', 'active', 'type', 'public_time',
         ]);
@@ -56,7 +60,7 @@ final class GeneratorSchema
         self::table('activity_group', ['plan', 'activity_type_detail', 'explore_group']);
         self::table('activity', [
             'activity_group', 'activity_type_detail', 'start', 'end', 'room_type', 'jury_lane', 'jury_team',
-            'table_1', 'table_1_team', 'table_2', 'table_2_team', 'extra_block', 'explore_group', 'slot_team', 'public_time',
+            'table_1', 'table_1_team', 'table_2', 'table_2_team', 'extra_block', 'explore_group', 'slot_team', 'public_time', 'volunteer_team',
         ]);
     }
 
@@ -134,6 +138,19 @@ final class GeneratorSchema
                 'name' => 'f8_r_duration_briefing_2', 'context' => 'briefing', 'level' => 3, 'type' => 'integer',
                 'value' => '15', 'min' => '15', 'max' => '30', 'step' => '5', 'first_program' => 8,
             ]);
+        }
+    }
+
+    /** The transfer time around a match without scoring, for as long as the export in the repo lacks it. */
+    private static function addReducedTransfer(): void
+    {
+        foreach (['c' => 3, 'f8' => 8] as $prefix => $program) {
+            $name = "{$prefix}_duration_transfer_reduced";
+            if (! DB::table('m_parameter')->where('name', $name)->exists()) {
+                $row = (array) DB::table('m_parameter')->where('name', "{$prefix}_duration_transfer")->first();
+                unset($row['id']);
+                DB::table('m_parameter')->insert([...$row, 'name' => $name, 'value' => '10']);
+            }
         }
     }
 

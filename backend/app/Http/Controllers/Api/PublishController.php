@@ -514,6 +514,8 @@ class PublishController extends Controller
                 'event' => $eventId,
                 'level' => $level,
                 'last_change' => Carbon::now(),
+                // Not part of the level: whether outputs name the teams that play without being scored.
+                'volunteer_public' => (bool) ($latest->volunteer_public ?? false),
             ]);
             app(\App\Services\CalendarFeedService::class)->tryRebuildOne($eventId);
         }

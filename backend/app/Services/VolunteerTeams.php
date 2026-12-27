@@ -1,0 +1,309 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\FirstProgram;
+use App\Support\PlanParameter;
+use App\Support\QualityTeamActivityGroups;
+use App\Support\VolunteerFit;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The team that fills the empty place of a match without being scored (odd team count).
+ *
+ * It is written to match.volunteer_team and to activity.volunteer_team of the match and its robot check or
+ * alliance talk. table_1_team / table_2_team keep 0, so nothing scores the match by accident.
+ * Outputs get the team from ActivityFetcherService once publication.volunteer_public is on.
+ */
+class VolunteerTeams
+{
+    /** Added to the team name wherever an output names it. */
+    public const SUFFIX = ' (ohne Wertung)';
+
+    private const CODES = [
+        FirstProgram::CHALLENGE->value => [
+            'jury' => ['j_with_team', 'lc_with_team'], 'match' => 'r_match', 'before' => 'r_check', 'prefix' => 'c',
+        ],
+        FirstProgram::FUTURE_8->value => [
+            'jury' => ['f8_j_with_team'], 'match' => 'f8_r_match', 'before' => 'f8_r_alliance', 'prefix' => 'f8',
+        ],
+    ];
+
+    /** Look for a team for every empty place of the plan. Replaces what was there, also a choice by hand. */
+    public function assign(int $planId): void
+    {
+        foreach (array_keys(self::CODES) as $program) {
+            $schedule = $this->schedule($planId, $program);
+            $ratings = [];
+            foreach ($schedule['places'] as $matchId => $place) {
+                $ratings[$matchId] = $this->ratings($schedule, $place);
+            }
+            $teams = self::spread($ratings);
+            foreach ($schedule['places'] as $matchId => $place) {
+                $team = $teams[$matchId] ?? null;
+                $this->store($matchId, $place, $team, $team === null ? VolunteerFit::NONE : $ratings[$matchId][$team]['fit']);
+            }
+        }
+    }
+
+    /**
+     * All teams that could fill the empty place, best first.
+     *
+     * @return array<int, array{fit: string, missing: int}>  by team number in the plan
+     */
+    public function candidates(int $matchId): array
+    {
+        [$schedule, $place] = $this->placeOf($matchId);
+
+        return $place === null ? [] : $this->ratings($schedule, $place);
+    }
+
+    /**
+     * A choice by hand; null leaves the place empty.
+     *
+     * @throws \InvalidArgumentException when the match has no empty place or the team cannot play there
+     */
+    public function set(int $matchId, ?int $team): void
+    {
+        [$schedule, $place] = $this->placeOf($matchId);
+        if ($place === null) {
+            throw new \InvalidArgumentException('In diesem Match ist kein Platz frei.');
+        }
+        $rating = $team === null ? null : ($this->ratings($schedule, $place)[$team] ?? null);
+        if ($team !== null && $rating === null) {
+            throw new \InvalidArgumentException('Dieses Team kann hier nicht spielen.');
+        }
+        $this->store($matchId, $place, $team, $rating['fit'] ?? VolunteerFit::NONE);
+    }
+
+    /** Whether outputs may name the teams; follows the latest publication of the event. */
+    public function isPublic(int $planId): bool
+    {
+        return (bool) DB::table('publication')
+            ->where('event', DB::table('plan')->where('id', $planId)->value('event'))
+            ->orderByDesc('last_change')
+            ->orderByDesc('id')
+            ->value('volunteer_public');
+    }
+
+    /**
+     * Best team per place; among equally good ones a different team each time if possible.
+     *
+     * @param  array<int, array<int, array{fit: string, missing: int}>>  $ratings  by place and team, best first
+     * @return array<int, int>  team by place
+     */
+    public static function spread(array $ratings): array
+    {
+        $best = [];
+        foreach ($ratings as $place => $teams) {
+            $top = $teams === [] ? null : VolunteerFit::rank(reset($teams));
+            $best[$place] = array_keys(array_filter($teams, static fn ($rating) => VolunteerFit::rank($rating) === $top));
+        }
+
+        $placeOf = [];
+        $find = function (int $place, array &$tried) use (&$find, &$placeOf, $best): bool {
+            foreach ($best[$place] as $team) {
+                if (isset($tried[$team])) {
+                    continue;
+                }
+                $tried[$team] = true;
+                if (! isset($placeOf[$team]) || $find($placeOf[$team], $tried)) {
+                    $placeOf[$team] = $place;
+
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        foreach (array_keys($best) as $place) {
+            $tried = [];
+            $find($place, $tried);
+        }
+
+        $teamOf = array_flip($placeOf);
+        $used = array_fill_keys($teamOf, 1);
+        foreach ($best as $place => $teams) {
+            if (isset($teamOf[$place]) || $teams === []) {
+                continue;
+            }
+            // Someone has to play twice: whoever has played least so far.
+            usort($teams, static fn ($a, $b) => ($used[$a] ?? 0) <=> ($used[$b] ?? 0));
+            $teamOf[$place] = $teams[0];
+            $used[$teams[0]] = ($used[$teams[0]] ?? 0) + 1;
+        }
+
+        return $teamOf;
+    }
+
+    /**
+     * @param  array<string, mixed>  $schedule
+     * @param  array{round: int, opponent: int, time: array{0: int, 1: int}, activities: list<int>}  $place
+     * @return array<int, array{fit: string, missing: int}>
+     */
+    private function ratings(array $schedule, array $place): array
+    {
+        $ratings = [];
+        foreach ($schedule['matches'] as $team => $matches) {
+            if ($team === $place['opponent'] || in_array($team, $schedule['noshow'], true)) {
+                continue;
+            }
+            $rating = $schedule['fit']->rate($place['time'], $place['round'], $schedule['jury'][$team] ?? [], $matches);
+            if ($rating['fit'] !== VolunteerFit::NONE) {
+                $ratings[$team] = $rating;
+            }
+        }
+        ksort($ratings);
+        uasort($ratings, static fn ($a, $b) => VolunteerFit::rank($a) <=> VolunteerFit::rank($b));
+
+        return $ratings;
+    }
+
+    /** @return array{0: array<string, mixed>, 1: array<string, mixed>|null} */
+    private function placeOf(int $matchId): array
+    {
+        $match = DB::table('match')->where('id', $matchId)->first();
+        if ($match === null || ! isset(self::CODES[(int) $match->first_program])) {
+            return [[], null];
+        }
+        $schedule = $this->schedule((int) $match->plan, (int) $match->first_program);
+
+        return [$schedule, $schedule['places'][$matchId] ?? null];
+    }
+
+    /** @param  array{activities: list<int>}  $place */
+    private function store(int $matchId, array $place, ?int $team, string $fit): void
+    {
+        DB::table('match')->where('id', $matchId)->update(['volunteer_team' => $team, 'volunteer_fit' => $fit]);
+        DB::table('activity')->whereIn('id', $place['activities'])->update(['volunteer_team' => $team]);
+    }
+
+    /**
+     * Busy times of every team and the empty places, from the activities of the plan.
+     *
+     * @return array{
+     *   fit: ?VolunteerFit,
+     *   noshow: list<int>,
+     *   jury: array<int, list<array{0: int, 1: int}>>,
+     *   matches: array<int, array<int, array{0: int, 1: int}>>,
+     *   places: array<int, array{round: int, opponent: int, time: array{0: int, 1: int}, activities: list<int>}>
+     * }
+     */
+    private function schedule(int $planId, int $program): array
+    {
+        $result = ['fit' => null, 'noshow' => [], 'jury' => [], 'matches' => [], 'places' => []];
+
+        $open = DB::table('match')
+            ->where('plan', $planId)
+            ->where('first_program', $program)
+            ->where(fn ($query) => $query->where('table_1_team', 0)->orWhere('table_2_team', 0))
+            ->get()
+            ->filter(fn ($match) => (int) $match->table_1_team + (int) $match->table_2_team > 0)
+            ->keyBy(fn ($match) => self::key((int) $match->round, $match));
+        if ($open->isEmpty()) {
+            return $result;
+        }
+
+        $codes = self::CODES[$program];
+        $params = PlanParameter::load($planId);
+        $transfer = (int) $params->get($codes['prefix'].'_duration_transfer');
+        $result['fit'] = new VolunteerFit(
+            $transfer,
+            // Without the parameter (master data not updated yet) the full transfer time counts.
+            (int) $params->get($codes['prefix'].'_duration_transfer_reduced', $transfer),
+        );
+        $result['noshow'] = $this->noshows($planId, $program);
+
+        $activities = $this->activities($planId, $program);
+        $before = $activities->where('code', $codes['before'])->values();
+        foreach ($activities as $activity) {
+            if (in_array($activity->code, $codes['jury'], true)) {
+                $result['jury'][(int) $activity->jury_team][] = [self::minutes($activity->start), self::minutes($activity->end)];
+
+                continue;
+            }
+            $round = self::round((string) $activity->group_code);
+            if ($activity->code !== $codes['match'] || $round === null) {
+                continue;
+            }
+
+            // The robot check or alliance talk right before belongs to the match.
+            $check = $before->last(fn ($row) => $row->activity_group === $activity->activity_group
+                && self::key($round, $row) === self::key($round, $activity)
+                && $row->end <= $activity->start);
+            $time = [self::minutes($check->start ?? $activity->start), self::minutes($activity->end)];
+
+            foreach ([(int) $activity->table_1_team, (int) $activity->table_2_team] as $team) {
+                if ($team > 0) {
+                    $result['matches'][$team][$round] = $time;
+                }
+            }
+            $match = $open->get(self::key($round, $activity));
+            if ($match !== null) {
+                $result['places'][(int) $match->id] = [
+                    'round' => $round,
+                    'opponent' => (int) $match->table_1_team + (int) $match->table_2_team,
+                    'time' => $time,
+                    'activities' => array_values(array_filter([$check->id ?? null, $activity->id])),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    /** @return Collection<int, object> in time order */
+    private function activities(int $planId, int $program): Collection
+    {
+        $codes = self::CODES[$program];
+
+        return DB::table('activity as a')
+            ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
+            ->join('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
+            ->join('m_activity_type_detail as group_atd', 'group_atd.id', '=', 'ag.activity_type_detail')
+            ->where('ag.plan', $planId)
+            ->whereIn('group_atd.code', QualityTeamActivityGroups::fetch($program))
+            ->whereIn('atd.code', [...$codes['jury'], $codes['match'], $codes['before']])
+            ->orderBy('a.start')
+            ->orderBy('a.id')
+            ->get([
+                'a.id', 'a.activity_group', 'a.start', 'a.end', 'a.jury_team',
+                'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team',
+                'atd.code', 'group_atd.code as group_code',
+            ]);
+    }
+
+    /** @return list<int> team numbers in the plan */
+    private function noshows(int $planId, int $program): array
+    {
+        return DB::table('team_plan')
+            ->join('team', 'team.id', '=', 'team_plan.team')
+            ->where('team_plan.plan', $planId)
+            ->where('team.first_program', $program)
+            ->where('team_plan.noshow', 1)
+            ->pluck('team_plan.team_number_plan')
+            ->map(fn ($number) => (int) $number)
+            ->all();
+    }
+
+    /** Round of an activity group: 0 = test round, null = no match round. */
+    private static function round(string $groupCode): ?int
+    {
+        if (str_ends_with($groupCode, 'test_round')) {
+            return 0;
+        }
+
+        return preg_match('/round_(\d+)$/', $groupCode, $found) === 1 ? (int) $found[1] : null;
+    }
+
+    private static function key(int $round, object $row): string
+    {
+        return implode('|', [$round, (int) $row->table_1, (int) $row->table_1_team, (int) $row->table_2, (int) $row->table_2_team]);
+    }
+
+    private static function minutes(string $time): int
+    {
+        return intdiv(strtotime($time), 60);
+    }
+}

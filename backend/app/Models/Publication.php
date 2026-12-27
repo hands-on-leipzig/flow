@@ -12,7 +12,8 @@ class Publication extends Model
     protected $fillable = [
         'event',
         'level',
-        'last_change'
+        'last_change',
+        'volunteer_public', // outputs name the teams that fill an empty place without being scored
     ];
 
     /**
