@@ -10,6 +10,7 @@ use App\Models\MSupportedPlan;
 use App\Services\MatchPlanOptimizer;
 use App\Services\MatchPlanPairingQuality;
 use App\Services\MatchPlanRules;
+use App\Services\VolunteerSearchFinder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class MatchPlanCatalogController extends Controller
         private readonly MatchPlanPairingQuality $pairingQuality,
         private readonly MatchPlanRules $rules,
         private readonly MatchPlanOptimizer $optimizer,
+        private readonly VolunteerSearchFinder $volunteerSearches,
     ) {}
 
     public function programs(Request $request): JsonResponse
@@ -156,11 +158,11 @@ class MatchPlanCatalogController extends Controller
         }
 
         set_time_limit((int) self::PROPOSAL_SECONDS + 30);
-        $matches = $optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS, gameRounds: $gameRounds);
-
         $stored = MMatch::storedPlan($program->value, $teams, $lanes, $tables, $gameRounds, $finale)->toArray();
+        $search = $finale ? null : $this->volunteerSearches->find($program, $teams, $lanes, $tables, $gameRounds);
+        $matches = $optimizer->optimize($program, $teams, $lanes, $tables, self::PROPOSAL_SECONDS, gameRounds: $gameRounds, volunteers: $search, stored: $stored);
         $better = $stored === []
-            || $optimizer->rank($program, $matches, $teams, $lanes, $tables, $gameRounds) < $optimizer->rank($program, $stored, $teams, $lanes, $tables, $gameRounds);
+            || $optimizer->isBetter($program, $matches, $stored, $teams, $lanes, $tables, $gameRounds, $search);
 
         return response()->json([
             'matches' => $matches,

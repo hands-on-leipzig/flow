@@ -50,7 +50,7 @@ class VolunteerTeams
     /**
      * All teams that could fill the empty place, best first.
      *
-     * @return array<int, array{fit: string, missing: int}>  by team number in the plan
+     * @return array<int, array{fit: string, missing: int}> by team number in the plan
      */
     public function candidates(int $matchId): array
     {
@@ -91,7 +91,7 @@ class VolunteerTeams
      * Best team per place; among equally good ones a different team each time if possible.
      *
      * @param  array<int, array<int, array{fit: string, missing: int}>>  $ratings  by place and team, best first
-     * @return array<int, int>  team by place
+     * @return array<int, int> team by place
      */
     public static function spread(array $ratings): array
     {
@@ -160,6 +160,21 @@ class VolunteerTeams
         return $ratings;
     }
 
+    /**
+     * When matches and jury happen in a plan with an odd team count, for the search of match plans.
+     *
+     * @return array{fit: VolunteerFit, jury: array<int, list<array{0: int, 1: int}>>, times: array<int, array<int, array{0: int, 1: int}>>}|null
+     *                                                                                                                                            times by round and match_no
+     */
+    public function timetable(int $planId, int $program): ?array
+    {
+        $schedule = $this->schedule($planId, $program);
+
+        return $schedule['fit'] === null
+            ? null
+            : ['fit' => $schedule['fit'], 'jury' => $schedule['jury'], 'times' => $schedule['times']];
+    }
+
     /** @return array{0: array<string, mixed>, 1: array<string, mixed>|null} */
     private function placeOf(int $matchId): array
     {
@@ -187,21 +202,20 @@ class VolunteerTeams
      *   noshow: list<int>,
      *   jury: array<int, list<array{0: int, 1: int}>>,
      *   matches: array<int, array<int, array{0: int, 1: int}>>,
+     *   times: array<int, array<int, array{0: int, 1: int}>>,
      *   places: array<int, array{round: int, opponent: int, time: array{0: int, 1: int}, activities: list<int>}>
      * }
      */
     private function schedule(int $planId, int $program): array
     {
-        $result = ['fit' => null, 'noshow' => [], 'jury' => [], 'matches' => [], 'places' => []];
+        $result = ['fit' => null, 'noshow' => [], 'jury' => [], 'matches' => [], 'times' => [], 'places' => []];
 
-        $open = DB::table('match')
+        $matches = DB::table('match')
             ->where('plan', $planId)
             ->where('first_program', $program)
-            ->where(fn ($query) => $query->where('table_1_team', 0)->orWhere('table_2_team', 0))
             ->get()
-            ->filter(fn ($match) => (int) $match->table_1_team + (int) $match->table_2_team > 0)
             ->keyBy(fn ($match) => self::key((int) $match->round, $match));
-        if ($open->isEmpty()) {
+        if (! $matches->contains(fn ($match) => self::opponent($match) !== null)) {
             return $result;
         }
 
@@ -239,11 +253,16 @@ class VolunteerTeams
                     $result['matches'][$team][$round] = $time;
                 }
             }
-            $match = $open->get(self::key($round, $activity));
-            if ($match !== null) {
+            $match = $matches->get(self::key($round, $activity));
+            if ($match === null) {
+                continue;
+            }
+            $result['times'][$round][(int) $match->match_no] = $time;
+            $opponent = self::opponent($match);
+            if ($opponent !== null) {
                 $result['places'][(int) $match->id] = [
                     'round' => $round,
-                    'opponent' => (int) $match->table_1_team + (int) $match->table_2_team,
+                    'opponent' => $opponent,
                     'time' => $time,
                     'activities' => array_values(array_filter([$check->id ?? null, $activity->id])),
                 ];
@@ -285,6 +304,14 @@ class VolunteerTeams
             ->pluck('team_plan.team_number_plan')
             ->map(fn ($number) => (int) $number)
             ->all();
+    }
+
+    /** The team next to the empty place; null when the match has no empty place or no team at all. */
+    private static function opponent(object $match): ?int
+    {
+        $teams = array_values(array_filter([(int) $match->table_1_team, (int) $match->table_2_team]));
+
+        return count($teams) === 1 ? $teams[0] : null;
     }
 
     /** Round of an activity group: 0 = test round, null = no match round. */

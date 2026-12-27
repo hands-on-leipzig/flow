@@ -34,7 +34,7 @@ final class VolunteerFit
      * @param  array{0: int, 1: int}  $place  from, to
      * @param  list<array{0: int, 1: int}>  $jury
      * @param  array<int, array{0: int, 1: int}>  $matches  own matches by round, 0 = test round
-     * @return array{fit: string, missing: int}  missing minutes
+     * @return array{fit: string, missing: int} missing minutes
      */
     public function rate(array $place, int $round, array $jury, array $matches): array
     {

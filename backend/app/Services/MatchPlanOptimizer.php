@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Enums\FirstProgram;
+use App\Support\VolunteerSearch;
 
 /**
  * Searches a (nearly) optimal match plan (simulated annealing). No database access.
  *
  * Phase 1: hard rules, then opponents (Q3) and tables (Q2) in the order of the program.
- * Phase 2: spread of pauses (Q5) without giving up anything from phase 1.
+ * Phase 2: spread of pauses (Q5) without giving up anything from phase 1. With an odd team count and known
+ * times, first a team that can fill the empty place of each round without being scored (VolunteerSearch).
  *
  * Slots of a round: match index = slot >> 1, side = slot & 1.
  * The test round is never searched on its own: it plays the matches of round 1 in another order
@@ -62,6 +64,9 @@ class MatchPlanOptimizer
     /** @var array{together: list<int>, apart: list<int>}|null  finale, round 2: see MatchPlanRules::finaleRound2Groups() */
     private ?array $finaleRound2;
 
+    /** Only with an odd team count and known times. */
+    private ?VolunteerSearch $volunteers = null;
+
     /** @var list<list<int>> first table of each match, per round */
     private array $baseTable;
 
@@ -89,10 +94,13 @@ class MatchPlanOptimizer
     }
 
     /**
+     * @param  list<array<string, mixed>>  $stored  plan to start from if the search finds none as good in rules, Q2 and Q3;
+     *                                              only used together with $volunteers
      * @return list<array{round: int, match_no: int, table_1: int, table_2: int, table_1_team: int, table_2_team: int}>
      */
-    public function optimize(FirstProgram $program, int $teams, int $lanes, int $tables, float $seconds = 10.0, ?int $seed = null, ?int $gameRounds = null): array
+    public function optimize(FirstProgram $program, int $teams, int $lanes, int $tables, float $seconds = 10.0, ?int $seed = null, ?int $gameRounds = null, ?VolunteerSearch $volunteers = null, array $stored = []): array
     {
+        $this->volunteers = $volunteers;
         mt_srand($seed ?? random_int(0, PHP_INT_MAX >> 32));
         $this->prepare($program, $teams, $lanes, $tables, $gameRounds);
 
@@ -110,6 +118,17 @@ class MatchPlanOptimizer
         } while ($bestCost > $goal && microtime(true) < $start + $seconds * self::PHASE_1_SHARE);
 
         $this->restore($best);
+        $plan = $volunteers === null || $stored === [] ? null : $this->fromMatches($stored);
+        if ($plan !== null) {
+            $found = $this->missing();
+            $this->restore($plan);
+            $limits = $this->missing();
+            if ($found[0] > $limits[0] || $found[1] > $limits[1] || $found[2] > $limits[2]) {
+                $bestCost = $this->totalCost();
+            } else {
+                $this->restore($best);
+            }
+        }
         $this->restore($this->phase2($bestCost, $start + $seconds));
 
         return $this->toMatches();
@@ -118,12 +137,13 @@ class MatchPlanOptimizer
     /**
      * Quality of a plan in the order that counts; smaller is better at the first difference:
      * broken rules, then teams that miss opponents (Q3) and tables (Q2) for Future 8+, tables and opponents
-     * for Challenge, then the test round (Q4) and the spread of pauses (Q5).
+     * for Challenge, then the test round (Q4), the empty places without a fitting team if times are known,
+     * and the spread of pauses (Q5).
      *
      * @param  list<array<string, mixed>>  $matches
-     * @return array{0: int, 1: int, 2: int, 3: int, 4: float}
+     * @return array{0: int, 1: int, 2: int, 3: int, 4: int, 5: float}
      */
-    public function rank(FirstProgram $program, array $matches, int $teams, int $lanes, int $tables, ?int $gameRounds = null): array
+    public function rank(FirstProgram $program, array $matches, int $teams, int $lanes, int $tables, ?int $gameRounds = null, ?VolunteerSearch $volunteers = null): array
     {
         $pairing = $this->pairingQuality->evaluate($matches, $teams, $tables);
         $missing = [$teams - $pairing['q3_ok_count'], $teams - $pairing['q2_ok_count']];
@@ -135,8 +155,31 @@ class MatchPlanOptimizer
             count($this->rules->violations($program, $matches, $teams, $lanes, $tables, $gameRounds)),
             ...$missing,
             $teams - $pairing['q4_ok_count'],
+            $volunteers?->rate($matches) ?? 0,
             round($this->pairingQuality->pauses($matches, $teams)['stddev'], 2),
         ];
+    }
+
+    /**
+     * Whether a plan should replace the stored one. A better place for volunteers may only cost pauses:
+     * with $volunteers none of rules, Q3, Q2 and Q4 may get worse on its own.
+     *
+     * @param  list<array<string, mixed>>  $matches
+     * @param  list<array<string, mixed>>  $stored
+     */
+    public function isBetter(FirstProgram $program, array $matches, array $stored, int $teams, int $lanes, int $tables, ?int $gameRounds = null, ?VolunteerSearch $volunteers = null): bool
+    {
+        $new = $this->rank($program, $matches, $teams, $lanes, $tables, $gameRounds, $volunteers);
+        $old = $this->rank($program, $stored, $teams, $lanes, $tables, $gameRounds, $volunteers);
+        if ($volunteers !== null) {
+            for ($goal = 0; $goal < 4; $goal++) {
+                if ($new[$goal] > $old[$goal]) {
+                    return false;
+                }
+            }
+        }
+
+        return $new < $old;
     }
 
     private function prepare(FirstProgram $program, int $teams, int $lanes, int $tables, ?int $gameRounds): void
@@ -313,14 +356,20 @@ class MatchPlanOptimizer
         for ($team = 1; $team <= $this->teams; $team++) {
             $pauses += $this->pauseCost($team);
         }
+        $places = $this->placeCosts();
+        $limits = $places === [] ? [] : $this->missing();
         $best = $pauses;
+        $bestOpen = $open = array_sum($places);
         $bestPlan = $this->snapshot();
         // Hot enough to leave the plan of phase 1 again; a lost goal still costs more than typical pauses.
         $hot = 25.0 * $this->perRound;
         $temperature = $hot;
         $weight = $this->perRound / 2;
 
-        for ($step = 1; $best > 0; $step++) {
+        // Measured with all odd combinations: more weight finds fewer fitting teams and worse pauses.
+        $openWeight = $this->perRound / 8;
+
+        for ($step = 1; $best > 0 || $bestOpen > 0; $step++) {
             if ($step % 1000 === 0) {
                 $progress = (microtime(true) - $start) / $duration;
                 if ($progress >= 1) {
@@ -343,7 +392,10 @@ class MatchPlanOptimizer
                 $pauseDelta += $this->pauseCost($team);
             }
 
-            $delta = $weight * $costDelta + $pauseDelta;
+            $newPlaces = $places === [] ? [] : $this->placeCosts($places, $move[1]);
+            $openDelta = array_sum($newPlaces) - $open;
+
+            $delta = $weight * $costDelta + $pauseDelta + $openWeight * $openDelta;
             if ($delta > 0 && mt_rand() / 2147483647 >= exp(-$delta / $temperature)) {
                 $this->apply($move);
 
@@ -351,8 +403,11 @@ class MatchPlanOptimizer
             }
             $cost += $costDelta;
             $pauses += $pauseDelta;
-            if ($cost <= $phase1Best && $pauses < $best) {
+            $open += $openDelta;
+            $places = $newPlaces;
+            if ($cost <= $phase1Best && ($open < $bestOpen || ($open === $bestOpen && $pauses < $best)) && $this->keeps($limits)) {
                 $best = $pauses;
+                $bestOpen = $open;
                 $bestPlan = $this->snapshot();
             }
         }
@@ -504,6 +559,110 @@ class MatchPlanOptimizer
         return self::WEIGHT_RULE * $broken
             + $this->weightOpponent * max(0, $this->targetOpponents - count($opponents))
             + $this->weightTable * max(0, $this->targetTables - count($tables));
+    }
+
+    /**
+     * Cost of the empty place per round, [] without volunteers. After a move only the rounds it can change.
+     *
+     * @param  array<int, int>  $before
+     * @return array<int, int>
+     */
+    private function placeCosts(array $before = [], ?int $movedRound = null): array
+    {
+        if ($this->volunteers === null) {
+            return [];
+        }
+        $rounds = match ($movedRound) {
+            null => range(0, $this->rounds - 1),
+            // The test round plays the matches of round 1.
+            1 => array_unique([...$this->volunteers->touchedBy(0), ...$this->volunteers->touchedBy(1)]),
+            default => $this->volunteers->touchedBy($movedRound),
+        };
+        $costs = $before;
+        foreach ($rounds as $round) {
+            $costs[$round] = $this->volunteers->cost($round, $this->slotOf, $this->testPosition);
+        }
+
+        return $costs;
+    }
+
+    /** @return array{0: int, 1: int, 2: int} broken rules, teams that miss opponents, teams that miss tables */
+    private function missing(): array
+    {
+        $missing = [0, 0, 0];
+        for ($team = 1; $team <= $this->teams; $team++) {
+            $opponents = [];
+            $tables = [];
+            for ($round = 1; $round < $this->rounds; $round++) {
+                $slot = $this->slotOf[$round][$team];
+                $opponent = $this->slots[$round][$slot ^ 1];
+                if ($opponent <= $this->teams) {
+                    $opponents[$opponent] = true;
+                }
+                $tables[$this->baseTable[$round][$slot >> 1] + ($slot & 1)] = true;
+            }
+            $missing[1] += count($opponents) < $this->targetOpponents ? 1 : 0;
+            $missing[2] += count($tables) < $this->targetTables ? 1 : 0;
+            $missing[0] += intdiv($this->teamCost($team), self::WEIGHT_RULE);
+        }
+
+        return $missing;
+    }
+
+    /** @param  array{0: int, 1: int, 2: int}|array{}  $limits */
+    private function keeps(array $limits): bool
+    {
+        if ($limits === []) {
+            return true;
+        }
+        $missing = $this->missing();
+
+        return $missing[1] <= $limits[1] && $missing[2] <= $limits[2];
+    }
+
+    /**
+     * A stored plan as a starting point; null if the test round does not play the matches of round 1.
+     *
+     * @param  list<array<string, mixed>>  $matches
+     * @return array{0: array<int, list<int>>, 1: list<int>, 2: list<list<int>>}|null
+     */
+    private function fromMatches(array $matches): ?array
+    {
+        $slots = [];
+        $baseTable = $this->baseTable;
+        $testRound = [];
+        foreach ($matches as $match) {
+            [$round, $position] = [(int) $match['round'], (int) $match['match_no'] - 1];
+            $teams = array_map(fn ($team) => (int) $team ?: $this->teams + 1, [$match['table_1_team'], $match['table_2_team']]);
+            $baseTable[$round][$position] = (int) $match['table_1'] - 1;
+            if ($round === 0) {
+                $testRound[implode('-', $teams).'-'.$match['table_1']] = $position;
+            } else {
+                $slots[$round][2 * $position] = $teams[0];
+                $slots[$round][2 * $position + 1] = $teams[1];
+            }
+        }
+        if (count($slots) !== $this->rounds - 1) {
+            return null;
+        }
+        $testPosition = [];
+        for ($match = 0; $match < $this->perRound; $match++) {
+            $key = ($slots[1][2 * $match] ?? 0).'-'.($slots[1][2 * $match + 1] ?? 0).'-'.($baseTable[1][$match] + 1);
+            if (! isset($testRound[$key])) {
+                return null;
+            }
+            $testPosition[$match] = $testRound[$key];
+        }
+        foreach ($slots as $round => $teams) {
+            ksort($teams);
+            if (count(array_unique($teams)) !== 2 * $this->perRound) {
+                return null;
+            }
+            $slots[$round] = array_values($teams);
+        }
+        ksort($slots);
+
+        return [$slots, $testPosition, $baseTable];
     }
 
     /** Squared distance of every pause from the ideal "one full round minus one match". */
