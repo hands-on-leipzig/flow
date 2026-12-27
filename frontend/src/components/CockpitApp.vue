@@ -14,6 +14,7 @@ import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
+import CockpitVolunteerPanel from '@/components/molecules/CockpitVolunteerPanel.vue'
 
 defineOptions({name: 'CockpitApp'})
 
@@ -28,6 +29,7 @@ type Bootstrap = {
 type CockpitToolId =
   | 'people'
   | 'slideshow'
+  | 'volunteers'
   | 'results'
   | 'stage'
 
@@ -135,6 +137,13 @@ const tools: CockpitTool[] = [
     icons: ['bi-images'],
   },
   {
+    id: 'volunteers',
+    title: 'Freiwillige Teams ohne Wertung',
+    homeLabel: 'Freiwillige Teams',
+    explanation: '',
+    icons: ['bi-person-raised-hand'],
+  },
+  {
     id: 'results',
     title: 'Ergebnisse sichtbar machen',
     homeLabel: 'Ergebnisse',
@@ -149,6 +158,28 @@ const tools: CockpitTool[] = [
     icons: ['bi-easel'],
   },
 ]
+
+/** Only with an odd team count; null until the app knows. */
+const hasVolunteers = ref<boolean | null>(null)
+const homeTools = computed(() => tools.filter((tool) => tool.id !== 'volunteers' || hasVolunteers.value))
+
+async function loadVolunteers() {
+  const path = basePath.value
+  try {
+    const {data} = await api.get(`${path}/volunteers`)
+    if (path === basePath.value) hasVolunteers.value = (data?.programs ?? []).length > 0
+  } catch {
+    // The next refresh of the schedule tries again.
+  }
+}
+
+watch(() => unlocked.value && view.value === 'home', (home) => {
+  if (home) void loadVolunteers()
+}, {immediate: true})
+
+watch(schedule, () => {
+  if (unlocked.value && hasVolunteers.value === null) void loadVolunteers()
+})
 
 const activeTool = computed(() =>
   view.value === 'home' || view.value === 'qr'
@@ -266,6 +297,7 @@ watch(slug, async () => {
   token.value = sessionStorage.getItem(storageKey.value) || ''
   view.value = 'home'
   organizer.value = null
+  hasVolunteers.value = null
   await loadBootstrap()
   if (token.value && bootstrap.value?.enabled) {
     logUnlocked()
@@ -397,7 +429,7 @@ onMounted(async () => {
 
           <div class="cp-grid" role="list">
             <button
-                v-for="tool in tools"
+                v-for="tool in homeTools"
                 :key="tool.id"
                 type="button"
                 class="cp-grid__cell glass-card liquid-surface-inner"
@@ -434,6 +466,12 @@ onMounted(async () => {
               :base-path="basePath"
               :event-id="bootstrap?.event_id ?? null"
               :http="api"
+          />
+          <CockpitVolunteerPanel
+              v-else-if="activeTool.id === 'volunteers'"
+              :base-path="basePath"
+              :http="api"
+              @available="hasVolunteers = $event"
           />
           <CockpitPeopleBox
               v-else-if="activeTool.id === 'people'"

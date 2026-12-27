@@ -236,7 +236,7 @@ onUnmounted(() => {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 .cp-volunteer__table th,
@@ -257,14 +257,20 @@ onUnmounted(() => {
 }
 
 .cp-volunteer__table th:first-child {
-  width: 5.25rem;
+  width: 4.9rem;
 }
 
 .cp-volunteer__table th:last-child {
-  width: 50%;
+  width: 46%;
 }
 
 .cp-volunteer__team {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  line-height: 1.25;
+}
+
+.cp-volunteer--compact .cp-volunteer__team {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -289,6 +295,10 @@ onUnmounted(() => {
 
 .cp-volunteer--compact .cp-volunteer__table th {
   font-size: 0.8rem;
+}
+
+.cp-volunteer--compact .cp-volunteer__table th:last-child {
+  width: 50%;
 }
 
 .cp-volunteer--compact .cp-volunteer__table th:first-child {
