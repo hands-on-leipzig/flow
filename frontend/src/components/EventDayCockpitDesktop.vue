@@ -158,7 +158,7 @@ watch(eventId, () => {
         />
       </section>
       <section v-show="hasVolunteers" class="glass-card liquid-surface-inner cp-desk__box">
-        <h3 class="glass-card__heading">Freiwilliges Team</h3>
+        <h3 class="glass-card__heading">Freiwillige Teams ohne Wertung</h3>
         <CockpitVolunteerPanel
             v-if="eventId"
             :key="`${eventId}-${resets}`"

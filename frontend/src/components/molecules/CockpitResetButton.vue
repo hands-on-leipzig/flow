@@ -71,7 +71,7 @@ async function reset() {
           <ul>
             <li>Teams „Auf der Bühne“ und ihre Sperren, auch im Online-Zeitplan</li>
             <li>Freigaben der Ergebnisse, die Ergebnisse selbst bleiben. Ist die Automatik an, werden fertige Runden wieder sichtbar.</li>
-            <li>Veröffentlichung der freiwilligen Teams, die Teams selbst bleiben</li>
+            <li>Sichtbarkeit der freiwilligen Teams, die Zuordnung selbst bleibt</li>
           </ul>
         </div>
         <label class="cp-reset__choice">

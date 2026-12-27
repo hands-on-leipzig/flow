@@ -93,6 +93,13 @@ function teamOf(program: Program, number: number) {
   return program.teams.find((team) => team.number === number)
 }
 
+/** By name; the team that plays here anyway is no choice. */
+function choicesFor(program: Program, place: Place) {
+  return program.teams
+    .filter((team) => team.number !== place.opponent)
+    .sort((a, b) => a.name.localeCompare(b.name, 'de', {numeric: true}))
+}
+
 function roundLabel(round: number): string {
   return round === 0 ? 'Testrunde' : `Runde ${round}`
 }
@@ -125,7 +132,7 @@ onUnmounted(() => {
             :aria-labelledby="switchId"
             @update:model-value="publish"
         />
-        <span :id="switchId">Veröffentlichen</span>
+        <span :id="switchId">Zuordnung sichtbar machen</span>
       </div>
 
       <section
@@ -167,7 +174,7 @@ onUnmounted(() => {
               <td>
                 <VolunteerTeamSelect
                     :model-value="place.team"
-                    :teams="program.teams"
+                    :teams="choicesFor(program, place)"
                     :possible="place.possible"
                     :proposal="place.proposal"
                     :label="`Freiwilliges Team, ${roundLabel(place.round)}`"

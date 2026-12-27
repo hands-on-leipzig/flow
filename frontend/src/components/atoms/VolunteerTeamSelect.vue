@@ -23,7 +23,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [team: number | null] }>()
 
-const emptyLabel = 'Platz bleibt leer'
+const emptyLabel = 'Kein Team gefunden'
 const chosen = computed(() => props.teams.find((team) => team.number === props.modelValue) ?? null)
 
 /** The list lies on top of the page: inside the card the next card would cover it. */
@@ -86,13 +86,19 @@ onUnmounted(unfollow)
           @click="position"
           @keydown="position"
       >
-        <span :class="{'vt-select__noshow': chosen?.noshow, 'vt-select__empty': !chosen}">{{ chosen?.name ?? emptyLabel }}</span>
+        <span
+            :class="{
+              'vt-select__noshow': chosen?.noshow,
+              'vt-select__empty': !chosen,
+              'vt-select__proposal': chosen && chosen.number === proposal,
+            }"
+        >{{ chosen?.name ?? emptyLabel }}</span>
       </ListboxButton>
       <Teleport to="body">
         <ListboxOptions :ref="onOptions" class="glass-dropdown vt-select__list" :style="place">
           <ListboxOption v-slot="{active, selected}" as="template" :value="null">
-            <li class="vt-select__option vt-select__empty" :class="{'vt-select__option--active': active}">
-              <span class="vt-select__name">{{ emptyLabel }}</span>
+            <li class="vt-select__option" :class="{'vt-select__option--active': active}">
+              <span class="vt-select__name vt-select__empty">{{ emptyLabel }}</span>
               <i v-if="selected" class="bi bi-check-lg" aria-hidden="true"/>
             </li>
           </ListboxOption>
@@ -109,10 +115,12 @@ onUnmounted(unfollow)
                 :class="{
                   'vt-select__option--active': active,
                   'vt-select__option--blocked': blocked,
-                  'vt-select__option--proposal': team.number === proposal,
                 }"
             >
-              <span class="vt-select__name" :class="{'vt-select__noshow': team.noshow}">{{ team.name }}</span>
+              <span
+                  class="vt-select__name"
+                  :class="{'vt-select__noshow': team.noshow, 'vt-select__proposal': team.number === proposal}"
+              >{{ team.name }}</span>
               <span v-if="team.noshow" class="sr-only">No-Show</span>
               <span v-if="team.number === proposal" class="sr-only">Vorschlag</span>
               <i v-if="selected" class="bi bi-check-lg" aria-hidden="true"/>
@@ -152,6 +160,7 @@ onUnmounted(unfollow)
 }
 
 .vt-select__empty {
+  font-style: italic;
   color: var(--color-text-muted);
 }
 
@@ -201,7 +210,7 @@ onUnmounted(unfollow)
   cursor: not-allowed;
 }
 
-.vt-select__option--proposal .vt-select__name {
+.vt-select__proposal {
   font-weight: 700;
 }
 </style>
