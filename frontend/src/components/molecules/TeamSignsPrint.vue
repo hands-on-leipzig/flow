@@ -2,6 +2,7 @@
 import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import Spinner from '@/components/atoms/Spinner.vue'
+import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.vue'
 import {useEventStore} from '@/stores/event'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {eventPrograms, programDisplayName, programId} from '@/utils/eventPrograms'
@@ -87,7 +88,10 @@ async function downloadPdf() {
             :checked="!excluded.has(program.id)"
             @change="toggleProgram(program.id, ($event.target as HTMLInputElement).checked)"
         />
-        <span>{{ program.label }}</span>
+        <span class="role-sheets__program-label">
+          <StaffingScopeLeading :filter-key="`program:${program.id}`" size="chip" :boxed="false"/>
+          <span>{{ program.label }}</span>
+        </span>
       </label>
     </div>
     <footer class="role-sheets__actions">
@@ -132,6 +136,13 @@ async function downloadPdf() {
   font-size: 0.8rem;
   line-height: 1.4;
   color: var(--color-text-muted);
+}
+
+.role-sheets__program-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
 }
 
 .role-sheets__actions {
