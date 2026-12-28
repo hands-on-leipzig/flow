@@ -94,7 +94,11 @@ type EntityMeeting = {
   start_time: string
   team: number
   label: string
+  volunteer?: boolean
 }
+
+/** Shown at the empty place of a match while the volunteer team is not released (the server marks the place). */
+const EMPTY_PLACE_LABEL = 'Freiwilliges Team ohne Wertung'
 
 type Activity = {
   activity_id: number
@@ -108,9 +112,13 @@ type Activity = {
   table_1: number | null
   table_1_team: number | null
   table_1_team_name: string | null
+  table_1_volunteer?: boolean
+  table_1_empty?: boolean
   table_2: number | null
   table_2_team: number | null
   table_2_team_name: string | null
+  table_2_volunteer?: boolean
+  table_2_empty?: boolean
   lane: number | null
   table_1_name: string | null
   table_2_name: string | null
@@ -544,26 +552,33 @@ function ownPresentationStart(group: Group): string | null {
 
 type ActivityLinkRow = {
   place: {kind: 'table' | 'lane', value: number, label: string} | null
-  team: {value: number, label: string, noshow?: boolean} | null
+  team: {value: number, label: string, noshow?: boolean, volunteer?: boolean, empty?: boolean} | null
 }
 
 function activityLinkRows(activity: Activity): ActivityLinkRow[] {
   const program = activity.meta?.first_program_id
   const typeCode = activity.activity_type_code
-  const team = (value: number | null | undefined, label: string | null | undefined) =>
-      value && label ? {value, label} : null
+  const team = (
+      value: number | null | undefined,
+      label: string | null | undefined,
+      volunteer = false,
+      empty = false,
+  ) => {
+    if (empty) return {value: 0, label: EMPTY_PLACE_LABEL, volunteer: true, empty: true}
+    return value && label ? (volunteer ? {value, label, volunteer: true} : {value, label}) : null
+  }
   const rows: ActivityLinkRow[] = []
 
-  for (const [table, tableTeam, tableTeamName] of [
-    [activity.table_1, activity.table_1_team, activity.table_1_team_name],
-    [activity.table_2, activity.table_2_team, activity.table_2_team_name],
+  for (const [table, tableTeam, tableTeamName, volunteer, empty] of [
+    [activity.table_1, activity.table_1_team, activity.table_1_team_name, activity.table_1_volunteer, activity.table_1_empty],
+    [activity.table_2, activity.table_2_team, activity.table_2_team_name, activity.table_2_volunteer, activity.table_2_empty],
   ] as const) {
     if (!table && !tableTeam) continue
     rows.push({
       place: table
           ? {kind: 'table', value: table, label: sliceOptionLabel('table', table, program, typeCode)}
           : null,
-      team: team(tableTeam, tableTeamName),
+      team: team(tableTeam, tableTeamName, !!volunteer, !!empty),
     })
   }
 
@@ -1881,7 +1896,7 @@ async function loadEntityMeetings(
     })
     if (seq !== entityMeetingsSeq) return
     const rows = Array.isArray(data?.[key]) ? data[key] : []
-    entityMeetings.value = rows.filter((row: EntityMeeting) => row?.team && row.start_time)
+    entityMeetings.value = rows.filter((row: EntityMeeting) => (row?.team || row?.volunteer) && row.start_time)
   } catch {
     if (seq !== entityMeetingsSeq) return
   }
@@ -2296,12 +2311,15 @@ watch(
               >
                 <span>{{ timeLabel(meeting.start_time) }}</span>
                 <button
+                    v-if="meeting.team"
                     type="button"
                     class="public-schedule__entity-team"
                     @click="openEntityInfo('team', meeting.team, entityInfo.firstProgram)"
                 >
                   {{ meeting.label }}
+                  <span v-if="meeting.volunteer" class="public-schedule__volunteer-tag">freiwillig</span>
                 </button>
+                <span v-else>{{ meeting.label }}</span>
               </p>
             </template>
             <template v-else-if="entityInfo.kind === 'team'">
@@ -2884,8 +2902,14 @@ watch(
                           {{ row.place.label }}
                         </button>
                         <span v-else aria-hidden="true"/>
+                        <span
+                            v-if="row.team?.empty"
+                            class="public-schedule__pairing-team public-schedule__pairing-team--static"
+                        >
+                          <span class="public-schedule__pairing-team-name">{{ row.team.label }}</span>
+                        </span>
                         <button
-                            v-if="row.team"
+                            v-else-if="row.team"
                             type="button"
                             class="public-schedule__pairing-team"
                             :class="{'public-schedule__pairing-team--own': isOwnPresentation(activity)}"
@@ -2895,6 +2919,7 @@ watch(
                               class="public-schedule__pairing-team-name"
                               :class="{'line-through opacity-50': row.team.noshow}"
                           >{{ row.team.label }}</span>
+                          <span v-if="row.team.volunteer" class="public-schedule__volunteer-tag">freiwillig</span>
                           <span v-if="isOwnPresentation(activity)" class="public-schedule__pairing-own">Euer Auftritt</span>
                           <i class="bi bi-chevron-right" aria-hidden="true"/>
                         </button>
@@ -4396,6 +4421,24 @@ watch(
 
 .public-schedule__pairing-empty {
   color: #cbd5e1;
+}
+
+.public-schedule__pairing-team--static {
+  cursor: default;
+}
+
+.public-schedule__volunteer-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 </style>

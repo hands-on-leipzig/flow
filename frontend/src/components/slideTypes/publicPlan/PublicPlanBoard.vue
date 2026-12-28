@@ -241,7 +241,8 @@ function roomLabel(a: any): string {
   return '';
 }
 
-function teamLabel(name?: string | null): string {
+function teamLabel(name?: string | null, emptyPlace = false): string {
+  if (emptyPlace) return 'Freiwilliges Team ohne Wertung';
   const nm = (name ?? '').trim();
   return nm || '–';
 }
@@ -345,10 +346,10 @@ function countdownLabel(a: any): string {
                   <span v-if="hasTables(a)" class="board-match">
                     <span class="board-side">
                       <span class="board-label">{{ tableName(a, 1) }}</span>
-                      <span class="board-team">{{ teamLabel(a.table_1_team_name) }}</span>
+                      <span class="board-team">{{ teamLabel(a.table_1_team_name, a.table_1_empty) }}</span>
                     </span>
                     <span class="board-side board-side--right">
-                      <span class="board-team">{{ teamLabel(a.table_2_team_name) }}</span>
+                      <span class="board-team">{{ teamLabel(a.table_2_team_name, a.table_2_empty) }}</span>
                       <span class="board-label">{{ tableName(a, 2) }}</span>
                     </span>
                   </span>

@@ -20,6 +20,9 @@ class PublicPlanService
 
     private const TABLE_MATCH_CODES = ['r_match', 'f8_r_match'];
 
+    /** Shown at the empty place of a match while the volunteer team is not released. */
+    public const EMPTY_PLACE_LABEL = 'Freiwilliges Team ohne Wertung';
+
     private const WITH_TEAM_CODES = ['e_with_team', 'j_with_team', 'f8_j_with_team', 'lc_with_team', 'f8_d1_with_team'];
 
     private const TABLE_SIDE_CODES = ['r_check', 'f8_r_alliance'];
@@ -44,6 +47,7 @@ class PublicPlanService
         private AudienceSchedule $audience,
         private RoleFetcherService $roleFetcher,
         private EventTitleService $eventTitles,
+        private VolunteerTeams $volunteers = new VolunteerTeams,
     ) {}
 
     /**
@@ -390,6 +394,7 @@ class PublicPlanService
         $matches = [];
         if ($firstProgram >= 1 && $table >= 1) {
             $teams = $this->teamsByPlanNumber($planId);
+            $volunteersPublic = $this->volunteers->isPublic($planId);
             $rows = DB::table('activity as a')
                 ->join('activity_group as ag', 'a.activity_group', '=', 'ag.id')
                 ->join('m_activity_type_detail as atd', 'a.activity_type_detail', '=', 'atd.id')
@@ -406,22 +411,39 @@ class PublicPlanService
                     'a.table_1_team',
                     'a.table_2',
                     'a.table_2_team',
+                    'a.volunteer_team',
                 ]);
 
             foreach ($rows as $row) {
-                $team = 0;
+                $team = null;
                 if ((int) $row->table_1 === $table) {
-                    $team = $row->table_1_team !== null ? (int) $row->table_1_team : 0;
+                    $team = $row->table_1_team !== null ? (int) $row->table_1_team : null;
                 } elseif ((int) $row->table_2 === $table) {
-                    $team = $row->table_2_team !== null ? (int) $row->table_2_team : 0;
+                    $team = $row->table_2_team !== null ? (int) $row->table_2_team : null;
                 }
-                if ($team < 1) {
+                if ($team === null) {
+                    continue;
+                }
+                if ($team === 0) {
+                    // The empty place keeps 0 in the database; the volunteer is only named once released.
+                    $volunteer = (int) $row->volunteer_team;
+                    $named = $volunteersPublic && $volunteer >= 1;
+                    $matches[] = [
+                        'start_time' => $row->start_time,
+                        'team' => $named ? $volunteer : 0,
+                        'label' => $named
+                            ? $this->teamPickerLabel($volunteer, $teams[$firstProgram][$volunteer] ?? null).VolunteerTeams::SUFFIX
+                            : self::EMPTY_PLACE_LABEL,
+                        'volunteer' => true,
+                    ];
+
                     continue;
                 }
                 $matches[] = [
                     'start_time' => $row->start_time,
                     'team' => $team,
                     'label' => $this->teamPickerLabel($team, $teams[$firstProgram][$team] ?? null),
+                    'volunteer' => false,
                 ];
             }
         }
