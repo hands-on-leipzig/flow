@@ -525,7 +525,7 @@ onMounted(async () => {
             <div class="logos-workspace__scroll glass-card liquid-surface-inner">
           <h2 class="glass-card__heading">Vorschau</h2>
           <p class="glass-settings-hint !mb-4">
-            So erscheinen die aktiven Logos auf der öffentlichen Seite und in den PDFs.
+            So erscheinen die aktiven Logos auf der öffentlichen Seite, im Überblicksplan und auf dem Aushang mit QR-Code.
           </p>
 
           <div v-if="assignedLogosList.length === 0" class="text-sm text-[var(--color-text-subtle)] italic">
@@ -556,7 +556,10 @@ onMounted(async () => {
 
             <!-- PDF footer strip — white page rectangle -->
             <section class="logo-preview-panel liquid-surface-inner">
-              <h3 class="logo-preview-panel__title">Fußzeile (PDFs)</h3>
+              <h3 class="logo-preview-panel__title">Überblick (Fußzeile)</h3>
+              <p class="glass-settings-hint !mb-2">
+                Nur im Überblicksplan. Die übrigen PDFs haben keine Logo-Fußzeile.
+              </p>
               <div class="logo-paper logo-paper--footer" aria-label="Fußzeilen-Vorschau">
                 <div class="logo-footer-strip">
                   <div
