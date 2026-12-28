@@ -6,15 +6,14 @@ use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Export\Volunteers\VolunteerPersonSpreadsheetSource;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
-use App\Models\EventStaffingAssignment;
 use App\Models\EventVolunteerRoster;
 use App\Models\VolunteerPerson;
 use App\Services\VolunteerPersonImportService;
 use App\Support\GermanMobileNumber;
 use App\Support\PersonIdsFilter;
 use App\Support\SpreadsheetExportVariant;
-use App\Support\StaffingAssignmentLabel;
 use App\Support\VolunteerPersonColumns;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,8 +50,16 @@ class VolunteerPersonController extends Controller
             ->pluck('volunteer_person')
             ->all();
 
-        $people = $query->get()->map(function (VolunteerPerson $person) use ($rosterIds, $event) {
-            return $this->serializePerson($person, in_array($person->id, $rosterIds, true), $event->id);
+        $persons = $query->get();
+        $eventsByPerson = $this->eventsByPerson($persons->modelKeys());
+
+        $people = $persons->map(function (VolunteerPerson $person) use ($rosterIds, $event, $eventsByPerson) {
+            $otherEvents = array_diff_key($eventsByPerson[$person->id] ?? [], [$event->id => true]);
+
+            return [
+                ...$this->serializePerson($person, in_array($person->id, $rosterIds, true)),
+                'other_rosters' => array_values($otherEvents),
+            ];
         });
 
         return response()->json([
@@ -83,7 +90,7 @@ class VolunteerPersonController extends Controller
         ]);
 
         return response()->json([
-            'person' => $this->serializePerson($person, false, $event->id),
+            'person' => $this->serializePerson($person, false),
         ], 201);
     }
 
@@ -113,21 +120,16 @@ class VolunteerPersonController extends Controller
         $volunteer->save();
 
         return response()->json([
-            'person' => $this->serializePerson($volunteer->fresh(), null, null),
+            'person' => $this->serializePerson($volunteer->fresh(), null),
         ]);
     }
 
     public function destroy(VolunteerPerson $volunteer): JsonResponse
     {
-        if (EventVolunteerRoster::where('volunteer_person', $volunteer->id)->exists()) {
+        $events = $this->eventsByPerson([$volunteer->id])[$volunteer->id] ?? [];
+        if ($events !== []) {
             return response()->json([
-                'error' => 'Person ist noch auf mindestens einer Veranstaltungs-Anmeldung und kann nicht gelöscht werden.',
-            ], 409);
-        }
-
-        if (EventStaffingAssignment::where('volunteer_person', $volunteer->id)->exists()) {
-            return response()->json([
-                'error' => 'Person hat noch Einsätze und kann nicht gelöscht werden.',
+                'error' => 'Löschen nicht möglich: Steht auf der Helfer:innenliste von '.implode(', ', $events).'.',
             ], 409);
         }
 
@@ -178,7 +180,7 @@ class VolunteerPersonController extends Controller
         );
     }
 
-    private function serializePerson(VolunteerPerson $person, ?bool $onRoster, ?int $eventId): array
+    private function serializePerson(VolunteerPerson $person, ?bool $onRoster): array
     {
         $payload = [
             'id' => $person->id,
@@ -196,10 +198,6 @@ class VolunteerPersonController extends Controller
 
         if ($onRoster !== null) {
             $payload['on_roster'] = $onRoster;
-        }
-
-        if ($eventId) {
-            $payload['recent_assignments'] = $this->recentAssignments($person->id, $eventId);
         }
 
         return $payload;
@@ -239,65 +237,33 @@ class VolunteerPersonController extends Controller
     }
 
     /**
-     * Compact history for staffing context (other events).
+     * Events with these people on the roster or in a role. They block deleting the person.
      *
-     * @return list<array{event_id:int,role:string,year:?string}>
+     * @param  list<int>  $personIds
+     * @return array<int, array<int, string>>  person id => event id => "Chur (28.11.2026)", newest first
      */
-    private function recentAssignments(int $personId, int $excludeEventId): array
+    private function eventsByPerson(array $personIds): array
     {
-        $rows = DB::table('event_staffing_assignment as a')
+        $roster = DB::table('event_volunteer_roster')
+            ->whereIn('volunteer_person', $personIds)
+            ->select(['volunteer_person', 'event']);
+        $links = DB::table('event_staffing_assignment as a')
             ->join('event_staffing_role as r', 'r.id', '=', 'a.event_staffing_role')
-            ->leftJoin('event_staffing_group as g', 'g.id', '=', 'a.event_staffing_group')
-            ->join('event as e', 'e.id', '=', 'r.event')
-            ->leftJoin('m_role as mr', 'mr.id', '=', 'r.m_role')
-            ->leftJoin('m_season as s', 's.id', '=', 'e.season')
-            ->where('a.volunteer_person', $personId)
-            ->where('r.event', '!=', $excludeEventId)
+            ->whereIn('a.volunteer_person', $personIds)
+            ->select(['a.volunteer_person', 'r.event'])
+            ->union($roster);
+
+        $events = [];
+        DB::query()
+            ->fromSub($links, 'l')
+            ->join('event as e', 'e.id', '=', 'l.event')
             ->orderByDesc('e.date')
-            ->limit(5)
-            ->get([
-                'e.id as event_id',
-                'e.date as event_date',
-                's.name as season_name',
-                's.year as season_year',
-                'mr.name as catalog_role',
-                'r.label as local_label',
-                'r.group_label',
-                'g.group_index',
-                'mr.first_program',
-            ]);
+            ->get(['l.volunteer_person', 'e.id', 'e.name', 'e.date'])
+            ->each(function ($row) use (&$events) {
+                $date = $row->date ? ' ('.Carbon::parse($row->date)->format('d.m.Y').')' : '';
+                $events[(int) $row->volunteer_person][(int) $row->id] = $row->name.$date;
+            });
 
-        $mapsByEvent = [];
-
-        return $rows->map(function ($row) use (&$mapsByEvent) {
-            $eventId = (int) $row->event_id;
-            if (! isset($mapsByEvent[$eventId])) {
-                $mapsByEvent[$eventId] = StaffingAssignmentLabel::placeMapsForEvent($eventId);
-            }
-            $roleLabel = trim((string) ($row->local_label ?: ($row->catalog_role ?: 'Rolle')));
-            $groupIndex = $row->group_index !== null ? (int) $row->group_index : null;
-            $groupLabel = $groupIndex !== null && $row->group_label !== null && $row->group_label !== ''
-                ? (string) $row->group_label
-                : null;
-            $firstProgram = $row->first_program !== null ? (int) $row->first_program : null;
-            $placeLabel = StaffingAssignmentLabel::placeLabelForGroup(
-                $groupLabel,
-                $roleLabel,
-                $firstProgram,
-                $groupIndex,
-                $mapsByEvent[$eventId],
-            );
-
-            return [
-                'event_id' => $eventId,
-                'role' => StaffingAssignmentLabel::assignmentCaption(
-                    $roleLabel,
-                    $groupLabel,
-                    $groupIndex,
-                    $placeLabel,
-                ),
-                'year' => $row->season_year ?: ($row->season_name ?: (string) $row->event_date),
-            ];
-        })->all();
+        return $events;
     }
 }

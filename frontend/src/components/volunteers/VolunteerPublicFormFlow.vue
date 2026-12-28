@@ -343,6 +343,7 @@ watch(
     <div v-else-if="step === 'pick-person'" class="vol-public-form__step">
       <p class="vol-public-form__info">Mehrere Personen gefunden. Eine Person auswählen.</p>
       <p v-if="lookupLoading" class="pe-muted">Laden…</p>
+      <p v-if="lookupError" class="vol-public-form__error" role="alert">{{ lookupError }}</p>
       <ul class="vol-public-form__picker">
         <li v-for="person in people" :key="person.id">
           <button

@@ -2,6 +2,7 @@
 import {computed, ref} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
+import {useEscapeToClose} from '@/composables/useEscapeToClose'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {flowFilename} from '@/utils/flowFilename'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
@@ -22,6 +23,10 @@ const props = defineProps<{
   scope: 'pool' | 'roster'
   /** When set, outreach uses this list instead of loading the full pool/roster. */
   people?: VolunteerOutreachPerson[]
+  /** Size of the unfiltered list, to tell whether filters are active. */
+  total?: number
+  /** Appended to "Personen", e.g. "mit Zuordnung". */
+  qualifier?: string
 }>()
 
 const eventStore = useEventStore()
@@ -38,6 +43,17 @@ const usesCustomPeople = computed(() => props.people !== undefined)
 const missingEmailMessage = computed(
   () => `${missingEmailCount.value} Personen haben keine E-Mail und werden übersprungen.`,
 )
+
+const audience = computed(() => {
+  if (!props.people) return ''
+  const count = props.people.length
+  const filtered = props.total !== undefined && props.total !== count
+  const amount = filtered ? `${count} von ${props.total}` : `${count}`
+  const noun = !filtered && count === 1 ? 'Person' : 'Personen'
+  return [amount, noun, props.qualifier, filtered ? '(gefiltert)' : ''].filter(Boolean).join(' ')
+})
+
+useEscapeToClose(() => open.value && !pendingAction.value, () => close())
 
 function excelFilename() {
   const name = props.scope === 'roster' ? 'Helfer:innenliste_email' : 'Personen_email'
@@ -206,6 +222,7 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
           @click.stop
       >
         <h2 id="vol-email-dialog-title" class="vol-email-dialog__title">E-Mail-Adressen</h2>
+        <p v-if="audience" class="vol-email-dialog__audience">{{ audience }}</p>
 
         <div class="vol-email-dialog__actions">
           <button
@@ -236,6 +253,9 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
             Excel download
           </button>
         </div>
+        <footer class="vol-email-dialog__footer">
+          <button type="button" class="glass-btn-secondary" @click="close">Schließen</button>
+        </footer>
       </div>
     </div>
   </Teleport>
@@ -264,6 +284,18 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
 .vol-email-dialog {
   width: min(100%, 22rem);
   padding: 1.35rem 1.25rem 1.25rem;
+}
+
+.vol-email-dialog__audience {
+  margin: -0.5rem 0 0.85rem;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.vol-email-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
 }
 
 .vol-email-dialog__title {

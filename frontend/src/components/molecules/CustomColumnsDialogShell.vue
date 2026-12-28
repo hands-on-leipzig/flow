@@ -1,5 +1,7 @@
 <script setup lang="ts">
-defineProps<{
+import {useEscapeToClose} from '@/composables/useEscapeToClose'
+
+const props = defineProps<{
   open: boolean
   titleId: string
   hint?: string
@@ -11,12 +13,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-function onDialogKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    emit('close')
-  }
-}
+useEscapeToClose(() => props.open, () => emit('close'))
 </script>
 
 <template>
@@ -32,7 +29,6 @@ function onDialogKeydown(event: KeyboardEvent) {
           :aria-labelledby="titleId"
           aria-modal="true"
           @click.stop
-          @keydown="onDialogKeydown"
       >
         <header class="vol-columns-dialog__header">
           <h2 :id="titleId" class="vol-columns-dialog__title">Spalten verwalten</h2>

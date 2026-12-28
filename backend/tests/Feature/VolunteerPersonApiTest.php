@@ -146,56 +146,29 @@ class VolunteerPersonApiTest extends TestCase
         $this->assertSame([], $open);
     }
 
-    public function test_recent_assignments_returns_array_not_collection(): void
+    public function test_delete_names_the_events_that_block_it(): void
     {
-        DB::table('volunteer_person')->insert([
-            'id' => 1,
-            'regional_partner' => 1,
-            'first_name' => 'Ada',
-            'last_name' => 'Lovelace',
-            'email' => 'ada@example.com',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->seedPerson(1);
+        $this->seedPerson(2);
         DB::table('event')->insert([
-            'id' => 2,
-            'name' => 'Other',
-            'slug' => 'other',
-            'regional_partner' => 1,
-            'level' => 1,
-            'season' => 1,
-            'date' => '2025-09-20',
-            'days' => 1,
+            'id' => 2, 'name' => 'Chur', 'slug' => 'chur', 'regional_partner' => 1,
+            'level' => 1, 'season' => 1, 'date' => '2025-11-28', 'days' => 1,
         ]);
-        DB::table('event_staffing_role')->insert([
-            'id' => 1,
-            'event' => 2,
-            'm_role' => null,
-            'label' => 'Jury',
-            'group_label' => 'Jury-Gruppe',
-            'min' => 1,
-            'best' => 1,
-            'sequence' => 1,
-        ]);
-        DB::table('event_staffing_group')->insert([
-            'id' => 1,
-            'event_staffing_role' => 1,
-            'group_index' => 2,
-        ]);
-        DB::table('event_staffing_assignment')->insert([
-            'event_staffing_role' => 1,
-            'event_staffing_group' => 1,
-            'volunteer_person' => 1,
-            'created_at' => now(),
-        ]);
+        foreach ([1, 2] as $eventId) {
+            DB::table('event_volunteer_roster')->insert(['event' => $eventId, 'volunteer_person' => 1, 'created_at' => now()]);
+        }
+        $this->actingAsUser(admin: false, events: [1], partners: [1]);
 
-        $controller = app(VolunteerPersonController::class);
-        $method = new \ReflectionMethod($controller, 'recentAssignments');
-        $history = $method->invoke($controller, 1, 1);
-
-        $this->assertIsArray($history);
-        $this->assertSame('Jury (Jury-Gruppe 2)', $history[0]['role']);
-        $this->assertSame(2, $history[0]['event_id']);
+        $this->getJson('/api/events/1/volunteers')
+            ->assertOk()
+            ->assertJsonPath('people.0.on_roster', true)
+            ->assertJsonPath('people.0.other_rosters', ['Chur (28.11.2025)'])
+            ->assertJsonPath('people.1.other_rosters', []);
+        $this->deleteJson('/api/volunteers/1')
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'Löschen nicht möglich: Steht auf der Helfer:innenliste von Test (20.09.2026), Chur (28.11.2025).');
+        $this->deleteJson('/api/volunteers/2')->assertOk();
+        $this->assertNull(VolunteerPerson::query()->find(2));
     }
 
     private function seedPerson(int $id, array $overrides = []): void

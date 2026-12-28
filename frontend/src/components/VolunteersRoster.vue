@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
@@ -298,8 +298,6 @@ watch(eventId, () => {
 }, {immediate: true})
 watch(programFilters, () => syncAssignmentFilters())
 watch(eventId, () => load(), {immediate: true})
-
-onMounted(() => load())
 </script>
 
 <template>
@@ -344,7 +342,7 @@ onMounted(() => load())
           <i class="bi bi-download" aria-hidden="true"/>
           {{ exportBusy ? 'Export…' : 'Download' }}
         </button>
-        <VolunteerEmailOutreach scope="roster" :people="visibleRosterPeople"/>
+        <VolunteerEmailOutreach scope="roster" :people="visibleRosterPeople" :total="roster.length"/>
       </div>
     </header>
 
@@ -353,6 +351,7 @@ onMounted(() => load())
     <div class="vol-roster-toolbar">
       <VolunteerPersonSearch
           :pool="pool"
+          :loading="loading"
           :on-roster="(id) => rosterPersonIds.has(id)"
           :busy-person-id="addingId"
           @select="addToRoster"

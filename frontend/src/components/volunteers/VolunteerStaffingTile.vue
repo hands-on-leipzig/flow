@@ -26,6 +26,9 @@ const props = defineProps<{
 }>()
 
 const roleSubtitle = computed(() => staffingTileRoleSubtitle(props.tile))
+const deleteLabel = computed(() => tilePeople(props.tile).length > 0
+  ? 'Löschen nicht möglich: Der Rolle sind noch Personen zugeordnet'
+  : 'Rolle löschen')
 
 const emit = defineEmits<{
   'persist-role': [role: StaffingRole]
@@ -83,7 +86,7 @@ function slotIconClass(tile: StaffingTile, pos: number) {
           >
           <span
               v-else
-              class="item-card__title font-semibold truncate"
+              class="item-card__title staffing-title__name font-semibold"
               :class="{'staffing-title__heading': !roleSubtitle}"
           >
             {{ tile.name }}
@@ -98,11 +101,13 @@ function slotIconClass(tile: StaffingTile, pos: number) {
       </div>
     </template>
     <template v-if="tile.role.is_local || tileSurplus(tile)" #trailing>
-      <IconDangerButton
-          v-if="tile.role.is_local"
-          label="Rolle löschen"
-          @click.stop="emit('delete-role', tile.role)"
-      />
+      <span v-if="tile.role.is_local" :title="deleteLabel">
+        <IconDangerButton
+            :label="deleteLabel"
+            :disabled="tilePeople(tile).length > 0"
+            @click.stop="emit('delete-role', tile.role)"
+        />
+      </span>
       <span v-else class="staffing-stale-badge">Überzählig</span>
     </template>
 
@@ -228,6 +233,13 @@ function slotIconClass(tile: StaffingTile, pos: number) {
 
 .staffing-title .item-card__title.glass-input {
   flex: 1 1 auto;
+}
+
+.staffing-title__name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  line-height: 1.25;
 }
 
 .staffing-title__heading {

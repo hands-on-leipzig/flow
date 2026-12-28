@@ -377,12 +377,18 @@ async function saveEdit() {
 }
 
 function deletePersonLabel(p: Person) {
-  if (p.on_roster) return 'Löschen nicht möglich — Person ist auf der Helfer:innenliste'
-  return 'Person löschen'
+  const others = p.other_rosters ?? []
+  if (!p.on_roster && !others.length) return 'Person löschen'
+  const lists = [...(p.on_roster ? ['dieser Veranstaltung'] : []), ...others]
+  return `Löschen nicht möglich: Steht auf der Helfer:innenliste von ${lists.join(', ')}`
+}
+
+function canDeletePerson(p: Person) {
+  return !p.on_roster && !p.other_rosters?.length
 }
 
 function requestDeletePerson(p: Person) {
-  if (p.on_roster) return
+  if (!canDeletePerson(p)) return
   deletePersonTarget.value = p
 }
 
@@ -545,7 +551,7 @@ watch(eventId, () => {
           <i class="bi bi-download" aria-hidden="true"/>
           {{ exportBusy ? 'Export…' : 'Download' }}
         </button>
-        <VolunteerEmailOutreach scope="pool" :people="filtered"/>
+        <VolunteerEmailOutreach scope="pool" :people="filtered" :total="people.length"/>
       </div>
     </header>
 
@@ -886,11 +892,13 @@ watch(eventId, () => {
                   >
                     <i class="bi bi-pencil" aria-hidden="true"/>
                   </button>
-                  <IconDangerButton
-                      :label="deletePersonLabel(p)"
-                      :disabled="p.on_roster"
-                      @click="requestDeletePerson(p)"
-                  />
+                  <span :title="deletePersonLabel(p)">
+                    <IconDangerButton
+                        :label="deletePersonLabel(p)"
+                        :disabled="!canDeletePerson(p)"
+                        @click="requestDeletePerson(p)"
+                    />
+                  </span>
                 </td>
               </template>
             </tr>

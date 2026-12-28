@@ -10,6 +10,7 @@ const props = defineProps<{
   busyPersonId?: number | null
   placeholder?: string
   embedded?: boolean
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 const search = ref('')
 
 const hasPeople = computed(() => props.pool.length > 0)
+const isLoading = computed(() => !!props.loading && !hasPeople.value)
 
 const inputPlaceholder = computed(() => props.placeholder ?? 'Personen zum Hinzufügen zur Liste suchen…')
 
@@ -50,11 +52,11 @@ function onChipClick(person: VolunteerPersonRef) {
           v-model="search"
           type="search"
           class="glass-input glass-input--sm vol-search-tile__input"
-          :placeholder="hasPeople ? inputPlaceholder : ''"
+          :placeholder="hasPeople ? inputPlaceholder : isLoading ? 'Laden…' : ''"
           :disabled="!hasPeople"
           autocomplete="off"
       />
-      <span v-if="!hasPeople" class="vol-person-search-empty">
+      <span v-if="!hasPeople && !isLoading" class="vol-person-search-empty">
         <span>Anlegen unter <ScreenLink to="/plan/volunteers"/></span>
       </span>
     </div>

@@ -8,6 +8,8 @@ export type VolunteerPersonRef = {
   organization?: string | null
   updated_at?: string | null
   on_roster?: boolean
+  /** Other events with this person on the roster, as display names. They block deleting. */
+  other_rosters?: string[]
   draht_id?: number | null
   has_account?: boolean
 }

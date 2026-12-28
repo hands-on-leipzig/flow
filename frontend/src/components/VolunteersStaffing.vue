@@ -671,7 +671,7 @@ watch(programFilters, () => syncTileFilters())
         <p class="vol-page__sub">Zuordnung der Helfer:innen auf die Rollen im Veranstaltungsplan</p>
       </div>
       <div class="vol-page__actions">
-        <VolunteerEmailOutreach scope="roster" :people="visibleTilePeople"/>
+        <VolunteerEmailOutreach scope="roster" :people="visibleTilePeople" :total="assignedIds.size" qualifier="mit Zuordnung"/>
       </div>
     </header>
 
@@ -744,11 +744,11 @@ watch(programFilters, () => syncTileFilters())
                 v-model="personSearch"
                 type="search"
                 class="glass-input glass-input--sm vol-search-tile__input"
-                :placeholder="hasPersonPool ? 'Personen suchen…' : ''"
+                :placeholder="hasPersonPool ? 'Personen suchen…' : loading ? 'Laden…' : ''"
                 :disabled="!hasPersonPool"
                 autocomplete="off"
             />
-            <span v-if="!hasPersonPool" class="vol-person-search-empty">
+            <span v-if="!hasPersonPool && !loading" class="vol-person-search-empty">
               <span>Anlegen unter <ScreenLink to="/plan/volunteers"/></span>
             </span>
           </div>
