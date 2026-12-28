@@ -463,10 +463,6 @@ class PublicPlanService
         if (! $plan) {
             abort(404, 'Plan not found');
         }
-        if (Publication::levelOf((int) $plan->event_id) < 4) {
-            return ['plan_id' => $planId, 'places' => []];
-        }
-
         $now = $this->resolveNow(
             $nowParam,
             $plan->event_date ? (string) $plan->event_date : null,
