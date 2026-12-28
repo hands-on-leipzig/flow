@@ -77,7 +77,7 @@ function rosterIconTooltip(entry: RosterEntry) {
 
 function cancelLabel(entry: RosterEntry) {
   const name = volunteerDisplayName(entry.person)
-  return entry.cancelled_at ? `Absage von ${name} zurücknehmen` : `Absage von ${name} eintragen`
+  return entry.cancelled_at ? `Zurücknehmen: Absage von ${name}` : `Absagen: ${name} kommt nicht zu dieser Veranstaltung`
 }
 
 function entryCustom(entry: RosterEntry) {
@@ -240,9 +240,7 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
                   :aria-label="cancelLabel(entry)"
                   :title="cancelLabel(entry)"
                   @click="emit('toggle-cancelled', entry)"
-              >
-                <i class="bi" :class="entry.cancelled_at ? 'bi-arrow-counterclockwise' : 'bi-person-x'" aria-hidden="true"/>
-              </button>
+              >{{ entry.cancelled_at ? 'Zurücknehmen' : 'Absagen' }}</button>
             </td>
             <td v-else-if="column.key === 'role'" class="vol-table__role">
               <div v-if="entry.assignments?.length" class="vol-table__assignments">
@@ -444,15 +442,19 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
 }
 
 .vol-cancel-btn {
-  margin-left: 0.35rem;
-  padding: 0.1rem 0.25rem;
-  border: none;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--color-text-subtle) 45%, transparent);
+  border-radius: 999px;
   background: transparent;
-  color: var(--color-text-subtle);
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .vol-cancel-btn:hover {
+  border-color: var(--color-text-subtle);
   color: var(--color-text);
 }
 

@@ -465,7 +465,7 @@ watch(eventId, () => load(), {immediate: true})
               title="Nur Helfer:innen anzeigen, die abgesagt haben"
               @click="showOnlyCancelled = !showOnlyCancelled"
           >
-            <i class="bi bi-person-x glass-filter-chip__icon" aria-hidden="true"/>
+            <i class="bi bi-calendar-x glass-filter-chip__icon" aria-hidden="true"/>
             <span class="glass-filter-chip__label">Abgesagt ({{ cancelledCount }})</span>
           </button>
           <span class="vol-toolbar__count vol-staffing-filters__count">
