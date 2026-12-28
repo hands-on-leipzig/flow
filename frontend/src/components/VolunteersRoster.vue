@@ -28,7 +28,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterEntrySearchHaystack} from '@/volunteers/staffingLabel'
-import {defaultRosterDetail, type RosterEntry} from '@/volunteers/rosterTypes'
+import {defaultRosterDetail, type RosterEntry, type RosterSortKey} from '@/volunteers/rosterTypes'
 import {useVolunteerMealOptions} from '@/composables/useVolunteerMealOptions'
 import {usePublicVolunteerDataEntry} from '@/composables/usePublicVolunteerDataEntry'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
@@ -55,7 +55,7 @@ const exportBusy = ref(false)
 const shirtEditEntry = ref<RosterEntry | null>(null)
 const shirtAnchorEl = ref<HTMLElement | null>(null)
 
-const sortKey = ref<'name' | 'role'>('name')
+const sortKey = ref<RosterSortKey>('name')
 const sortDir = ref<'asc' | 'desc'>('asc')
 
 const activeAssignmentFilters = ref<Set<StaffingFilterKey>>(new Set())
@@ -107,6 +107,9 @@ const sortedRoster = computed(() => {
   return [...roster.value].sort((a, b) => {
     if (key === 'role') {
       const cmp = compareRosterEntriesByStaffingRole(a, b, programs)
+      if (cmp !== 0) return cmp * dir
+    } else if (key === 'last_changed') {
+      const cmp = Date.parse(a.last_changed_at ?? '1970-01-01') - Date.parse(b.last_changed_at ?? '1970-01-01')
       if (cmp !== 0) return cmp * dir
     } else {
       return compareVolunteersByName(a.person, b.person) * dir
@@ -179,12 +182,13 @@ function onToggleAssignmentFilter(key: StaffingFilterKey) {
   activeAssignmentFilters.value = toggleStaffingFilter(activeAssignmentFilters.value, key)
 }
 
-function toggleSort(key: 'name' | 'role') {
+function toggleSort(key: RosterSortKey) {
   if (sortKey.value === key) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
   } else {
     sortKey.value = key
-    sortDir.value = 'asc'
+    // Newest changes first is what planners look for.
+    sortDir.value = key === 'last_changed' ? 'desc' : 'asc'
   }
 }
 

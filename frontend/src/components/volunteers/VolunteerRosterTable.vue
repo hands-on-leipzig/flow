@@ -6,11 +6,12 @@ import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.v
 import {volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterAssignmentCaption} from '@/volunteers/staffingLabel'
 import {T_SHIRT_CUTS} from '@/volunteers/rosterConstants'
-import {defaultRosterDetail, type RosterDetail, type RosterEntry} from '@/volunteers/rosterTypes'
+import {defaultRosterDetail, type RosterDetail, type RosterEntry, type RosterSortKey} from '@/volunteers/rosterTypes'
 import type {VolunteerMealOption} from '@/composables/useVolunteerMealOptions'
 import type {RosterColumnMeta} from '@/volunteers/columns/rosterColumns'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
+import {formatDateTime} from '@/utils/dateTimeFormat'
 import {
   photoConsentStatusClass,
   photoConsentStatusForVolunteer,
@@ -21,13 +22,13 @@ const props = defineProps<{
   entries: RosterEntry[]
   columns: RosterColumnMeta[]
   mealOptions: VolunteerMealOption[]
-  sortKey: 'name' | 'role'
+  sortKey: RosterSortKey
   sortDir: 'asc' | 'desc'
   togglingId: number | null
 }>()
 
 const emit = defineEmits<{
-  'toggle-sort': [key: 'name' | 'role']
+  'toggle-sort': [key: RosterSortKey]
   'request-remove': [entry: RosterEntry]
   'open-shirt': [entry: RosterEntry, anchor: HTMLElement]
 }>()
@@ -45,6 +46,7 @@ function columnColClass(column: RosterColumnMeta) {
     t_shirt: 'vol-col--tshirt',
     meal: 'vol-col--meal',
     photo_consent: 'vol-col--photo',
+    last_changed: 'vol-col--updated',
   }
   return classes[column.key] ?? 'vol-col--custom'
 }
@@ -56,11 +58,11 @@ function personListLink(person: RosterEntry['person']) {
   } as const
 }
 
-function isSortableRosterColumn(key: string): key is 'name' | 'role' {
-  return key === 'name' || key === 'role'
+function isSortableRosterColumn(key: string): key is RosterSortKey {
+  return key === 'name' || key === 'role' || key === 'last_changed'
 }
 
-function sortIcon(key: 'name' | 'role') {
+function sortIcon(key: RosterSortKey) {
   if (props.sortKey !== key) return 'bi-arrow-down-up'
   return props.sortDir === 'asc' ? 'bi-sort-up' : 'bi-sort-down'
 }
@@ -109,6 +111,7 @@ async function saveDetail(entry: RosterEntry, changes: Partial<RosterDetail>) {
       changes,
     )
     entry.detail = data.detail ?? entry.detail
+    entry.last_changed_at = data.last_changed_at
   } catch (e: unknown) {
     entry.detail = previous
     showGlassToast(apiError(e, 'Speichern fehlgeschlagen'), 'error')
@@ -130,6 +133,7 @@ async function saveCustom(entry: RosterEntry, fieldKey: string, value: string | 
     if (data.custom) {
       entry.custom = {...data.custom}
     }
+    entry.last_changed_at = data.last_changed_at
   } catch (e: unknown) {
     entry.custom = previous
     showGlassToast(apiError(e, 'Speichern fehlgeschlagen'), 'error')
@@ -230,6 +234,9 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
                 </div>
               </div>
               <span v-else>—</span>
+            </td>
+            <td v-else-if="column.key === 'last_changed'">
+              {{ entry.last_changed_at ? formatDateTime(entry.last_changed_at, true) : '—' }}
             </td>
             <td v-else-if="column.editor === 't_shirt'" class="vol-table__field">
               <button
@@ -389,6 +396,7 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
 .vol-col--tshirt { min-width: 6.5rem; }
 .vol-col--meal { min-width: 7rem; }
 .vol-col--photo { min-width: 8rem; }
+.vol-col--updated { min-width: 9.5rem; }
 .vol-col--custom { min-width: 7.5rem; }
 .vol-col--custom-text { min-width: 14rem; }
 

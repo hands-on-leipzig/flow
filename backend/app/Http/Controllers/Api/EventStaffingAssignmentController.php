@@ -115,7 +115,7 @@ class EventStaffingAssignmentController extends Controller
     {
         $validated = $request->validate([
             'label' => 'required|string|max:150',
-            'min' => 'required|integer|min:1',
+            'min' => 'required|integer|min:0',
             'best' => 'required|integer|min:1',
             'ui_description' => 'nullable|string',
         ]);
@@ -149,7 +149,7 @@ class EventStaffingAssignmentController extends Controller
 
         $validated = $request->validate([
             'label' => 'sometimes|required|string|max:150',
-            'min' => 'sometimes|required|integer|min:1',
+            'min' => 'sometimes|required|integer|min:0',
             'best' => 'sometimes|required|integer|min:1',
             'ui_description' => 'nullable|string',
         ]);

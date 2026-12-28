@@ -359,7 +359,7 @@ class VolunteerPublicFormController extends Controller
         $writableCustomFields = $this->writableCustomFieldsForEvent($event->id);
         $mealOptions = VolunteerMealOptions::bootstrapForEvent($event->id);
         $columns = collect(VolunteerRosterColumns::tablePayloadForEvent($event->id))
-            ->reject(fn (array $column) => in_array($column['key'], ['name', 'role'], true))
+            ->reject(fn (array $column) => in_array($column['key'], ['name', 'role', 'last_changed'], true))
             ->filter(function (array $column) {
                 if (($column['kind'] ?? '') === 'custom') {
                     return (bool) ($column['public_form'] ?? false);

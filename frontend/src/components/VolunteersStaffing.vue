@@ -43,6 +43,7 @@ import {
   type StaffingRole,
   type StaffingTile,
 } from '@/volunteers/staffingTypes'
+import type {RosterEntry} from '@/volunteers/rosterTypes'
 import {computeStaffingSummary} from '@/utils/volunteerStaffingSummary'
 import {type OpenPositionApiScope} from '@/utils/volunteerOpenPositions'
 
@@ -70,7 +71,7 @@ const eventId = computed(() => eventStore.selectedEvent?.id)
 
 const roles = ref<Role[]>([])
 const openPositions = ref<OpenPositionApiScope[]>([])
-const roster = ref<{person: Person; has_assignment: boolean}[]>([])
+const roster = ref<RosterEntry[]>([])
 const pool = ref<Person[]>([])
 const personSearch = ref('')
 const planId = ref<number | null>(null)
@@ -242,6 +243,10 @@ const unassignedPeople = computed(() =>
 
 const rosterPool = ref<Person[]>([])
 const searchDisplayPool = ref<Person[]>([])
+
+const inquiryByPersonId = computed(() => new Map(
+  roster.value.flatMap((entry) => entry.inquiry ? [[entry.person.id, entry.inquiry] as const] : []),
+))
 
 const rosterPersonIds = computed(() => new Set(roster.value.map((entry) => entry.person.id)))
 
@@ -740,6 +745,9 @@ watch(programFilters, () => syncTileFilters())
               <span>Anlegen unter <ScreenLink to="/plan/volunteers"/></span>
             </span>
           </div>
+          <p v-if="hasPersonPool" class="vol-sidebar-muted vol-search-hint">
+            Für eine weitere Rolle: Person hier suchen und auf die Rolle ziehen.
+          </p>
           <div v-if="personSearch.trim()" class="vol-search-results">
             <p v-if="!personSearchMatches.length" class="vol-sidebar-muted">
               Keine Treffer unter Personen.
@@ -822,9 +830,23 @@ watch(programFilters, () => syncTileFilters())
               @end="onDragEnd"
           >
             <template #item="{element: person}">
-              <span class="glass-row-item glass-row-item--interactive vol-person-chip cursor-move">
+              <span
+                  class="glass-row-item glass-row-item--interactive vol-person-chip cursor-move"
+                  :title="inquiryByPersonId.get(person.id)?.message || undefined"
+              >
                 <i class="bi bi-person-fill vol-person-chip__icon" aria-hidden="true"/>
-                <span class="vol-person-chip__label">{{ volunteerDisplayName(person) }}</span>
+                <span class="vol-person-chip__label">
+                  {{ volunteerDisplayName(person) }}
+                  <span v-if="inquiryByPersonId.has(person.id)" class="vol-person-chip__wish">
+                    Wunsch: {{ inquiryByPersonId.get(person.id)?.role }}
+                    <i
+                        v-if="inquiryByPersonId.get(person.id)?.message"
+                        class="bi bi-chat-left-text"
+                        role="img"
+                        aria-label="mit Nachricht"
+                    />
+                  </span>
+                </span>
               </span>
             </template>
           </draggable>

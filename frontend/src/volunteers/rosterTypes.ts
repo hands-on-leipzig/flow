@@ -1,5 +1,7 @@
 import type {VolunteerPersonRef} from '@/utils/volunteerPerson'
 
+export type RosterSortKey = 'name' | 'role' | 'last_changed'
+
 export type RosterDetail = {
   t_shirt_cut: string | null
   t_shirt_size: string | null
@@ -26,6 +28,10 @@ export type RosterEntry = {
   assignments?: RosterAssignment[]
   detail?: RosterDetail
   custom?: Record<string, string | number | boolean | null>
+  /** Role and message from the accepted inquiry of this person. */
+  inquiry?: {role: string; message: string | null} | null
+  /** Latest change of photo consent, T-shirt, meal or own columns. */
+  last_changed_at?: string | null
   created_at: string | null
   person: VolunteerPersonRef
 }

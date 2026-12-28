@@ -130,6 +130,9 @@ watch(
         <header class="vol-columns-dialog__header">
           <h2 :id="titleId" class="vol-columns-dialog__title">Felder im Formular</h2>
           <p class="vol-columns-dialog__hint">{{ hint }}</p>
+          <p v-if="kind === 'volunteer'" class="vol-columns-dialog__hint">
+            T-Shirt und Essen schaltest du auf der Helfer:innenliste unter „Spalten“ ab.
+          </p>
         </header>
 
         <div class="vol-columns-dialog__body">

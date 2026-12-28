@@ -91,6 +91,7 @@ async function confirm() {
       t_shirt_cut: hasCut ? cut : null,
       t_shirt_size: hasSize ? size : null,
     }
+    entry.last_changed_at = data.last_changed_at
     emit('saved', entry)
     emit('close')
   } catch (e: unknown) {
