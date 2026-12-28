@@ -81,7 +81,7 @@ class VolunteerTeams
      * The empty places nobody is named for: no team chosen, or the team is not released yet (publication.volunteer_public).
      * For the visitors' "volunteers wanted" line, in the order of the program and time. Times are as stored.
      *
-     * @return list<array{program: int, round: int, check_start: ?string, start: string, end: string, table: int, opponent: int}>
+     * @return list<array{program: int, round: int, check_start: ?string, start: string, end: string, table: int, opponent: int, activities: list<int>}>
      */
     public function openPlaces(int $planId): array
     {
@@ -127,6 +127,7 @@ class VolunteerTeams
                     // The volunteer plays on the side without a team.
                     'table' => (int) ($game->table_1_team !== null && (int) $game->table_1_team === 0 ? $game->table_1 : $game->table_2),
                     'opponent' => $place['opponent'],
+                    'activities' => $place['activities'],
                 ];
             }
         }

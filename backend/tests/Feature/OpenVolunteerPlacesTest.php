@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Core\PlanGeneratorCore;
+use App\Services\ActivityFetcherService;
+use App\Services\AudienceSchedule;
 use App\Services\PublicPlanService;
 use App\Services\VolunteerTeams;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\GeneratorSchema;
@@ -73,6 +76,22 @@ class OpenVolunteerPlacesTest extends TestCase
                 Schema::table($name, fn ($table) => $table->string($column)->nullable());
             }
         }
+        // The full fetcher needs rooms, slides and more; the rows of the activities are enough for this test.
+        $this->app->instance(AudienceSchedule::class, new class(app(ActivityFetcherService::class)) extends AudienceSchedule
+        {
+            public function rows(int $planId, array $roles, ?int $roomId): Collection
+            {
+                return DB::table('activity as a')
+                    ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
+                    ->join('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
+                    ->where('ag.plan', $planId)
+                    ->selectRaw("a.id as activity_id, ag.id as activity_group_id, a.start as start_time, a.end as end_time,
+                        atd.code as activity_type_code, 'M' as activity_name, 'P' as program_name, null as lane, null as team,
+                        a.table_1, a.table_1_team, a.table_2, a.table_2_team")
+                    ->orderBy('a.start')
+                    ->get();
+            }
+        });
         $event = (int) DB::table('plan')->where('id', $plan)->value('event');
         $service = app(PublicPlanService::class);
 
@@ -84,6 +103,17 @@ class OpenVolunteerPlacesTest extends TestCase
         $this->assertNotEmpty($before);
         $this->assertArrayHasKey('table_label', $before[0]);
         $this->assertArrayHasKey('opponent_label', $before[0]);
+        foreach ($before as $place) {
+            $group = $place['group'];
+            $this->assertNotNull($group, 'the click opens the group of the check and the match');
+            $this->assertCount(2, $group['activities']);
+            $empty = array_filter(array_map(
+                fn (array $activity): bool => $activity['table_1_empty'] || $activity['table_2_empty'],
+                $group['activities'],
+            ));
+            $this->assertCount(2, $empty, 'the empty place is marked on the check and on the match');
+            $this->assertSame($place['start'], $group['activities'][1]['start_time']);
+        }
 
         $this->assertSame([], $service->openVolunteerPlaces($plan, '2100-01-01 00:00')['places'], 'matches that are over are gone');
     }

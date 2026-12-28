@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\FirstProgram;
 use App\Models\Publication;
 use App\Support\EventDayClock;
 use App\Support\PlanParameter;
@@ -482,12 +483,24 @@ class PublicPlanService
         } catch (\Throwable) {
         }
 
+        $open = array_values(array_filter(
+            $this->volunteers->openPlaces($planId),
+            fn (array $place): bool => ! Carbon::parse($place['end'], EventDayClock::TZ)->lt($now),
+        ));
+
+        // The group of the robot check (or alliance talk) and the match, in the format of the schedule, so a click
+        // can open the same detail as a card of one's own plan. The plan of a team does not carry this match.
+        $rowsByProgram = [];
+        foreach (array_unique(array_column($open, 'program')) as $program) {
+            $role = FirstProgram::tryFrom((int) $program)?->audienceRoleId();
+            $rowsByProgram[$program] = $role === null ? collect() : $this->audience->rows($planId, [$role], null);
+        }
+
         $places = [];
-        foreach ($this->volunteers->openPlaces($planId) as $place) {
-            if (Carbon::parse($place['end'], EventDayClock::TZ)->lt($now)) {
-                continue;
-            }
+        foreach ($open as $place) {
             $fp = $place['program'];
+            $rows = $rowsByProgram[$fp]->filter(fn ($row) => in_array((int) $row->activity_id, $place['activities'], true))->values();
+            $group = $this->audience->present($rows)[0] ?? null;
             $places[] = [
                 'program' => $fp,
                 'round' => $place['round'],
@@ -498,6 +511,7 @@ class PublicPlanService
                 'table_label' => TableFieldLabels::effective($fp, $place['table'], $tableNames[$fp][$place['table']] ?? null, $counts[$fp] ?? 0),
                 'opponent' => $place['opponent'],
                 'opponent_label' => $this->teamPickerLabel($place['opponent'], $teams[$fp][$place['opponent']] ?? null),
+                'group' => $group,
             ];
         }
 

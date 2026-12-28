@@ -107,6 +107,8 @@ type OpenPlace = {
   table_label: string
   opponent: number
   opponent_label: string
+  /** Check (or alliance talk) and match in the format of the schedule; the plan of a team does not carry them. */
+  group: Group | null
 }
 
 /** Shown at the empty place of a match while the volunteer team is not released (the server marks the place). */
@@ -851,6 +853,7 @@ const dayGroups = computed(() => {
 async function selectDay(day: string) {
   if (day === selectedDay.value) return
   selectedDay.value = day
+  selectedOpenPlace.value = null
   selectedBlockId.value = null
   await scrollToNow()
 }
@@ -1099,8 +1102,32 @@ const nowTop = computed(() => {
   return ((now - dayRange.value.start) / 60000) * pxPerMinute.value
 })
 
+// A "volunteers wanted" place opened from the line above the calendar: shown in the same detail as a card.
+const selectedOpenPlace = ref<OpenPlace | null>(null)
+
+const selectedOpenPlaceItem = computed((): TimedGroup | null => {
+  const group = selectedOpenPlace.value?.group
+  if (!group) return null
+  const startMs = parseBerlinWallTime(group.start_time)
+  const endMs = parseBerlinWallTime(group.end_time)
+  if (startMs == null || endMs == null || endMs <= startMs) return null
+  const now = scheduleNowMs.value
+  return {
+    group,
+    startMs,
+    endMs,
+    durationMin: Math.max(1, Math.round((endMs - startMs) / 60000)),
+    current: startMs <= now && now <= endMs,
+    past: endMs < now,
+    parallel: false,
+    rooms: displayRooms(group),
+  }
+})
+
 const selectedItem = computed(() =>
-    timedGroups.value.find((g) => g.group.activity_group_id === selectedBlockId.value) || null
+    timedGroups.value.find((g) => g.group.activity_group_id === selectedBlockId.value)
+    || selectedOpenPlaceItem.value
+    || null
 )
 
 const MISSING_PROGRAM_ACCENT = '#888888'
@@ -1291,6 +1318,7 @@ function resetSheetDrag() {
 function selectBlock(block: CalBlock | TimedGroup) {
   if (props.printFit) return
   const id = block.group.activity_group_id
+  selectedOpenPlace.value = null
   // Detail öffnet als Sheet — kein Page-Scroll
   selectedBlockId.value = selectedBlockId.value === id ? null : id
   if (selectedBlockId.value != null) {
@@ -1300,7 +1328,17 @@ function selectBlock(block: CalBlock | TimedGroup) {
   resetSheetDrag()
 }
 
+function openOpenPlace(place: OpenPlace) {
+  if (props.printFit || !place.group) return
+  selectedBlockId.value = null
+  selectedOpenPlace.value = place
+  roleSheetOpen.value = false
+  activeSheet.value = 'detail'
+  resetSheetDrag()
+}
+
 function closeDetail() {
+  selectedOpenPlace.value = null
   selectedBlockId.value = null
   resetSheetDrag()
 }
@@ -1795,6 +1833,7 @@ async function loadSchedule() {
   error.value = null
   nowMs.value = Date.now()
   selectedBlockId.value = null
+  selectedOpenPlace.value = null
   try {
     const params: Record<string, string | number> = {
       role: selectedRole.value,
@@ -2521,23 +2560,23 @@ watch(
                 <div v-if="openPlacesExpanded" class="public-schedule__volunteers-list">
                   <template v-for="group in openPlaceGroups" :key="group.program">
                     <p v-if="openPlaceGroups.length > 1" class="public-schedule__volunteers-program">{{ group.name }}</p>
-                    <p
+                    <button
                         v-for="place in group.places"
                         :key="`${place.program}-${place.start}-${place.table}`"
+                        type="button"
                         class="public-schedule__volunteers-row"
+                        :disabled="!place.group"
+                        @click="openOpenPlace(place)"
                     >
-                      <strong>{{ openPlaceRound(place.round) }}</strong>
-                      <span v-if="place.check_start"> · {{ group.checkName }} {{ timeLabel(place.check_start) }}</span>
-                      <span> · Match {{ timeLabel(place.start) }}</span>
-                      <span> · {{ place.table_label }}</span>
-                      <span> · gegen
-                        <button
-                            type="button"
-                            class="public-schedule__volunteers-opponent"
-                            @click="openEntityInfo('team', place.opponent, place.program)"
-                        >{{ place.opponent_label }}</button>
+                      <span>
+                        <strong>{{ openPlaceRound(place.round) }}</strong>
+                        <span v-if="place.check_start"> · {{ group.checkName }} {{ timeLabel(place.check_start) }}</span>
+                        <span> · Match {{ timeLabel(place.start) }}</span>
+                        <span> · {{ place.table_label }}</span>
+                        <span> · {{ place.opponent_label }}</span>
                       </span>
-                    </p>
+                      <i class="bi bi-chevron-right" aria-hidden="true"/>
+                    </button>
                   </template>
                   <p class="public-schedule__volunteers-note">
                     Das Match zählt nur für das andere Team. Wer mitspielt, tut es freiwillig und ohne Wertung.
@@ -3488,17 +3527,23 @@ watch(
 }
 
 .public-schedule__volunteers-row {
-  margin: 0.25rem 0;
-}
-
-.public-schedule__volunteers-opponent {
-  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0.15rem 0;
+  padding: 0.3rem 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  text-decoration: underline;
+  text-align: left;
   cursor: pointer;
+}
+
+.public-schedule__volunteers-row:disabled {
+  cursor: default;
 }
 
 .public-schedule__volunteers-note {
