@@ -116,6 +116,27 @@ class SlotBlockPlansTest extends TestCase
         $this->assertSame(['10:30'], $starts);
     }
 
+    public function test_team_plan_lists_the_own_slot_in_time_order(): void
+    {
+        $block = $this->slotBlock(FirstProgram::JOINT->value, 'Fotobox');
+        $this->assign($block, self::C, 2, '09:00');
+        $this->assign($block, self::C, 3, '11:00');
+        $briefing = DB::table('m_activity_type_detail')->where('code', 'c_briefing')->value('id');
+        $group = DB::table('activity_group')->insertGetId(['plan' => $this->plan, 'activity_type_detail' => $briefing]);
+        DB::table('activity')->insert([
+            'activity_group' => $group, 'activity_type_detail' => $briefing,
+            'start' => '2027-01-16 10:00:00', 'end' => '2027-01-16 10:30:00',
+        ]);
+
+        app(SlotBlockPlanSyncService::class)->applyToPlan($this->plan);
+
+        $payload = app(PublicPlanService::class)->getSchedule($this->plan, [
+            'role' => 3, 'team' => 3, 'expired' => 'yes', 'now' => '2027-01-16 08:00',
+        ]);
+        $starts = collect($payload['groups'])->map(fn (array $group) => substr((string) $group['start_time'], 11, 5))->all();
+        $this->assertSame(['10:00', '11:00'], $starts);
+    }
+
     public function test_team_schedule_finds_a_joint_slot_block(): void
     {
         $block = $this->slotBlock(FirstProgram::JOINT->value, 'Fotobox');
