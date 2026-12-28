@@ -323,6 +323,28 @@ class NoticeApiTest extends TestCase
         $this->assertNotContains($threeDays, $this->messageBodies());
     }
 
+    public function test_event_day_shows_cockpit_dot_and_notice_only_on_that_day(): void
+    {
+        $this->seedEvent(date: '2026-09-20');
+
+        Carbon::setTestNow(Carbon::parse('2026-09-19', config('app.timezone')));
+        $before = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($before['dots']['event_day']);
+        $this->assertNotContains('event_day_cockpit', collect($before['messages'])->pluck('key')->all());
+
+        Carbon::setTestNow(Carbon::parse('2026-09-20', config('app.timezone')));
+        $onDay = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertTrue($onDay['dots']['event_day']);
+        $message = collect($onDay['messages'])->firstWhere('key', 'event_day_cockpit');
+        $this->assertNotNull($message);
+        $this->assertSame('live-cockpit-desktop', $message['screen_key']);
+        $this->assertFalse($message['hideable']);
+
+        Carbon::setTestNow(Carbon::parse('2026-09-21', config('app.timezone')));
+        $after = $this->getJson('/api/events/1/notices')->assertOk()->json();
+        $this->assertFalse($after['dots']['event_day']);
+    }
+
     public function test_payload_as_of_date_follows_override_not_now(): void
     {
         $this->seedEvent(date: '2026-09-20');
@@ -631,6 +653,7 @@ class NoticeApiTest extends TestCase
             ['id' => 7, 'key' => 'rooms', 'name' => 'Räume', 'route_path' => '/plan/rooms', 'sort_order' => 4],
             ['id' => 9, 'key' => 'volunteers-staffing', 'name' => 'Zuordnung', 'route_path' => '/plan/volunteers/staffing', 'sort_order' => 7],
             ['id' => 12, 'key' => 'schedule-general', 'name' => 'Ablauf - Allgemein', 'route_path' => '/plan/schedule', 'sort_order' => 10],
+            ['id' => 28, 'key' => 'live-cockpit-desktop', 'name' => 'Cockpit', 'route_path' => '/plan/live/cockpit', 'sort_order' => 28],
         ];
         foreach ($screens as $screen) {
             DB::table('m_help_screen')->insert($screen);
@@ -643,6 +666,7 @@ class NoticeApiTest extends TestCase
             ['key' => 'rooms_teams', 'kind' => 'red_dot', 'condition_key' => 'rooms_teams', 'help_screen' => 7, 'body' => 'Noch nicht alle Teams zugeordnet.', 'sort_order' => 4, 'time_mode' => null],
             ['key' => 'staffing_below_min', 'kind' => 'red_dot', 'condition_key' => 'staffing_below_min', 'help_screen' => 9, 'body' => 'Einige Rollen in {scope} sind noch unter der Mindestempfehlung.', 'sort_order' => 5, 'time_mode' => null],
             ['key' => 'staffing_surplus', 'kind' => 'red_dot', 'condition_key' => 'staffing_surplus', 'help_screen' => 9, 'body' => 'Überzählige Rollen sind noch besetzt.', 'sort_order' => 6, 'time_mode' => null],
+            ['key' => 'event_day_cockpit', 'kind' => 'red_dot', 'condition_key' => 'event_day', 'help_screen' => 28, 'body' => 'Im Cockpit hast du heute die Veranstaltung immer im Blick.', 'sort_order' => 7, 'time_mode' => null],
             ['key' => 'time_registration_closed', 'kind' => 'time', 'condition_key' => null, 'help_screen' => 12, 'body' => 'Der Anmeldeschluss war am 31.10.26. Die Anzahl Teams pro Programm sind jetzt fest. Der Ablauf sollte nochmal angeschaut werden.', 'sort_order' => 10, 'time_mode' => 'absolute', 'abs_start' => '2026-11-01', 'abs_end' => '2026-11-30'],
             ['key' => 'time_publish_four_weeks', 'kind' => 'time', 'condition_key' => null, 'help_screen' => 1, 'body' => 'Weniger als vier Wochen bis zur Veranstaltung. Die Informationen zum Zeitplan auf der öffentlichen Seite sollten mindestens „Wichtige Zeiten“ sein.', 'sort_order' => 11, 'time_mode' => 'relative', 'rel_start_days' => -28, 'rel_end_days' => 0],
             ['key' => 'time_publish_three_days', 'kind' => 'time', 'condition_key' => null, 'help_screen' => 1, 'body' => 'Weniger als drei Tage bis zur Veranstaltung. Die Informationen zum Zeitplan auf der öffentlichen Seite sollten jetzt „Volle Details“ sein.', 'sort_order' => 12, 'time_mode' => 'relative', 'rel_start_days' => -2, 'rel_end_days' => 0],

@@ -112,6 +112,7 @@ class NoticeService
      *     schedule_counts: bool,
      *     schedule_counts_by_program: array<string, bool>,
      *     rooms_activities: bool,
+     *     event_day: bool,
      *     rooms_teams: bool,
      *     staffing_below_min: array<string, string>,
      *     staffing_surplus: bool,
@@ -158,6 +159,7 @@ class NoticeService
             'staffing_below_min' => $this->staffingBelowMinScopes($event),
             'staffing_surplus' => $this->hasStaffingSurplus((int) $event->id),
             'volunteer_inquiries_pending' => $this->hasPendingVolunteerInquiries((int) $event->id),
+            'event_day' => $this->eventDate($event)?->equalTo($today) ?? false,
         ];
     }
 
@@ -181,6 +183,9 @@ class NoticeService
                 : [],
             'staffing_below_min' => $this->staffingBelowMinMessages($row, $conditions),
             'staffing_surplus' => ($conditions['staffing_surplus'] ?? false)
+                ? [$this->singletonMessage($row, hideable: false)]
+                : [],
+            'event_day' => ($conditions['event_day'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
                 : [],
             default => [],
@@ -360,6 +365,7 @@ class NoticeService
             'schedule_counts_by_program' => $countsByProgram,
             'team_data' => (int) ($conditions['team_data_incomplete'] ?? 0) > 0,
             'volunteer_inquiries' => (bool) ($conditions['volunteer_inquiries_pending'] ?? false),
+            'event_day' => (bool) ($conditions['event_day'] ?? false),
         ];
     }
 
