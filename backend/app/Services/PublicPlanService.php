@@ -447,6 +447,64 @@ class PublicPlanService
     }
 
     /**
+     * Empty places of the robot game that nobody is named for yet, for the "volunteers wanted" line.
+     * Only for the online schedule (level 4), only matches that have not ended.
+     *
+     * @return array{plan_id:int,places:list<array<string,mixed>>}
+     */
+    public function openVolunteerPlaces(int $planId, ?string $nowParam = null): array
+    {
+        $plan = DB::table('plan')
+            ->join('event', 'event.id', '=', 'plan.event')
+            ->where('plan.id', $planId)
+            ->select('plan.id', 'plan.event as event_id', 'event.date as event_date', 'event.days as event_days')
+            ->first();
+        if (! $plan) {
+            abort(404, 'Plan not found');
+        }
+        if (Publication::levelOf((int) $plan->event_id) < 4) {
+            return ['plan_id' => $planId, 'places' => []];
+        }
+
+        $now = $this->resolveNow(
+            $nowParam,
+            $plan->event_date ? (string) $plan->event_date : null,
+            max(1, (int) ($plan->event_days ?? 1)),
+        );
+        $teams = $this->teamsByPlanNumber($planId);
+        $tableNames = $this->tableNamesForEvent((int) $plan->event_id);
+        $counts = [];
+        try {
+            $params = PlanParameter::load($planId);
+            foreach ([3, 8] as $fp) {
+                $counts[$fp] = max(0, (int) $params->get(TableFieldLabels::countParamName($fp), 0));
+            }
+        } catch (\Throwable) {
+        }
+
+        $places = [];
+        foreach ($this->volunteers->openPlaces($planId) as $place) {
+            if (Carbon::parse($place['end'], EventDayClock::TZ)->lt($now)) {
+                continue;
+            }
+            $fp = $place['program'];
+            $places[] = [
+                'program' => $fp,
+                'round' => $place['round'],
+                'check_start' => $place['check_start'],
+                'start' => $place['start'],
+                'end' => $place['end'],
+                'table' => $place['table'],
+                'table_label' => TableFieldLabels::effective($fp, $place['table'], $tableNames[$fp][$place['table']] ?? null, $counts[$fp] ?? 0),
+                'opponent' => $place['opponent'],
+                'opponent_label' => $this->teamPickerLabel($place['opponent'], $teams[$fp][$place['opponent']] ?? null),
+            ];
+        }
+
+        return ['plan_id' => $planId, 'places' => $places];
+    }
+
+    /**
      * @param  array<int, array<int, string>>  $tableNames
      */
     private function roleOptions(object $role, array $teams, PlanParameter $params, array $tableNames): array

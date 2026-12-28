@@ -97,6 +97,18 @@ type EntityMeeting = {
   volunteer?: boolean
 }
 
+type OpenPlace = {
+  program: number
+  round: number
+  check_start: string | null
+  start: string
+  end: string
+  table: number
+  table_label: string
+  opponent: number
+  opponent_label: string
+}
+
 /** Shown at the empty place of a match while the volunteer team is not released (the server marks the place). */
 const EMPTY_PLACE_LABEL = 'Freiwilliges Team ohne Wertung'
 
@@ -1728,6 +1740,51 @@ async function loadRoles() {
   }
 }
 
+// Empty robot-game places nobody is named for ("volunteers wanted" line above the calendar).
+const openPlaces = ref<OpenPlace[]>([])
+const openPlacesExpanded = ref(false)
+
+async function loadOpenPlaces() {
+  if (props.printFit || !numericPlanId.value) {
+    openPlaces.value = []
+    return
+  }
+  try {
+    const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/open-volunteer-places`)
+    openPlaces.value = Array.isArray(data?.places) ? data.places : []
+  } catch {
+    openPlaces.value = []
+  }
+}
+
+const visibleOpenPlaces = computed(() => {
+  const program = selectedRoleMeta.value?.first_program ?? null
+  const multiDay = eventDays.value.length > 1 && selectedDay.value != null
+  return openPlaces.value.filter((place) => {
+    if (program != null && place.program !== program) return false
+    if (!multiDay) return true
+    const start = parseBerlinWallTime(place.start)
+    return start != null && berlinDayKey(start) === selectedDay.value
+  })
+})
+
+const openPlaceGroups = computed(() => {
+  const byProgram = new Map<number, OpenPlace[]>()
+  for (const place of visibleOpenPlaces.value) {
+    byProgram.set(place.program, [...(byProgram.get(place.program) ?? []), place])
+  }
+  return [...byProgram.entries()].map(([program, places]) => ({
+    program,
+    name: program === 8 ? 'Future 8+' : 'Challenge',
+    checkName: program === 8 ? 'Allianz-Gespräch' : 'Robot-Check',
+    places,
+  }))
+})
+
+function openPlaceRound(round: number): string {
+  return round === 0 ? 'Testrunde' : `Runde ${round}`
+}
+
 async function loadSchedule() {
   if (!numericPlanId.value || selectedRole.value == null) {
     groups.value = []
@@ -1749,6 +1806,7 @@ async function loadSchedule() {
 
     const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/schedule`, {params})
     groups.value = data.groups || []
+    void loadOpenPlaces()
     // Same "now" the API used for expired filtering (Europe/Berlin)
     const apiNow = parseBerlinWallTime(data.now)
     if (apiNow != null) nowMs.value = apiNow
@@ -2448,6 +2506,44 @@ watch(
                 :style="printFit ? {pointerEvents: 'none'} : undefined"
                 aria-label="Tageskalender im Zeitmaßstab"
             >
+              <div v-if="!printFit && visibleOpenPlaces.length" class="public-schedule__volunteers">
+                <button
+                    type="button"
+                    class="public-schedule__volunteers-toggle"
+                    :aria-expanded="openPlacesExpanded"
+                    @click="openPlacesExpanded = !openPlacesExpanded"
+                >
+                  <i class="bi bi-people-fill" aria-hidden="true"/>
+                  <span>Freiwillige für zusätzliche Matches ohne Wertung gesucht</span>
+                  <strong class="public-schedule__volunteers-count">{{ visibleOpenPlaces.length }}</strong>
+                  <i class="bi" :class="openPlacesExpanded ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"/>
+                </button>
+                <div v-if="openPlacesExpanded" class="public-schedule__volunteers-list">
+                  <template v-for="group in openPlaceGroups" :key="group.program">
+                    <p v-if="openPlaceGroups.length > 1" class="public-schedule__volunteers-program">{{ group.name }}</p>
+                    <p
+                        v-for="place in group.places"
+                        :key="`${place.program}-${place.start}-${place.table}`"
+                        class="public-schedule__volunteers-row"
+                    >
+                      <strong>{{ openPlaceRound(place.round) }}</strong>
+                      <span v-if="place.check_start"> · {{ group.checkName }} {{ timeLabel(place.check_start) }}</span>
+                      <span> · Match {{ timeLabel(place.start) }}</span>
+                      <span> · {{ place.table_label }}</span>
+                      <span> · gegen
+                        <button
+                            type="button"
+                            class="public-schedule__volunteers-opponent"
+                            @click="openEntityInfo('team', place.opponent, place.program)"
+                        >{{ place.opponent_label }}</button>
+                      </span>
+                    </p>
+                  </template>
+                  <p class="public-schedule__volunteers-note">
+                    Das Match zählt nur für das andere Team. Wer mitspielt, tut es freiwillig und ohne Wertung.
+                  </p>
+                </div>
+              </div>
               <p v-if="hiddenPastCount" class="public-schedule__past-hint">
                 <i class="bi bi-funnel-fill" aria-hidden="true"/>
                 <span>
@@ -3343,6 +3439,71 @@ watch(
 
 .public-schedule__primary-action:active {
   background: #9a3412;
+}
+
+.public-schedule__volunteers {
+  border-bottom: 1px solid #f1f5f9;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.public-schedule__volunteers-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.public-schedule__volunteers-toggle span {
+  flex: 1;
+  min-width: 0;
+}
+
+.public-schedule__volunteers-count {
+  flex-shrink: 0;
+  min-width: 1.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  text-align: center;
+  font-size: 0.7rem;
+}
+
+.public-schedule__volunteers-list {
+  padding: 0 0.75rem 0.5rem;
+}
+
+.public-schedule__volunteers-program {
+  margin: 0.4rem 0 0.1rem;
+  font-weight: 700;
+}
+
+.public-schedule__volunteers-row {
+  margin: 0.25rem 0;
+}
+
+.public-schedule__volunteers-opponent {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.public-schedule__volunteers-note {
+  margin: 0.4rem 0 0;
+  color: #64748b;
 }
 
 .public-schedule__past-hint {

@@ -106,6 +106,7 @@ Route::get('/plans/{planId}/visitor/roles', [PublicPlanController::class, 'roles
 Route::get('/plans/{planId}/visitor/schedule', [PublicPlanController::class, 'schedule']); // Public role-filtered schedule
 Route::get('/plans/{planId}/visitor/lane-meetings', [PublicPlanController::class, 'laneMeetings']); // Public first with-team meetings on a jury lane
 Route::get('/plans/{planId}/visitor/table-matches', [PublicPlanController::class, 'tableMatches']); // Public matches on a robot-game table
+Route::get('/plans/{planId}/visitor/open-volunteer-places', [PublicPlanController::class, 'openVolunteerPlaces']); // Empty robot-game places nobody is named for
 Route::get('/events/slug/{slug}', [EventController::class, 'getEventBySlug']); // Public event lookup by slug
 Route::get('/events/public/{id}', [EventController::class, 'getPublicEventById']); // Public event lookup by id
 Route::get('/events/{event}/team-coordinates', [DrahtController::class, 'getTeamsCoordinates']);

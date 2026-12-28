@@ -78,6 +78,64 @@ class VolunteerTeams
     }
 
     /**
+     * The empty places nobody is named for: no team chosen, or the team is not released yet (publication.volunteer_public).
+     * For the visitors' "volunteers wanted" line, in the order of the program and time. Times are as stored.
+     *
+     * @return list<array{program: int, round: int, check_start: ?string, start: string, end: string, table: int, opponent: int}>
+     */
+    public function openPlaces(int $planId): array
+    {
+        $public = $this->isPublic($planId);
+        $open = [];
+        foreach (array_keys(self::CODES) as $program) {
+            $schedule = $this->schedule($planId, $program);
+            if ($schedule['places'] === []) {
+                continue;
+            }
+            $matchCode = self::CODES[$program]['match'];
+            $matches = DB::table('match')->whereIn('id', array_keys($schedule['places']))->get()->keyBy('id');
+            $ids = array_merge(...array_column($schedule['places'], 'activities'));
+            $activities = DB::table('activity as a')
+                ->join('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
+                ->whereIn('a.id', $ids)
+                ->get(['a.id', 'a.start', 'a.end', 'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team', 'atd.code'])
+                ->keyBy('id');
+
+            foreach ($schedule['places'] as $matchId => $place) {
+                $match = $matches->get($matchId);
+                if ($match === null || ($public && (int) $match->volunteer_team >= 1)) {
+                    continue;
+                }
+                $game = null;
+                $check = null;
+                foreach ($place['activities'] as $id) {
+                    $row = $activities->get($id);
+                    if ($row === null) {
+                        continue;
+                    }
+                    $row->code === $matchCode ? $game = $row : $check = $row;
+                }
+                if ($game === null) {
+                    continue;
+                }
+                $open[] = [
+                    'program' => $program,
+                    'round' => $place['round'],
+                    'check_start' => $check->start ?? null,
+                    'start' => $game->start,
+                    'end' => $game->end,
+                    // The volunteer plays on the side without a team.
+                    'table' => (int) ($game->table_1_team !== null && (int) $game->table_1_team === 0 ? $game->table_1 : $game->table_2),
+                    'opponent' => $place['opponent'],
+                ];
+            }
+        }
+        usort($open, static fn (array $a, array $b) => [$a['program'], $a['start']] <=> [$b['program'], $b['start']]);
+
+        return $open;
+    }
+
+    /**
      * All teams that could fill the empty place, best first.
      *
      * @return array<int, array{fit: string, missing: int}> by team number in the plan
