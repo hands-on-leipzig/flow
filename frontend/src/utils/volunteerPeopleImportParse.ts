@@ -16,6 +16,9 @@ export type VolunteerImportPreviewRow = VolunteerImportRow & {
   email_error: string | null
   mobile_error: string | null
   server_error: string | null
+  /** Set when the person seems to exist already. Such rows are left out unless create_anyway is set. */
+  duplicate: string | null
+  create_anyway: boolean
 }
 
 const MAX_NAME_LENGTH = 100
@@ -99,6 +102,8 @@ function parseParts(source: string, parts: string[]): VolunteerImportPreviewRow 
     name_error: nameError(first_name, 'Vorname') ?? nameError(last_name, 'Nachname'),
     email_error: email && !isEmail(email) ? 'E-Mail-Adresse ist ungültig.' : null,
     server_error: null,
+    duplicate: null,
+    create_anyway: false,
   }
 }
 

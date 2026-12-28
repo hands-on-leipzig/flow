@@ -13,7 +13,9 @@ use App\Services\StaffingSyncService;
 use Carbon\Carbon;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -118,7 +120,7 @@ class PublicVolunteerInquiryTest extends TestCase
         $inquiry = VolunteerInquiry::query()->firstOrFail();
         $controller = app(EventVolunteerInquiryController::class);
 
-        $accepted = $controller->accept($event, $inquiry);
+        $accepted = $controller->accept(new Request, $event, $inquiry);
         $this->assertSame(200, $accepted->getStatusCode());
 
         $this->assertDatabaseHas('volunteer_person', [
@@ -256,7 +258,51 @@ class PublicVolunteerInquiryTest extends TestCase
         $this->assertSame(4242, $listed->getData(true)['inquiries'][0]['draht_id']);
     }
 
-    public function test_accept_creates_second_person_when_email_already_exists_without_draht_id(): void
+    public function test_accept_asks_when_the_person_seems_to_exist(): void
+    {
+        [$event, $inquiry, $existing] = $this->inquiryFromKnownPerson();
+        $controller = app(EventVolunteerInquiryController::class);
+
+        $matches = $controller->index($event)->getData(true)['inquiries'][0]['matches'];
+        $this->assertSame([$existing->id], array_column($matches, 'id'));
+
+        try {
+            $controller->accept(new Request, $event, $inquiry);
+            $this->fail('Accepting without a choice must be rejected.');
+        } catch (ValidationException) {
+            $this->assertSame('pending', $inquiry->fresh()->status);
+            $this->assertSame(1, VolunteerPerson::query()->count());
+        }
+    }
+
+    public function test_accept_can_use_the_existing_person_and_only_fills_gaps(): void
+    {
+        [$event, $inquiry, $existing] = $this->inquiryFromKnownPerson();
+
+        app(EventVolunteerInquiryController::class)
+            ->accept(new Request(['person_id' => $existing->id]), $event, $inquiry);
+
+        $this->assertSame(1, VolunteerPerson::query()->count());
+        $person = $existing->fresh();
+        $this->assertSame('+491700000000', $person->mobile);
+        $this->assertSame(88, $person->draht_id);
+        $this->assertSame($existing->id, (int) $inquiry->fresh()->volunteer_person);
+    }
+
+    public function test_accept_can_create_a_second_person(): void
+    {
+        [$event, $inquiry, $existing] = $this->inquiryFromKnownPerson();
+
+        app(EventVolunteerInquiryController::class)
+            ->accept(new Request(['create_new' => true]), $event, $inquiry);
+
+        $this->assertSame(2, VolunteerPerson::query()->count());
+        $this->assertNull($existing->fresh()->draht_id);
+        $this->assertNotSame($existing->id, (int) $inquiry->fresh()->volunteer_person);
+    }
+
+    /** @return array{Event, VolunteerInquiry, VolunteerPerson} */
+    private function inquiryFromKnownPerson(): array
     {
         $this->mockOpenPositions([
             1 => [[
@@ -271,7 +317,7 @@ class PublicVolunteerInquiryTest extends TestCase
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'email' => 'ada@example.org',
-            'mobile' => null,
+            'mobile' => '+491700000000',
         ]);
 
         $this->postJson('/api/public/volunteer-inquiries', [
@@ -280,19 +326,10 @@ class PublicVolunteerInquiryTest extends TestCase
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'email' => 'ada@example.org',
+            'mobile' => '0171 1234567',
         ], $this->heroBearer(['dolibarr_id' => 88]))->assertCreated();
 
-        $event = Event::query()->findOrFail(1);
-        $inquiry = VolunteerInquiry::query()->firstOrFail();
-        app(EventVolunteerInquiryController::class)->accept($event, $inquiry);
-
-        $this->assertSame(2, VolunteerPerson::query()->count());
-        $this->assertNull(VolunteerPerson::query()->find($existing->id)?->draht_id);
-        $this->assertDatabaseHas('volunteer_person', [
-            'email' => 'ada@example.org',
-            'draht_id' => 88,
-        ]);
-        $this->assertNotSame($existing->id, (int) $inquiry->fresh()->volunteer_person);
+        return [Event::query()->findOrFail(1), VolunteerInquiry::query()->firstOrFail(), $existing];
     }
 
     public function test_accept_matches_existing_person_by_draht_id_even_when_email_differs(): void
@@ -323,7 +360,7 @@ class PublicVolunteerInquiryTest extends TestCase
 
         $event = Event::query()->findOrFail(1);
         $inquiry = VolunteerInquiry::query()->firstOrFail();
-        app(EventVolunteerInquiryController::class)->accept($event, $inquiry);
+        app(EventVolunteerInquiryController::class)->accept(new Request, $event, $inquiry);
 
         $this->assertSame(1, VolunteerPerson::query()->count());
         $this->assertDatabaseHas('volunteer_inquiry', [

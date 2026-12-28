@@ -148,6 +148,7 @@ class VolunteerPersonController extends Controller
             'rows.*.email' => 'nullable|string|max:255',
             'rows.*.mobile' => 'nullable|string|max:50',
             'rows.*.organization' => 'nullable|string|max:255',
+            'rows.*.create_anyway' => 'sometimes|boolean',
         ]);
 
         $result = $importService->import(

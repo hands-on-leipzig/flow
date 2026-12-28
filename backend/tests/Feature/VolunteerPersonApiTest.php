@@ -171,6 +171,32 @@ class VolunteerPersonApiTest extends TestCase
         $this->assertNull(VolunteerPerson::query()->find(2));
     }
 
+    public function test_import_skips_people_who_exist_already(): void
+    {
+        $this->seedPerson(1, ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com']);
+        $this->seedPerson(2, ['first_name' => 'Max', 'last_name' => 'Ohne', 'email' => null]);
+        $this->actingAsUser(admin: false, events: [1], partners: [1]);
+        $rows = [
+            ['first_name' => ' ada ', 'last_name' => 'LOVELACE', 'email' => 'Ada@example.com'],
+            ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'other@example.com'],
+            ['first_name' => 'Max', 'last_name' => 'Ohne', 'email' => 'max@example.com'],
+            ['first_name' => 'Eva', 'last_name' => 'Neu', 'email' => 'ada@example.com'],
+            ['first_name' => 'Eva', 'last_name' => 'Neu', 'email' => null],
+        ];
+        $actions = ['duplicate', 'create', 'duplicate', 'create', 'duplicate'];
+
+        $preview = $this->postJson('/api/events/1/volunteers/import', ['dry_run' => true, 'rows' => $rows])->assertOk();
+        $this->assertSame($actions, array_column($preview->json('results'), 'action'));
+        $this->assertSame(2, VolunteerPerson::query()->count());
+
+        $rows[2]['create_anyway'] = true;
+        $this->postJson('/api/events/1/volunteers/import', ['dry_run' => false, 'rows' => $rows])
+            ->assertOk()
+            ->assertJsonPath('created', 3)
+            ->assertJsonPath('skipped', 2);
+        $this->assertSame(5, VolunteerPerson::query()->count());
+    }
+
     private function seedPerson(int $id, array $overrides = []): void
     {
         DB::table('volunteer_person')->insert([

@@ -33,6 +33,8 @@ type Inquiry = {
   created_at: string | null
   draht_id?: number | null
   has_account?: boolean
+  /** People who are probably the inquirer. The planner decides. */
+  matches?: Person[]
 }
 
 type PersonDraft = {
@@ -72,6 +74,8 @@ const removeFromRosterTarget = ref<Person | null>(null)
 const deletePersonTarget = ref<Person | null>(null)
 const acceptInquiryTarget = ref<Inquiry | null>(null)
 const declineInquiryTarget = ref<Inquiry | null>(null)
+/** Answer to "same person?": a person id, or 'new'. */
+const acceptChoice = ref<number | 'new' | null>(null)
 const decidingInquiryId = ref<number | null>(null)
 const importOpen = ref(false)
 const exportBusy = ref(false)
@@ -193,9 +197,24 @@ function inquiryName(inquiry: Inquiry) {
   return `${inquiry.first_name} ${inquiry.last_name}`.trim()
 }
 
+const acceptMatches = computed(() => acceptInquiryTarget.value?.matches ?? [])
+const acceptNeedsChoice = computed(() => acceptMatches.value.length > 0 && acceptChoice.value === null)
+
+function askAcceptInquiry(inquiry: Inquiry) {
+  acceptChoice.value = null
+  acceptInquiryTarget.value = inquiry
+}
+
+function personContactLine(person: Person) {
+  return [person.email, person.mobile, person.organization].filter(Boolean).join(' · ') || 'Keine Kontaktdaten'
+}
+
 const acceptInquiryMessage = computed(() => {
   const inquiry = acceptInquiryTarget.value
   if (!inquiry) return ''
+  if (acceptMatches.value.length) {
+    return `${inquiryName(inquiry)} gibt es schon unter Personen. Ist das dieselbe Person?`
+  }
   const linked = inquiry.has_account
     ? ' Sie wird mit ihrem Hands-on-Konto verknüpft.'
     : ''
@@ -463,10 +482,13 @@ function refreshNotices() {
 
 async function confirmAcceptInquiry() {
   const inquiry = acceptInquiryTarget.value
-  if (!eventId.value || !inquiry || decidingInquiryId.value) return
+  if (!eventId.value || !inquiry || decidingInquiryId.value || acceptNeedsChoice.value) return
   decidingInquiryId.value = inquiry.id
   try {
-    await axios.post(`/events/${eventId.value}/volunteer-inquiries/${inquiry.id}/accept`)
+    await axios.post(`/events/${eventId.value}/volunteer-inquiries/${inquiry.id}/accept`, {
+      person_id: typeof acceptChoice.value === 'number' ? acceptChoice.value : null,
+      create_new: acceptChoice.value === 'new',
+    })
     acceptInquiryTarget.value = null
     await load()
     refreshNotices()
@@ -597,7 +619,7 @@ watch(eventId, () => {
                 type="button"
                 class="glass-btn-accent"
                 :disabled="decidingInquiryId === inquiry.id"
-                @click="acceptInquiryTarget = inquiry"
+                @click="askAcceptInquiry(inquiry)"
             >
               Übernehmen
             </button>
@@ -936,10 +958,28 @@ watch(eventId, () => {
         :message="acceptInquiryMessage"
         confirm-text="Übernehmen"
         cancel-text="Abbrechen"
-        :disable-confirm-button="!!decidingInquiryId"
+        :disable-confirm-button="!!decidingInquiryId || acceptNeedsChoice"
         @confirm="confirmAcceptInquiry"
         @cancel="acceptInquiryTarget = null"
-    />
+    >
+      <fieldset v-if="acceptMatches.length" class="vol-accept-choice">
+        <legend class="sr-only">Vorhandene Person oder neu anlegen</legend>
+        <label v-for="person in acceptMatches" :key="person.id" class="vol-accept-choice__option">
+          <input v-model="acceptChoice" type="radio" name="accept-choice" :value="person.id">
+          <span>
+            <strong>Vorhandene Person nehmen</strong>
+            <span class="vol-accept-choice__contact">{{ personContactLine(person) }}</span>
+          </span>
+        </label>
+        <label class="vol-accept-choice__option">
+          <input v-model="acceptChoice" type="radio" name="accept-choice" value="new">
+          <span>
+            <strong>Neu anlegen</strong>
+            <span class="vol-accept-choice__contact">Es ist jemand anderes mit demselben Namen.</span>
+          </span>
+        </label>
+      </fieldset>
+    </ConfirmationModal>
 
     <ConfirmationModal
         :show="!!declineInquiryTarget"
@@ -956,6 +996,37 @@ watch(eventId, () => {
 </template>
 
 <style scoped>
+.vol-accept-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: none;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.vol-accept-choice__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.vol-accept-choice__option input {
+  margin-top: 0.2rem;
+}
+
+.vol-accept-choice__contact {
+  display: block;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .vol-input--invalid {
   border-color: color-mix(in srgb, var(--color-danger, #dc2626) 72%, var(--color-border-strong));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-danger, #dc2626) 35%, transparent);
