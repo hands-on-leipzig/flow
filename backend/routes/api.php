@@ -419,42 +419,47 @@ Route::middleware(['keycloak'])->group(function () {
     Route::put('/events/{event}/teams/{team}/name', [EventTeamNameController::class, 'update']);
     Route::get('/events/{event}/team-data/export', [EventTeamDataController::class, 'exportXlsx']);
 
-    // Volunteer staffing (pool + roster)
-    Route::get('/events/{event}/volunteers', [VolunteerPersonController::class, 'index']);
-    Route::post('/events/{event}/volunteers', [VolunteerPersonController::class, 'store']);
-    Route::post('/events/{event}/volunteers/import', [VolunteerPersonController::class, 'import']);
-    Route::get('/events/{event}/volunteers/export', [VolunteerPersonController::class, 'exportXlsx']);
-    Route::put('/volunteers/{volunteer}', [VolunteerPersonController::class, 'update']);
-    Route::delete('/volunteers/{volunteer}', [VolunteerPersonController::class, 'destroy']);
-    Route::get('/events/{event}/volunteer-inquiries', [EventVolunteerInquiryController::class, 'index']);
-    Route::post('/events/{event}/volunteer-inquiries/{inquiry}/accept', [EventVolunteerInquiryController::class, 'accept']);
-    Route::post('/events/{event}/volunteer-inquiries/{inquiry}/decline', [EventVolunteerInquiryController::class, 'decline']);
-    Route::get('/events/{event}/volunteer-fields', [EventVolunteerFieldController::class, 'index']);
-    Route::post('/events/{event}/volunteer-fields', [EventVolunteerFieldController::class, 'store']);
-    Route::put('/events/{event}/volunteer-fields/public-form', [EventVolunteerFieldController::class, 'replacePublicForm']);
-    Route::put('/events/{event}/volunteer-fields/check-in-show', [EventVolunteerFieldController::class, 'replaceCheckInShow']);
-    Route::patch('/events/{event}/volunteer-fields/{field}', [EventVolunteerFieldController::class, 'update']);
-    Route::delete('/events/{event}/volunteer-fields/{field}', [EventVolunteerFieldController::class, 'destroy']);
-    Route::get('/events/{event}/volunteer-meal-options', [EventVolunteerMealOptionController::class, 'index']);
-    Route::put('/events/{event}/volunteer-meal-options', [EventVolunteerMealOptionController::class, 'replace']);
-    Route::get('/events/{event}/volunteer-collect', [EventVolunteerCollectController::class, 'show']);
-    Route::patch('/events/{event}/volunteer-collect', [EventVolunteerCollectController::class, 'update']);
-    Route::get('/events/{event}/volunteer-roster', [EventVolunteerRosterController::class, 'index']);
-    Route::get('/events/{event}/volunteer-roster/export', [EventVolunteerRosterController::class, 'exportXlsx']);
-    Route::post('/events/{event}/volunteer-roster', [EventVolunteerRosterController::class, 'store']);
-    Route::patch('/events/{event}/volunteer-roster/{volunteer}/detail', [EventVolunteerRosterController::class, 'updateDetail']);
-    Route::patch('/events/{event}/volunteer-roster/{volunteer}/custom', [EventVolunteerRosterController::class, 'updateCustom']);
-    Route::delete('/events/{event}/volunteer-roster/{volunteer}', [EventVolunteerRosterController::class, 'destroy']);
     Route::post('/events/{event}/ensure-workspace', [EventWorkspaceController::class, 'ensure']);
-    Route::get('/events/{event}/staffing', [EventStaffingController::class, 'index']);
-    Route::post('/events/{event}/staffing/sync', [EventStaffingController::class, 'sync']);
-    Route::post('/events/{event}/staffing/groups/{group}/assignments', [EventStaffingAssignmentController::class, 'store']);
-    Route::delete('/events/{event}/staffing/groups/{group}/assignments/{volunteer}', [EventStaffingAssignmentController::class, 'destroy']);
-    Route::post('/events/{event}/staffing/roles/{role}/assignments', [EventStaffingAssignmentController::class, 'storeOnRole']);
-    Route::delete('/events/{event}/staffing/roles/{role}/assignments/{volunteer}', [EventStaffingAssignmentController::class, 'destroyOnRole']);
-    Route::post('/events/{event}/staffing/local-roles', [EventStaffingAssignmentController::class, 'storeLocalRole']);
-    Route::put('/events/{event}/staffing/local-roles/{role}', [EventStaffingAssignmentController::class, 'updateLocalRole']);
-    Route::delete('/events/{event}/staffing/local-roles/{role}', [EventStaffingAssignmentController::class, 'destroyLocalRole']);
+
+    // Volunteer staffing (pool + roster): personal data, only for accounts of the event or its regional partner
+    Route::middleware('volunteer.access')->group(function () {
+        Route::put('/volunteers/{volunteer}', [VolunteerPersonController::class, 'update']);
+        Route::delete('/volunteers/{volunteer}', [VolunteerPersonController::class, 'destroy']);
+    });
+    Route::middleware('event.access')->group(function () {
+        Route::get('/events/{event}/volunteers', [VolunteerPersonController::class, 'index']);
+        Route::post('/events/{event}/volunteers', [VolunteerPersonController::class, 'store']);
+        Route::post('/events/{event}/volunteers/import', [VolunteerPersonController::class, 'import']);
+        Route::get('/events/{event}/volunteers/export', [VolunteerPersonController::class, 'exportXlsx']);
+        Route::get('/events/{event}/volunteer-inquiries', [EventVolunteerInquiryController::class, 'index']);
+        Route::post('/events/{event}/volunteer-inquiries/{inquiry}/accept', [EventVolunteerInquiryController::class, 'accept']);
+        Route::post('/events/{event}/volunteer-inquiries/{inquiry}/decline', [EventVolunteerInquiryController::class, 'decline']);
+        Route::get('/events/{event}/volunteer-fields', [EventVolunteerFieldController::class, 'index']);
+        Route::post('/events/{event}/volunteer-fields', [EventVolunteerFieldController::class, 'store']);
+        Route::put('/events/{event}/volunteer-fields/public-form', [EventVolunteerFieldController::class, 'replacePublicForm']);
+        Route::put('/events/{event}/volunteer-fields/check-in-show', [EventVolunteerFieldController::class, 'replaceCheckInShow']);
+        Route::patch('/events/{event}/volunteer-fields/{field}', [EventVolunteerFieldController::class, 'update']);
+        Route::delete('/events/{event}/volunteer-fields/{field}', [EventVolunteerFieldController::class, 'destroy']);
+        Route::get('/events/{event}/volunteer-meal-options', [EventVolunteerMealOptionController::class, 'index']);
+        Route::put('/events/{event}/volunteer-meal-options', [EventVolunteerMealOptionController::class, 'replace']);
+        Route::get('/events/{event}/volunteer-collect', [EventVolunteerCollectController::class, 'show']);
+        Route::patch('/events/{event}/volunteer-collect', [EventVolunteerCollectController::class, 'update']);
+        Route::get('/events/{event}/volunteer-roster', [EventVolunteerRosterController::class, 'index']);
+        Route::get('/events/{event}/volunteer-roster/export', [EventVolunteerRosterController::class, 'exportXlsx']);
+        Route::post('/events/{event}/volunteer-roster', [EventVolunteerRosterController::class, 'store']);
+        Route::patch('/events/{event}/volunteer-roster/{volunteer}/detail', [EventVolunteerRosterController::class, 'updateDetail']);
+        Route::patch('/events/{event}/volunteer-roster/{volunteer}/custom', [EventVolunteerRosterController::class, 'updateCustom']);
+        Route::delete('/events/{event}/volunteer-roster/{volunteer}', [EventVolunteerRosterController::class, 'destroy']);
+        Route::get('/events/{event}/staffing', [EventStaffingController::class, 'index']);
+        Route::post('/events/{event}/staffing/sync', [EventStaffingController::class, 'sync']);
+        Route::post('/events/{event}/staffing/groups/{group}/assignments', [EventStaffingAssignmentController::class, 'store']);
+        Route::delete('/events/{event}/staffing/groups/{group}/assignments/{volunteer}', [EventStaffingAssignmentController::class, 'destroy']);
+        Route::post('/events/{event}/staffing/roles/{role}/assignments', [EventStaffingAssignmentController::class, 'storeOnRole']);
+        Route::delete('/events/{event}/staffing/roles/{role}/assignments/{volunteer}', [EventStaffingAssignmentController::class, 'destroyOnRole']);
+        Route::post('/events/{event}/staffing/local-roles', [EventStaffingAssignmentController::class, 'storeLocalRole']);
+        Route::put('/events/{event}/staffing/local-roles/{role}', [EventStaffingAssignmentController::class, 'updateLocalRole']);
+        Route::delete('/events/{event}/staffing/local-roles/{role}', [EventStaffingAssignmentController::class, 'destroyLocalRole']);
+    });
 
     Route::prefix('logos')->group(function () {
         Route::get('/', [LogoController::class, 'index']);
