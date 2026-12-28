@@ -147,11 +147,22 @@ final class TeamlisteTcpdfRenderer
                 (string) ($row['coach_count'] ?? ''),
                 (string) ($row['player_count'] ?? ''),
             ];
+            $detail = (string) ($row['detail'] ?? '');
             $h = 6.0;
+            $nameH = 6.0;
             foreach ($cells as $i => $text) {
                 $font = $i === 1 ? $pdf->boldFont : $pdf->regularFont;
                 $pdf->SetFont($font, '', 9);
-                $h = max($h, $pdf->getStringHeight($widths[$i], $text !== '' ? $text : ' ', false, true, '', 1));
+                $cellH = $pdf->getStringHeight($widths[$i], $text !== '' ? $text : ' ', false, true, '', 1);
+                if ($i === 1) {
+                    $nameH = max($detail !== '' ? 4.6 : 6.0, $cellH);
+                    if ($detail !== '') {
+                        // Institution and place in a smaller grey line under the name
+                        $pdf->SetFont($pdf->regularFont, '', 7);
+                        $cellH = $nameH + $pdf->getStringHeight($widths[$i], $detail, false, true, '', 1);
+                    }
+                }
+                $h = max($h, $cellH);
             }
             if ($pdf->overflows($h)) {
                 $pdf->AddPage();
@@ -171,9 +182,16 @@ final class TeamlisteTcpdfRenderer
                 $pdf->SetFont($font, '', 9);
                 $pdf->SetTextColor(0, 0, 0);
                 $pdf->SetXY($x, $startY);
-                $pdf->MultiCell($widths[$i], $h, $text, 0, 'L', false, 0);
+                $pdf->MultiCell($widths[$i], $i === 1 ? $nameH : $h, $text, 0, 'L', false, 0);
+                if ($i === 1 && $detail !== '') {
+                    $pdf->SetFont($pdf->regularFont, '', 7);
+                    $pdf->SetTextColor(107, 114, 128);
+                    $pdf->SetXY($x, $startY + $nameH);
+                    $pdf->MultiCell($widths[$i], $h - $nameH, $detail, 0, 'L', false, 0);
+                    $pdf->SetTextColor(0, 0, 0);
+                }
                 if ($i === 1 && ! empty($row['noshow']) && $text !== '') {
-                    $mid = $startY + ($h / 2);
+                    $mid = $startY + ($nameH / 2);
                     $pdf->SetLineWidth(0.4);
                     $pdf->Line($x, $mid, $x + min($widths[$i], $pdf->GetStringWidth($text) + 0.4), $mid);
                     $pdf->SetLineWidth(0.2);
@@ -218,12 +236,12 @@ final class TeamlisteTcpdfRenderer
     private static function columnWidths(float $usable): array
     {
         $number = 16.0;
-        $room = 22.0;
+        $room = 18.0;
         $group = 24.0;
         $phone = 24.0;
         $coachCount = 14.0;
         $kids = 12.0;
-        $name = 32.0;
+        $name = 44.0;
         $coaches = $usable - $number - $name - $room - $group - $phone - $coachCount - $kids;
 
         return [$number, $name, $room, $group, $coaches, $phone, $coachCount, $kids];

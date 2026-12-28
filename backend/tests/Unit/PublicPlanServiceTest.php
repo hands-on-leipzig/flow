@@ -402,7 +402,8 @@ class PublicPlanServiceTest extends TestCase
             fn (array $group) => collect($group['activities'])->pluck('activity_id')
         )->values()->all();
 
-        $this->assertSame([1, 2, 4], $ids);
+        // Groups in time order: the alliance talk at 08:50 comes before the match at 09:00.
+        $this->assertSame([1, 4, 2], $ids);
     }
 
     public function test_get_schedule_upcoming_before_event_keeps_everything_on_real_clock(): void

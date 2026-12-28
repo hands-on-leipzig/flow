@@ -44,6 +44,31 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $this->assertStringContainsString('LEGO League Challenge', self::pdfText($pdf));
     }
 
+    public function test_institution_and_place_stand_under_the_team_name(): void
+    {
+        $section = [
+            'subject' => 'Teamliste', 'color_hex' => 'F78B1F', 'display_name' => 'Challenge',
+            'official_name' => 'Challenge', 'logo_stem' => null, 'group_header' => 'Jury-Gruppe',
+            'rows' => [
+                ['number' => '0001', 'name' => 'Alpha', 'detail' => 'Goethe-Schule, Leipzig', 'noshow' => false,
+                    'room' => 'Aula', 'group' => 'A', 'coaches' => '', 'phone' => '', 'coach_count' => '', 'player_count' => ''],
+                ['number' => '0002', 'name' => 'Beta', 'detail' => '', 'noshow' => true,
+                    'room' => 'Aula', 'group' => 'A', 'coaches' => '', 'phone' => '', 'coach_count' => '', 'player_count' => ''],
+            ],
+        ];
+        $text = self::pdfText((new TeamlisteTcpdfRenderer)->render(['title_long' => 'T', 'sections' => [$section]]));
+
+        $this->assertStringContainsString('Goethe-Schule, Leipzig', $text);
+        $this->assertStringContainsString('Beta', $text);
+    }
+
+    public function test_detail_leaves_out_what_is_missing(): void
+    {
+        $this->assertSame('Schule, Ort', \App\Print\TeamlisteAssembler::detail(' Schule ', 'Ort'));
+        $this->assertSame('Ort', \App\Print\TeamlisteAssembler::detail(null, 'Ort'));
+        $this->assertSame('', \App\Print\TeamlisteAssembler::detail('', null));
+    }
+
     public function test_important_times_are_printed_above_the_table(): void
     {
         $pdf = (new TeamlisteTcpdfRenderer)->render([

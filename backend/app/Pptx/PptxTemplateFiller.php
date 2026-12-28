@@ -375,6 +375,7 @@ final class PptxTemplateFiller
             foreach ($xpath->query('//dgm:pt/dgm:t/a:p') as $paragraph) {
                 $filled = $this->fillParagraph($xpath, $paragraph, $general) || $filled;
             }
+            $filled = $this->applyInlineFormatting($xpath) || $filled;
 
             if ($repeated || $filled) {
                 $this->dropDiagramDrawing($zip, $xpath, $part);
@@ -1079,6 +1080,58 @@ final class PptxTemplateFiller
         $general = fn (string $key): ?string => $this->general($key);
         foreach ($xpath->query('//a:p') as $paragraph) {
             $changed = $this->fillParagraph($xpath, $paragraph, $general) || $changed;
+        }
+
+        return $this->applyInlineFormatting($xpath) || $changed;
+    }
+
+    /**
+     * Values may carry <i> and <b>, as the official program names do ("<i>FIRST</i> LEGO League").
+     * A run holding such tags is split into runs of its own formatting, italic or bold where tagged.
+     */
+    private function applyInlineFormatting(DOMXPath $xpath): bool
+    {
+        $changed = false;
+        foreach (iterator_to_array($xpath->query('//a:r[a:t[contains(., "<")]]')) as $run) {
+            $t = $xpath->query('./a:t', $run)->item(0);
+            $text = (string) $t->textContent;
+            if (! preg_match('#</?(i|b|em|strong)>#i', $text)) {
+                continue;
+            }
+            $parts = preg_split('#(</?(?:i|b|em|strong)>)#i', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+            $italic = 0;
+            $bold = 0;
+            foreach ($parts as $part) {
+                $tag = strtolower($part);
+                if (in_array($tag, ['<i>', '<em>'], true)) {
+                    $italic++;
+                } elseif (in_array($tag, ['</i>', '</em>'], true)) {
+                    $italic = max(0, $italic - 1);
+                } elseif (in_array($tag, ['<b>', '<strong>'], true)) {
+                    $bold++;
+                } elseif (in_array($tag, ['</b>', '</strong>'], true)) {
+                    $bold = max(0, $bold - 1);
+                } else {
+                    $copy = $run->cloneNode(true);
+                    $xpath->query('./a:t', $copy)->item(0)->textContent = $part;
+                    if ($italic > 0 || $bold > 0) {
+                        $rPr = $xpath->query('./a:rPr', $copy)->item(0);
+                        if (! $rPr instanceof DOMElement) {
+                            $rPr = $copy->ownerDocument->createElementNS(self::NS_A, 'a:rPr');
+                            $copy->insertBefore($rPr, $copy->firstChild);
+                        }
+                        if ($italic > 0) {
+                            $rPr->setAttribute('i', '1');
+                        }
+                        if ($bold > 0) {
+                            $rPr->setAttribute('b', '1');
+                        }
+                    }
+                    $run->parentNode->insertBefore($copy, $run);
+                }
+            }
+            $run->parentNode->removeChild($run);
+            $changed = true;
         }
 
         return $changed;

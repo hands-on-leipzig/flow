@@ -1618,7 +1618,7 @@ async function scrollToNow() {
 function filteredOptions(role: Role): RoleOption[] {
   const q = roleFilter.value.trim().toLowerCase()
   if (!q) return role.options
-  return role.options.filter((o) => o.label.toLowerCase().includes(q))
+  return role.options.filter((o) => `${o.label} ${o.organization ?? ''}`.toLowerCase().includes(q))
 }
 
 function showRoleSearch(role: Role): boolean {
@@ -2877,6 +2877,7 @@ watch(
                         :class="{'line-through opacity-50': option.noshow}"
                     >
                       {{ option.label }}
+                      <span v-if="option.organization" class="public-schedule__option-org">· {{ option.organization }}</span>
                     </span>
                     <i class="bi bi-chevron-right opacity-40" aria-hidden="true"/>
                   </button>
@@ -3755,6 +3756,11 @@ watch(
 .public-schedule__option-label {
   flex: 1;
   min-width: 0;
+}
+
+.public-schedule__option-org {
+  color: #6b7280;
+  font-size: 0.85em;
 }
 
 .public-schedule__option-btn:active { background: #fff7ed; }

@@ -34,6 +34,21 @@ class PptxTemplateFillerTest extends TestCase
     }
 
     #[Test]
+    public function italic_tags_in_a_value_become_italic_runs(): void
+    {
+        $template = $this->pptx(['<a:r><a:rPr b="1"/><a:t>Willkommen bei {{Challenge.Name}}!</a:t></a:r>']);
+
+        [$xml] = $this->fill($template, ['Challenge.Name' => '<i>FIRST</i> LEGO League Challenge']);
+
+        $this->assertStringContainsString(
+            '<a:r><a:rPr b="1"/><a:t>Willkommen bei </a:t></a:r><a:r><a:rPr b="1" i="1"/><a:t>FIRST</a:t></a:r>'
+            .'<a:r><a:rPr b="1"/><a:t> LEGO League Challenge!</a:t></a:r>',
+            $xml,
+        );
+        $this->assertStringNotContainsString('&lt;i&gt;', $xml);
+    }
+
+    #[Test]
     public function it_joins_a_placeholder_split_over_several_runs(): void
     {
         $template = $this->pptx([

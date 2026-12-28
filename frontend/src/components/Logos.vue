@@ -1,5 +1,5 @@
 <script setup>
-import {ref, onMounted, computed} from 'vue'
+import {ref, onMounted, computed, watch, onBeforeUnmount} from 'vue'
 import axios from 'axios'
 import draggable from 'vuedraggable'
 import {useEventStore} from '@/stores/event'
@@ -12,7 +12,6 @@ import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
-import {buildAushangRows} from '@/utils/logoPreviewLayout'
 
 defineOptions({name: 'Logos'})
 
@@ -325,24 +324,61 @@ const assignedLogosList = computed(() => {
   )
 })
 
-/** Fit Blade pixel sizes into the A4 landscape preview (~45% of PDF scale). */
-const AUSHANG_PREVIEW_SCALE = 0.45
+/**
+ * Where the QR sheet (Aushang) puts QR codes and logos. The backend renders the real sheet once and
+ * returns the positions in millimetres, so this preview cannot differ from the printed page.
+ */
+const aushangWithWifi = ref(false)
+const aushangLayouts = ref({plain: null, wifi: null})
+const aushangState = ref('idle') // idle | loading | error
+let aushangTimer = null
+let aushangRequest = 0
 
-const aushangPreview = computed(() => {
-  const built = buildAushangRows(assignedLogosList.value.map((logo) => logo.url))
-  const scale = AUSHANG_PREVIEW_SCALE
-  return {
-    layout: {
-      ...built.layout,
-      logoSize: Math.round(built.layout.logoSize * scale),
-      singleRowMinHeight: Math.round(built.layout.singleRowMinHeight * scale),
-    },
-    rows: built.rows.map((row) => ({
-      ...row,
-      minHeight: row.minHeight != null ? Math.round(row.minHeight * scale) : undefined,
-    })),
+const aushangLayout = computed(() =>
+    aushangWithWifi.value && aushangLayouts.value.wifi ? aushangLayouts.value.wifi : aushangLayouts.value.plain
+)
+const aushangHasWifi = computed(() => Boolean(aushangLayouts.value.wifi?.has_wifi))
+
+async function loadAushangLayout() {
+  const eventId = currentEventId.value
+  if (!eventId) return
+  const request = ++aushangRequest
+  aushangState.value = 'loading'
+  try {
+    const [plain, wifi] = await Promise.all([
+      axios.get(`/print/${eventId}/qr-sheet/logo-layout`),
+      axios.get(`/print/${eventId}/qr-sheet/logo-layout`, {params: {wifi: 1}}),
+    ])
+    if (request !== aushangRequest) return
+    aushangLayouts.value = {plain: plain.data, wifi: wifi.data}
+    if (!wifi.data.has_wifi) aushangWithWifi.value = false
+    aushangState.value = 'idle'
+  } catch (error) {
+    if (request !== aushangRequest) return
+    console.error('Error loading Aushang layout:', error)
+    aushangState.value = 'error'
   }
+}
+
+function scheduleAushangLayout(delay = 700) {
+  clearTimeout(aushangTimer)
+  aushangTimer = setTimeout(loadAushangLayout, delay)
+}
+
+const mmX = (mm) => `${(mm / 297) * 100}%`
+const mmY = (mm) => `${(mm / 210) * 100}%`
+
+const aushangLogos = computed(() => {
+  const byId = new Map(assignedLogosList.value.map((logo) => [logo.id, logo]))
+  return (aushangLayout.value?.logos || [])
+      .map((placed) => ({placed, logo: byId.get(placed.id)}))
+      .filter((entry) => entry.logo)
 })
+
+// Reload when assignment or order changes (waits a moment until the change is saved on the server)
+watch(() => assignedLogosList.value.map((logo) => logo.id).join(','), () => scheduleAushangLayout())
+watch(currentEventId, () => scheduleAushangLayout(0))
+onBeforeUnmount(() => clearTimeout(aushangTimer))
 
 async function onManageReorderEnd() {
   isDragging.value = false
@@ -366,6 +402,7 @@ async function onManageReorderEnd() {
     showGlassToast('Fehler beim Aktualisieren der Reihenfolge: ' + error.message, 'error')
     await fetchLogos({force: true})
   }
+  scheduleAushangLayout(0)
 }
 
 onMounted(async () => {
@@ -373,6 +410,7 @@ onMounted(async () => {
     await eventStore.fetchSelectedEvent()
   }
   await fetchLogos()
+  scheduleAushangLayout(0)
 })
 </script>
 
@@ -525,7 +563,7 @@ onMounted(async () => {
             <div class="logos-workspace__scroll glass-card liquid-surface-inner">
           <h2 class="glass-card__heading">Vorschau</h2>
           <p class="glass-settings-hint !mb-4">
-            So erscheinen die aktiven Logos auf der öffentlichen Seite und in den PDFs.
+            So erscheinen die aktiven Logos auf der öffentlichen Seite, im Überblicksplan und auf dem Aushang mit QR-Code.
           </p>
 
           <div v-if="assignedLogosList.length === 0" class="text-sm text-[var(--color-text-subtle)] italic">
@@ -556,7 +594,10 @@ onMounted(async () => {
 
             <!-- PDF footer strip — white page rectangle -->
             <section class="logo-preview-panel liquid-surface-inner">
-              <h3 class="logo-preview-panel__title">Fußzeile (PDFs)</h3>
+              <h3 class="logo-preview-panel__title">Überblick (Fußzeile)</h3>
+              <p class="glass-settings-hint !mb-2">
+                Nur im Überblicksplan. Die übrigen PDFs haben keine Logo-Fußzeile.
+              </p>
               <div class="logo-paper logo-paper--footer" aria-label="Fußzeilen-Vorschau">
                 <div class="logo-footer-strip">
                   <div
@@ -573,41 +614,66 @@ onMounted(async () => {
             <!-- QR Aushang — DIN A4 landscape paper -->
             <section class="logo-preview-panel liquid-surface-inner">
               <h3 class="logo-preview-panel__title">Aushang mit QR-Code</h3>
-              <div class="logo-paper logo-paper--a4-landscape" aria-label="Aushang-Logo-Vorschau">
-                <div class="logo-aushang-stage">
-                  <div class="logo-aushang-qr-placeholder" aria-hidden="true">
-                    <div class="logo-aushang-qr-placeholder__box"/>
-                    <span>Online Zeitplan</span>
-                  </div>
-                  <div class="logo-aushang-logos">
-                    <div
-                        v-for="(row, rowIndex) in aushangPreview.rows"
-                        :key="`aushang-row-${rowIndex}`"
-                        class="logo-aushang-row"
-                        :class="{ 'logo-aushang-row--spaced': rowIndex > 0 }"
-                        :style="row.minHeight ? { minHeight: `${row.minHeight}px` } : undefined"
-                    >
-                      <div
-                          v-for="(cell, cellIndex) in row.cells"
-                          :key="`aushang-cell-${rowIndex}-${cellIndex}`"
-                          class="logo-aushang-cell"
-                          :style="{ width: `${cell.widthPercent}%` }"
-                      >
-                        <img
-                            v-if="cell.type === 'logo'"
-                            :src="cell.url"
-                            alt=""
-                            class="logo-aushang-img"
-                            :style="{
-                              maxWidth: `${aushangPreview.layout.logoSize}px`,
-                              maxHeight: `${aushangPreview.layout.logoSize}px`,
-                            }"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <div v-if="aushangHasWifi" class="logo-aushang-switch" role="group" aria-label="Aushang-Variante">
+                <button
+                    type="button"
+                    class="logo-aushang-switch__btn"
+                    :class="{ 'logo-aushang-switch__btn--on': !aushangWithWifi }"
+                    @click="aushangWithWifi = false"
+                >Nur Zeitplan
+                </button>
+                <button
+                    type="button"
+                    class="logo-aushang-switch__btn"
+                    :class="{ 'logo-aushang-switch__btn--on': aushangWithWifi }"
+                    @click="aushangWithWifi = true"
+                >Mit WLAN
+                </button>
               </div>
+              <p v-if="aushangState === 'error'" class="glass-settings-hint">
+                Die Vorschau konnte nicht geladen werden.
+              </p>
+              <div
+                  v-else-if="aushangLayout"
+                  class="logo-paper logo-paper--a4-landscape logo-aushang-page"
+                  :class="{ 'logo-aushang-page--loading': aushangState === 'loading' }"
+                  aria-label="Aushang-Logo-Vorschau"
+              >
+                <template v-for="column in aushangLayout.columns" :key="`aushang-col-${column.x}`">
+                  <span
+                      class="logo-aushang-page__heading"
+                      :style="{ left: mmX(column.x), top: mmY(column.y), width: mmX(column.width) }"
+                  >{{ column.heading }}</span>
+                  <span
+                      class="logo-aushang-page__qr"
+                      :style="{
+                        left: mmX(column.qr_x),
+                        top: mmY(column.qr_y),
+                        width: mmX(column.qr_size),
+                        height: mmY(column.qr_size),
+                      }"
+                  />
+                  <span
+                      v-if="column.x === aushangLayout.columns[0].x && aushangLayout.link"
+                      class="logo-aushang-page__link"
+                      :style="{ left: mmX(column.x), top: mmY(column.qr_y + column.qr_size + 1), width: mmX(column.width) }"
+                  >{{ aushangLayout.link }}</span>
+                </template>
+                <img
+                    v-for="entry in aushangLogos"
+                    :key="`aushang-logo-${entry.logo.id}`"
+                    :src="entry.logo.url"
+                    :alt="entry.logo.title || 'Logo'"
+                    class="logo-aushang-page__logo"
+                    :style="{
+                      left: mmX(entry.placed.x),
+                      top: mmY(entry.placed.y),
+                      width: mmX(entry.placed.width),
+                      height: mmY(entry.placed.height),
+                    }"
+                />
+              </div>
+              <p v-else class="glass-settings-hint">Vorschau lädt …</p>
             </section>
           </div>
             </div>
@@ -946,70 +1012,65 @@ onMounted(async () => {
   object-fit: contain;
 }
 
-.logo-aushang-stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 0.65rem 0.75rem 0.5rem;
+.logo-aushang-page {
+  position: relative;
+  container-type: inline-size;
+  transition: opacity 0.15s;
+}
+
+.logo-aushang-page--loading {
+  opacity: 0.55;
+}
+
+.logo-aushang-page__heading,
+.logo-aushang-page__link {
+  position: absolute;
+  text-align: center;
+  color: #111;
+  line-height: 1.2;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.logo-aushang-qr-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0 0.15rem;
-  color: #666;
-  font-size: 0.75rem;
+.logo-aushang-page__heading {
+  font-size: 1.9cqw;
+  font-weight: 700;
 }
 
-.logo-aushang-qr-placeholder__box {
-  width: 4.75rem;
-  height: 4.75rem;
-  border-radius: 4px;
+.logo-aushang-page__link {
+  font-size: 1.3cqw;
+}
+
+.logo-aushang-page__qr {
+  position: absolute;
   border: 1px solid #ccc;
-  background:
-    repeating-linear-gradient(
-      -45deg,
-      #fff,
-      #fff 4px,
-      #f3f4f6 4px,
-      #f3f4f6 8px
-    );
+  background: repeating-linear-gradient(-45deg, #fff, #fff 4px, #f3f4f6 4px, #f3f4f6 8px);
 }
 
-.logo-aushang-logos {
-  margin-top: auto;
-  padding: 6px 8px 2px;
-  border-top: 1px solid #eee;
-}
-
-.logo-aushang-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-}
-
-.logo-aushang-row--spaced {
-  margin-top: 6px;
-}
-
-.logo-aushang-cell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 8px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.logo-aushang-img {
-  width: auto;
-  height: auto;
+.logo-aushang-page__logo {
+  position: absolute;
   object-fit: contain;
-  display: inline-block;
+}
+
+.logo-aushang-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.logo-aushang-switch__btn {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-border-strong) 45%, transparent);
+  font-size: 0.75rem;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.logo-aushang-switch__btn--on {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: var(--color-accent);
+  color: var(--color-text);
 }
 </style>
