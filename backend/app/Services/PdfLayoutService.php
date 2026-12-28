@@ -11,23 +11,33 @@ class PdfLayoutService
 {
     public function buildFooterLogos(int $eventId): array
     {
+        return array_column($this->buildFooterLogoEntries($eventId), 'uri');
+    }
+
+    /**
+     * The same logos in the same order as buildFooterLogos, with the logo id (logos whose file is missing are left out).
+     *
+     * @return list<array{id:int,uri:string}>
+     */
+    public function buildFooterLogoEntries(int $eventId): array
+    {
         $logos = DB::table('logo')
             ->join('event_logo', 'event_logo.logo', '=', 'logo.id')
             ->where('event_logo.event', $eventId)
-            ->select('logo.path')
+            ->select('logo.id', 'logo.path')
             ->orderBy('event_logo.sort_order')
             ->get();
 
-        $dataUris = [];
+        $entries = [];
         foreach ($logos as $logo) {
             $path = storage_path('app/public/' . $logo->path);
             $uri  = $this->toDataUri($path);
             if ($uri) {
-                $dataUris[] = $uri;
+                $entries[] = ['id' => (int) $logo->id, 'uri' => $uri];
             }
         }
 
-        return $dataUris;
+        return $entries;
     }
 
     public function toDataUri(string $path): ?string

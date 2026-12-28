@@ -20,6 +20,13 @@ final class QrSheetTcpdfRenderer
     private const INSTRUCTION_HEIGHT = 24.0;
 
     /**
+     * What render() placed on the page, in millimetres (for the preview on the logo page).
+     *
+     * @var array{columns:list<array<string,mixed>>,area:?array<string,float>,logos:list<array<string,float>>}
+     */
+    private array $placed = ['columns' => [], 'area' => null, 'logos' => []];
+
+    /**
      * @param  array{
      *     title_long?:string,
      *     created_at?:string,
@@ -31,6 +38,7 @@ final class QrSheetTcpdfRenderer
      */
     public function render(array $document): string
     {
+        $this->placed = ['columns' => [], 'area' => null, 'logos' => []];
         $pdf = EventPrintPdf::make('Online-Zeitplan', 'L');
         $pdf->loadChrome([
             'title_long' => $document['title_long'] ?? '',
@@ -60,8 +68,32 @@ final class QrSheetTcpdfRenderer
         return $pdf->Output('', 'S');
     }
 
+    /**
+     * Where the page puts the QR columns and every logo. Renders the sheet once and throws the PDF away,
+     * so the preview can never drift from the printed sheet.
+     *
+     * @param  array<string, mixed>  $document
+     * @return array{page:array{width:float,height:float},columns:list<array<string,mixed>>,area:?array<string,float>,logos:list<array<string,float>>}
+     */
+    public function layout(array $document): array
+    {
+        $this->render($document);
+
+        return ['page' => ['width' => 297.0, 'height' => 210.0]] + $this->placed;
+    }
+
     private function qrColumn(EventPrintPdf $pdf, string $heading, ?string $png, float $x, float $width): float
     {
+        $this->placed['columns'][] = [
+            'heading' => $heading,
+            'x' => $x,
+            'width' => $width,
+            'y' => self::TOP,
+            'qr_x' => $x + (($width - self::QR) / 2),
+            'qr_y' => self::TOP + 9.0,
+            'qr_size' => self::QR,
+            'has_qr' => $png !== null,
+        ];
         $this->line($pdf, $heading, $x, self::TOP, $width, 8.0, 16, true);
         $y = self::TOP + 9.0;
         if ($png !== null) {
@@ -126,6 +158,7 @@ final class QrSheetTcpdfRenderer
         }
 
         $height = self::BOTTOM - $top;
+        $this->placed['area'] = ['x' => EventPrintPdf::MARGIN, 'y' => $top, 'width' => $width, 'height' => $height];
         $rows = $this->bestRowCount($logos, $width, $height);
         $columns = (int) ceil(count($logos) / $rows);
         $cellW = ($width - (self::LOGO_GAP * ($columns - 1))) / $columns;
@@ -138,6 +171,7 @@ final class QrSheetTcpdfRenderer
             foreach ($items as $logo) {
                 $h = min($cellH, $cellW / $logo['ratio']);
                 $w = $h * $logo['ratio'];
+                $this->placed['logos'][] = ['x' => $x + (($cellW - $w) / 2), 'y' => $y + (($cellH - $h) / 2), 'width' => $w, 'height' => $h];
                 PrintLogo::draw($pdf, $logo, $x + (($cellW - $w) / 2), $y + (($cellH - $h) / 2), $w, $h);
                 $x += $cellW + self::LOGO_GAP;
             }
