@@ -346,7 +346,7 @@ class RolesPreviewGridService
                 'end' => $entry['end']->copy(),
                 'text' => $entry['name'],
                 'rowspan' => max(1, (int) ceil($duration / self::SLOT_MINUTES)),
-                'style_column' => $this->styleColumnForProgram($entry['program_id']),
+                'style_column' => OverviewPlanStyle::slotStyleColumn($entry['program_id']),
             ], $entry['program_id'], $entry['teams'], $teamNames);
         }
 
