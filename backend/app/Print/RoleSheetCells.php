@@ -469,6 +469,29 @@ final class RoleSheetCells
     }
 
     /**
+     * A match, robot check or alliance talk with a table side that has no team (odd team count; the database
+     * keeps 0 there) and no released volunteer team either.
+     *
+     * @param  array<string, mixed>  $activity
+     */
+    public static function hasEmptyPlace(array $activity): bool
+    {
+        if (! in_array((string) ($activity['activity_type_code'] ?? ''), ['r_match', 'f8_r_match', 'r_check', 'f8_r_alliance'], true)) {
+            return false;
+        }
+        foreach ([1, 2] as $side) {
+            $table = self::intOrNull($activity["table_{$side}"] ?? null);
+            $team = $activity["table_{$side}_team"] ?? null;
+            if ($table !== null && $table >= 1 && $team !== null && (int) $team === 0
+                && ! self::isTruthy($activity["table_{$side}_volunteer"] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether the team of this plan plays the activity as the volunteer team without scoring.
      *
      * @param  array<string, mixed>  $activity

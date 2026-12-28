@@ -45,6 +45,29 @@ class GesamtplanVolunteerTest extends TestCase
         $this->assertContains('Beta (ohne Wertung)', $row['volunteer']);
     }
 
+    public function test_switch_off_names_the_empty_place_like_the_role_sheets(): void
+    {
+        $row = $this->row([
+            'activity_type_code' => 'r_match',
+            'table_1' => 1, 'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
+            'table_2' => 2, 'table_2_team' => 0, 'table_2_team_name' => null,
+        ]);
+
+        $this->assertSame('Robot-Game — Alpha, Freiwilliges Team ohne Wertung', $row['action']);
+        $this->assertSame([], $row['volunteer']);
+    }
+
+    public function test_a_match_with_two_teams_has_no_empty_place(): void
+    {
+        $row = $this->row([
+            'activity_type_code' => 'r_match',
+            'table_1' => 1, 'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
+            'table_2' => 2, 'table_2_team' => 4, 'table_2_team_name' => 'Beta',
+        ]);
+
+        $this->assertSame('Robot-Game', $row['action']);
+    }
+
     public function test_two_real_teams_stay_without_names_as_before(): void
     {
         $row = $this->row(['table_1_team_name' => 'Alpha', 'table_2_team_name' => 'Beta']);

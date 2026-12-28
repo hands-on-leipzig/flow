@@ -225,7 +225,12 @@ final class GesamtplanAssembler
         }
         // A volunteer team without scoring (odd team count) is named next to the team it plays with
         $volunteer = RoleSheetCells::volunteerLabels((array) $row);
-        if (count($names) === 1 || ($volunteer !== [] && $names !== [])) {
+        // Not released: the empty place says so, as on the role sheets
+        $empty = RoleSheetCells::hasEmptyPlace((array) $row);
+        if ($empty) {
+            $names[] = RoleSheetCells::VOLUNTEER;
+        }
+        if (count($names) === 1 || ($volunteer !== [] && $names !== []) || $empty) {
             $joined = implode(', ', $names);
             $action = $action === '' ? $joined : $action.' — '.$joined;
         }
