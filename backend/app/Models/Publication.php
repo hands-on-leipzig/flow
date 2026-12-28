@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Publication extends Model
 {
+    protected $table = 'publication';
+
     public $timestamps = false; // We use last_change instead of created_at/updated_at
 
     protected $fillable = [
@@ -22,6 +24,16 @@ class Publication extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class, 'event');
+    }
+
+    /** The published level (1 to 4); 1 as long as nothing was published. */
+    public static function levelOf(int $eventId): int
+    {
+        return (int) (self::query()
+            ->where('event', $eventId)
+            ->orderByDesc('last_change')
+            ->orderByDesc('id')
+            ->value('level') ?? 1);
     }
 
     /**

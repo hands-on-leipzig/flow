@@ -4,6 +4,7 @@ import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
 import QRCode from 'qrcode'
 import {imageUrl} from '@/utils/images'
+import {publicationLevelName} from '@/constants/publicationLevels'
 import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
 import CockpitToolShell from '@/components/molecules/CockpitToolShell.vue'
@@ -401,6 +402,10 @@ onMounted(async () => {
         <div class="cp-panel cp-panel--wide">
           <h1 class="sr-only">Cockpit</h1>
 
+          <p v-if="schedule" class="cp-level">
+            Öffentliche Seite zeigt: <strong>{{ publicationLevelName(schedule.public_level) }}</strong>
+          </p>
+
           <section class="glass-card liquid-surface-inner cp-now" aria-labelledby="cp-now-title">
             <div class="cp-now__head">
               <h2 id="cp-now-title" class="cp-now__title">Zeitplan</h2>
@@ -642,6 +647,15 @@ onMounted(async () => {
 .cp-break {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.cp-level {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.cp-level strong {
+  font-weight: 650;
 }
 
 .cp-muted {

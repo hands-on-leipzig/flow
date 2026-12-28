@@ -41,6 +41,21 @@ class EventCockpitAccessTest extends TestCase
         $this->getJson('/api/events/2/cockpit/schedule')->assertForbidden();
     }
 
+    public function test_schedule_names_the_latest_published_level_of_this_event(): void
+    {
+        $this->actingAsUser(admin: false, events: [1]);
+        $path = '/api/events/1/cockpit/schedule';
+
+        $this->getJson($path)->assertOk()->assertJsonPath('public_level', 1);
+
+        DB::table('publication')->insert([
+            ['event' => 1, 'level' => 3, 'last_change' => '2027-01-02 10:00:00'],
+            ['event' => 1, 'level' => 4, 'last_change' => '2027-01-01 10:00:00'],
+            ['event' => 2, 'level' => 2, 'last_change' => '2027-01-03 10:00:00'],
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonPath('public_level', 3);
+    }
+
     public function test_pin_settings_and_reset_are_closed_for_foreign_events(): void
     {
         $this->actingAsUser(admin: false, events: [1]);
@@ -196,7 +211,7 @@ class EventCockpitAccessTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity', 'match', 'scor_event'] as $table) {
+        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity', 'match', 'scor_event', 'publication'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('event', function (Blueprint $table) {
@@ -204,6 +219,12 @@ class EventCockpitAccessTest extends TestCase
             $table->string('name');
             $table->date('date')->nullable();
             $table->unsignedTinyInteger('days')->default(1);
+        });
+        Schema::create('publication', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->unsignedTinyInteger('level');
+            $table->dateTime('last_change');
         });
         Schema::create('event_program', function (Blueprint $table) {
             $table->increments('id');

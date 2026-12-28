@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Helpers\FlowFilename;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\Publication;
 use App\Print\QrSheetAssembler;
 use App\Print\QrSheetTcpdfRenderer;
 use App\Services\EventSlugService;
@@ -482,7 +483,7 @@ class PublishController extends Controller
             return response()->json(['error' => 'Event not found'], 404);
         }
 
-        $published = $this->latestPublicationLevel($eventId);
+        $published = Publication::levelOf($eventId);
         $stored = $level === $published ? null : $level;
         DB::table('event')->where('id', $eventId)->update([
             'publication_preview_level' => $stored,
@@ -547,17 +548,6 @@ class PublishController extends Controller
         }
 
         return $preview;
-    }
-
-    private function latestPublicationLevel(int $eventId): int
-    {
-        $level = DB::table('publication')
-            ->where('event', $eventId)
-            ->orderBy('last_change', 'desc')
-            ->orderBy('id', 'desc')
-            ->value('level');
-
-        return $level !== null ? (int) $level : 1;
     }
 
     /**

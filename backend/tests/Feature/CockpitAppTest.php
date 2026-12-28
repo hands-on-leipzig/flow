@@ -68,6 +68,15 @@ class CockpitAppTest extends TestCase
             ->assertJsonPath('next', []);
     }
 
+    public function test_the_app_shows_the_published_level(): void
+    {
+        $this->signIn();
+        $this->getJson('/api/cockpit/day-event/schedule')->assertOk()->assertJsonPath('public_level', 1);
+
+        DB::table('publication')->insert(['event' => 1, 'level' => 4, 'last_change' => '2026-11-14 08:00:00']);
+        $this->getJson('/api/cockpit/day-event/schedule')->assertOk()->assertJsonPath('public_level', 4);
+    }
+
     public function test_a_test_clock_from_flow_moves_the_schedule(): void
     {
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
@@ -175,9 +184,15 @@ class CockpitAppTest extends TestCase
     private function createSchema(): void
     {
         Schema::disableForeignKeyConstraints();
-        foreach (['event_screen', 'slideshow', 'm_season', 'event', 'event_program', 'm_first_program', 'plan', 'match', 'scor_event'] as $table) {
+        foreach (['event_screen', 'slideshow', 'm_season', 'event', 'event_program', 'm_first_program', 'plan', 'match', 'scor_event', 'publication'] as $table) {
             Schema::dropIfExists($table);
         }
+        Schema::create('publication', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->unsignedTinyInteger('level');
+            $table->dateTime('last_change');
+        });
         Schema::create('m_season', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->unsignedSmallInteger('year');

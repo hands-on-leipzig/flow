@@ -18,6 +18,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import {usePublicHelperSearch} from '@/composables/usePublicHelperSearch'
 import {usePublicVolunteerDataEntry} from '@/composables/usePublicVolunteerDataEntry'
 import {usePublicTeamDataEntry} from '@/composables/usePublicTeamDataEntry'
+import {PUBLICATION_LEVELS, publicationLevelFromServer, publicationLevelToServer} from '@/constants/publicationLevels'
 
 defineOptions({name: 'PublishDistribution'})
 
@@ -29,14 +30,10 @@ const saving = ref<{show: (ms?: number) => void; hide: () => void} | null>(null)
 const helperSaving = ref<{show: (ms?: number) => void; hide: () => void} | null>(null)
 const volunteerDataEntrySaving = ref<{show: (ms?: number) => void; hide: () => void} | null>(null)
 const teamDataEntrySaving = ref<{show: (ms?: number) => void; hide: () => void} | null>(null)
-const dayAppsSaving = ref<{show: (ms?: number) => void; hide: () => void} | null>(null)
 const detailLevel = ref(0)
 const publishedLevel = ref(0)
 const savingMessage = ref('Vorschau wird gespeichert…')
 const applyingLive = ref(false)
-const checkInEnabled = ref(false)
-const cockpitEnabled = ref(false)
-const dayAppsLoading = ref(false)
 const iframeKey = ref(0)
 const iframeLoading = ref(true)
 const leftWidth = ref(50)
@@ -150,12 +147,6 @@ function openFormFieldsDialog(kind: 'team' | 'volunteer') {
   formFieldsDialogOpen.value = true
 }
 
-const levels = [
-  {id: 0, name: 'Nur das Datum'},
-  {id: 1, name: 'Nur wichtige Zeiten'},
-  {id: 2, name: 'Volle Details (= Online Zeitplan)'},
-]
-
 // The preview must run on the planner's own host, or it does not get the planner's login.
 // The stored link may name another host (for example test.handson.tools while planning on dev).
 const publicUrl = computed(() => {
@@ -172,28 +163,15 @@ const previewSrc = computed(() => {
   const url = publicUrl.value
   if (!url) return ''
   const sep = url.includes('?') ? '&' : '?'
-  const level = frontendToBackendLevel(detailLevel.value)
+  const level = publicationLevelToServer(detailLevel.value)
   return `${url}${sep}preview_level=${level}&_pv=${iframeKey.value}`
 })
 
 const hasPreview = computed(() => !!previewSrc.value)
 
-const activeLevel = computed(() => levels[detailLevel.value] ?? levels[0])
+const activeLevel = computed(() => PUBLICATION_LEVELS[detailLevel.value] ?? PUBLICATION_LEVELS[0])
 
 const previewChromeLabel = computed(() => activeLevel.value.name)
-
-function frontendToBackendLevel(level: number) {
-  if (level === 0) return 1
-  if (level === 1) return 3
-  return 4
-}
-
-function backendToFrontendLevel(level: number) {
-  if (level === 1 || level === 2) return 0
-  if (level === 3) return 1
-  if (level === 4) return 2
-  return 0
-}
 
 function reloadPreview() {
   iframeLoading.value = true
@@ -204,10 +182,10 @@ async function fetchPublicationLevel() {
   if (!event.value?.id) return
   try {
     const {data} = await axios.get(`/publish/level/${event.value.id}`)
-    publishedLevel.value = backendToFrontendLevel(data.level ?? 1)
+    publishedLevel.value = publicationLevelFromServer(data.level ?? 1)
     detailLevel.value = data.preview_level == null
       ? publishedLevel.value
-      : backendToFrontendLevel(data.preview_level)
+      : publicationLevelFromServer(data.preview_level)
   } catch {
     publishedLevel.value = 0
     detailLevel.value = 0
@@ -222,7 +200,7 @@ async function setDetailLevel(level: number) {
   try {
     savingMessage.value = 'Vorschau wird gespeichert…'
     saving.value?.show()
-    await axios.post(`/publish/preview-level/${event.value.id}`, {level: frontendToBackendLevel(level)})
+    await axios.post(`/publish/preview-level/${event.value.id}`, {level: publicationLevelToServer(level)})
     reloadPreview()
   } catch {
     detailLevel.value = prev
@@ -239,11 +217,11 @@ async function publishLevel(level: number) {
   try {
     savingMessage.value = 'Veröffentlichung wird gespeichert…'
     saving.value?.show()
-    await axios.post(`/publish/level/${event.value.id}`, {level: frontendToBackendLevel(level)})
+    await axios.post(`/publish/level/${event.value.id}`, {level: publicationLevelToServer(level)})
     publishedLevel.value = level
     // Publishing makes the server forget the saved preview level; save the one on show again.
     if (detailLevel.value !== level) {
-      await axios.post(`/publish/preview-level/${event.value.id}`, {level: frontendToBackendLevel(detailLevel.value)})
+      await axios.post(`/publish/preview-level/${event.value.id}`, {level: publicationLevelToServer(detailLevel.value)})
     }
   } catch {
     showGlassToast('Veröffentlichung konnte nicht gespeichert werden.', 'error')
@@ -256,7 +234,7 @@ async function publishLevel(level: number) {
 function openPublic() {
   if (publicUrl.value) {
     const sep = publicUrl.value.includes('?') ? '&' : '?'
-    const level = frontendToBackendLevel(detailLevel.value)
+    const level = publicationLevelToServer(detailLevel.value)
     window.open(`${publicUrl.value}${sep}preview_level=${level}&preview=1`, '_blank', 'noopener')
   }
 }
@@ -310,70 +288,11 @@ async function onTeamDataEntryToggle(next: boolean) {
   }
 }
 
-async function loadDayAppSettings() {
-  if (!eventId.value) {
-    checkInEnabled.value = false
-    cockpitEnabled.value = false
-    return
-  }
-  dayAppsLoading.value = true
-  try {
-    const [checkInRes, cockpitRes] = await Promise.all([
-      axios.get(`/events/${eventId.value}/check-in/settings`),
-      axios.get(`/events/${eventId.value}/cockpit/settings`),
-    ])
-    checkInEnabled.value = !!checkInRes.data?.enabled
-    cockpitEnabled.value = !!cockpitRes.data?.enabled
-  } catch {
-    showGlassToast('Einstellungen für am Tag konnten nicht geladen werden.', 'error')
-  } finally {
-    dayAppsLoading.value = false
-  }
-}
-
-async function onCheckInToggle(next: boolean) {
-  if (!eventId.value) return
-  const prev = checkInEnabled.value
-  checkInEnabled.value = next
-  let saved = false
-  try {
-    dayAppsSaving.value?.show()
-    const {data} = await axios.put(`/events/${eventId.value}/check-in/settings`, {enabled: next})
-    checkInEnabled.value = !!data?.enabled
-    saved = true
-  } catch (e: any) {
-    checkInEnabled.value = prev
-    showGlassToast(e?.response?.data?.error || 'Check-In konnte nicht gespeichert werden.', 'error')
-  } finally {
-    dayAppsSaving.value?.hide()
-    if (saved) reloadPreview()
-  }
-}
-
-async function onCockpitToggle(next: boolean) {
-  if (!eventId.value) return
-  const prev = cockpitEnabled.value
-  cockpitEnabled.value = next
-  let saved = false
-  try {
-    dayAppsSaving.value?.show()
-    const {data} = await axios.put(`/events/${eventId.value}/cockpit/settings`, {enabled: next})
-    cockpitEnabled.value = !!data?.enabled
-    saved = true
-  } catch (e: any) {
-    cockpitEnabled.value = prev
-    showGlassToast(e?.response?.data?.error || 'Cockpit konnte nicht gespeichert werden.', 'error')
-  } finally {
-    dayAppsSaving.value?.hide()
-    if (saved) reloadPreview()
-  }
-}
-
 watch(
     () => event.value?.id,
     async (id) => {
       if (!id) return
-      await Promise.all([fetchPublicationLevel(), loadDayAppSettings()])
+      await fetchPublicationLevel()
       reloadPreview()
     }
 )
@@ -384,7 +303,7 @@ watch(publicUrl, (url, prev) => {
 
 onMounted(async () => {
   if (event.value?.id) {
-    await Promise.all([fetchPublicationLevel(), loadDayAppSettings()])
+    await fetchPublicationLevel()
     reloadPreview()
   }
 })
@@ -396,7 +315,6 @@ onMounted(async () => {
     <SavingToast ref="helperSaving" message="Einstellung wird gespeichert…" />
     <SavingToast ref="volunteerDataEntrySaving" message="Einstellung wird gespeichert…" />
     <SavingToast ref="teamDataEntrySaving" message="Einstellung wird gespeichert…" />
-    <SavingToast ref="dayAppsSaving" message="Wird gespeichert…" />
 
     <header class="vol-page__header">
       <div>
@@ -427,7 +345,7 @@ onMounted(async () => {
               </p>
               <div class="pub__levels" role="group" aria-label="Informationen zum Zeitplan">
                 <div
-                    v-for="level in levels"
+                    v-for="level in PUBLICATION_LEVELS"
                     :key="level.id"
                     class="pub__level liquid-surface-inner"
                     :class="{'is-active': publishedLevel === level.id, 'is-previewed': detailLevel === level.id}"
@@ -513,43 +431,6 @@ onMounted(async () => {
               </div>
             </section>
 
-        <section class="pub__tile glass-card liquid-surface-inner">
-          <h2 class="glass-card__heading">Apps speziell für den Tag der Veranstaltung</h2>
-
-          <p class="glass-settings-hint !mb-0 pub__day-apps-hint">
-            Diese Apps sind nur von der öffentlichen Seite verlinkt, wenn „Volle Details (= Online Zeitplan)“ gesetzt ist.
-          </p>
-
-          <div class="pub__app-block">
-            <div class="pub__app-row">
-              <span class="pub__app-name">Check-In</span>
-              <ToggleSwitch
-                  :model-value="checkInEnabled"
-                  :disabled="dayAppsLoading || !eventId"
-                  @update:modelValue="onCheckInToggle"
-              />
-            </div>
-            <p class="glass-settings-hint !mb-0">
-              Details unter
-              <ScreenLink to="/plan/live/check-in"/>.
-            </p>
-          </div>
-
-          <div class="pub__app-block">
-            <div class="pub__app-row">
-              <span class="pub__app-name">Cockpit</span>
-              <ToggleSwitch
-                  :model-value="cockpitEnabled"
-                  :disabled="dayAppsLoading || !eventId"
-                  @update:modelValue="onCockpitToggle"
-              />
-            </div>
-            <p class="glass-settings-hint !mb-0">
-              Details unter
-              <ScreenLink to="/plan/live/cockpit-app"/>.
-            </p>
-          </div>
-        </section>
             </div>
           </div>
         </section>
@@ -752,10 +633,6 @@ onMounted(async () => {
 .pub__app-name {
   font-size: 0.875rem;
   font-weight: 650;
-}
-
-.pub__day-apps-hint {
-  line-height: 1.45;
 }
 
 .pub__tile {

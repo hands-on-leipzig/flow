@@ -19,8 +19,10 @@ import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitVolunteerPanel from '@/components/molecules/CockpitVolunteerPanel.vue'
+import CockpitDayApps from '@/components/molecules/CockpitDayApps.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import {publicationLevelName} from '@/constants/publicationLevels'
 
 defineOptions({name: 'EventDayCockpitDesktop'})
 
@@ -73,6 +75,16 @@ watch(eventId, () => {
         <div class="cp-desk__clock" :class="{'cp-desk__clock--test': testClock}">{{ clockLabel }}</div>
       </div>
     </header>
+
+    <div class="cp-desk__public">
+      <p class="cp-desk__level">
+        <template v-if="state">
+          Öffentliche Seite zeigt: <strong>{{ publicationLevelName(state.public_level) }}</strong>
+          <span class="cp-desk__level-link">Umstellen: <ScreenLink to="/plan/publish"/></span>
+        </template>
+      </p>
+      <CockpitDayApps v-if="eventId" :event-id="eventId"/>
+    </div>
 
     <NoticePane/>
 
@@ -222,6 +234,31 @@ watch(eventId, () => {
 
 .cp-desk__clock--test {
   color: var(--color-accent);
+}
+
+.cp-desk__public {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.cp-desk__level {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.cp-desk__level strong {
+  font-weight: 650;
+}
+
+.cp-desk__level-link {
+  margin-left: 0.75rem;
+  color: var(--color-text-muted);
 }
 
 .cp-desk__rooms {

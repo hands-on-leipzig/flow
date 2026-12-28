@@ -2,7 +2,7 @@
 /**
  * am Tag → Cockpit: shared page header + flexible settings/preview split.
  */
-import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, onActivated, onBeforeUnmount, ref, watch} from 'vue'
 import axios from 'axios'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
@@ -118,6 +118,20 @@ async function loadSettings() {
     loading.value = false
   }
 }
+
+/** This page stays in memory, and the switch is on the Cockpit page too. Drafts stay as they are. */
+onActivated(async () => {
+  const id = eventId.value
+  if (!id || !settings.value || loading.value) return
+  try {
+    const {data} = await axios.get(`/events/${id}/cockpit/settings`)
+    if (id !== eventId.value || !settings.value || settings.value.enabled === data.enabled) return
+    settings.value = {...settings.value, enabled: data.enabled}
+    reloadPreview()
+  } catch {
+    // The old state stays until the next visit.
+  }
+})
 
 async function savePatch(patch: Record<string, unknown>, opts?: {reloadPreview?: boolean}) {
   if (!eventId.value) return

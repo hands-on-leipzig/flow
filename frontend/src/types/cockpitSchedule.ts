@@ -11,6 +11,8 @@ export type CockpitScheduleItem = {
 
 export type CockpitScheduleState = {
   has_plan: boolean
+  /** Published level of the public page, 1 to 4. */
+  public_level: number
   clock: {date: string, time: string, day: number, days: number}
   now: CockpitScheduleItem[]
   next: CockpitScheduleItem[]
