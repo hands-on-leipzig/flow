@@ -155,7 +155,7 @@ class VolunteerPublicFormController extends Controller
             return response()->json(['error' => 'Ungültiger Vorname.'], 422);
         }
         if ($lastName === '' || mb_strlen($lastName) > 100) {
-            return response()->json(['error' => 'Ungültiger Name.'], 422);
+            return response()->json(['error' => 'Ungültiger Nachname.'], 422);
         }
 
         $organization = array_key_exists('organization', $personInput)

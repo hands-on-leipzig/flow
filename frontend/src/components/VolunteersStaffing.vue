@@ -24,7 +24,7 @@ import {
   toggleStaffingFilter,
   type StaffingFilterKey,
 } from '@/utils/volunteerStaffingFilters'
-import {type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
 import {staffingContainerTitle, staffingTileKey} from '@/volunteers/staffingLabel'
 import {
   FIRST_PROGRAM_CHALLENGE,
@@ -144,7 +144,7 @@ const multiAssignedPeople = computed<MultiAssignEntry[]>(() => {
         return a.id - b.id
       }),
     }))
-    .sort((a, b) => sortPeople(a.person, b.person))
+    .sort((a, b) => compareVolunteersByName(a.person, b.person))
 })
 
 function isMatchPlaceRole(role: Role): boolean {
@@ -218,7 +218,7 @@ const visibleTilePeople = computed(() => {
       if (!byId.has(person.id)) byId.set(person.id, person)
     }
   }
-  return [...byId.values()].sort(sortPeople)
+  return [...byId.values()].sort(compareVolunteersByName)
 })
 
 const assignedIds = computed(() => {
@@ -237,7 +237,7 @@ const unassignedPeople = computed(() =>
   roster.value
     .map((entry) => entry.person)
     .filter((person) => !assignedIds.value.has(person.id))
-    .sort(sortPeople),
+    .sort(compareVolunteersByName),
 )
 
 const rosterPool = ref<Person[]>([])
@@ -251,13 +251,7 @@ const personSearchMatches = computed(() => {
 
   return pool.value
     .filter((p) => volunteerSearchHaystack(p).includes(q))
-    .sort((a, b) => {
-      const av = volunteerDisplayName(a).toLocaleLowerCase('de')
-      const bv = volunteerDisplayName(b).toLocaleLowerCase('de')
-      if (av < bv) return -1
-      if (av > bv) return 1
-      return a.id - b.id
-    })
+    .sort(compareVolunteersByName)
 })
 
 const hasPersonPool = computed(() => pool.value.length > 0)
@@ -284,12 +278,6 @@ const multiAssignMessage = computed(() => {
 
 const peopleGroup = {name: 'staffing-people', pull: true, put: false}
 const searchDragGroup = {name: 'staffing-people', pull: 'clone', put: false}
-
-function sortPeople(a: Person, b: Person) {
-  const last = a.last_name.localeCompare(b.last_name, 'de')
-  if (last !== 0) return last
-  return a.first_name.localeCompare(b.first_name, 'de')
-}
 
 function isOnRoster(person: Person) {
   return rosterPersonIds.value.has(person.id)
@@ -500,7 +488,7 @@ async function handleDrop(event: any, tile: Tile) {
         volunteer_person: person.id,
       })
     } catch (e: any) {
-      showGlassToast(apiError(e, 'Zuweisen fehlgeschlagen'), 'error')
+      showGlassToast(apiError(e, 'Zuordnen fehlgeschlagen'), 'error')
     } finally {
       dragSourceKey.value = null
       draggedPerson.value = null
@@ -536,7 +524,7 @@ async function handleDrop(event: any, tile: Tile) {
       volunteer_person: person.id,
     })
   } catch (e: any) {
-    showGlassToast(apiError(e, 'Zuweisen fehlgeschlagen'), 'error')
+    showGlassToast(apiError(e, 'Zuordnen fehlgeschlagen'), 'error')
   } finally {
     dragSourceKey.value = null
     draggedPerson.value = null
@@ -555,7 +543,7 @@ async function confirmMultiAssign() {
       volunteer_person: pending.person.id,
     })
   } catch (e: any) {
-    showGlassToast(apiError(e, 'Zuweisen fehlgeschlagen'), 'error')
+    showGlassToast(apiError(e, 'Zuordnen fehlgeschlagen'), 'error')
   } finally {
     await load()
   }

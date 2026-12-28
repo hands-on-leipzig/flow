@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
-import {type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
 
 
 const props = defineProps<{
@@ -30,13 +30,7 @@ const matches = computed(() => {
 
   return props.pool
     .filter((person) => volunteerSearchHaystack(person).includes(q))
-    .sort((a, b) => {
-      const av = volunteerDisplayName(a).toLocaleLowerCase('de')
-      const bv = volunteerDisplayName(b).toLocaleLowerCase('de')
-      if (av < bv) return -1
-      if (av > bv) return 1
-      return a.id - b.id
-    })
+    .sort(compareVolunteersByName)
 })
 
 function onChipClick(person: VolunteerPersonRef) {

@@ -119,9 +119,9 @@ watch(() => props.eventId, () => resetInput())
 
 <template>
   <section class="glass-card liquid-surface-inner vol-tile vol-import">
-    <h2 class="vol-import__title">Mehrere Personen einfügen</h2>
+    <h2 class="vol-import__title">Mehrere Personen importieren</h2>
     <p class="vol-import__hint">
-      Format: {{ personImportFormatHint() }}.
+      Zeilen aus einer Tabelle einfügen. Format: {{ personImportFormatHint() }}.
       Spalten durch Tab, Komma oder Semikolon. Mobil, Organisation und E-Mail optional.
     </p>
 
@@ -175,7 +175,7 @@ watch(() => props.eventId, () => resetInput())
           :disabled="!canImport"
           @click="importPeople"
       >
-        Zur Kontaktliste hinzufügen
+        Importieren
       </button>
     </div>
   </section>

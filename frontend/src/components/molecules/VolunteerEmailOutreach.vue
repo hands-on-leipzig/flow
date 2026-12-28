@@ -232,7 +232,7 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
               @click="startAction('copy')"
           >
             <i class="bi bi-clipboard" aria-hidden="true"/>
-            Ins Clipboard kopieren
+            In die Zwischenablage kopieren
           </button>
           <button
               type="button"
@@ -250,7 +250,7 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
               @click="startAction('excel')"
           >
             <i class="bi bi-file-earmark-excel" aria-hidden="true"/>
-            Excel download
+            Als Excel herunterladen
           </button>
         </div>
         <footer class="vol-email-dialog__footer">

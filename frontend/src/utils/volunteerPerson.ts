@@ -18,6 +18,15 @@ export function volunteerDisplayName(person: Pick<VolunteerPersonRef, 'first_nam
   return `${person.first_name} ${person.last_name}`
 }
 
+type NamedPerson = Pick<VolunteerPersonRef, 'id' | 'first_name' | 'last_name'>
+
+/** Last name, then first name: the order of every list of people. */
+export function compareVolunteersByName(a: NamedPerson, b: NamedPerson): number {
+  return a.last_name.localeCompare(b.last_name, 'de')
+    || a.first_name.localeCompare(b.first_name, 'de')
+    || a.id - b.id
+}
+
 export function volunteerSearchHaystack(person: VolunteerPersonRef) {
   return [
     person.first_name,

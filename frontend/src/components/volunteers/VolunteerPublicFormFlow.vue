@@ -393,7 +393,7 @@ watch(
             <input id="vol-form-first" v-model="personDraft.first_name" type="text" class="glass-input">
           </div>
           <div class="vol-public-form__row">
-            <label class="vol-public-form__label" for="vol-form-last">Name</label>
+            <label class="vol-public-form__label" for="vol-form-last">Nachname</label>
             <input id="vol-form-last" v-model="personDraft.last_name" type="text" class="glass-input">
           </div>
           <div class="vol-public-form__row">

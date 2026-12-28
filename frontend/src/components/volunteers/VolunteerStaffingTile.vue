@@ -96,7 +96,7 @@ function slotIconClass(tile: StaffingTile, pos: number) {
         <span
             v-if="tileNeedsAttention(tile)"
             class="staffing-need-dot"
-            :title="tileSurplus(tile) ? 'Überzählig mit Personen' : 'Unter Min'"
+            :title="tileSurplus(tile) ? 'Überzählig mit Personen' : 'Unter Mindestempfehlung'"
         />
       </div>
     </template>
@@ -113,7 +113,7 @@ function slotIconClass(tile: StaffingTile, pos: number) {
 
     <div v-if="!tileSurplus(tile)" class="staffing-meta">
       <div class="staffing-status__primary">
-        <span class="staffing-status__assigned">{{ tileFilled(tile) }} zugewiesen</span>
+        <span class="staffing-status__assigned">{{ tileFilled(tile) }} zugeordnet</span>
         <span class="staffing-status__sep" aria-hidden="true">·</span>
         <span class="staffing-status__gap" :class="gapStatusClass(tile)">
           {{ staffingGap(tile).label }}

@@ -26,7 +26,7 @@ import {type RosterColumnMeta} from '@/volunteers/columns/rosterColumns'
 import {rosterEntryHasUnsetField} from '@/utils/volunteerRosterUnset'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
-import {type VolunteerPersonRef, volunteerDisplayName} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterEntrySearchHaystack} from '@/volunteers/staffingLabel'
 import {defaultRosterDetail, type RosterEntry} from '@/volunteers/rosterTypes'
 import {useVolunteerMealOptions} from '@/composables/useVolunteerMealOptions'
@@ -109,16 +109,9 @@ const sortedRoster = computed(() => {
       const cmp = compareRosterEntriesByStaffingRole(a, b, programs)
       if (cmp !== 0) return cmp * dir
     } else {
-      const av = volunteerDisplayName(a.person).toLocaleLowerCase('de')
-      const bv = volunteerDisplayName(b.person).toLocaleLowerCase('de')
-      if (av < bv) return -1 * dir
-      if (av > bv) return 1 * dir
+      return compareVolunteersByName(a.person, b.person) * dir
     }
-    const aName = volunteerDisplayName(a.person).toLocaleLowerCase('de')
-    const bName = volunteerDisplayName(b.person).toLocaleLowerCase('de')
-    if (aName < bName) return -1
-    if (aName > bName) return 1
-    return a.person.id - b.person.id
+    return compareVolunteersByName(a.person, b.person)
   })
 })
 

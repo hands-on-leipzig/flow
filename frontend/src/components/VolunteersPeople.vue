@@ -197,15 +197,15 @@ const acceptInquiryMessage = computed(() => {
   const inquiry = acceptInquiryTarget.value
   if (!inquiry) return ''
   const linked = inquiry.has_account
-    ? ' Die Person ist mit einem Hands-On-Konto verknüpft.'
-    : ' Die Person bleibt ein lokaler Kontakt ohne Konto.'
+    ? ' Sie wird mit ihrem Hands-on-Konto verknüpft.'
+    : ''
   return `Bitte bestätige die Übernahme von ${inquiryName(inquiry)}. Die Person kommt zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
 })
 
 const declineInquiryMessage = computed(() => {
   const inquiry = declineInquiryTarget.value
   if (!inquiry) return ''
-  return `Bitte bestätige, dass du die Anfrage von ${inquiryName(inquiry)} ablehnst. Die Person erscheint nicht in der Kontaktliste.`
+  return `Bitte bestätige, dass du die Anfrage von ${inquiryName(inquiry)} ablehnst. Die Person wird nicht angelegt.`
 })
 
 async function load() {
@@ -529,7 +529,7 @@ watch(eventId, () => {
           <h1 class="vol-page__title">Personen</h1>
           <ScreenHelpButton/>
         </div>
-        <p class="vol-page__sub">Verwalten von Kontakten (saison-übergreifend). Neu anlegen bleibt ohne Konto möglich.</p>
+        <p class="vol-page__sub">Verwalten aller Personen des Regionalpartners (saison-übergreifend)</p>
       </div>
       <div class="vol-page__actions">
         <button
@@ -539,7 +539,7 @@ watch(eventId, () => {
             @click="importOpen = !importOpen"
         >
           <i class="bi bi-upload" aria-hidden="true"/>
-          Upload
+          Importieren
         </button>
         <button
             type="button"
@@ -563,7 +563,7 @@ watch(eventId, () => {
         <span class="vol-inquiries__count">{{ inquiries.length }}</span>
       </div>
       <p class="vol-inquiries__lead">
-        Diese Personen haben sich gemeldet. Ein Konto-Hinweis bedeutet Hands-On-Anmeldung. Erst nach Übernahme erscheinen sie in der Kontaktliste.
+        Diese Personen haben sich gemeldet. „Konto“ heißt: Die Person war dabei mit ihrem Hands-on-Konto angemeldet. Erst nach dem Übernehmen erscheinen sie unter Personen.
       </p>
       <ul class="vol-inquiries__list">
         <li
@@ -716,8 +716,8 @@ watch(eventId, () => {
             v-model="search"
             type="search"
             class="glass-input glass-input--sm vol-staffing-filters__name vol-toolbar__name-filter"
-            placeholder="Name…"
-            aria-label="Nach Name filtern"
+            placeholder="Suchen…"
+            aria-label="Personen suchen"
             autocomplete="off"
         >
         <button
@@ -738,7 +738,7 @@ watch(eventId, () => {
         <Spinner size="sm"/>
         <span>Laden…</span>
       </p>
-      <p v-else-if="!people.length" class="vol-muted">Noch niemand auf der Kontaktliste.</p>
+      <p v-else-if="!people.length" class="vol-muted">Noch keine Personen.</p>
       <p v-else-if="!filtered.length" class="vol-muted">Keine Treffer für diesen Filter.</p>
 
       <div v-else class="vol-table-frame vol-table-frame--scroll">
@@ -848,8 +848,8 @@ watch(eventId, () => {
                   <button
                       type="button"
                       class="vol-icon-btn"
-                      aria-label="Sichern"
-                      title="Sichern"
+                      aria-label="Speichern"
+                      title="Speichern"
                       :disabled="saving"
                       @click="saveEdit"
                   >
