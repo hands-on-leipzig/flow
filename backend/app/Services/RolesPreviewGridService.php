@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * Überblick-style roles preview: 5-minute activity grid, param-driven lane/table/table_pair columns.
  * Cell text is the activity name plus team number " (Txx)" when a team is assigned.
  * Txx has a native title with the team name (or "Fehlendes Team").
+ * Every slot block gets a column per program; teams that start together share one cell.
  */
 class RolesPreviewGridService
 {
@@ -44,7 +45,8 @@ class RolesPreviewGridService
         $programIds = $this->programsOnPlan($presence);
 
         $rolesByProgram = $this->loadRoles($planId, $programIds);
-        $programs = $this->buildProgramColumns($programIds, $rolesByProgram, $params);
+        $slotEntries = $this->loadSlotEntries($planId, $programIds);
+        $programs = $this->buildProgramColumns($programIds, $rolesByProgram, $params, $slotEntries);
 
         $flatColumns = [];
         foreach ($programs as $program) {
@@ -63,7 +65,7 @@ class RolesPreviewGridService
         }
 
         $previewRoleIds = $this->previewRoleIds($rolesByProgram);
-        $raw = $this->activities->fetchActivities(
+        $raw = $previewRoleIds === [] ? collect() : $this->activities->fetchActivities(
             plan: $planId,
             roles: $previewRoleIds,
             includeActivityMeta: true,
@@ -81,6 +83,7 @@ class RolesPreviewGridService
         $visibleRolesByAtd = $this->loadVisibleRolesByActivityType($activities, $previewRoleIds);
         $teamNames = PreviewTeamLabels::namesByProgramSlot($planId);
         $placed = $this->placeActivities($activities, $columnIndex, $rolesByProgram, $visibleRolesByAtd, $teamNames);
+        $placed = [...$placed, ...$this->placeSlotEntries($slotEntries, $teamNames)];
 
         $overlap = PreviewGridOverlapResolver::resolve($placed);
         $placed = $overlap['events'];
@@ -89,7 +92,7 @@ class RolesPreviewGridService
         return [
             'programs' => $programs,
             'eventsByDay' => $eventsByDay,
-            'empty' => $placed === [] && $activities->isEmpty(),
+            'empty' => $placed === [],
             'has_overlaps' => $overlap['has_overlaps'],
         ];
     }
@@ -188,15 +191,12 @@ class RolesPreviewGridService
      * @param  array<int, Collection<int, object>>  $rolesByProgram
      * @return list<array{id: int, label: string, logo: string, style_column: string, columns: list<array{key: string, title: string, style_column: string}>}>
      */
-    private function buildProgramColumns(array $programIds, array $rolesByProgram, PlanParameter $params): array
+    private function buildProgramColumns(array $programIds, array $rolesByProgram, PlanParameter $params, array $slotEntries = []): array
     {
         $programs = [];
 
         foreach ($programIds as $programId) {
             $roles = $rolesByProgram[$programId] ?? collect();
-            if ($roles->isEmpty()) {
-                continue;
-            }
 
             $styleColumn = $this->styleColumnForProgram($programId);
             $label = $this->programLabel($programId);
@@ -221,6 +221,19 @@ class RolesPreviewGridService
                     ];
                 }
             }
+
+            foreach ($slotEntries as $entry) {
+                if ($entry['program_id'] !== $programId || isset($columns[$entry['column_key']])) {
+                    continue;
+                }
+                $columns[$entry['column_key']] = [
+                    'key' => $entry['column_key'],
+                    'title' => $entry['name'],
+                    'style_column' => $styleColumn,
+                    'program_id' => $programId,
+                ];
+            }
+            $columns = array_values($columns);
 
             if ($columns === []) {
                 continue;
@@ -263,6 +276,86 @@ class RolesPreviewGridService
         };
 
         return asset('flow/'.basename(ProgramCatalog::logoPath($catalogKey, 'v')));
+    }
+
+    /**
+     * Teams of active slot blocks, one entry per block, program and start time. A joint block counts for every program.
+     *
+     * @param  list<int>  $programIds
+     * @return list<array{column_key: string, name: string, program_id: int, start: Carbon, end: Carbon, teams: list<int>}>
+     */
+    private function loadSlotEntries(int $planId, array $programIds): array
+    {
+        if ($programIds === []) {
+            return [];
+        }
+
+        $rows = DB::table('slot_block_team as sbt')
+            ->join('extra_block as eb', 'eb.id', '=', 'sbt.extra_block')
+            ->where('eb.plan', $planId)
+            ->where('eb.type', 'slot')
+            ->where('eb.active', true)
+            ->whereNotNull('sbt.start')
+            ->whereIn('sbt.first_program', $programIds)
+            ->orderBy('eb.id')
+            ->orderBy('sbt.start')
+            ->orderBy('sbt.team_number_plan')
+            ->get(['eb.id', 'eb.name', 'eb.duration', 'sbt.first_program', 'sbt.team_number_plan', 'sbt.start']);
+
+        $entries = [];
+        foreach ($rows as $row) {
+            $teamNo = (int) $row->team_number_plan;
+            if ($teamNo < 1) {
+                continue;
+            }
+            $programId = (int) $row->first_program;
+            $start = Carbon::parse($row->start);
+            $key = $this->slotColumnKey((int) $row->id, $programId);
+            $entryKey = $key.'@'.$start->format('Y-m-d H:i');
+            if (! isset($entries[$entryKey])) {
+                $entries[$entryKey] = [
+                    'column_key' => $key,
+                    'name' => trim((string) $row->name) !== '' ? trim((string) $row->name) : 'Slot',
+                    'program_id' => $programId,
+                    'start' => $start,
+                    'end' => $start->copy()->addMinutes(max(self::SLOT_MINUTES, (int) $row->duration)),
+                    'teams' => [],
+                ];
+            }
+            $entries[$entryKey]['teams'][] = $teamNo;
+        }
+
+        return array_values($entries);
+    }
+
+    /**
+     * @param  list<array{column_key: string, name: string, program_id: int, start: Carbon, end: Carbon, teams: list<int>}>  $entries
+     * @param  array<int, array<int, string>>  $teamNames
+     * @return list<array<string, mixed>>
+     */
+    private function placeSlotEntries(array $entries, array $teamNames): array
+    {
+        $placed = [];
+        foreach ($entries as $entry) {
+            $start = $entry['start'];
+            $gridStart = $start->copy()->minute((int) (floor($start->minute / self::SLOT_MINUTES) * self::SLOT_MINUTES))->second(0);
+            $duration = max(self::SLOT_MINUTES, (int) $start->diffInMinutes($entry['end']));
+            $placed[] = $this->withTeamLabels([
+                'column_key' => $entry['column_key'],
+                'start' => $gridStart,
+                'end' => $entry['end']->copy(),
+                'text' => $entry['name'],
+                'rowspan' => max(1, (int) ceil($duration / self::SLOT_MINUTES)),
+                'style_column' => OverviewPlanStyle::slotStyleColumn($entry['program_id']),
+            ], $entry['program_id'], $entry['teams'], $teamNames);
+        }
+
+        return $placed;
+    }
+
+    private function slotColumnKey(int $extraBlockId, int $programId): string
+    {
+        return 's'.$extraBlockId.'_'.$programId;
     }
 
     private function columnKey(int $roleId, int $index): string
@@ -324,6 +417,9 @@ class RolesPreviewGridService
 
         foreach ($programs as $program) {
             foreach ($program['columns'] as $col) {
+                if (! isset($col['role_id'])) {
+                    continue;
+                }
                 $byRoleIndex[$col['role_id'].':'.$col['index']] = $col['key'];
             }
         }

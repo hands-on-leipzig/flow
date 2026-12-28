@@ -136,7 +136,7 @@ final class PptxEventData
             $this->item('WLAN.Name', 'WLAN-Name', (string) ($event->wifi_ssid ?? '')),
             $this->item('WLAN.Passwort', 'WLAN-Passwort', $event->decryptedWifiPassword()),
             $this->item('WLAN.Hinweis', 'Hinweis zum WLAN', trim((string) ($event->wifi_instruction ?? ''))),
-            $this->item('Programme', 'Programme der Veranstaltung', implode(', ', array_column($programs, 'name'))),
+            $this->item('Programme', 'Programme der Veranstaltung', implode(', ', array_column($programs, 'official'))),
             $this->item('Teams.Anzahl', 'Teams insgesamt', (string) array_sum($teamCounts->all())),
         ];
         foreach (array_unique(self::JOINT_MOMENTS) as $moment) {
@@ -149,7 +149,7 @@ final class PptxEventData
         foreach ($programs as $program) {
             $prefix = $program['key'];
             $items = [
-                $this->item("{$prefix}.Name", 'Name des Programms', $program['name']),
+                $this->item("{$prefix}.Name", 'Name des Programms', $program['official']),
                 $this->item("{$prefix}.Teams.Anzahl", 'Anzahl Teams', (string) ($teamCounts[$program['id']] ?? 0)),
             ];
             foreach (self::PROGRAM_MOMENTS[$program['id']] ?? [] as $code => $moment) {
@@ -551,7 +551,7 @@ final class PptxEventData
     /**
      * Programs of the event in catalog order. The key drops spaces and signs: "Future 8+" -> "Future8".
      *
-     * @return list<array{id: int, key: string, name: string}>
+     * @return list<array{id: int, key: string, name: string, official: string}>
      */
     private function programs(int $eventId): array
     {
@@ -560,7 +560,7 @@ final class PptxEventData
             ->where('ep.event', $eventId)
             ->orderBy('fp.sequence')
             ->orderBy('fp.id')
-            ->get(['fp.id', 'fp.name', 'fp.display_name'])
+            ->get(['fp.id', 'fp.name', 'fp.display_name', 'fp.official_name'])
             ->map(function ($row) {
                 $name = (string) ($row->display_name ?: $row->name);
 
@@ -568,6 +568,7 @@ final class PptxEventData
                     'id' => (int) $row->id,
                     'key' => preg_replace('/[^\p{L}\p{N}]/u', '', $name) ?: (string) $row->name,
                     'name' => $name,
+                    'official' => trim((string) ($row->official_name ?? '')) ?: $name,
                 ];
             })
             ->values()

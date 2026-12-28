@@ -59,6 +59,8 @@ final class TeamlisteAssembler
             ->select([
                 'team.id as team_id',
                 'team.name as team_name',
+                'team.organization as team_organization',
+                'team.location as team_location',
                 'team.team_number_hot',
                 'team.first_program',
                 'team_plan.team_number_plan',
@@ -103,6 +105,7 @@ final class TeamlisteAssembler
                         ? (string) $team->team_number_hot
                         : '',
                     'name' => (string) ($team->team_name ?? ''),
+                    'detail' => self::detail($team->team_organization ?? null, $team->team_location ?? null),
                     'noshow' => (bool) ($team->noshow ?? false),
                     'room' => $room !== '' ? $room : '–',
                     'group' => $group,
@@ -148,6 +151,19 @@ final class TeamlisteAssembler
         }
 
         return $rooms;
+    }
+
+    /**
+     * Institution and place under the team name, whatever of the two is known.
+     */
+    public static function detail(mixed $organization, mixed $location): string
+    {
+        $parts = array_values(array_filter([
+            trim((string) $organization),
+            trim((string) $location),
+        ], fn (string $part): bool => $part !== ''));
+
+        return implode(', ', $parts);
     }
 
     /**

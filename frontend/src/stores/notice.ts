@@ -27,6 +27,8 @@ export type NoticeDots = {
   team_data: boolean
   /** HERO inquiries for an open role that are neither accepted nor declined. */
   volunteer_inquiries: boolean
+  /** Today is the event day: Cockpit is worth a look. */
+  event_day: boolean
 }
 
 const STORAGE_KEY = 'flow.noticeToday'
@@ -41,6 +43,7 @@ const emptyDots = (): NoticeDots => ({
   schedule_counts_by_program: {},
   team_data: false,
   volunteer_inquiries: false,
+  event_day: false,
 })
 
 function isIsoDate(value: string): boolean {

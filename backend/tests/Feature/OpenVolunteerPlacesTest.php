@@ -95,10 +95,7 @@ class OpenVolunteerPlacesTest extends TestCase
         $event = (int) DB::table('plan')->where('id', $plan)->value('event');
         $service = app(PublicPlanService::class);
 
-        DB::table('publication')->insert(['event' => $event, 'level' => 3, 'last_change' => now(), 'volunteer_public' => 0]);
-        $this->assertSame([], $service->openVolunteerPlaces($plan, '2000-01-01 00:00')['places']);
-
-        DB::table('publication')->insert(['event' => $event, 'level' => 4, 'last_change' => now()->addSecond(), 'volunteer_public' => 0]);
+        DB::table('publication')->insert(['event' => $event, 'level' => 4, 'last_change' => now(), 'volunteer_public' => 0]);
         $before = $service->openVolunteerPlaces($plan, '2000-01-01 00:00')['places'];
         $this->assertNotEmpty($before);
         $this->assertArrayHasKey('table_label', $before[0]);

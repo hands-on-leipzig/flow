@@ -41,14 +41,6 @@ class ActivityFetcherService
             ->leftJoin('extra_block as peb', 'a.extra_block', '=', 'peb.id')
             ->join('plan as p', 'p.id', '=', 'ag.plan')
             ->join('event as e', 'e.id', '=', 'p.event')
-            ->leftJoin('team_plan as tp_slot', function ($j) {
-                $j->on('tp_slot.plan', '=', 'p.id')
-                    ->on('tp_slot.team_number_plan', '=', 'a.slot_team');
-            })
-            ->leftJoin('team as t_slot', function ($j) {
-                $j->on('t_slot.id', '=', 'tp_slot.team')
-                    ->on('t_slot.event', '=', 'p.event');
-            })
             ->where('ag.plan', $plan);
 
         // Rollen-Filter (optional). alsoAtdCodes is OR-ed in so Überblick can

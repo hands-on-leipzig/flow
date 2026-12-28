@@ -206,8 +206,13 @@ class AudienceSchedule
         foreach ($groups as &$group) {
             $group['activities'] = array_values($group['activities']);
         }
+        unset($group);
 
-        return array_values($groups);
+        // The fetcher orders by the start of the whole group; a team only keeps its own slot, which may come later.
+        $groups = array_values($groups);
+        usort($groups, fn (array $a, array $b) => strcmp((string) $a['start_time'], (string) $b['start_time']));
+
+        return $groups;
     }
 
     private static function extraBlockId(object $row): ?int
