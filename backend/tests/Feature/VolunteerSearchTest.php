@@ -18,10 +18,19 @@ class VolunteerSearchTest extends TestCase
 {
     private const COMBINATION = [15, 5, 4, 3];
 
+    /** Teams per round and match of a plan with rounds nobody fits, so the tests do not depend on the exported m_match. */
+    private const STORED = [
+        0 => [[8, 0], [9, 7], [10, 6], [15, 14], [11, 13], [1, 12], [3, 2], [4, 5]],
+        1 => [[15, 14], [11, 13], [1, 12], [3, 2], [4, 5], [10, 6], [9, 7], [8, 0]],
+        2 => [[0, 2], [4, 1], [5, 3], [6, 9], [7, 10], [15, 11], [14, 13], [12, 8]],
+        3 => [[2, 1], [0, 4], [3, 6], [9, 5], [10, 15], [14, 7], [11, 8], [13, 12]],
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
         GeneratorSchema::create();
+        $this->storePlan();
         Schema::create('q_run', function ($table) {
             $table->id();
             $table->integer('qplans_total');
@@ -83,6 +92,20 @@ class VolunteerSearchTest extends TestCase
         $this->assertNull(app(VolunteerSearchFinder::class)->find(FirstProgram::CHALLENGE, 15, 5, 4, 4));
         $this->assertNull(app(VolunteerSearchFinder::class)->find(FirstProgram::CHALLENGE, 16, 5, 4, 3));
         $this->assertNull(app(VolunteerSearchFinder::class)->find(FirstProgram::CHALLENGE, 3, 1, 2, 3));
+    }
+
+    private function storePlan(): void
+    {
+        [$teams, $lanes, $tables, $rounds] = self::COMBINATION;
+        foreach (self::STORED as $round => $matches) {
+            foreach ($matches as $index => [$team1, $team2]) {
+                $updated = DB::table('m_match')->where([
+                    'first_program' => 3, 'teams' => $teams, 'lanes' => $lanes, 'tables' => $tables, 'game_rounds' => $rounds,
+                    'finale' => 0, 'round' => $round, 'match_no' => $index + 1,
+                ])->update(['table_1_team' => $team1, 'table_2_team' => $team2]);
+                $this->assertSame(1, $updated);
+            }
+        }
     }
 
     private function find(): ?VolunteerSearch

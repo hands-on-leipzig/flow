@@ -617,7 +617,7 @@ class MatchPlanOptimizer
         }
         $missing = $this->missing();
 
-        return $missing[1] <= $limits[1] && $missing[2] <= $limits[2];
+        return $missing[0] <= $limits[0] && $missing[1] <= $limits[1] && $missing[2] <= $limits[2];
     }
 
     /**
