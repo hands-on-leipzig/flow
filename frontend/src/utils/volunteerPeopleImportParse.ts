@@ -8,10 +8,17 @@ export type VolunteerImportRow = {
   organization: string | null
 }
 
-/** Preview row: mobile is already normalized; mobile_error keeps the raw value visible when it is invalid. */
+/** Preview row: mobile is already normalized. Invalid values stay visible, with the reason in the *_error field. */
 export type VolunteerImportPreviewRow = VolunteerImportRow & {
+  /** The pasted line, so rejected rows can stay in the text field. */
+  source: string
+  name_error: string | null
+  email_error: string | null
   mobile_error: string | null
+  server_error: string | null
 }
+
+const MAX_NAME_LENGTH = 100
 
 const HEADER_HINTS = new Set([
   'first_name',
@@ -48,19 +55,13 @@ function splitLine(line: string): string[] {
   return line.split(',').map((part) => part.trim())
 }
 
+/** Only the name columns count: "Essen" can also be a city in the organization column. */
 function looksLikeHeader(parts: string[]): boolean {
-  return parts.some((part) => HEADER_HINTS.has(part.toLowerCase()))
+  return parts.slice(0, 2).some((part) => HEADER_HINTS.has(part.toLowerCase()))
 }
 
 function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-}
-
-function parseEmailCell(value: string | undefined): string | null | false {
-  const trimmed = (value ?? '').trim()
-  if (!trimmed) return null
-  if (!isEmail(trimmed)) return false
-  return trimmed
 }
 
 /** Same normalization as the backend, so the preview already shows the stored number. */
@@ -76,40 +77,33 @@ function normalizeImportOrganization(value: string | undefined): string | null {
   return trimmed === '' ? null : trimmed
 }
 
-function parseParts(parts: string[]): VolunteerImportPreviewRow | null {
+function nameError(value: string, label: string): string | null {
+  if (!value) return `${label} fehlt.`
+  if (value.length > MAX_NAME_LENGTH) return `${label} ist zu lang (maximal ${MAX_NAME_LENGTH} Zeichen).`
+  return null
+}
+
+function parseParts(source: string, parts: string[]): VolunteerImportPreviewRow {
   const cleaned = parts.map((part) => part.trim())
   const first_name = cleaned[0] ?? ''
   const last_name = cleaned[1] ?? ''
-  if (!first_name || !last_name) return null
-
-  const email = parseEmailCell(cleaned[2])
-  if (email === false) return null
-
-  if (cleaned.length <= 2) {
-    return {first_name, last_name, email: null, mobile: null, mobile_error: null, organization: null}
-  }
-
-  if (cleaned.length === 3) {
-    return {first_name, last_name, email, mobile: null, mobile_error: null, organization: null}
-  }
-
-  if (cleaned.length === 4) {
-    return {
-      first_name,
-      last_name,
-      email,
-      ...normalizeImportMobile(cleaned[3]),
-      organization: null,
-    }
-  }
+  const email = cleaned[2] || null
 
   return {
+    source,
     first_name,
     last_name,
     email,
     ...normalizeImportMobile(cleaned[3]),
     organization: normalizeImportOrganization(cleaned.slice(4).join(' ')),
+    name_error: nameError(first_name, 'Vorname') ?? nameError(last_name, 'Nachname'),
+    email_error: email && !isEmail(email) ? 'E-Mail-Adresse ist ungültig.' : null,
+    server_error: null,
   }
+}
+
+export function importRowError(row: VolunteerImportPreviewRow): string | null {
+  return row.name_error ?? row.email_error ?? row.mobile_error ?? row.server_error
 }
 
 export function parseVolunteerPeopleImportText(text: string): VolunteerImportPreviewRow[] {
@@ -126,8 +120,7 @@ export function parseVolunteerPeopleImportText(text: string): VolunteerImportPre
   for (let i = startIndex; i < lines.length; i++) {
     const parts = splitLine(lines[i])
     if (!parts.some((part) => part.trim())) continue
-    const row = parseParts(parts)
-    if (row) rows.push(row)
+    rows.push(parseParts(lines[i], parts))
   }
 
   return rows

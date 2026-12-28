@@ -489,10 +489,9 @@ async function confirmDeclineInquiry() {
   }
 }
 
-function onPeopleImported() {
-  importOpen.value = false
+function onPeopleImported(complete: boolean) {
+  if (complete) importOpen.value = false
   void load()
-  showGlassToast('Import abgeschlossen', 'success')
 }
 
 watch([search, notOnRosterOnly, sharedEmailOnly], () => {
