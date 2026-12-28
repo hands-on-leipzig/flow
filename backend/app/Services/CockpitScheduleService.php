@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\Publication;
 use App\Support\EventDayClock;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -23,7 +24,7 @@ class CockpitScheduleService
     public function __construct(private ActivityFetcherService $activities) {}
 
     /**
-     * @return array{has_plan: bool, clock: array<string, mixed>, now: list<array<string, mixed>>, next: list<array<string, mixed>>}
+     * @return array{has_plan: bool, public_level: int, clock: array<string, mixed>, now: list<array<string, mixed>>, next: list<array<string, mixed>>}
      */
     public function state(Event $event, ?Carbon $pivot = null): array
     {
@@ -38,6 +39,7 @@ class CockpitScheduleService
 
         return [
             'has_plan' => $planId !== null,
+            'public_level' => Publication::levelOf((int) $event->id),
             'clock' => $this->clock($event, $pivot),
             ...$this->nowAndNext($rows, $this->programs((int) $event->id), $pivot),
         ];
@@ -179,6 +181,7 @@ class CockpitScheduleService
             'time' => $pivot->format('H:i:s'),
             'day' => min($days, max(1, $day)),
             'days' => $days,
+            'test_allowed' => CockpitService::testClockAllowed($event),
         ];
     }
 }

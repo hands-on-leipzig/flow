@@ -7,10 +7,13 @@ namespace App\Services;
 use App\Enums\FirstProgram;
 use App\Support\PlanParameter;
 use App\Support\TableFieldLabels;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ActivityFetcherService
 {
+    public function __construct(private readonly VolunteerTeams $volunteers = new VolunteerTeams) {}
+
     /**
      * Zentrale Activity-Query mit optionalen Joins/Filtern.
      *
@@ -300,6 +303,12 @@ class ActivityFetcherService
             ';
         }
 
+        // The empty place of a match: the database keeps 0 there, only released volunteers are filled in below.
+        $volunteersPublic = $this->volunteers->isPublic($plan);
+        if ($volunteersPublic) {
+            $select .= ', a.volunteer_team as volunteer_team, p.event as volunteer_event_id';
+        }
+
         // vor dem finalen orderBy einbauen:
         $q->leftJoinSub(
             DB::table('activity')
@@ -329,9 +338,55 @@ class ActivityFetcherService
             $row->table_2_name = $n2 >= 1
                 ? TableFieldLabels::effective($fp, $n2, $row->table_2_name ?? null, $count)
                 : null;
+            $row->table_1_volunteer = false;
+            $row->table_2_volunteer = false;
+        }
+
+        if ($volunteersPublic) {
+            $this->fillInVolunteers($plan, $rows, $includeTeamNames);
         }
 
         return $rows;
+    }
+
+    /**
+     * Put the volunteer team where the match has no team. table_x_volunteer marks it, and the name says so too,
+     * so an output that ignores the mark still does not show the match as a scored one.
+     *
+     * @param  Collection<int, object>  $rows
+     */
+    private function fillInVolunteers(int $plan, Collection $rows, bool $includeTeamNames): void
+    {
+        $teams = [];
+        foreach ($rows as $row) {
+            $number = (int) $row->volunteer_team;
+            $event = $row->volunteer_event_id;
+            unset($row->volunteer_team, $row->volunteer_event_id);
+            $side = (int) $row->table_1_team === 0 ? 1 : ((int) $row->table_2_team === 0 ? 2 : null);
+            if ($number < 1 || $side === null) {
+                continue;
+            }
+
+            $row->{"table_{$side}_team"} = $number;
+            $row->{"table_{$side}_volunteer"} = true;
+            if (! $includeTeamNames) {
+                continue;
+            }
+            $program = (int) $row->table_label_first_program;
+            $teams[$program] ??= DB::table('team_plan')
+                ->join('team', 'team.id', '=', 'team_plan.team')
+                ->where('team_plan.plan', $plan)
+                ->where('team.event', $event)
+                ->where('team.first_program', $program)
+                ->get(['team_plan.team_number_plan', 'team_plan.noshow', 'team.id', 'team.name', 'team.team_number_hot'])
+                ->keyBy(fn ($team) => (int) $team->team_number_plan);
+            $team = $teams[$program]->get($number);
+            $name = trim((string) ($team->name ?? '')) ?: sprintf('T%02d', $number);
+            $row->{"table_{$side}_team_id"} = $team->id ?? null;
+            $row->{"table_{$side}_team_name"} = $name.VolunteerTeams::SUFFIX;
+            $row->{"table_{$side}_team_number_hot"} = $team->team_number_hot ?? null;
+            $row->{"table_{$side}_team_noshow"} = (int) ($team->noshow ?? 0);
+        }
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Services\CockpitRoomSearchService;
 use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
+use App\Services\CockpitVolunteerService;
 use App\Services\EventScreenService;
 use App\Services\EventTitleService;
 use App\Services\SeasonService;
@@ -35,6 +36,7 @@ class CockpitController extends Controller
         private CockpitResultsService $results,
         private EventScreenService $screens,
         private CockpitRoomSearchService $roomSearch,
+        private CockpitVolunteerService $volunteers,
     ) {}
 
     public function getSettings(Event $event): JsonResponse
@@ -267,6 +269,27 @@ class CockpitController extends Controller
         );
     }
 
+    public function volunteers(Request $request, string $slug): JsonResponse
+    {
+        return response()->json($this->volunteers->state($this->authorizedEvent($request, $slug)));
+    }
+
+    public function chooseVolunteer(Request $request, string $slug, int $match): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate(CockpitVolunteerService::CHOICE_RULES);
+
+        return response()->json($this->volunteers->choose($event, $match, $data['team']));
+    }
+
+    public function publishVolunteers(Request $request, string $slug): JsonResponse
+    {
+        $event = $this->authorizedEvent($request, $slug);
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+
+        return response()->json($this->volunteers->publish($event, (bool) $data['enabled']));
+    }
+
     private function eventBySlug(string $slug): Event
     {
         $event = Event::query()
@@ -285,7 +308,7 @@ class CockpitController extends Controller
     private function testPivot(Request $request, Event $event): ?Carbon
     {
         $testClock = $request->query('test_clock');
-        if (! is_string($testClock) || $testClock === '') {
+        if (! is_string($testClock) || $testClock === '' || ! CockpitService::testClockAllowed($event)) {
             return null;
         }
 

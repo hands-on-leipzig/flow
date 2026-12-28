@@ -374,4 +374,44 @@ class RoleSheetCellsTest extends TestCase
             'table_2_team_number_hot' => $table2Hot,
         ];
     }
+
+    public function test_volunteer_labels_only_for_a_released_volunteer_side(): void
+    {
+        $this->assertSame([], RoleSheetCells::volunteerLabels([
+            'table_1_team' => 3, 'table_1_team_name' => 'Alpha', 'table_1_volunteer' => false,
+            'table_2_team' => 0, 'table_2_team_name' => null, 'table_2_volunteer' => false,
+        ]));
+
+        $labels = RoleSheetCells::volunteerLabels([
+            'table_1_team' => 3, 'table_1_team_name' => 'Alpha', 'table_1_volunteer' => false,
+            'table_2_team' => 7, 'table_2_team_name' => 'Beta (ohne Wertung)', 'table_2_team_number_hot' => 123,
+            'table_2_volunteer' => true,
+        ]);
+        $this->assertContains('Beta (ohne Wertung)', $labels);
+        $this->assertNotContains('Alpha', $labels);
+    }
+
+    public function test_switch_off_keeps_the_empty_place_text(): void
+    {
+        $this->assertSame(RoleSheetCells::VOLUNTEER, RoleSheetCells::teamLabel(null, 0));
+    }
+
+    public function test_the_plan_of_the_volunteer_team_marks_its_own_match(): void
+    {
+        $activity = [
+            'activity_name' => 'Spiel-Match',
+            'activity_type_code' => 'r_match',
+            'table_1' => 1, 'table_1_team' => 7, 'table_1_team_name' => 'Alpha', 'table_1_volunteer' => false,
+            'table_2' => 2, 'table_2_team' => 3, 'table_2_team_name' => 'Beta (ohne Wertung)', 'table_2_volunteer' => true,
+        ];
+
+        $own = RoleSheetCells::action($activity, 'Team', 'team', 3, null);
+        $this->assertStringContainsString('(ohne Wertung)', $own['text']);
+        $this->assertNotEmpty($own['volunteer']);
+
+        // the plan of the opponent is not marked as its own volunteer match
+        $opponent = RoleSheetCells::action($activity, 'Team', 'team', 7, null);
+        $this->assertSame([], $opponent['volunteer']);
+        $this->assertStringContainsString('Beta (ohne Wertung)', $opponent['text']);
+    }
 }

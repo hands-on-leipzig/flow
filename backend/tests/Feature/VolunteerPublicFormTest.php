@@ -1034,6 +1034,7 @@ class VolunteerPublicFormTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->unsignedTinyInteger('level');
                 $table->timestamp('last_change')->nullable();
+                $table->boolean('volunteer_public')->default(false);
             });
         }
 

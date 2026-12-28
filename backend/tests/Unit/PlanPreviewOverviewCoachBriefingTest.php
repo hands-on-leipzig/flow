@@ -184,6 +184,13 @@ class PlanPreviewOverviewCoachBriefingTest extends TestCase
             $table->unsignedInteger('level')->default(1);
         });
 
+        Schema::create('publication', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->timestamp('last_change')->nullable();
+            $table->boolean('volunteer_public')->default(false);
+        });
+
         Schema::create('plan', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->unsignedInteger('event');

@@ -6,7 +6,7 @@
 import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
-import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
+import {useSimulatedEventDay} from '@/composables/useSimulatedEventDay'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
@@ -18,32 +18,43 @@ import CockpitPeopleBox from '@/components/molecules/CockpitPeopleBox.vue'
 import CockpitScreensBox from '@/components/molecules/CockpitScreensBox.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
+import CockpitVolunteerPanel from '@/components/molecules/CockpitVolunteerPanel.vue'
+import CockpitDayApps from '@/components/molecules/CockpitDayApps.vue'
 import CockpitTimeShiftPanel from '@/components/molecules/CockpitTimeShiftPanel.vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import {publicationLevelName} from '@/constants/publicationLevels'
 
 defineOptions({name: 'EventDayCockpitDesktop'})
 
 const eventStore = useEventStore()
 const eventId = computed(() => eventStore.selectedEvent?.id ?? null)
 const basePath = computed(() => `/events/${eventId.value}/cockpit`)
-const {showAdminInline} = useAdminInlineVisibility()
 
 const showRooms = ref(false)
 const peopleChanges = ref(0)
+/** Only with an odd team count. */
+const hasVolunteers = ref(false)
 /** Loads the boxes afresh after a reset. */
 const resets = ref(0)
 
-const chosenClock = ref<TestClock | null>(null)
-const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const testClock = ref<TestClock | null>(null)
 const {state, loading, error, clockLabel, load} = useCockpitSchedule(
     axios,
     () => (eventId.value ? basePath.value : null),
     () => testClock.value,
 )
+const simulatedEventDay = useSimulatedEventDay()
+const testAllowed = computed(() => !!state.value?.clock.test_allowed && !simulatedEventDay.value)
 const days = computed(() => state.value?.clock.days ?? 1)
 
+// The day of the event has begun while the clock was set to another time.
+watch(testAllowed, (allowed) => {
+  if (!allowed) testClock.value = null
+})
+
 watch(eventId, () => {
-  chosenClock.value = null
+  testClock.value = null
+  hasVolunteers.value = false
 }, {flush: 'sync'})
 </script>
 
@@ -60,9 +71,9 @@ watch(eventId, () => {
 
       <div class="cp-desk__clock-wrap">
         <CockpitTestClock
-            v-if="showAdminInline"
+            v-if="testAllowed"
             :key="eventId ?? 0"
-            v-model="chosenClock"
+            v-model="testClock"
             :days="days"
             :start-time="clockLabel"
         />
@@ -71,6 +82,18 @@ watch(eventId, () => {
     </header>
 
     <NoticePane/>
+
+    <div class="cp-desk__public">
+      <div class="cp-desk__level">
+        <template v-if="state">
+          <p class="cp-desk__level-state">
+            Öffentliche Seite zeigt: <strong>{{ publicationLevelName(state.public_level) }}</strong>
+          </p>
+          <span class="cp-desk__level-link">Umstellen: <ScreenLink to="/plan/publish"/></span>
+        </template>
+      </div>
+      <CockpitDayApps v-if="eventId" :event-id="eventId"/>
+    </div>
 
     <section aria-labelledby="cp-desk-schedule">
       <div class="cp-desk__row-head">
@@ -129,7 +152,7 @@ watch(eventId, () => {
         @done="resets++"
     />
 
-    <div class="cp-desk__tools">
+    <div class="cp-desk__tools" :class="{'cp-desk__tools--five': hasVolunteers}">
       <section class="glass-card liquid-surface-inner cp-desk__box">
         <h3 class="glass-card__heading">Teams und Helfer:innen</h3>
         <CockpitPeopleBox
@@ -151,6 +174,18 @@ watch(eventId, () => {
             :path="`/events/${eventId}/screens`"
             :event-id="eventId"
             :http="axios"
+        />
+      </section>
+      <section v-show="hasVolunteers" class="glass-card liquid-surface-inner cp-desk__box">
+        <h3 class="glass-card__heading">Freiwillige Teams ohne Wertung</h3>
+        <CockpitVolunteerPanel
+            v-if="eventId"
+            :key="`${eventId}-${resets}`"
+            compact
+            :refresh-key="peopleChanges"
+            :base-path="basePath"
+            :http="axios"
+            @available="hasVolunteers = $event"
         />
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
@@ -208,6 +243,37 @@ watch(eventId, () => {
   color: var(--color-accent);
 }
 
+.cp-desk__public {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.cp-desk__level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.cp-desk__level-state {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+}
+
+.cp-desk__level strong {
+  font-weight: 650;
+}
+
+.cp-desk__level-link {
+  color: var(--color-text-muted);
+}
+
 .cp-desk__rooms {
   white-space: nowrap;
   display: flex;
@@ -221,8 +287,7 @@ watch(eventId, () => {
 .cp-desk__row-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 1.5rem;
   margin-bottom: 0.5rem;
 }
 
@@ -267,6 +332,16 @@ watch(eventId, () => {
 @media (min-width: 1280px) {
   .cp-desk__tools {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cp-desk__tools--five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .cp-desk__tools--five {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
   }
 }
 </style>

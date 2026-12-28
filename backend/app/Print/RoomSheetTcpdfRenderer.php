@@ -227,7 +227,12 @@ final class RoomSheetTcpdfRenderer
             $pdf->restoreCellPaddings($pads);
             $actionX = $x + $wStart + $wEnd;
             $pdf->SetXY($actionX, $startY);
-            $pdf->MultiCell($wAction, $h, $action, 0, 'L', false, 0);
+            $html = ActionText::html($action, [], $row['volunteer'] ?? []);
+            if ($html === null) {
+                $pdf->MultiCell($wAction, $h, $action, 0, 'L', false, 0);
+            } else {
+                $pdf->writeHTMLCell($wAction, $h, $actionX, $startY, $html, 0, 0, false, true, 'L', true);
+            }
             if (self::shouldStrike($action, $strike)) {
                 self::strikeNames($pdf, $actionX, $startY, $h, $wAction, $action, $strike);
             }

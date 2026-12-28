@@ -574,23 +574,89 @@ class PublicPlanServiceTest extends TestCase
                 'start_time' => '2026-03-15 09:05:00',
                 'team' => 1,
                 'label' => 'Capricorns (12)',
+                'volunteer' => false,
             ],
             [
                 'start_time' => '2026-03-15 09:45:00',
                 'team' => 5,
                 'label' => 'SideTwo (7)',
+                'volunteer' => false,
             ],
             [
                 'start_time' => '2026-03-15 10:00:00',
                 'team' => 1,
                 'label' => 'Capricorns (12)',
+                'volunteer' => false,
             ],
             [
                 'start_time' => '2026-03-15 12:00:00',
                 'team' => 8,
                 'label' => 'T08 (Noch nicht angemeldet)',
+                'volunteer' => false,
             ],
         ], $payload['matches']);
+    }
+
+    public function test_get_table_matches_names_the_empty_place_and_the_released_volunteer(): void
+    {
+        $this->seedTableMatchesWithEmptyPlace();
+        $service = app(PublicPlanService::class);
+
+        $matches = $service->getTableMatches(1, 3, 2)['matches'];
+        $this->assertCount(2, $matches);
+        $this->assertSame(
+            ['team' => 2, 'label' => 'Side (7)', 'volunteer' => false],
+            ['team' => $matches[0]['team'], 'label' => $matches[0]['label'], 'volunteer' => $matches[0]['volunteer']],
+        );
+        $this->assertSame(
+            ['team' => 0, 'label' => 'Freiwilliges Team ohne Wertung', 'volunteer' => true],
+            ['team' => $matches[1]['team'], 'label' => $matches[1]['label'], 'volunteer' => $matches[1]['volunteer']],
+        );
+
+        DB::table('publication')->where('event', 1)->update(['volunteer_public' => 1]);
+        $matches = $service->getTableMatches(1, 3, 2)['matches'];
+        $this->assertSame(
+            ['team' => 2, 'label' => 'Side (7) (ohne Wertung)', 'volunteer' => true],
+            ['team' => $matches[1]['team'], 'label' => $matches[1]['label'], 'volunteer' => $matches[1]['volunteer']],
+        );
+    }
+
+    public function test_present_marks_the_empty_place_and_passes_the_volunteer_flag_on(): void
+    {
+        $row = static fn (array $over): object => (object) array_merge([
+            'activity_group_id' => 1, 'activity_id' => 1, 'start_time' => '2026-03-15 09:00:00', 'end_time' => '2026-03-15 09:05:00',
+            'activity_name' => 'M', 'program_name' => 'P', 'lane' => null, 'team' => null, 'activity_type_code' => 'r_match', 'table_1' => 1, 'table_1_team' => 4, 'table_2' => 2, 'table_2_team' => 0,
+        ], $over);
+
+        $groups = app(\App\Services\AudienceSchedule::class)->present(collect([
+            $row(['activity_id' => 1]),
+            $row(['activity_id' => 2, 'table_2_team' => 5, 'table_2_volunteer' => true]),
+            $row(['activity_id' => 3, 'table_2_team' => null]),
+            $row(['activity_id' => 4, 'activity_type_code' => 'r_round_1']),
+        ]));
+        $byId = collect(array_values($groups)[0]['activities'])->keyBy('activity_id');
+
+        $this->assertTrue($byId[1]['table_2_empty']);
+        $this->assertFalse($byId[1]['table_1_empty']);
+        $this->assertFalse($byId[1]['table_2_volunteer']);
+        $this->assertFalse($byId[2]['table_2_empty']);
+        $this->assertTrue($byId[2]['table_2_volunteer']);
+        $this->assertFalse($byId[3]['table_2_empty'], 'an absent team is not an empty place');
+        $this->assertFalse($byId[4]['table_2_empty'], 'only matches, robot checks and alliance talks have an empty place');
+    }
+
+    private function seedTableMatchesWithEmptyPlace(): void
+    {
+        $this->seedTableMatchCatalog();
+        DB::table('publication')->insert(['event' => 1, 'level' => 4, 'last_change' => '2026-03-15 00:00:00', 'volunteer_public' => 0]);
+        DB::table('team')->insert(['id' => 2, 'event' => 1, 'first_program' => 3, 'name' => 'Side', 'location' => null, 'team_number_hot' => 7]);
+        DB::table('team_plan')->insert(['id' => 2, 'plan' => 1, 'team' => 2, 'team_number_plan' => 2, 'noshow' => 0]);
+        DB::table('activity_group')->insert(['id' => 10, 'activity_type_detail' => 15, 'plan' => 1]);
+        DB::table('activity')->insert([
+            $this->matchRow(20, 10, 15, '2026-03-15 09:00:00', table1: 1, team1: 1, table2: 2, team2: 2),
+            $this->matchRow(21, 10, 15, '2026-03-15 09:30:00', table1: 1, team1: 1, table2: 2, team2: 0),
+        ]);
+        DB::table('activity')->where('id', 21)->update(['volunteer_team' => 2]);
     }
 
     /**
@@ -782,6 +848,7 @@ class PublicPlanServiceTest extends TestCase
             $table->unsignedInteger('event');
             $table->unsignedTinyInteger('level')->default(1);
             $table->timestamp('last_change')->nullable();
+            $table->boolean('volunteer_public')->default(false);
         });
 
         Schema::create('m_activity_type_detail', function (Blueprint $table) {
@@ -809,6 +876,7 @@ class PublicPlanServiceTest extends TestCase
             $table->unsignedInteger('table_1_team')->nullable();
             $table->unsignedTinyInteger('table_2')->nullable();
             $table->unsignedInteger('table_2_team')->nullable();
+            $table->unsignedInteger('volunteer_team')->nullable();
             $table->unsignedInteger('activity_type_detail');
             $table->unsignedTinyInteger('explore_group')->nullable();
         });

@@ -2,7 +2,7 @@
 /**
  * am Tag → Cockpit: shared page header + flexible settings/preview split.
  */
-import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, onActivated, onBeforeUnmount, ref, watch} from 'vue'
 import axios from 'axios'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {useEventStore} from '@/stores/event'
@@ -13,7 +13,7 @@ import MobileLivePreview from '@/components/molecules/MobileLivePreview.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
-import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
+import {useSimulatedEventDay} from '@/composables/useSimulatedEventDay'
 import {showGlassToast} from '@/composables/useGlassToast'
 
 defineOptions({name: 'EventDayCockpit'})
@@ -25,6 +25,8 @@ type Settings = {
   enabled: boolean
   pin: string
   app_path: string | null
+  /** False on the days of the event, then only the real clock counts. */
+  test_allowed: boolean
 }
 
 const FIELD_SAVE_DEBOUNCE_MS = 450
@@ -51,10 +53,11 @@ const appUrl = computed(() => {
   return `${window.location.origin}${path}?preview=${previewNonce.value}${clock}`
 })
 
-/** Admins can run the preview at another time; the app itself has no setting for it. */
-const {showAdminInline} = useAdminInlineVisibility()
+/** The preview can run at another time; the app itself has no setting for it. */
 const chosenClock = ref<TestClock | null>(null)
-const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const simulatedEventDay = useSimulatedEventDay()
+const testAllowed = computed(() => !!settings.value?.test_allowed && !simulatedEventDay.value)
+const testClock = computed(() => (testAllowed.value ? chosenClock.value : null))
 const testClockToken = ref('')
 const eventDays = computed(() => Math.max(1, Number(event.value?.days) || 1))
 const startTime = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'})
@@ -79,7 +82,10 @@ async function applyTestClock() {
     testClockToken.value = data.token
     reloadPreview()
   } catch (e: any) {
-    if (no === clockRequestNo) showGlassToast(e?.response?.data?.error || 'Test-Uhr konnte nicht gestellt werden.', 'error')
+    if (no !== clockRequestNo) return
+    // The day of the event has begun since this page was opened.
+    if (e?.response?.status === 422 && settings.value) settings.value = {...settings.value, test_allowed: false}
+    showGlassToast(e?.response?.data?.error || 'Test-Uhr konnte nicht gestellt werden.', 'error')
   }
 }
 
@@ -118,6 +124,20 @@ async function loadSettings() {
     loading.value = false
   }
 }
+
+/** This page stays in memory, and the switch is on the Cockpit page too. Drafts stay as they are. */
+onActivated(async () => {
+  const id = eventId.value
+  if (!id || !settings.value || loading.value) return
+  try {
+    const {data} = await axios.get(`/events/${id}/cockpit/settings`)
+    if (id !== eventId.value || !settings.value || (settings.value.enabled === data.enabled && settings.value.test_allowed === data.test_allowed)) return
+    settings.value = {...settings.value, enabled: data.enabled, test_allowed: data.test_allowed}
+    reloadPreview()
+  } catch {
+    // The old state stays until the next visit.
+  }
+})
 
 async function savePatch(patch: Record<string, unknown>, opts?: {reloadPreview?: boolean}) {
   if (!eventId.value) return
@@ -208,7 +228,7 @@ onBeforeUnmount(() => {
         <p class="vol-page__sub">Einstellen und Ausprobieren der Funktionen zur Steuerung der Veranstaltung</p>
       </div>
       <CockpitTestClock
-          v-if="showAdminInline"
+          v-if="testAllowed"
           :key="eventId ?? 0"
           v-model="chosenClock"
           :days="eventDays"

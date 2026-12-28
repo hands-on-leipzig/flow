@@ -303,12 +303,13 @@ class CheckInAppTest extends TestCase
             'm_first_program' => ['name', 'display_name', 'official_name', 'letter', 'sequence', 'logo_stem', 'color_hex'],
             'event_program' => ['event', 'first_program', 'draht_id'],
             'plan' => ['event'],
+            'publication' => ['event', 'level', 'last_change', 'volunteer_public'],
             'team' => ['name', 'event', 'first_program', 'organization', 'location', 'team_number_hot'],
             'team_plan' => ['team', 'plan', 'team_number_plan', 'room', 'noshow'],
             'activity_group' => ['plan', 'activity_type_detail', 'explore_group'],
             'activity' => [
                 'activity_group', 'activity_type_detail', 'explore_group', 'start', 'end', 'room_type', 'jury_lane', 'jury_team',
-                'table_1', 'table_1_team', 'table_2', 'table_2_team', 'extra_block', 'slot_team',
+                'table_1', 'table_1_team', 'table_2', 'table_2_team', 'extra_block', 'slot_team', 'volunteer_team',
             ],
             'm_activity_type' => ['name', 'overview_plan_column'],
             'm_activity_type_detail' => [

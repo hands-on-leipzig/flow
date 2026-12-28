@@ -94,7 +94,25 @@ type EntityMeeting = {
   start_time: string
   team: number
   label: string
+  volunteer?: boolean
 }
+
+type OpenPlace = {
+  program: number
+  round: number
+  check_start: string | null
+  start: string
+  end: string
+  table: number
+  table_label: string
+  opponent: number
+  opponent_label: string
+  /** Check (or alliance talk) and match in the format of the schedule; the plan of a team does not carry them. */
+  group: Group | null
+}
+
+/** Shown at the empty place of a match while the volunteer team is not released (the server marks the place). */
+const EMPTY_PLACE_LABEL = 'Freiwilliges Team ohne Wertung'
 
 type Activity = {
   activity_id: number
@@ -108,9 +126,13 @@ type Activity = {
   table_1: number | null
   table_1_team: number | null
   table_1_team_name: string | null
+  table_1_volunteer?: boolean
+  table_1_empty?: boolean
   table_2: number | null
   table_2_team: number | null
   table_2_team_name: string | null
+  table_2_volunteer?: boolean
+  table_2_empty?: boolean
   lane: number | null
   table_1_name: string | null
   table_2_name: string | null
@@ -544,26 +566,33 @@ function ownPresentationStart(group: Group): string | null {
 
 type ActivityLinkRow = {
   place: {kind: 'table' | 'lane', value: number, label: string} | null
-  team: {value: number, label: string, noshow?: boolean} | null
+  team: {value: number, label: string, noshow?: boolean, volunteer?: boolean, empty?: boolean} | null
 }
 
 function activityLinkRows(activity: Activity): ActivityLinkRow[] {
   const program = activity.meta?.first_program_id
   const typeCode = activity.activity_type_code
-  const team = (value: number | null | undefined, label: string | null | undefined) =>
-      value && label ? {value, label} : null
+  const team = (
+      value: number | null | undefined,
+      label: string | null | undefined,
+      volunteer = false,
+      empty = false,
+  ) => {
+    if (empty) return {value: 0, label: EMPTY_PLACE_LABEL, volunteer: true, empty: true}
+    return value && label ? (volunteer ? {value, label, volunteer: true} : {value, label}) : null
+  }
   const rows: ActivityLinkRow[] = []
 
-  for (const [table, tableTeam, tableTeamName] of [
-    [activity.table_1, activity.table_1_team, activity.table_1_team_name],
-    [activity.table_2, activity.table_2_team, activity.table_2_team_name],
+  for (const [table, tableTeam, tableTeamName, volunteer, empty] of [
+    [activity.table_1, activity.table_1_team, activity.table_1_team_name, activity.table_1_volunteer, activity.table_1_empty],
+    [activity.table_2, activity.table_2_team, activity.table_2_team_name, activity.table_2_volunteer, activity.table_2_empty],
   ] as const) {
     if (!table && !tableTeam) continue
     rows.push({
       place: table
           ? {kind: 'table', value: table, label: sliceOptionLabel('table', table, program, typeCode)}
           : null,
-      team: team(tableTeam, tableTeamName),
+      team: team(tableTeam, tableTeamName, !!volunteer, !!empty),
     })
   }
 
@@ -824,6 +853,7 @@ const dayGroups = computed(() => {
 async function selectDay(day: string) {
   if (day === selectedDay.value) return
   selectedDay.value = day
+  selectedOpenPlace.value = null
   selectedBlockId.value = null
   await scrollToNow()
 }
@@ -1072,8 +1102,32 @@ const nowTop = computed(() => {
   return ((now - dayRange.value.start) / 60000) * pxPerMinute.value
 })
 
+// A "volunteers wanted" place opened from the line above the calendar: shown in the same detail as a card.
+const selectedOpenPlace = ref<OpenPlace | null>(null)
+
+const selectedOpenPlaceItem = computed((): TimedGroup | null => {
+  const group = selectedOpenPlace.value?.group
+  if (!group) return null
+  const startMs = parseBerlinWallTime(group.start_time)
+  const endMs = parseBerlinWallTime(group.end_time)
+  if (startMs == null || endMs == null || endMs <= startMs) return null
+  const now = scheduleNowMs.value
+  return {
+    group,
+    startMs,
+    endMs,
+    durationMin: Math.max(1, Math.round((endMs - startMs) / 60000)),
+    current: startMs <= now && now <= endMs,
+    past: endMs < now,
+    parallel: false,
+    rooms: displayRooms(group),
+  }
+})
+
 const selectedItem = computed(() =>
-    timedGroups.value.find((g) => g.group.activity_group_id === selectedBlockId.value) || null
+    timedGroups.value.find((g) => g.group.activity_group_id === selectedBlockId.value)
+    || selectedOpenPlaceItem.value
+    || null
 )
 
 const MISSING_PROGRAM_ACCENT = '#888888'
@@ -1264,6 +1318,7 @@ function resetSheetDrag() {
 function selectBlock(block: CalBlock | TimedGroup) {
   if (props.printFit) return
   const id = block.group.activity_group_id
+  selectedOpenPlace.value = null
   // Detail öffnet als Sheet — kein Page-Scroll
   selectedBlockId.value = selectedBlockId.value === id ? null : id
   if (selectedBlockId.value != null) {
@@ -1273,7 +1328,17 @@ function selectBlock(block: CalBlock | TimedGroup) {
   resetSheetDrag()
 }
 
+function openOpenPlace(place: OpenPlace) {
+  if (props.printFit || !place.group) return
+  selectedBlockId.value = null
+  selectedOpenPlace.value = place
+  roleSheetOpen.value = false
+  activeSheet.value = 'detail'
+  resetSheetDrag()
+}
+
 function closeDetail() {
+  selectedOpenPlace.value = null
   selectedBlockId.value = null
   resetSheetDrag()
 }
@@ -1713,6 +1778,51 @@ async function loadRoles() {
   }
 }
 
+// Empty robot-game places nobody is named for ("volunteers wanted" line above the calendar).
+const openPlaces = ref<OpenPlace[]>([])
+const openPlacesExpanded = ref(false)
+
+async function loadOpenPlaces() {
+  if (props.printFit || !numericPlanId.value) {
+    openPlaces.value = []
+    return
+  }
+  try {
+    const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/open-volunteer-places`)
+    openPlaces.value = Array.isArray(data?.places) ? data.places : []
+  } catch {
+    openPlaces.value = []
+  }
+}
+
+const visibleOpenPlaces = computed(() => {
+  const program = selectedRoleMeta.value?.first_program ?? null
+  const multiDay = eventDays.value.length > 1 && selectedDay.value != null
+  return openPlaces.value.filter((place) => {
+    if (program != null && place.program !== program) return false
+    if (!multiDay) return true
+    const start = parseBerlinWallTime(place.start)
+    return start != null && berlinDayKey(start) === selectedDay.value
+  })
+})
+
+const openPlaceGroups = computed(() => {
+  const byProgram = new Map<number, OpenPlace[]>()
+  for (const place of visibleOpenPlaces.value) {
+    byProgram.set(place.program, [...(byProgram.get(place.program) ?? []), place])
+  }
+  return [...byProgram.entries()].map(([program, places]) => ({
+    program,
+    name: program === 8 ? 'Future 8+' : 'Challenge',
+    checkName: program === 8 ? 'Allianz-Gespräch' : 'Robot-Check',
+    places,
+  }))
+})
+
+function openPlaceRound(round: number): string {
+  return round === 0 ? 'Testrunde' : `Runde ${round}`
+}
+
 async function loadSchedule() {
   if (!numericPlanId.value || selectedRole.value == null) {
     groups.value = []
@@ -1723,6 +1833,7 @@ async function loadSchedule() {
   error.value = null
   nowMs.value = Date.now()
   selectedBlockId.value = null
+  selectedOpenPlace.value = null
   try {
     const params: Record<string, string | number> = {
       role: selectedRole.value,
@@ -1734,6 +1845,7 @@ async function loadSchedule() {
 
     const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/schedule`, {params})
     groups.value = data.groups || []
+    void loadOpenPlaces()
     // Same "now" the API used for expired filtering (Europe/Berlin)
     const apiNow = parseBerlinWallTime(data.now)
     if (apiNow != null) nowMs.value = apiNow
@@ -1881,7 +1993,7 @@ async function loadEntityMeetings(
     })
     if (seq !== entityMeetingsSeq) return
     const rows = Array.isArray(data?.[key]) ? data[key] : []
-    entityMeetings.value = rows.filter((row: EntityMeeting) => row?.team && row.start_time)
+    entityMeetings.value = rows.filter((row: EntityMeeting) => (row?.team || row?.volunteer) && row.start_time)
   } catch {
     if (seq !== entityMeetingsSeq) return
   }
@@ -2296,12 +2408,15 @@ watch(
               >
                 <span>{{ timeLabel(meeting.start_time) }}</span>
                 <button
+                    v-if="meeting.team"
                     type="button"
                     class="public-schedule__entity-team"
                     @click="openEntityInfo('team', meeting.team, entityInfo.firstProgram)"
                 >
                   {{ meeting.label }}
+                  <span v-if="meeting.volunteer" class="public-schedule__volunteer-tag">freiwillig</span>
                 </button>
+                <span v-else>{{ meeting.label }}</span>
               </p>
             </template>
             <template v-else-if="entityInfo.kind === 'team'">
@@ -2430,6 +2545,44 @@ watch(
                 :style="printFit ? {pointerEvents: 'none'} : undefined"
                 aria-label="Tageskalender im Zeitmaßstab"
             >
+              <div v-if="!printFit && visibleOpenPlaces.length" class="public-schedule__volunteers">
+                <button
+                    type="button"
+                    class="public-schedule__volunteers-toggle"
+                    :aria-expanded="openPlacesExpanded"
+                    @click="openPlacesExpanded = !openPlacesExpanded"
+                >
+                  <i class="bi bi-people-fill" aria-hidden="true"/>
+                  <span>Freiwillige für zusätzliche Matches ohne Wertung gesucht</span>
+                  <strong class="public-schedule__volunteers-count">{{ visibleOpenPlaces.length }}</strong>
+                  <i class="bi" :class="openPlacesExpanded ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"/>
+                </button>
+                <div v-if="openPlacesExpanded" class="public-schedule__volunteers-list">
+                  <template v-for="group in openPlaceGroups" :key="group.program">
+                    <p v-if="openPlaceGroups.length > 1" class="public-schedule__volunteers-program">{{ group.name }}</p>
+                    <button
+                        v-for="place in group.places"
+                        :key="`${place.program}-${place.start}-${place.table}`"
+                        type="button"
+                        class="public-schedule__volunteers-row"
+                        :disabled="!place.group"
+                        @click="openOpenPlace(place)"
+                    >
+                      <span>
+                        <strong>{{ openPlaceRound(place.round) }}</strong>
+                        <span v-if="place.check_start"> · {{ group.checkName }} {{ timeLabel(place.check_start) }}</span>
+                        <span> · Match {{ timeLabel(place.start) }}</span>
+                        <span> · {{ place.table_label }}</span>
+                        <span> · {{ place.opponent_label }}</span>
+                      </span>
+                      <i class="bi bi-chevron-right" aria-hidden="true"/>
+                    </button>
+                  </template>
+                  <p class="public-schedule__volunteers-note">
+                    Das Match zählt nur für das andere Team. Wer mitspielt, tut es freiwillig und ohne Wertung.
+                  </p>
+                </div>
+              </div>
               <p v-if="hiddenPastCount" class="public-schedule__past-hint">
                 <i class="bi bi-funnel-fill" aria-hidden="true"/>
                 <span>
@@ -2884,8 +3037,14 @@ watch(
                           {{ row.place.label }}
                         </button>
                         <span v-else aria-hidden="true"/>
+                        <span
+                            v-if="row.team?.empty"
+                            class="public-schedule__pairing-team public-schedule__pairing-team--static"
+                        >
+                          <span class="public-schedule__pairing-team-name">{{ row.team.label }}</span>
+                        </span>
                         <button
-                            v-if="row.team"
+                            v-else-if="row.team"
                             type="button"
                             class="public-schedule__pairing-team"
                             :class="{'public-schedule__pairing-team--own': isOwnPresentation(activity)}"
@@ -2895,6 +3054,7 @@ watch(
                               class="public-schedule__pairing-team-name"
                               :class="{'line-through opacity-50': row.team.noshow}"
                           >{{ row.team.label }}</span>
+                          <span v-if="row.team.volunteer" class="public-schedule__volunteer-tag">freiwillig</span>
                           <span v-if="isOwnPresentation(activity)" class="public-schedule__pairing-own">Euer Auftritt</span>
                           <i class="bi bi-chevron-right" aria-hidden="true"/>
                         </button>
@@ -3318,6 +3478,77 @@ watch(
 
 .public-schedule__primary-action:active {
   background: #9a3412;
+}
+
+.public-schedule__volunteers {
+  border-bottom: 1px solid #f1f5f9;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.public-schedule__volunteers-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.public-schedule__volunteers-toggle span {
+  flex: 1;
+  min-width: 0;
+}
+
+.public-schedule__volunteers-count {
+  flex-shrink: 0;
+  min-width: 1.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  text-align: center;
+  font-size: 0.7rem;
+}
+
+.public-schedule__volunteers-list {
+  padding: 0 0.75rem 0.5rem;
+}
+
+.public-schedule__volunteers-program {
+  margin: 0.4rem 0 0.1rem;
+  font-weight: 700;
+}
+
+.public-schedule__volunteers-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0.15rem 0;
+  padding: 0.3rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.public-schedule__volunteers-row:disabled {
+  cursor: default;
+}
+
+.public-schedule__volunteers-note {
+  margin: 0.4rem 0 0;
+  color: #64748b;
 }
 
 .public-schedule__past-hint {
@@ -4396,6 +4627,24 @@ watch(
 
 .public-schedule__pairing-empty {
   color: #cbd5e1;
+}
+
+.public-schedule__pairing-team--static {
+  cursor: default;
+}
+
+.public-schedule__volunteer-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 </style>

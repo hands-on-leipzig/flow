@@ -336,6 +336,8 @@ class PlanPreviewController extends Controller
                     'table_1_team' => $match->table_1_team,
                     'table_2' => $match->table_2,
                     'table_2_team' => $match->table_2_team,
+                    'volunteer_team' => $match->volunteer_team,
+                    'volunteer_fit' => $match->volunteer_fit,
                 ];
             })->toArray(),
         ];
