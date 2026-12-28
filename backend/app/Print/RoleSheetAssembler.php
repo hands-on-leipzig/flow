@@ -205,6 +205,7 @@ final class RoleSheetAssembler
             'action' => $action['text'],
             'strike' => $strike,
             'italic' => $action['italic'] ?? [],
+            'volunteer' => array_values(array_unique([...RoleSheetCells::volunteerLabels($activity), ...($action['volunteer'] ?? [])])),
         ];
     }
 

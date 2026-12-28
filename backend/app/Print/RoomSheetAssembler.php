@@ -229,6 +229,7 @@ final class RoomSheetAssembler
                     'program_id' => self::programId($row),
                     'action' => $action['text'],
                     'strike' => $action['strike'],
+                    'volunteer' => RoleSheetCells::volunteerLabels($activity),
                     'private' => $atdId < 1 || ! isset($publicAtds[$atdId]),
                 ],
             ];

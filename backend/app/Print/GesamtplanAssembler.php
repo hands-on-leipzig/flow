@@ -211,7 +211,7 @@ final class GesamtplanAssembler
     }
 
     /**
-     * @return array{day:string,start:string,end:string,program_id:int,room:string,action:string,strike:list<string>,italic:list<string>}
+     * @return array{day:string,start:string,end:string,program_id:int,room:string,action:string,strike:list<string>,italic:list<string>,volunteer:list<string>}
      */
     private function row(object $row): array
     {
@@ -223,8 +223,11 @@ final class GesamtplanAssembler
                 $names[] = $name;
             }
         }
-        if (count($names) === 1) {
-            $action = $action === '' ? $names[0] : $action.' — '.$names[0];
+        // A volunteer team without scoring (odd team count) is named next to the team it plays with
+        $volunteer = RoleSheetCells::volunteerLabels((array) $row);
+        if (count($names) === 1 || ($volunteer !== [] && $names !== [])) {
+            $joined = implode(', ', $names);
+            $action = $action === '' ? $joined : $action.' — '.$joined;
         }
 
         return [
@@ -236,6 +239,7 @@ final class GesamtplanAssembler
             'action' => $action,
             'strike' => [],
             'italic' => [],
+            'volunteer' => $volunteer,
         ];
     }
 
