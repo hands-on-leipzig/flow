@@ -10,8 +10,8 @@ defineOptions({name: 'CockpitDayApps'})
 const props = defineProps<{ eventId: number }>()
 
 const APPS = [
-  {id: 'check-in', label: 'Check-In App'},
   {id: 'cockpit', label: 'Cockpit App'},
+  {id: 'check-in', label: 'Check-In App'},
 ] as const
 type AppId = (typeof APPS)[number]['id']
 type AppState = { enabled: boolean, ready: boolean, saving: boolean }

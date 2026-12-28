@@ -651,6 +651,9 @@ onMounted(async () => {
 
 .cp-level {
   margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
   font-size: 0.9rem;
 }
 

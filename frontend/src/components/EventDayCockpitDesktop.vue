@@ -76,17 +76,19 @@ watch(eventId, () => {
       </div>
     </header>
 
+    <NoticePane/>
+
     <div class="cp-desk__public">
-      <p class="cp-desk__level">
+      <div class="cp-desk__level">
         <template v-if="state">
-          Öffentliche Seite zeigt: <strong>{{ publicationLevelName(state.public_level) }}</strong>
+          <p class="cp-desk__level-state">
+            Öffentliche Seite zeigt: <strong>{{ publicationLevelName(state.public_level) }}</strong>
+          </p>
           <span class="cp-desk__level-link">Umstellen: <ScreenLink to="/plan/publish"/></span>
         </template>
-      </p>
+      </div>
       <CockpitDayApps v-if="eventId" :event-id="eventId"/>
     </div>
-
-    <NoticePane/>
 
     <section aria-labelledby="cp-desk-schedule">
       <div class="cp-desk__row-head">
@@ -247,9 +249,16 @@ watch(eventId, () => {
 .cp-desk__level {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem 0.35rem;
-  margin: 0;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
   font-size: 0.875rem;
+}
+
+.cp-desk__level-state {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
 }
 
 .cp-desk__level strong {
@@ -257,7 +266,6 @@ watch(eventId, () => {
 }
 
 .cp-desk__level-link {
-  margin-left: 0.75rem;
   color: var(--color-text-muted);
 }
 
