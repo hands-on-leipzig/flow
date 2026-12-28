@@ -133276,6 +133276,21 @@
             "abs_end": "2027-01-07",
             "rel_start_days": null,
             "rel_end_days": null
+        },
+        {
+            "id": 15,
+            "key": "event_day_cockpit",
+            "kind": "red_dot",
+            "condition_key": "event_day",
+            "help_screen": 28,
+            "title": null,
+            "body": "Im Cockpit hast du heute die Veranstaltung immer im Blick und kannst sie steuern.",
+            "sort_order": 7,
+            "time_mode": null,
+            "abs_start": null,
+            "abs_end": null,
+            "rel_start_days": null,
+            "rel_end_days": null
         }
     ],
     "m_parameter": [
@@ -142105,9 +142120,19 @@
             "role": 8
         },
         {
+            "id": 1387,
+            "activity_type_detail": 64,
+            "role": 31
+        },
+        {
             "id": 886,
             "activity_type_detail": 65,
             "role": 3
+        },
+        {
+            "id": 1388,
+            "activity_type_detail": 65,
+            "role": 31
         },
         {
             "id": 903,
@@ -143611,7 +143636,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-28T08:40:50.836877Z",
+        "exported_at": "2026-12-28T17:11:08.481685Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
