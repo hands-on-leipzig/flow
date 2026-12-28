@@ -49,7 +49,7 @@ class VolunteerPersonImportService
         foreach ($rows as $index => $rawRow) {
             $rowNumber = $index + 1;
             $normalized = $this->normalizeRow($rawRow);
-            $validation = $this->validateRow($normalized);
+            $validation = $this->validateRow($normalized, $event->country);
 
             if ($validation['error'] !== null) {
                 $errors[] = [
@@ -148,7 +148,7 @@ class VolunteerPersonImportService
      * @param  array{first_name: string, last_name: string, email: ?string, mobile: ?string, organization: ?string}  $row
      * @return array{error: ?string, mobile: ?string}
      */
-    private function validateRow(array $row): array
+    private function validateRow(array $row, ?string $country): array
     {
         $validator = Validator::make($row, [
             'first_name' => 'required|string|max:100',
@@ -169,7 +169,7 @@ class VolunteerPersonImportService
             ];
         }
 
-        $mobileResult = GermanMobileNumber::validateAndNormalize($row['mobile']);
+        $mobileResult = GermanMobileNumber::validateAndNormalize($row['mobile'], $country);
         if (! $mobileResult['ok']) {
             return [
                 'error' => $mobileResult['error'],

@@ -53,7 +53,7 @@ class VolunteerInquiryService
         $lastName = trim((string) ($input['last_name'] ?? ''));
         $message = $this->nullableTrim($input['message'] ?? null);
 
-        $mobileResult = GermanMobileNumber::validateAndNormalize($input['mobile'] ?? null);
+        $mobileResult = GermanMobileNumber::validateAndNormalize($input['mobile'] ?? null, $event->country);
         if (! $mobileResult['ok']) {
             throw ValidationException::withMessages([
                 'mobile' => $mobileResult['error'],

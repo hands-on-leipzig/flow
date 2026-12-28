@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CountryCode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -37,7 +38,7 @@ class GeocodeService
      */
     public function address(string $address, ?string $country = null): ?array
     {
-        $country = $this->normalizeCountry($country) ?? $this->countryFromAddress($address);
+        $country = CountryCode::normalize($country) ?? $this->countryFromAddress($address);
         $parsed = $this->parsePostalAddress($address, $country);
 
         foreach ($this->addressAttempts($parsed, $country) as $attempt) {
@@ -293,22 +294,6 @@ class GeocodeService
         return preg_match('/\p{L}/u', $line) === 1
             && preg_match('/\d/', $line) === 1
             && preg_match('/^\d{4,5}\b/u', $line) !== 1;
-    }
-
-    private function normalizeCountry(?string $country): ?string
-    {
-        $value = mb_strtolower(trim((string) $country));
-        if ($value === '') {
-            return null;
-        }
-
-        return match ($value) {
-            'de', 'd', 'deutschland', 'germany' => 'de',
-            'at', 'a', 'österreich', 'oesterreich', 'austria' => 'at',
-            'ch', 'schweiz', 'switzerland', 'suisse', 'svizzera' => 'ch',
-            'fr', 'frankreich', 'france' => 'fr',
-            default => preg_match('/^[a-z]{2}$/', $value) === 1 ? $value : null,
-        };
     }
 
     private function countryFromAddress(string $address): ?string

@@ -65,6 +65,7 @@ class VolunteerPersonController extends Controller
         return response()->json([
             'people' => $people,
             'columns' => VolunteerPersonColumns::tablePayload(),
+            'country' => $event->country,
         ]);
     }
 
@@ -78,7 +79,7 @@ class VolunteerPersonController extends Controller
             'organization' => 'nullable|string|max:255',
         ]);
 
-        $mobile = $this->normalizeMobile($validated['mobile'] ?? null);
+        $mobile = $this->normalizeMobile($validated['mobile'] ?? null, $event->country);
 
         $person = VolunteerPerson::create([
             'regional_partner' => $event->regional_partner,
@@ -105,6 +106,7 @@ class VolunteerPersonController extends Controller
         ]);
 
         if (array_key_exists('mobile', $validated)) {
+            // People belong to a regional partner, not to one event. The planner page adds the calling code.
             $validated['mobile'] = $this->normalizeMobile($validated['mobile']);
         }
 
@@ -204,9 +206,9 @@ class VolunteerPersonController extends Controller
         return $payload;
     }
 
-    private function normalizeMobile(?string $mobile): ?string
+    private function normalizeMobile(?string $mobile, ?string $country = null): ?string
     {
-        $result = GermanMobileNumber::validateAndNormalize($mobile);
+        $result = GermanMobileNumber::validateAndNormalize($mobile, $country);
         if (! $result['ok']) {
             throw ValidationException::withMessages([
                 'mobile' => [$result['error']],

@@ -23,6 +23,8 @@ const CHECK_DELAY_MS = 400
 
 const props = defineProps<{
   eventId: number | undefined
+  /** Decides the calling code of numbers with a leading 0. */
+  country?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -60,7 +62,7 @@ function cancelCheck() {
 
 function updatePreview() {
   const previous = previewRows.value
-  previewRows.value = parseVolunteerPeopleImportText(inputText.value).map((row, idx) => ({
+  previewRows.value = parseVolunteerPeopleImportText(inputText.value, props.country).map((row, idx) => ({
     ...row,
     create_anyway: previous[idx]?.source === row.source && previous[idx].create_anyway,
   }))

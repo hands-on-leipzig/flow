@@ -59,6 +59,7 @@ const route = useRoute()
 const eventId = computed(() => eventStore.selectedEvent?.id)
 
 const people = ref<Person[]>([])
+const eventCountry = ref<string | null>(null)
 const inquiries = ref<Inquiry[]>([])
 const tableColumns = ref<VolunteerTableColumn[]>([...PERSON_TABLE_COLUMNS])
 const assignedIds = ref<Set<number>>(new Set())
@@ -237,6 +238,7 @@ async function load() {
       axios.get(`/events/${eventId.value}/volunteer-inquiries`),
     ])
     people.value = peopleRes.data.people ?? []
+    eventCountry.value = peopleRes.data.country ?? null
     tableColumns.value = peopleRes.data.columns ?? [...PERSON_TABLE_COLUMNS]
     assignedIds.value = new Set(
       (rosterRes.data.roster ?? [])
@@ -279,7 +281,7 @@ function mobileInputClass(error?: string) {
 }
 
 function resolveMobile(raw: string | null | undefined) {
-  const result = validateAndNormalizeMobile(raw)
+  const result = validateAndNormalizeMobile(raw, eventCountry.value)
   if (!result.ok) return {ok: false as const, error: result.error}
   return {ok: true as const, normalized: result.normalized}
 }
@@ -714,6 +716,7 @@ watch(eventId, () => {
     <VolunteerPeopleImport
         v-if="importOpen"
         :event-id="eventId"
+        :country="eventCountry"
         @imported="onPeopleImported"
         @cancel="importOpen = false"
     />

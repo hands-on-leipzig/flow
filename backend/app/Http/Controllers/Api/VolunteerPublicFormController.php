@@ -166,7 +166,8 @@ class VolunteerPublicFormController extends Controller
         }
 
         $mobileResult = GermanMobileNumber::validateAndNormalize(
-            array_key_exists('mobile', $personInput) ? $personInput['mobile'] : $person->mobile
+            array_key_exists('mobile', $personInput) ? $personInput['mobile'] : $person->mobile,
+            $event->country,
         );
         if (! $mobileResult['ok']) {
             return response()->json(['error' => $mobileResult['error']], 422);

@@ -13,6 +13,7 @@ use App\Services\DrahtPlanFollowUp;
 use App\Services\DrahtProgramDetachService;
 use App\Services\DrahtTeamEnrichmentService;
 use App\Services\PlanGeneratorService;
+use App\Support\CountryCode;
 use App\Support\DrahtScheduleData;
 use App\Support\Finale;
 use App\Support\ProgramCatalog;
@@ -143,11 +144,24 @@ class DrahtController extends Controller
         if ($detachedAny) {
             $event->unsetRelation('programs');
         }
+        $this->rememberCountry($event, $mergedData['country']);
 
         return [
             'ok' => $attempted === 0 || $succeeded > 0,
             'data' => $mergedData,
         ];
+    }
+
+    /** An empty or unknown answer keeps the stored country. */
+    private function rememberCountry(Event $event, ?string $country): void
+    {
+        $code = CountryCode::normalize($country);
+        if ($code === null || $code === $event->country) {
+            return;
+        }
+
+        Event::query()->whereKey($event->id)->update(['country' => $code]);
+        $event->setAttribute('country', $code)->syncOriginalAttribute('country');
     }
 
     public function getAllRegions()

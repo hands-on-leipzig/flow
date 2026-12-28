@@ -68,9 +68,9 @@ function isEmail(value: string): boolean {
 }
 
 /** Same normalization as the backend, so the preview already shows the stored number. */
-function normalizeImportMobile(value: string | undefined): {mobile: string | null; mobile_error: string | null} {
+function normalizeImportMobile(value: string | undefined, country?: string | null): {mobile: string | null; mobile_error: string | null} {
   const trimmed = (value ?? '').trim()
-  const result = validateAndNormalizeMobile(trimmed)
+  const result = validateAndNormalizeMobile(trimmed, country)
   if (!result.ok) return {mobile: trimmed, mobile_error: result.error}
   return {mobile: result.normalized, mobile_error: null}
 }
@@ -86,7 +86,7 @@ function nameError(value: string, label: string): string | null {
   return null
 }
 
-function parseParts(source: string, parts: string[]): VolunteerImportPreviewRow {
+function parseParts(source: string, parts: string[], country?: string | null): VolunteerImportPreviewRow {
   const cleaned = parts.map((part) => part.trim())
   const first_name = cleaned[0] ?? ''
   const last_name = cleaned[1] ?? ''
@@ -97,7 +97,7 @@ function parseParts(source: string, parts: string[]): VolunteerImportPreviewRow 
     first_name,
     last_name,
     email,
-    ...normalizeImportMobile(cleaned[3]),
+    ...normalizeImportMobile(cleaned[3], country),
     organization: normalizeImportOrganization(cleaned.slice(4).join(' ')),
     name_error: nameError(first_name, 'Vorname') ?? nameError(last_name, 'Nachname'),
     email_error: email && !isEmail(email) ? 'E-Mail-Adresse ist ungültig.' : null,
@@ -111,7 +111,10 @@ export function importRowError(row: VolunteerImportPreviewRow): string | null {
   return row.name_error ?? row.email_error ?? row.mobile_error ?? row.server_error
 }
 
-export function parseVolunteerPeopleImportText(text: string): VolunteerImportPreviewRow[] {
+export function parseVolunteerPeopleImportText(
+  text: string,
+  country?: string | null,
+): VolunteerImportPreviewRow[] {
   const lines = text.trim().split(/\r?\n/).filter((line) => line.trim())
   if (!lines.length) return []
 
@@ -125,7 +128,7 @@ export function parseVolunteerPeopleImportText(text: string): VolunteerImportPre
   for (let i = startIndex; i < lines.length; i++) {
     const parts = splitLine(lines[i])
     if (!parts.some((part) => part.trim())) continue
-    rows.push(parseParts(lines[i], parts))
+    rows.push(parseParts(lines[i], parts, country))
   }
 
   return rows
