@@ -13,6 +13,7 @@ use App\Services\DrahtPlanFollowUp;
 use App\Services\DrahtProgramDetachService;
 use App\Services\DrahtTeamEnrichmentService;
 use App\Services\PlanGeneratorService;
+use App\Services\GeocodeService;
 use App\Support\CountryCode;
 use App\Support\DrahtScheduleData;
 use App\Support\Finale;
@@ -54,7 +55,15 @@ class DrahtController extends Controller
 
     public function show(Event $event)
     {
-        return response()->json($this->fetchScheduleData($event)['data']);
+        $data = $this->fetchScheduleData($event)['data'];
+
+        // The map search can take seconds, so it runs after the response is sent.
+        $address = trim((string) $data['address']);
+        if ($event->country === null && $address !== '') {
+            app()->terminating(fn () => $this->rememberCountry($event, app(GeocodeService::class)->countryOf($address)));
+        }
+
+        return response()->json($data);
     }
 
     /**
@@ -144,7 +153,11 @@ class DrahtController extends Controller
         if ($detachedAny) {
             $event->unsetRelation('programs');
         }
-        $this->rememberCountry($event, $mergedData['country']);
+        // DRAHT does not send a country (December 2026), so the venue decides.
+        $this->rememberCountry(
+            $event,
+            CountryCode::normalize($mergedData['country']) ?? CountryCode::fromVenue($mergedData['address'], $event->name)
+        );
 
         return [
             'ok' => $attempted === 0 || $succeeded > 0,

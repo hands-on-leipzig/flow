@@ -15,7 +15,7 @@ import type {VolunteerTableColumn} from '@/volunteers/columns/types'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {flowFilename} from '@/utils/flowFilename'
-import {type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
@@ -66,7 +66,8 @@ const assignedIds = ref<Set<number>>(new Set())
 const search = ref('')
 const notOnRosterOnly = ref(false)
 const sharedEmailOnly = ref(false)
-type SortKey = 'first_name' | 'last_name'
+const SORT_KEYS = ['first_name', 'last_name', 'organization', 'updated_at'] as const
+type SortKey = (typeof SORT_KEYS)[number]
 const sortKey = ref<SortKey>('last_name')
 const sortDir = ref<'asc' | 'desc'>('asc')
 const loading = ref(false)
@@ -107,7 +108,7 @@ function columnColClass(key: string) {
 }
 
 function isSortableColumn(key: string): key is SortKey {
-  return key === 'first_name' || key === 'last_name'
+  return (SORT_KEYS as readonly string[]).includes(key)
 }
 
 function toggleSort(key: SortKey) {
@@ -115,7 +116,8 @@ function toggleSort(key: SortKey) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
   } else {
     sortKey.value = key
-    sortDir.value = 'asc'
+    // Newest first is what people look for in a date column.
+    sortDir.value = key === 'updated_at' ? 'desc' : 'asc'
   }
 }
 
@@ -164,17 +166,11 @@ const filtered = computed(() => {
   const key = sortKey.value
   const dir = sortDir.value === 'asc' ? 1 : -1
   return [...list].sort((a, b) => {
-    const av = (a[key] ?? '').toLocaleLowerCase('de')
-    const bv = (b[key] ?? '').toLocaleLowerCase('de')
-    if (av < bv) return -1 * dir
-    if (av > bv) return 1 * dir
-    const aLast = (a.last_name ?? '').toLocaleLowerCase('de')
-    const bLast = (b.last_name ?? '').toLocaleLowerCase('de')
-    if (aLast !== bLast) return aLast < bLast ? -1 : 1
-    const aFirst = (a.first_name ?? '').toLocaleLowerCase('de')
-    const bFirst = (b.first_name ?? '').toLocaleLowerCase('de')
-    if (aFirst !== bFirst) return aFirst < bFirst ? -1 : 1
-    return a.id - b.id
+    const av = a[key] ?? ''
+    const bv = b[key] ?? ''
+    // Rows without a value stay at the end in both directions.
+    if (!av !== !bv) return av ? -1 : 1
+    return av.localeCompare(bv, 'de') * dir || compareVolunteersByName(a, b)
   })
 })
 
