@@ -179,6 +179,44 @@ class VolunteerRosterApiTest extends TestCase
         $this->assertNotNull(collect($columns)->firstWhere('key', 't_shirt'));
     }
 
+    public function test_photo_consent_saves_alone_when_shirt_and_meal_are_off(): void
+    {
+        $this->seedRoster();
+        DB::table('event')->where('id', 1)->update(['volunteer_collect_t_shirt' => false, 'collect_meal' => false]);
+
+        $response = app(EventVolunteerRosterController::class)->updateDetail(
+            Request::create('/', 'PATCH', ['photo_consent' => true]),
+            Event::query()->findOrFail(1),
+            VolunteerPerson::query()->findOrFail(10),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertTrue($response->getData(true)['detail']['photo_consent']);
+    }
+
+    public function test_update_detail_keeps_fields_that_are_not_sent(): void
+    {
+        $this->seedRoster();
+        DB::table('event_volunteer_roster_detail')->insert([
+            'event_volunteer_roster' => 100,
+            't_shirt_cut' => 'maenner',
+            't_shirt_size' => 'M',
+            'meal' => 'standard',
+            'photo_consent' => null,
+            'updated_at' => now(),
+        ]);
+
+        $detail = app(EventVolunteerRosterController::class)->updateDetail(
+            Request::create('/', 'PATCH', ['photo_consent' => false]),
+            Event::query()->findOrFail(1),
+            VolunteerPerson::query()->findOrFail(10),
+        )->getData(true)['detail'];
+
+        $this->assertSame(['maenner', 'M', 'standard', false], [
+            $detail['t_shirt_cut'], $detail['t_shirt_size'], $detail['meal'], $detail['photo_consent'],
+        ]);
+    }
+
     public function test_field_public_form_checklist_and_type_immutable(): void
     {
         $event = Event::query()->findOrFail(1);

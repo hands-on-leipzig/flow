@@ -231,7 +231,14 @@ async function submitForm() {
   if (!props.slug || !props.email.trim() || !selectedPersonId.value || saving.value) return
   saving.value = true
   saveError.value = ''
-  const {photo_consent: _photoConsent, ...detailPayload} = detailDraft.value
+  // Send only fields the form shows: the API rejects T-shirt and meal once the event stops collecting them.
+  const editors = new Set((lookupPayload.value?.fields ?? []).map((field) => field.editor))
+  const detailPayload: Partial<RosterDetail> = {}
+  if (editors.has('t_shirt')) {
+    detailPayload.t_shirt_cut = detailDraft.value.t_shirt_cut
+    detailPayload.t_shirt_size = detailDraft.value.t_shirt_size
+  }
+  if (editors.has('meal')) detailPayload.meal = detailDraft.value.meal
   const customPayload: Record<string, string | number | boolean | null> = {}
   for (const field of lookupPayload.value?.fields ?? []) {
     if (field.kind === 'custom' && field.field_key) {

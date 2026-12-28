@@ -700,6 +700,29 @@ class VolunteerPublicFormTest extends TestCase
         );
     }
 
+    public function test_save_works_without_shirt_and_meal_when_collect_flags_off(): void
+    {
+        $this->seedEvent([
+            'public_volunteer_data_entry' => true,
+            'volunteer_collect_t_shirt' => false,
+            'collect_meal' => false,
+        ]);
+        $this->seedRosterMember(['t_shirt_cut' => null, 't_shirt_size' => null, 'meal' => null]);
+
+        $response = app(VolunteerPublicFormController::class)->save(
+            $this->formRequest('/api/public-volunteer-form/test-event/save', 'POST', [
+                'email' => 'max@example.com',
+                'person' => ['id' => 10, 'first_name' => 'Maxi', 'last_name' => 'Muster', 'mobile' => '+491701234567'],
+                'detail' => [],
+                'custom' => [],
+            ]),
+            'test-event'
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('Maxi', DB::table('volunteer_person')->where('id', 10)->value('first_name'));
+    }
+
     public function test_otp_mail_is_not_sent_without_tester_on_non_prod(): void
     {
         $this->seedEvent(['public_volunteer_data_entry' => true]);

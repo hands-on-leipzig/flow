@@ -6,7 +6,7 @@ import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.v
 import {volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterAssignmentCaption} from '@/volunteers/staffingLabel'
 import {T_SHIRT_CUTS} from '@/volunteers/rosterConstants'
-import {defaultRosterDetail, type RosterEntry} from '@/volunteers/rosterTypes'
+import {defaultRosterDetail, type RosterDetail, type RosterEntry} from '@/volunteers/rosterTypes'
 import type {VolunteerMealOption} from '@/composables/useVolunteerMealOptions'
 import type {RosterColumnMeta} from '@/volunteers/columns/rosterColumns'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -97,22 +97,20 @@ function isSaving(entry: RosterEntry) {
   return savingEntryId.value === entry.id
 }
 
-async function saveDetail(entry: RosterEntry) {
+// Send only what changed: the API rejects T-shirt and meal once the event stops collecting them.
+async function saveDetail(entry: RosterEntry, changes: Partial<RosterDetail>) {
   if (!props.eventId) return
-  const detail = entryDetail(entry)
+  const previous = {...entryDetail(entry)}
+  entry.detail = {...previous, ...changes}
   savingEntryId.value = entry.id
   try {
     const {data} = await axios.patch(
       `/events/${props.eventId}/volunteer-roster/${entry.person.id}/detail`,
-      {
-        t_shirt_cut: detail.t_shirt_cut,
-        t_shirt_size: detail.t_shirt_size,
-        meal: detail.meal,
-        photo_consent: detail.photo_consent,
-      },
+      changes,
     )
-    entry.detail = data.detail ?? detail
+    entry.detail = data.detail ?? entry.detail
   } catch (e: unknown) {
+    entry.detail = previous
     showGlassToast(apiError(e, 'Speichern fehlgeschlagen'), 'error')
   } finally {
     if (savingEntryId.value === entry.id) savingEntryId.value = null
@@ -121,6 +119,8 @@ async function saveDetail(entry: RosterEntry) {
 
 async function saveCustom(entry: RosterEntry, fieldKey: string, value: string | number | boolean | null) {
   if (!props.eventId) return
+  const previous = {...entryCustom(entry)}
+  entry.custom = {...previous, [fieldKey]: value}
   savingEntryId.value = entry.id
   try {
     const {data} = await axios.patch(
@@ -131,6 +131,7 @@ async function saveCustom(entry: RosterEntry, fieldKey: string, value: string | 
       entry.custom = {...data.custom}
     }
   } catch (e: unknown) {
+    entry.custom = previous
     showGlassToast(apiError(e, 'Speichern fehlgeschlagen'), 'error')
   } finally {
     if (savingEntryId.value === entry.id) savingEntryId.value = null
@@ -138,15 +139,12 @@ async function saveCustom(entry: RosterEntry, fieldKey: string, value: string | 
 }
 
 function setPhotoConsent(entry: RosterEntry, value: boolean | null) {
-  const detail = entryDetail(entry)
-  if (detail.photo_consent === value) return
-  detail.photo_consent = value
-  void saveDetail(entry)
+  if (entryDetail(entry).photo_consent === value) return
+  void saveDetail(entry, {photo_consent: value})
 }
 
 function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean | null) {
   if (customValue(entry, fieldKey) === value) return
-  entryCustom(entry)[fieldKey] = value
   void saveCustom(entry, fieldKey, value)
 }
 </script>
@@ -249,7 +247,7 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
                   class="select-input vol-detail-select vol-detail-select--full"
                   :value="entryDetail(entry).meal ?? ''"
                   :disabled="isSaving(entry)"
-                  @change="entryDetail(entry).meal = ($event.target as HTMLSelectElement).value || null; saveDetail(entry)"
+                  @change="saveDetail(entry, {meal: ($event.target as HTMLSelectElement).value || null})"
               >
                 <option value="">?</option>
                 <option v-for="meal in mealOptions" :key="meal.value" :value="meal.value">{{ meal.label }}</option>
@@ -304,7 +302,7 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
                   class="glass-input glass-input--sm vol-detail-input"
                   :value="(customValue(entry, column.field_key) as string | null) ?? ''"
                   :disabled="isSaving(entry)"
-                  @change="entryCustom(entry)[column.field_key] = ($event.target as HTMLInputElement).value.trim() || null; saveCustom(entry, column.field_key, entryCustom(entry)[column.field_key] ?? null)"
+                  @change="saveCustom(entry, column.field_key, ($event.target as HTMLInputElement).value.trim() || null)"
               >
               <input
                   v-else-if="column.type === 'number'"
