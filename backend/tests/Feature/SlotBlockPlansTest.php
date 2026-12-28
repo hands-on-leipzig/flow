@@ -5,11 +5,14 @@ namespace Tests\Feature;
 use App\Enums\FirstProgram;
 use App\Services\ActivityFetcherService;
 use App\Services\PublicPlanService;
+use App\Services\RoleFetcherService;
+use App\Services\RolesPreviewGridService;
 use App\Services\SlotBlockPlanSyncService;
 use App\Support\TeamSlotSchedule;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use Tests\Support\GeneratorSchema;
 use Tests\TestCase;
 
@@ -125,6 +128,55 @@ class SlotBlockPlansTest extends TestCase
         $this->assertSame([['start' => '2027-01-16 10:30:00', 'end' => '2027-01-16 10:45:00', 'label' => 'Fotobox']], $challenge);
         $explore = TeamSlotSchedule::bySlot($this->plan, self::E)[3] ?? [];
         $this->assertSame([['start' => '2027-01-16 10:00:00', 'end' => '2027-01-16 10:15:00', 'label' => 'Fotobox']], $explore);
+    }
+
+    public function test_roles_preview_shows_a_column_per_slot_block_and_program(): void
+    {
+        foreach (['e_mode' => 1, 'e_teams' => 4, 'c_mode' => 1, 'c_teams' => 4] as $name => $value) {
+            DB::table('plan_param_value')->insert([
+                'plan' => $this->plan,
+                'parameter' => DB::table('m_parameter')->where('name', $name)->value('id'),
+                'set_value' => $value,
+            ]);
+        }
+        $roles = Mockery::mock(RoleFetcherService::class);
+        $roles->shouldReceive('fetchRoles')->andReturn(collect());
+        $this->app->instance(RoleFetcherService::class, $roles);
+
+        $joint = $this->slotBlock(FirstProgram::JOINT->value, 'Fotobox');
+        $this->assign($joint, self::E, 3, '10:00');
+        $this->assign($joint, self::C, 3, '10:00');
+        $this->assign($joint, self::C, 4, '10:00');
+        $own = $this->slotBlock(self::C, 'Interview');
+        $this->assign($own, self::C, 1, '11:00');
+        $this->assign($own, self::C, 2, '11:05');
+
+        $grid = app(RolesPreviewGridService::class)->build($this->plan);
+
+        $columns = collect($grid['programs'])->mapWithKeys(fn (array $program) => [
+            $program['id'] => collect($program['columns'])->pluck('title')->all(),
+        ])->all();
+        $this->assertSame([self::E => ['Fotobox'], self::C => ['Fotobox', 'Interview']], $columns);
+
+        $cells = collect($grid['eventsByDay'])->flatMap(fn (array $day) => $day['events'])
+            ->map(fn (array $event) => $event['column_key'].' '.$event['start']->format('H:i').' '
+                .collect($event['team_labels'] ?? [])->pluck('no')->implode(','))
+            ->sort()->values()->all();
+        $this->assertSame([
+            "s{$joint}_".self::E.' 10:00 3',
+            "s{$joint}_".self::C.' 10:00 3,4',
+            "s{$own}_".self::C.' 11:00 1',
+            "s{$own}_".self::C.' 11:15 2',
+        ], $cells);
+        $this->assertTrue($grid['has_overlaps']);
+
+        $html = view('preview.roles-grid', [
+            'programs' => $grid['programs'],
+            'eventsByDay' => $grid['eventsByDay'],
+            'hasOverlaps' => $grid['has_overlaps'],
+        ])->render();
+        $this->assertStringContainsString('>Interview</th>', $html);
+        $this->assertStringContainsString('Fotobox (<span data-team-tooltip="Challenger">T03</span>) (<span data-team-tooltip="Fehlendes Team">T04</span>)', $html);
     }
 
     private function slotBlock(int $program, string $name): int
