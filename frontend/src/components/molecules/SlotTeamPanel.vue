@@ -523,9 +523,11 @@ function formatTooltipDate(slotDate: string | null): string {
                   <p v-if="isHoverLoading(row)" class="text-xs text-[var(--color-text-subtle)]">Lade…</p>
                   <template v-else-if="hoverData(row)">
                     <p class="slot-team__hover-program">{{ groupLabel(row.first_program) }}</p>
-                    <p class="slot-team__hover-name">{{ planTeamName(hoverData(row)!.team_name) }}</p>
-                    <p v-if="hoverData(row)!.team_number_hot" class="slot-team__hover-hot tabular-nums">
-                      DRAHT {{ hoverData(row)!.team_number_hot }}
+                    <p class="slot-team__hover-name">
+                      {{ planTeamName(hoverData(row)!.team_name) }}<span
+                          v-if="hoverData(row)!.team_number_hot"
+                          class="tabular-nums"
+                      > ({{ hoverData(row)!.team_number_hot }})</span>
                     </p>
                     <hr class="slot-team__hover-divider">
                     <p class="text-xs font-semibold mb-1">
@@ -762,12 +764,6 @@ function formatTooltipDate(slotDate: string | null): string {
   font-size: 0.82rem;
   font-weight: 600;
   line-height: 1.3;
-}
-
-.slot-team__hover-hot {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
 }
 
 .slot-team__hover-divider {
