@@ -13,7 +13,6 @@ import MobileLivePreview from '@/components/molecules/MobileLivePreview.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
-import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {showGlassToast} from '@/composables/useGlassToast'
 
 defineOptions({name: 'EventDayCockpit'})
@@ -25,6 +24,8 @@ type Settings = {
   enabled: boolean
   pin: string
   app_path: string | null
+  /** False on the days of the event, then only the real clock counts. */
+  test_allowed: boolean
 }
 
 const FIELD_SAVE_DEBOUNCE_MS = 450
@@ -51,10 +52,9 @@ const appUrl = computed(() => {
   return `${window.location.origin}${path}?preview=${previewNonce.value}${clock}`
 })
 
-/** Admins can run the preview at another time; the app itself has no setting for it. */
-const {showAdminInline} = useAdminInlineVisibility()
+/** The preview can run at another time; the app itself has no setting for it. */
 const chosenClock = ref<TestClock | null>(null)
-const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const testClock = computed(() => (settings.value?.test_allowed ? chosenClock.value : null))
 const testClockToken = ref('')
 const eventDays = computed(() => Math.max(1, Number(event.value?.days) || 1))
 const startTime = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'})
@@ -79,7 +79,10 @@ async function applyTestClock() {
     testClockToken.value = data.token
     reloadPreview()
   } catch (e: any) {
-    if (no === clockRequestNo) showGlassToast(e?.response?.data?.error || 'Test-Uhr konnte nicht gestellt werden.', 'error')
+    if (no !== clockRequestNo) return
+    // The day of the event has begun since this page was opened.
+    if (e?.response?.status === 422 && settings.value) settings.value = {...settings.value, test_allowed: false}
+    showGlassToast(e?.response?.data?.error || 'Test-Uhr konnte nicht gestellt werden.', 'error')
   }
 }
 
@@ -125,8 +128,8 @@ onActivated(async () => {
   if (!id || !settings.value || loading.value) return
   try {
     const {data} = await axios.get(`/events/${id}/cockpit/settings`)
-    if (id !== eventId.value || !settings.value || settings.value.enabled === data.enabled) return
-    settings.value = {...settings.value, enabled: data.enabled}
+    if (id !== eventId.value || !settings.value || (settings.value.enabled === data.enabled && settings.value.test_allowed === data.test_allowed)) return
+    settings.value = {...settings.value, enabled: data.enabled, test_allowed: data.test_allowed}
     reloadPreview()
   } catch {
     // The old state stays until the next visit.
@@ -222,7 +225,7 @@ onBeforeUnmount(() => {
         <p class="vol-page__sub">Einstellen und Ausprobieren der Funktionen zur Steuerung der Veranstaltung</p>
       </div>
       <CockpitTestClock
-          v-if="showAdminInline"
+          v-if="settings?.test_allowed"
           :key="eventId ?? 0"
           v-model="chosenClock"
           :days="eventDays"

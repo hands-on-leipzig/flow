@@ -109,7 +109,7 @@ const unlocked = computed(() => !!token.value && !!bootstrap.value?.enabled)
 
 const basePath = computed(() => `/cockpit/${slug.value}`)
 const showRooms = ref(false)
-/** Set by the preview in FLOW, admins only. */
+/** Set by the preview in FLOW; the server ignores it on the days of the event. */
 const testClock = computed(() => (typeof route.query.test_clock === 'string' ? route.query.test_clock : ''))
 const {
   state: schedule,
@@ -414,7 +414,7 @@ onMounted(async () => {
                 <ToggleSwitch v-model="showRooms" aria-labelledby="cp-now-rooms"/>
               </div>
             </div>
-            <p v-if="testClock" class="cp-now__test">Test-Uhr: {{ clockLabel }}</p>
+            <p v-if="testClock && schedule?.clock.test_allowed" class="cp-now__test">Test-Uhr: {{ clockLabel }}</p>
             <p v-if="scheduleError" class="glass-alert-error !mb-0" role="alert">{{ scheduleError }}</p>
             <p v-if="scheduleLoading" class="cp-muted">Lade…</p>
             <p v-else-if="schedule && !schedule.has_plan" class="cp-muted">

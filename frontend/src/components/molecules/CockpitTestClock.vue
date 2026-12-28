@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Admins only: set another time to check the schedule in the Cockpit. */
+/** Set another time to try out the Cockpit. Not offered on the days of the event. */
 import {ref, watch} from 'vue'
 
 defineOptions({name: 'CockpitTestClock'})
@@ -34,23 +34,19 @@ watch([on, time, day], () => {
 </script>
 
 <template>
-  <fieldset
-      class="cp-test glass-card liquid-surface-inner"
-      title="Admin: Uhr verstellen, um den Zeitplan zu prüfen"
-  >
-    <legend class="sr-only">Test-Uhr, nur für Admins</legend>
-    <i class="bi bi-shield-lock cp-test__mark" aria-hidden="true"/>
+  <fieldset class="cp-test glass-card liquid-surface-inner">
+    <legend class="sr-only">Uhr zum Testen verstellen</legend>
     <label class="cp-test__label">
       <input v-model="on" type="checkbox">
-      Test-Uhr
+      Uhr zum Testen verstellen
     </label>
     <template v-if="on">
-      <input v-model="time" type="time" class="glass-input glass-input--sm" aria-label="Test-Uhrzeit">
+      <input v-model="time" type="time" class="glass-input glass-input--sm" aria-label="Uhrzeit zum Testen">
       <select
           v-if="days > 1"
           v-model.number="day"
           class="glass-input glass-input--sm"
-          aria-label="Test-Tag"
+          aria-label="Tag zum Testen"
       >
         <option v-for="n in days" :key="n" :value="n">Tag {{ n }}</option>
       </select>
@@ -65,10 +61,6 @@ watch([on, time, day], () => {
   gap: 0.5rem;
   margin: 0;
   padding: 0.4rem 0.75rem;
-}
-
-.cp-test__mark {
-  color: var(--color-text-muted);
 }
 
 .cp-test__label {

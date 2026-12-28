@@ -80,11 +80,9 @@ class CockpitAppTest extends TestCase
     public function test_a_test_clock_from_flow_moves_the_schedule(): void
     {
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        Carbon::setTestNow('2026-11-13 12:00:00'); // the day before
         $this->signIn();
         $this->actingAsUser(admin: false);
-        $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '15:00', 'day' => 1])->assertForbidden();
-
-        $this->actingAsUser(admin: true);
         $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '25:00', 'day' => 1])->assertStatus(422);
         $clock = (string) $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '15:00', 'day' => 1])
             ->assertOk()
@@ -100,6 +98,15 @@ class CockpitAppTest extends TestCase
         $session = app(CockpitService::class)->makeSessionToken(Event::query()->findOrFail(1));
         $this->getJson('/api/cockpit/day-event/schedule?test_clock='.urlencode($session))->assertStatus(422);
         $this->withHeader('X-Cockpit-Token', $clock)->getJson('/api/cockpit/day-event/schedule')->assertUnauthorized();
+
+        // The preview is still open when the day of the event begins.
+        Carbon::setTestNow('2026-11-14 09:15:20');
+        $this->signIn();
+        $this->getJson('/api/cockpit/day-event/schedule?test_clock='.urlencode($clock))
+            ->assertOk()
+            ->assertJsonPath('clock.time', '10:15:20')
+            ->assertJsonPath('clock.test_allowed', false);
+        $this->postJson('/api/events/1/cockpit/app-test-clock', ['time' => '15:00', 'day' => 1])->assertStatus(422);
     }
 
     public function test_a_test_clock_expires_and_fits_one_event_only(): void

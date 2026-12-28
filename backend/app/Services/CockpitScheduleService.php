@@ -181,6 +181,7 @@ class CockpitScheduleService
             'time' => $pivot->format('H:i:s'),
             'day' => min($days, max(1, $day)),
             'days' => $days,
+            'test_allowed' => CockpitService::testClockAllowed($event),
         ];
     }
 }

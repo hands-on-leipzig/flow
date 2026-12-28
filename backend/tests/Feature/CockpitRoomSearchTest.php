@@ -168,9 +168,10 @@ class CockpitRoomSearchTest extends TestCase
         $this->getJson($app)->assertUnauthorized();
         $this->actingAsUser(admin: false);
         $this->getJson($flow.'&test_time=09:00&test_day=1')->assertOk()->assertJsonPath('rooms.0.sections.0.key', 'now');
-        $this->actingAsUser(admin: true);
+        Carbon::setTestNow('2026-11-13 12:00:00'); // the day before
         $this->getJson($flow.'&test_time=09:00&test_day=1')->assertOk()->assertJsonPath('rooms.0.sections.0.key', 'later');
 
+        Carbon::setTestNow('2026-11-13 09:15:00');
         $token = (string) $this->postJson('/api/cockpit/day-event/session', ['pin' => '654321'])->assertOk()->json('token');
         $this->withHeader('X-Cockpit-Token', $token);
         $this->getJson($app)->assertOk()->assertJsonPath('rooms.0.sections.0.entries.0.name', 'Ada Eins');

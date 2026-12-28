@@ -117,6 +117,27 @@ class CockpitScheduleServiceTest extends TestCase
         $this->assertSame(['201', '202'], $this->state($rows, '10:15')['now'][0]['rooms']);
     }
 
+    public function test_test_clock_is_off_from_the_first_to_the_last_day_in_berlin_time(): void
+    {
+        $allowed = [
+            '2027-01-29 22:59:59' => true,
+            '2027-01-29 23:00:00' => false, // 00:00 in Berlin on day 1
+            '2027-01-30 12:00:00' => false,
+            '2027-01-31 12:00:00' => false,
+            '2027-02-01 22:59:59' => false, // 23:59:59 in Berlin on day 3
+            '2027-02-01 23:00:00' => true,
+        ];
+        try {
+            foreach ($allowed as $now => $expected) {
+                Carbon::setTestNow($now);
+                $this->assertSame($expected, EventDayClock::testAllowed(self::DAY, 3), $now);
+            }
+            $this->assertFalse(EventDayClock::testAllowed(null));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_test_clock_picks_time_and_day_within_the_event(): void
     {
         $this->assertSame('2027-01-31 09:05', EventDayClock::at(self::DAY, 2, '09:05', 2)?->format('Y-m-d H:i'));

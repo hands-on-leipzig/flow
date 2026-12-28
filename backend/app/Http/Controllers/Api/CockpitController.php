@@ -308,7 +308,7 @@ class CockpitController extends Controller
     private function testPivot(Request $request, Event $event): ?Carbon
     {
         $testClock = $request->query('test_clock');
-        if (! is_string($testClock) || $testClock === '') {
+        if (! is_string($testClock) || $testClock === '' || ! CockpitService::testClockAllowed($event)) {
             return null;
         }
 

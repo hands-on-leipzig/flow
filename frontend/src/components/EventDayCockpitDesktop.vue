@@ -6,7 +6,6 @@
 import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
-import {useAdminInlineVisibility} from '@/composables/useAdminInlineVisibility'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
@@ -29,7 +28,6 @@ defineOptions({name: 'EventDayCockpitDesktop'})
 const eventStore = useEventStore()
 const eventId = computed(() => eventStore.selectedEvent?.id ?? null)
 const basePath = computed(() => `/events/${eventId.value}/cockpit`)
-const {showAdminInline} = useAdminInlineVisibility()
 
 const showRooms = ref(false)
 const peopleChanges = ref(0)
@@ -38,17 +36,22 @@ const hasVolunteers = ref(false)
 /** Loads the boxes afresh after a reset. */
 const resets = ref(0)
 
-const chosenClock = ref<TestClock | null>(null)
-const testClock = computed(() => (showAdminInline.value ? chosenClock.value : null))
+const testClock = ref<TestClock | null>(null)
 const {state, loading, error, clockLabel, load} = useCockpitSchedule(
     axios,
     () => (eventId.value ? basePath.value : null),
     () => testClock.value,
 )
+const testAllowed = computed(() => !!state.value?.clock.test_allowed)
 const days = computed(() => state.value?.clock.days ?? 1)
 
+// The day of the event has begun while the clock was set to another time.
+watch(testAllowed, (allowed) => {
+  if (!allowed) testClock.value = null
+})
+
 watch(eventId, () => {
-  chosenClock.value = null
+  testClock.value = null
   hasVolunteers.value = false
 }, {flush: 'sync'})
 </script>
@@ -66,9 +69,9 @@ watch(eventId, () => {
 
       <div class="cp-desk__clock-wrap">
         <CockpitTestClock
-            v-if="showAdminInline"
+            v-if="testAllowed"
             :key="eventId ?? 0"
-            v-model="chosenClock"
+            v-model="testClock"
             :days="days"
             :start-time="clockLabel"
         />
