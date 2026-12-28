@@ -95,6 +95,18 @@ watch(eventId, () => {
   void loadPlaceholders()
 })
 
+/** Official program names carry <i>FIRST</i>: shown italic here as in the filled file, without HTML. */
+function formatted(value: string): { text: string, italic: boolean }[] {
+  const parts: { text: string, italic: boolean }[] = []
+  let italic = false
+  for (const piece of value.split(/(<\/?(?:i|em)>)/i)) {
+    if (/^<(i|em)>$/i.test(piece)) italic = true
+    else if (/^<\/(i|em)>$/i.test(piece)) italic = false
+    else if (piece !== '') parts.push({ text: piece.replace(/<\/?(?:b|strong)>/gi, ''), italic })
+  }
+  return parts
+}
+
 function placeholder(key: string): string {
   return `{{${key}}}`
 }
@@ -381,7 +393,12 @@ function saveBlob(blob: Blob, filename: string) {
                 </button>
               </td>
               <td>{{ item.label }}</td>
-              <td :class="{'pptx-page__empty': !item.value}">{{ item.value || 'leer' }}</td>
+              <td :class="{'pptx-page__empty': !item.value}">
+                <template v-if="item.value">
+                  <component :is="part.italic ? 'em' : 'span'" v-for="(part, index) in formatted(item.value)" :key="index">{{ part.text }}</component>
+                </template>
+                <template v-else>leer</template>
+              </td>
             </tr>
           </tbody>
         </table>

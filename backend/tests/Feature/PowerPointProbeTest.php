@@ -72,6 +72,8 @@ class PowerPointProbeTest extends TestCase
         $this->assertSame('Code FLL eingeben', $general['WLAN.Hinweis']);
 
         $challenge = collect($groups[2]['items'])->pluck('value', 'key');
+        $this->assertSame('<i>FIRST</i> LEGO League Challenge', $challenge['Challenge.Name']);
+        $this->assertSame('Explore, <i>FIRST</i> LEGO League Challenge', $general['Programme'], 'Without an official name the short one stays.');
         $this->assertSame('2', $challenge['Challenge.Teams.Anzahl']);
         $this->assertSame('16:30', $challenge['Challenge.Zeit.Preisverleihung']);
     }
@@ -350,6 +352,7 @@ class PowerPointProbeTest extends TestCase
             $t->integer('sequence')->default(0);
             $t->string('color_hex')->nullable();
             $t->string('logo_stem')->nullable();
+            $t->string('official_name')->nullable();
         });
         Schema::create('event_program', function (Blueprint $t) {
             $t->id();
@@ -467,8 +470,8 @@ class PowerPointProbeTest extends TestCase
         DB::table('regional_partner')->insert(['id' => 1, 'name' => 'Hands on Leipzig', 'region' => 'Sachsen']);
         DB::table('event')->insert(['id' => 1, 'name' => 'Regio Leipzig', 'regional_partner' => 1, 'season' => 1, 'date' => '2027-03-14', 'wifi_ssid' => 'HoT-Gast', 'wifi_instruction' => ' Code FLL eingeben ']);
         DB::table('m_first_program')->insert([
-            ['id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1, 'logo_stem' => 'fll_explore'],
-            ['id' => 3, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2, 'logo_stem' => 'fll_challenge'],
+            ['id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1, 'logo_stem' => 'fll_explore', 'official_name' => null],
+            ['id' => 3, 'name' => 'CHALLENGE', 'display_name' => 'Challenge', 'sequence' => 2, 'logo_stem' => 'fll_challenge', 'official_name' => '<i>FIRST</i> LEGO League Challenge'],
         ]);
         DB::table('event_program')->insert([['event' => 1, 'first_program' => 3], ['event' => 1, 'first_program' => 2]]);
         DB::table('team')->insert([
