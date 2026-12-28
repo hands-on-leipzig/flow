@@ -13,6 +13,7 @@ import MobileLivePreview from '@/components/molecules/MobileLivePreview.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import CockpitTestClock, {type TestClock} from '@/components/molecules/CockpitTestClock.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import {useSimulatedEventDay} from '@/composables/useSimulatedEventDay'
 import {showGlassToast} from '@/composables/useGlassToast'
 
 defineOptions({name: 'EventDayCockpit'})
@@ -54,7 +55,9 @@ const appUrl = computed(() => {
 
 /** The preview can run at another time; the app itself has no setting for it. */
 const chosenClock = ref<TestClock | null>(null)
-const testClock = computed(() => (settings.value?.test_allowed ? chosenClock.value : null))
+const simulatedEventDay = useSimulatedEventDay()
+const testAllowed = computed(() => !!settings.value?.test_allowed && !simulatedEventDay.value)
+const testClock = computed(() => (testAllowed.value ? chosenClock.value : null))
 const testClockToken = ref('')
 const eventDays = computed(() => Math.max(1, Number(event.value?.days) || 1))
 const startTime = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'})
@@ -225,7 +228,7 @@ onBeforeUnmount(() => {
         <p class="vol-page__sub">Einstellen und Ausprobieren der Funktionen zur Steuerung der Veranstaltung</p>
       </div>
       <CockpitTestClock
-          v-if="settings?.test_allowed"
+          v-if="testAllowed"
           :key="eventId ?? 0"
           v-model="chosenClock"
           :days="eventDays"

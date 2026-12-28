@@ -6,6 +6,7 @@
 import {computed, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
+import {useSimulatedEventDay} from '@/composables/useSimulatedEventDay'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
@@ -42,7 +43,8 @@ const {state, loading, error, clockLabel, load} = useCockpitSchedule(
     () => (eventId.value ? basePath.value : null),
     () => testClock.value,
 )
-const testAllowed = computed(() => !!state.value?.clock.test_allowed)
+const simulatedEventDay = useSimulatedEventDay()
+const testAllowed = computed(() => !!state.value?.clock.test_allowed && !simulatedEventDay.value)
 const days = computed(() => state.value?.clock.days ?? 1)
 
 // The day of the event has begun while the clock was set to another time.
