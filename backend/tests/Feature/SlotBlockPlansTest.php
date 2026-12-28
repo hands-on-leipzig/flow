@@ -1,0 +1,145 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\FirstProgram;
+use App\Services\ActivityFetcherService;
+use App\Services\PublicPlanService;
+use App\Services\SlotBlockPlanSyncService;
+use App\Support\TeamSlotSchedule;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\Support\GeneratorSchema;
+use Tests\TestCase;
+
+/** Slot blocks show up once per team, in the program of the team (FLOW-1583). */
+class SlotBlockPlansTest extends TestCase
+{
+    private const E = FirstProgram::EXPLORE->value;
+
+    private const C = FirstProgram::CHALLENGE->value;
+
+    private int $plan;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (config('database.default') !== 'sqlite') {
+            $this->markTestSkipped('Requires sqlite.');
+        }
+
+        GeneratorSchema::create();
+        Schema::create('table_event', function (Blueprint $table) {
+            $table->id();
+            foreach (['event', 'first_program', 'table_number', 'table_name'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        Schema::create('room', function (Blueprint $table) {
+            $table->id();
+            foreach (['event', 'name', 'navigation_instruction', 'is_accessible', 'sequence'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        Schema::create('room_type_room', function (Blueprint $table) {
+            $table->id();
+            foreach (['event', 'room_type', 'room'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+
+        $this->plan = GeneratorSchema::plan([self::E, self::C], []);
+        $event = (int) DB::table('plan')->where('id', $this->plan)->value('event');
+        foreach ([self::E => 'Explorer', self::C => 'Challenger'] as $program => $name) {
+            $team = DB::table('team')->insertGetId(['event' => $event, 'first_program' => $program, 'name' => $name]);
+            DB::table('team_plan')->insert(['plan' => $this->plan, 'team' => $team, 'team_number_plan' => 3, 'noshow' => 0]);
+        }
+    }
+
+    public function test_slot_activity_of_a_program_comes_once_though_another_program_has_the_same_number(): void
+    {
+        $block = $this->slotBlock(self::C, 'Fotobox');
+        $this->assign($block, self::C, 3, '10:00');
+
+        app(SlotBlockPlanSyncService::class)->applyToPlan($this->plan);
+
+        $rows = app(ActivityFetcherService::class)->fetchActivities($this->plan)
+            ->filter(fn ($row) => (int) $row->extra_block_id === $block);
+        $this->assertCount(1, $rows);
+    }
+
+    public function test_joint_slot_block_is_written_in_the_program_of_each_team(): void
+    {
+        $block = $this->slotBlock(FirstProgram::JOINT->value, 'Fotobox');
+        $this->assign($block, self::E, 3, '10:00');
+        $this->assign($block, self::C, 3, '10:30');
+
+        app(SlotBlockPlanSyncService::class)->applyToPlan($this->plan);
+
+        $written = DB::table('activity as a')
+            ->join('m_activity_type_detail as d', 'd.id', '=', 'a.activity_type_detail')
+            ->where('a.extra_block', $block)
+            ->orderBy('a.start')
+            ->get(['d.code', 'a.start', 'a.slot_team'])
+            ->map(fn ($row) => "{$row->code} {$row->start} {$row->slot_team}")
+            ->all();
+        $this->assertSame([
+            'e_slot_block 2027-01-16 10:00:00 3',
+            'c_slot_block 2027-01-16 10:30:00 3',
+        ], $written);
+        $this->assertSame(2, DB::table('activity_group')->where('plan', $this->plan)->count());
+    }
+
+    public function test_team_plan_shows_only_the_own_entry_of_a_joint_slot_block(): void
+    {
+        $block = $this->slotBlock(FirstProgram::JOINT->value, 'Fotobox');
+        $this->assign($block, self::E, 3, '10:00');
+        $this->assign($block, self::C, 3, '10:30');
+        $this->assign($block, self::C, 4, '11:00');
+
+        app(SlotBlockPlanSyncService::class)->applyToPlan($this->plan);
+
+        $payload = app(PublicPlanService::class)->getSchedule($this->plan, [
+            'role' => 3, 'team' => 3, 'expired' => 'yes', 'now' => '2027-01-16 08:00',
+        ]);
+        $starts = collect($payload['groups'])
+            ->flatMap(fn (array $group) => $group['activities'])
+            ->filter(fn (array $activity) => (int) ($activity['extra_block_id'] ?? 0) === $block)
+            ->map(fn (array $activity) => substr((string) $activity['start_time'], 11, 5))
+            ->values()
+            ->all();
+        $this->assertSame(['10:30'], $starts);
+    }
+
+    public function test_team_schedule_finds_a_joint_slot_block(): void
+    {
+        $block = $this->slotBlock(FirstProgram::JOINT->value, 'Fotobox');
+        $this->assign($block, self::E, 3, '10:00');
+        $this->assign($block, self::C, 3, '10:30');
+
+        app(SlotBlockPlanSyncService::class)->applyToPlan($this->plan);
+
+        $challenge = TeamSlotSchedule::bySlot($this->plan, self::C)[3] ?? [];
+        $this->assertSame([['start' => '2027-01-16 10:30:00', 'end' => '2027-01-16 10:45:00', 'label' => 'Fotobox']], $challenge);
+        $explore = TeamSlotSchedule::bySlot($this->plan, self::E)[3] ?? [];
+        $this->assertSame([['start' => '2027-01-16 10:00:00', 'end' => '2027-01-16 10:15:00', 'label' => 'Fotobox']], $explore);
+    }
+
+    private function slotBlock(int $program, string $name): int
+    {
+        return DB::table('extra_block')->insertGetId([
+            'plan' => $this->plan, 'first_program' => $program, 'name' => $name,
+            'duration' => 15, 'active' => 1, 'type' => 'slot',
+        ]);
+    }
+
+    private function assign(int $block, int $program, int $teamNumber, string $time): void
+    {
+        DB::table('slot_block_team')->insert([
+            'extra_block' => $block, 'first_program' => $program,
+            'team_number_plan' => $teamNumber, 'start' => "2027-01-16 {$time}:00",
+        ]);
+    }
+}

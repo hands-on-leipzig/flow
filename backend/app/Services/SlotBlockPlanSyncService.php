@@ -19,21 +19,20 @@ use Illuminate\Support\Facades\DB;
 class SlotBlockPlanSyncService
 {
     /**
-     * @return array<int, array{program: ?int, code: string}>
+     * A joint block is written once per program, so every entry knows the program of its team.
+     *
+     * @return array<int, array{program: int, code: string}>
      */
     private function materializationTargetsForFirstProgram(int $firstProgram): array
     {
-        if ($firstProgram === FirstProgram::JOINT->value) {
-            return [[
-                'program' => null,
-                'code' => ExtraBlockActivityTypeCode::forSlot(FirstProgram::JOINT->value),
-            ]];
-        }
+        $programs = $firstProgram === FirstProgram::JOINT->value
+            ? [FirstProgram::EXPLORE->value, FirstProgram::CHALLENGE->value, FirstProgram::FUTURE_8->value]
+            : [$firstProgram];
 
-        return [[
-            'program' => $firstProgram,
-            'code' => ExtraBlockActivityTypeCode::forSlot($firstProgram),
-        ]];
+        return array_map(fn (int $program) => [
+            'program' => $program,
+            'code' => ExtraBlockActivityTypeCode::forSlot($program),
+        ], $programs);
     }
 
     /**
@@ -92,27 +91,27 @@ class SlotBlockPlanSyncService
                         throw new \RuntimeException("m_activity_type_detail code not found: {$code}");
                     }
 
+                    $rows = DB::table('slot_block_team as sbt')
+                        ->where('sbt.extra_block', (int) $block->id)
+                        ->where('sbt.first_program', $targetProgram)
+                        ->whereNotNull('sbt.start')
+                        ->select([
+                            'sbt.team_number_plan as team_number_plan',
+                            'sbt.start as start',
+                        ])
+                        ->orderBy('sbt.start')
+                        ->get();
+
+                    if ($rows->isEmpty() && $fp === FirstProgram::JOINT->value) {
+                        continue;
+                    }
+
                     $group = ActivityGroup::create([
                         'plan' => $planId,
                         'activity_type_detail' => $activityTypeDetailId,
                         'explore_group' => null,
                     ]);
                     $createdGroups++;
-
-                    $q = DB::table('slot_block_team as sbt')
-                        ->where('sbt.extra_block', (int) $block->id)
-                        ->whereNotNull('sbt.start');
-
-                    if ($targetProgram !== null) {
-                        $q->where('sbt.first_program', $targetProgram);
-                    }
-
-                    $rows = $q->select([
-                        'sbt.team_number_plan as team_number_plan',
-                        'sbt.start as start',
-                    ])
-                        ->orderBy('sbt.start')
-                        ->get();
 
                     $dur = (int) $block->duration;
                     $tz = new DateTimeZone('UTC');
