@@ -351,6 +351,8 @@ function hasWarning(tabPath: string): boolean {
       return !!dots.volunteer_inquiries
     case '/plan/volunteers/staffing':
       return !!dots.volunteers_staffing
+    case '/plan/live/cockpit':
+      return !!dots.event_day
     default:
       return false
   }
