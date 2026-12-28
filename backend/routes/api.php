@@ -449,6 +449,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/events/{event}/volunteer-roster', [EventVolunteerRosterController::class, 'store']);
         Route::patch('/events/{event}/volunteer-roster/{volunteer}/detail', [EventVolunteerRosterController::class, 'updateDetail']);
         Route::patch('/events/{event}/volunteer-roster/{volunteer}/custom', [EventVolunteerRosterController::class, 'updateCustom']);
+        Route::put('/events/{event}/volunteer-roster/{volunteer}/cancellation', [EventVolunteerRosterController::class, 'updateCancellation']);
         Route::delete('/events/{event}/volunteer-roster/{volunteer}', [EventVolunteerRosterController::class, 'destroy']);
         Route::get('/events/{event}/staffing', [EventStaffingController::class, 'index']);
         Route::post('/events/{event}/staffing/sync', [EventStaffingController::class, 'sync']);

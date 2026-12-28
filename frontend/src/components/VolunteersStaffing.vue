@@ -236,6 +236,7 @@ const assignedIds = computed(() => {
 
 const unassignedPeople = computed(() =>
   roster.value
+    .filter((entry) => !entry.cancelled_at)
     .map((entry) => entry.person)
     .filter((person) => !assignedIds.value.has(person.id))
     .sort(compareVolunteersByName),
@@ -246,6 +247,10 @@ const searchDisplayPool = ref<Person[]>([])
 
 const inquiryByPersonId = computed(() => new Map(
   roster.value.flatMap((entry) => entry.inquiry ? [[entry.person.id, entry.inquiry] as const] : []),
+))
+
+const cancelledPersonIds = computed(() => new Set(
+  roster.value.filter((entry) => entry.cancelled_at).map((entry) => entry.person.id),
 ))
 
 const rosterPersonIds = computed(() => new Set(roster.value.map((entry) => entry.person.id)))
@@ -288,8 +293,8 @@ function isOnRoster(person: Person) {
   return rosterPersonIds.value.has(person.id)
 }
 
-function canDragFromSearch(_person: Person) {
-  return true
+function canDragFromSearch(person: Person) {
+  return !cancelledPersonIds.value.has(person.id)
 }
 
 function personAssignedRoleIds(personId: number): Set<number> {
@@ -775,7 +780,10 @@ watch(programFilters, () => syncTileFilters())
                       :class="searchChipIconClass(person)"
                       aria-hidden="true"
                   />
-                  <span class="vol-person-chip__label">{{ volunteerDisplayName(person) }}</span>
+                  <span class="vol-person-chip__label">
+                    {{ volunteerDisplayName(person) }}
+                    <template v-if="cancelledPersonIds.has(person.id)">(abgesagt)</template>
+                  </span>
                 </span>
               </template>
             </draggable>
@@ -817,7 +825,7 @@ watch(programFilters, () => syncTileFilters())
             Personen hinzufügen.
           </p>
           <p v-else-if="!unassignedPeople.length" class="vol-sidebar-muted">
-            Alle auf der Helfer:innenliste sind zugeordnet.
+            Alle auf der Helfer:innenliste sind zugeordnet oder haben abgesagt.
           </p>
 
           <draggable

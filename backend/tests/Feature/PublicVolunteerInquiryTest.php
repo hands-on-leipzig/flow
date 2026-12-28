@@ -596,6 +596,7 @@ class PublicVolunteerInquiryTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->unsignedInteger('volunteer_person');
                 $table->timestamp('created_at')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
         if (! Schema::hasTable('volunteer_inquiry')) {

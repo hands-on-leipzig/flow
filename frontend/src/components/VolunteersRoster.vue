@@ -27,7 +27,7 @@ import {rosterEntryHasUnsetField} from '@/utils/volunteerRosterUnset'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName} from '@/utils/volunteerPerson'
-import {rosterEntrySearchHaystack} from '@/volunteers/staffingLabel'
+import {rosterAssignmentCaption, rosterEntrySearchHaystack} from '@/volunteers/staffingLabel'
 import {defaultRosterDetail, type RosterEntry, type RosterSortKey} from '@/volunteers/rosterTypes'
 import {useVolunteerMealOptions} from '@/composables/useVolunteerMealOptions'
 import {usePublicVolunteerDataEntry} from '@/composables/usePublicVolunteerDataEntry'
@@ -64,6 +64,8 @@ const seenAssignmentFilterKeys = ref<Set<StaffingFilterKey>>(new Set())
 const nameFilter = ref('')
 const showOnlyUnset = ref(false)
 const showOnlyPhotoUnset = ref(false)
+const showOnlyCancelled = ref(false)
+const cancelTarget = ref<RosterEntry | null>(null)
 
 const {options: mealOptions, setOptions: setMealOptions} = useVolunteerMealOptions(eventId)
 
@@ -137,6 +139,8 @@ function entryMatchesFilters(entry: RosterEntry) {
     }
   }
 
+  if (showOnlyCancelled.value && !entry.cancelled_at) return false
+
   if (showOnlyUnset.value && !rosterEntryHasUnsetField(entry, tableColumns.value)) {
     return false
   }
@@ -156,7 +160,21 @@ const filteredRoster = computed(() => {
   return sortedRoster.value.filter(entryMatchesFilters)
 })
 
-const visibleRosterPeople = computed(() => filteredRoster.value.map((entry) => entry.person))
+const cancelledCount = computed(() => roster.value.filter((entry) => entry.cancelled_at).length)
+/** People who called off get no mail, unless the list shows only them. */
+const outreachPeople = computed(() => filteredRoster.value
+  .filter((entry) => showOnlyCancelled.value || !entry.cancelled_at)
+  .map((entry) => entry.person))
+const outreachTotal = computed(() => showOnlyCancelled.value
+  ? cancelledCount.value
+  : roster.value.length - cancelledCount.value)
+
+const cancelMessage = computed(() => {
+  const entry = cancelTarget.value
+  if (!entry) return ''
+  const roles = (entry.assignments ?? []).map(rosterAssignmentCaption).join(', ')
+  return `${volunteerDisplayName(entry.person)} ist noch zugeordnet: ${roles}.\nMit der Absage werden diese Zuordnungen entfernt.`
+})
 
 const removeMessage = computed(() => {
   const entry = removeTarget.value
@@ -267,6 +285,29 @@ async function addToRoster(person: Person) {
   }
 }
 
+function onToggleCancelled(entry: RosterEntry) {
+  if (!entry.cancelled_at && entry.has_assignment) {
+    cancelTarget.value = entry
+    return
+  }
+  void saveCancellation(entry, !entry.cancelled_at)
+}
+
+async function saveCancellation(entry: RosterEntry, cancelled: boolean) {
+  if (!eventId.value || togglingId.value === entry.person.id) return
+  togglingId.value = entry.person.id
+  try {
+    await axios.put(`/events/${eventId.value}/volunteer-roster/${entry.person.id}/cancellation`, {cancelled})
+    cancelTarget.value = null
+    await load()
+    showGlassToast(cancelled ? 'Absage eingetragen' : 'Absage zurückgenommen', 'success')
+  } catch (e: unknown) {
+    showGlassToast(apiError(e, 'Speichern fehlgeschlagen'), 'error')
+  } finally {
+    togglingId.value = null
+  }
+}
+
 function requestRemove(entry: RosterEntry) {
   if (togglingId.value === entry.person.id) return
   removeTarget.value = entry
@@ -291,6 +332,7 @@ async function confirmRemove() {
 watch(eventId, () => {
   seenAssignmentFilterKeys.value = new Set()
   activeAssignmentFilters.value = new Set()
+  showOnlyCancelled.value = false
   syncAssignmentFilters()
 }, {immediate: true})
 watch(programFilters, () => syncAssignmentFilters())
@@ -339,7 +381,7 @@ watch(eventId, () => load(), {immediate: true})
           <i class="bi bi-download" aria-hidden="true"/>
           {{ exportBusy ? 'Export…' : 'Download' }}
         </button>
-        <VolunteerEmailOutreach scope="roster" :people="visibleRosterPeople" :total="roster.length"/>
+        <VolunteerEmailOutreach scope="roster" :people="outreachPeople" :total="outreachTotal" :qualifier="showOnlyCancelled ? 'mit Absage' : undefined"/>
       </div>
     </header>
 
@@ -414,6 +456,18 @@ watch(eventId, () => load(), {immediate: true})
             <i class="bi bi-exclamation-circle glass-filter-chip__icon" aria-hidden="true"/>
             <span class="glass-filter-chip__label">Antworten unvollständig</span>
           </button>
+          <button
+              v-if="cancelledCount || showOnlyCancelled"
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': showOnlyCancelled}"
+              :aria-pressed="showOnlyCancelled"
+              title="Nur Helfer:innen anzeigen, die abgesagt haben"
+              @click="showOnlyCancelled = !showOnlyCancelled"
+          >
+            <i class="bi bi-person-x glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Abgesagt ({{ cancelledCount }})</span>
+          </button>
           <span class="vol-toolbar__count vol-staffing-filters__count">
             {{ filteredRoster.length }} / {{ roster.length }}
           </span>
@@ -438,9 +492,21 @@ watch(eventId, () => load(), {immediate: true})
           :toggling-id="togglingId"
           @toggle-sort="toggleSort"
           @request-remove="requestRemove"
+          @toggle-cancelled="onToggleCancelled"
           @open-shirt="openShirtPopup"
       />
     </section>
+
+    <ConfirmationModal
+        :show="!!cancelTarget"
+        type="warning"
+        title="Absage eintragen?"
+        :message="cancelMessage"
+        confirm-text="Absage eintragen"
+        cancel-text="Abbrechen"
+        @confirm="cancelTarget && saveCancellation(cancelTarget, true)"
+        @cancel="cancelTarget = null"
+    />
 
     <ConfirmationModal
         :show="!!removeTarget"

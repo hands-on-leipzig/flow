@@ -366,6 +366,7 @@ class AdminCockpitApiTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('event');
             $table->unsignedInteger('volunteer_person');
+            $table->timestamp('cancelled_at')->nullable();
         });
         $this->table('m_parameter', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();

@@ -30,6 +30,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'toggle-sort': [key: RosterSortKey]
   'request-remove': [entry: RosterEntry]
+  'toggle-cancelled': [entry: RosterEntry]
   'open-shirt': [entry: RosterEntry, anchor: HTMLElement]
 }>()
 
@@ -72,6 +73,11 @@ function rosterIconTooltip(entry: RosterEntry) {
     return 'Von Helfer:innenliste entfernen — Zuordnungen werden ebenfalls entfernt'
   }
   return 'Von Helfer:innenliste entfernen'
+}
+
+function cancelLabel(entry: RosterEntry) {
+  const name = volunteerDisplayName(entry.person)
+  return entry.cancelled_at ? `Absage von ${name} zurücknehmen` : `Absage von ${name} eintragen`
 }
 
 function entryCustom(entry: RosterEntry) {
@@ -194,7 +200,12 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
         </tr>
       </thead>
       <tbody>
-        <tr v-for="entry in entries" :key="entry.id" class="glass-table-row--hover">
+        <tr
+            v-for="entry in entries"
+            :key="entry.id"
+            class="glass-table-row--hover"
+            :class="{'vol-table__row--cancelled': entry.cancelled_at}"
+        >
           <td class="vol-table__roster vol-table__sticky vol-table__sticky--roster">
             <button
                 type="button"
@@ -217,6 +228,21 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
               <RouterLink :to="personListLink(entry.person)" class="vol-table__name-link">
                 {{ volunteerDisplayName(entry.person) }}
               </RouterLink>
+              <span
+                  v-if="entry.cancelled_at"
+                  class="vol-cancelled-badge"
+                  :title="`Abgesagt am ${formatDateTime(entry.cancelled_at, true)}`"
+              >Abgesagt</span>
+              <button
+                  type="button"
+                  class="vol-cancel-btn"
+                  :disabled="togglingId === entry.person.id"
+                  :aria-label="cancelLabel(entry)"
+                  :title="cancelLabel(entry)"
+                  @click="emit('toggle-cancelled', entry)"
+              >
+                <i class="bi" :class="entry.cancelled_at ? 'bi-arrow-counterclockwise' : 'bi-person-x'" aria-hidden="true"/>
+              </button>
             </td>
             <td v-else-if="column.key === 'role'" class="vol-table__role">
               <div v-if="entry.assignments?.length" class="vol-table__assignments">
@@ -399,6 +425,36 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
 .vol-col--updated { min-width: 9.5rem; }
 .vol-col--custom { min-width: 7.5rem; }
 .vol-col--custom-text { min-width: 14rem; }
+
+/* Not on the cells themselves: the sticky ones must stay opaque. */
+.vol-table__row--cancelled .vol-table__name-link {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.vol-cancelled-badge {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-danger, #dc2626) 14%, transparent);
+  color: var(--color-danger, #b91c1c);
+  font-size: 0.65rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.vol-cancel-btn {
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.vol-cancel-btn:hover {
+  color: var(--color-text);
+}
 
 .vol-table__sticky {
   position: sticky;

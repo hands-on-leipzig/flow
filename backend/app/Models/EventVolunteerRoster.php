@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,11 +19,19 @@ class EventVolunteerRoster extends Model
         'event',
         'volunteer_person',
         'created_at',
+        'cancelled_at',
     ];
 
     protected $casts = [
         'created_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    /** People who did not call off. */
+    public function scopeAttending(Builder $query): void
+    {
+        $query->whereNull('cancelled_at');
+    }
 
     public function event(): BelongsTo
     {

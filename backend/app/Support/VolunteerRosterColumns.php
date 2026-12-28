@@ -127,6 +127,7 @@ final class VolunteerRosterColumns
             $definitions[] = array_merge($column, ['table' => false, 'export' => true]);
         }
 
+        $definitions[] = ['key' => 'cancelled_at', 'label' => 'Abgesagt am', 'export' => true, 'type' => 'datetime'];
         $definitions[] = ['key' => 'zuordnung_1_program', 'label' => 'Zuordnung 1 Programm', 'export' => true];
         $definitions[] = ['key' => 'zuordnung_1_role', 'label' => 'Zuordnung 1 Rolle', 'export' => true];
         $definitions[] = ['key' => 'photo_consent', 'label' => 'Fotoerlaubnis', 'export' => true];
@@ -185,6 +186,7 @@ final class VolunteerRosterColumns
         $collectMeal = $flags['meal'];
 
         $values = VolunteerPersonColumns::exportValues($person, ['updated_at']);
+        $values[] = $row->cancelled_at;
         $values = array_merge($values, self::assignmentPairValues($assignments[0] ?? null, $programNames));
         $values[] = VolunteerRosterDetailFields::exportPhotoConsentLabel(
             $detail?->photo_consent !== null ? (bool) $detail->photo_consent : null

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\EventVolunteerFieldController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventVolunteerRosterController;
 use App\Models\Event;
+use App\Models\EventStaffingRole;
 use App\Models\EventVolunteerField;
 use App\Models\VolunteerPerson;
 use App\Support\VolunteerRosterColumns;
@@ -262,6 +263,30 @@ class VolunteerRosterApiTest extends TestCase
         $this->assertSame(['role' => 'Jury', 'message' => 'Erst ab 10 Uhr'], $entry['inquiry']);
     }
 
+    public function test_cancellation_removes_roles_blocks_assigning_and_can_be_taken_back(): void
+    {
+        $this->seedRoster();
+        $event = Event::query()->findOrFail(1);
+        $person = VolunteerPerson::query()->findOrFail(10);
+        $role = EventStaffingRole::query()->create([
+            'event' => 1, 'label' => 'Springer', 'min' => 0, 'best' => 1, 'sequence' => 1, 'surplus' => false,
+        ]);
+        $assign = fn () => app(EventStaffingAssignmentController::class)
+            ->storeOnRole(Request::create('/', 'POST', ['volunteer_person' => 10]), $event, $role)->getStatusCode();
+        $cancel = fn (bool $cancelled) => app(EventVolunteerRosterController::class)
+            ->updateCancellation(Request::create('/', 'PUT', ['cancelled' => $cancelled]), $event, $person)->getData(true)['cancelled_at'];
+
+        $this->assertContains($assign(), [200, 201]);
+        $this->assertNotNull($cancel(true));
+        $this->assertDatabaseMissing('event_staffing_assignment', ['volunteer_person' => 10]);
+        $entry = app(EventVolunteerRosterController::class)->index($event)->getData(true)['roster'][0];
+        $this->assertNotNull($entry['cancelled_at']);
+        $this->assertSame(422, $assign());
+
+        $this->assertNull($cancel(false));
+        $this->assertContains($assign(), [200, 201]);
+    }
+
     public function test_local_role_may_have_min_zero_but_needs_an_ideal(): void
     {
         $this->seedRoster();
@@ -439,6 +464,7 @@ class VolunteerRosterApiTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->unsignedInteger('volunteer_person');
                 $table->timestamp('created_at')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
         if (! Schema::hasTable('volunteer_inquiry')) {

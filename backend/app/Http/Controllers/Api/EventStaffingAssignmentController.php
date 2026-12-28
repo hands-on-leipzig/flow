@@ -214,11 +214,15 @@ class EventStaffingAssignmentController extends Controller
             return response()->json(['error' => 'Person gehört nicht zum Regionalpartner.'], 422);
         }
 
-        if (! EventVolunteerRoster::query()
+        $roster = EventVolunteerRoster::query()
             ->where('event', $event->id)
             ->where('volunteer_person', $personId)
-            ->exists()) {
+            ->first();
+        if (! $roster) {
             return response()->json(['error' => 'Person ist nicht auf der Helfer:innenliste.'], 422);
+        }
+        if ($roster->cancelled_at) {
+            return response()->json(['error' => 'Person hat für diese Veranstaltung abgesagt.'], 422);
         }
 
         return $personId;

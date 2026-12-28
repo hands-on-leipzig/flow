@@ -97,6 +97,7 @@ class VolunteerColumnsTest extends TestCase
                 'E-Mail',
                 'Mobil',
                 'Organisation',
+                'Abgesagt am',
                 'Zuordnung 1 Programm',
                 'Zuordnung 1 Rolle',
                 'Fotoerlaubnis',

@@ -28,6 +28,8 @@ export type RosterEntry = {
   assignments?: RosterAssignment[]
   detail?: RosterDetail
   custom?: Record<string, string | number | boolean | null>
+  /** Set when the person called off for this event. */
+  cancelled_at?: string | null
   /** Role and message from the accepted inquiry of this person. */
   inquiry?: {role: string; message: string | null} | null
   /** Latest change of photo consent, T-shirt, meal or own columns. */

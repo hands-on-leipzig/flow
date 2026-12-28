@@ -59,6 +59,7 @@ class EventVolunteerRosterController extends Controller
                 'created_at' => optional($row->created_at)?->toIso8601String(),
                 'has_assignment' => in_array($person->id, $assignedPersonIds, true),
                 'assignments' => $assignmentsByPerson[$person->id] ?? [],
+                'cancelled_at' => $row->cancelled_at?->toIso8601String(),
                 'inquiry' => $inquiriesByPerson[$person->id] ?? null,
                 'last_changed_at' => $row->answersChangedAt()?->toIso8601String(),
                 'detail' => VolunteerRosterDetailFields::serialize($row->detail),
@@ -286,6 +287,29 @@ class EventVolunteerRosterController extends Controller
                 PersonIdsFilter::parse($request),
             ))->document()
         );
+    }
+
+    /** Record that a person called off, or take it back. Calling off also removes all roles of this event. */
+    public function updateCancellation(Request $request, Event $event, VolunteerPerson $volunteer): JsonResponse
+    {
+        $cancelled = (bool) $request->validate(['cancelled' => 'required|boolean'])['cancelled'];
+
+        $roster = EventVolunteerRoster::query()
+            ->where('event', $event->id)
+            ->where('volunteer_person', $volunteer->id)
+            ->first();
+        if (! $roster) {
+            return response()->json(['error' => 'Person ist nicht auf der Helfer:innenliste.'], 404);
+        }
+
+        DB::transaction(function () use ($event, $volunteer, $roster, $cancelled) {
+            if ($cancelled) {
+                $this->deleteAssignmentsOnEvent($event->id, $volunteer->id);
+            }
+            $roster->update(['cancelled_at' => $cancelled ? ($roster->cancelled_at ?? now()) : null]);
+        });
+
+        return response()->json(['cancelled_at' => $roster->cancelled_at?->toIso8601String()]);
     }
 
     public function destroy(Event $event, VolunteerPerson $volunteer): JsonResponse

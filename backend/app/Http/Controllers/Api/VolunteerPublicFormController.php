@@ -319,6 +319,7 @@ class VolunteerPublicFormController extends Controller
 
         $personIds = EventVolunteerRoster::query()
             ->where('event', $event->id)
+            ->attending()
             ->pluck('volunteer_person');
 
         return VolunteerPerson::query()
@@ -336,6 +337,7 @@ class VolunteerPublicFormController extends Controller
         $roster = EventVolunteerRoster::query()
             ->where('event', $event->id)
             ->where('volunteer_person', $person->id)
+            ->attending()
             ->first();
 
         if (! $roster) {
