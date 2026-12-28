@@ -22,6 +22,8 @@ class MatchEntry extends Model
         'table_2',
         'table_1_team',
         'table_2_team',
+        'volunteer_team', // fills the empty place (0) without being scored
+        'volunteer_fit', // VolunteerFit
     ];
 
     // Type casting for proper data types
@@ -34,6 +36,7 @@ class MatchEntry extends Model
         'table_2' => 'integer',
         'table_1_team' => 'integer',
         'table_2_team' => 'integer',
+        'volunteer_team' => 'integer',
     ];
 
     /**

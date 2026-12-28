@@ -94,6 +94,27 @@ class AudienceSchedule
         })->values();
     }
 
+    /** Codes of the activities that have two table sides, where an odd team count leaves one side empty (team 0). */
+    private const TABLE_SIDE_CODES = ['r_match', 'f8_r_match', 'r_check', 'f8_r_alliance'];
+
+    /**
+     * The side of a match, robot check or alliance talk that has a table but no team, and no volunteer either.
+     * The database keeps 0 there. An absent team (null) is not meant.
+     */
+    private static function emptyPlace(object $row, int $side): bool
+    {
+        if (! in_array((string) ($row->activity_type_code ?? ''), self::TABLE_SIDE_CODES, true)) {
+            return false;
+        }
+        $table = (int) ($row->{"table_{$side}"} ?? 0);
+        $team = $row->{"table_{$side}_team"} ?? null;
+
+        return $table >= 1
+            && $team !== null
+            && (int) $team === 0
+            && ! ($row->{"table_{$side}_volunteer"} ?? false);
+    }
+
     public function present(Collection $rows): array
     {
         $groups = [];
@@ -166,6 +187,10 @@ class AudienceSchedule
                     'table_2_team_name' => $row->table_2_team_name ?? null,
                     'table_2_team_number_hot' => $row->table_2_team_number_hot ?? null,
                     'table_2_team_noshow' => (bool) ($row->table_2_team_noshow ?? false),
+                    'table_1_volunteer' => (bool) ($row->table_1_volunteer ?? false),
+                    'table_2_volunteer' => (bool) ($row->table_2_volunteer ?? false),
+                    'table_1_empty' => self::emptyPlace($row, 1),
+                    'table_2_empty' => self::emptyPlace($row, 2),
                     'room' => [
                         'room_type_id' => $row->room_type_id ?? null,
                         'room_type_name' => $row->room_type_name ?? null,

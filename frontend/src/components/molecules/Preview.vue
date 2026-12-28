@@ -33,7 +33,19 @@ type Match = {
   table_1_team: number | null
   table_2: number | null
   table_2_team: number | null
+  /** Fills the empty place (0) without being scored; only set for an odd number of teams. */
+  volunteer_team?: number | null
+  volunteer_fit?: VolunteerFit | null
 }
+
+type VolunteerFit = 'ok' | 'tight' | 'later' | 'none'
+
+const VOLUNTEER_FITS: { fit: VolunteerFit; label: string }[] = [
+  { fit: 'ok', label: 'Passt' },
+  { fit: 'tight', label: 'Zeit knapp' },
+  { fit: 'later', label: 'Eigenes Match kommt noch' },
+  { fit: 'none', label: 'Kein Team möglich' },
+]
 
 type RobotGameRound = {
   round: number
@@ -401,6 +413,26 @@ function formatTeam(teamNum: number | null): string {
   return formatPlanTeamNo(teamNum)
 }
 
+function matchPlaces(round: RobotGameRound): number[] {
+  return hasTable34(round) ? [1, 2, 3, 4] : [1, 2]
+}
+
+/** Team at a table of this match; the empty place shows the volunteer and how well it fits. */
+function matchCell(match: Match, place: number): { text: string; fit: VolunteerFit | null } {
+  const team = match.table_1 === place ? match.table_1_team : match.table_2 === place ? match.table_2_team : null
+  const fit = team != null && Number(team) === 0 ? (match.volunteer_fit ?? null) : null
+  return { text: formatTeam(fit && match.volunteer_team ? match.volunteer_team : team), fit }
+}
+
+function volunteerFitLabel(fit: VolunteerFit | null): string | undefined {
+  const label = VOLUNTEER_FITS.find((entry) => entry.fit === fit)?.label
+  return label ? `Freiwilliges Team ohne Wertung: ${label}` : undefined
+}
+
+const hasVolunteers = computed(() =>
+  (robotGameData.value?.rounds ?? []).some((round) => round.matches.some((match) => match.volunteer_fit)),
+)
+
 function matchPlanProgramLabel(programId: number): string {
   return programDisplayName(programId)
 }
@@ -651,6 +683,14 @@ onBeforeUnmount(hideTeamTip)
         </div>
 
         <div v-else class="flex flex-col gap-6">
+          <div v-if="hasVolunteers" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span class="font-semibold text-[var(--color-text-muted)]">Freiwilliges Team ohne Wertung</span>
+            <span v-for="entry in VOLUNTEER_FITS" :key="entry.fit" class="inline-flex items-center gap-1.5">
+              <span class="volunteer-fit__swatch" :class="`volunteer-fit--${entry.fit}`" aria-hidden="true"></span>
+              {{ entry.label }}
+            </span>
+          </div>
+
           <!-- Match plan by rounds -->
           <div class="flex flex-row gap-4">
             <div
@@ -664,10 +704,13 @@ onBeforeUnmount(hideTeamTip)
               <table class="table-auto text-sm border-collapse border border-[var(--color-border)]">
                 <thead class="bg-[var(--color-bg-muted)]">
                   <tr>
-                    <th class="px-2 py-1 border border-[var(--color-border)] text-center font-normal">{{ matchPlaceLabel(1, round) }}</th>
-                    <th class="px-2 py-1 border border-[var(--color-border)] text-center font-normal">{{ matchPlaceLabel(2, round) }}</th>
-                    <th v-if="hasTable34(round)" class="px-2 py-1 border border-[var(--color-border)] text-center font-normal">{{ matchPlaceLabel(3, round) }}</th>
-                    <th v-if="hasTable34(round)" class="px-2 py-1 border border-[var(--color-border)] text-center font-normal">{{ matchPlaceLabel(4, round) }}</th>
+                    <th
+                      v-for="place in matchPlaces(round)"
+                      :key="place"
+                      class="px-2 py-1 border border-[var(--color-border)] text-center font-normal"
+                    >
+                      {{ matchPlaceLabel(place, round) }}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -676,21 +719,14 @@ onBeforeUnmount(hideTeamTip)
                     :key="match.match_id"
                     class="border-t"
                   >
-                    <td class="text-center px-2 py-1">
-                      <span v-if="match.table_1 === 1">{{ formatTeam(match.table_1_team) }}</span>
-                      <span v-else-if="match.table_2 === 1">{{ formatTeam(match.table_2_team) }}</span>
-                    </td>
-                    <td class="text-center px-2 py-1">
-                      <span v-if="match.table_1 === 2">{{ formatTeam(match.table_1_team) }}</span>
-                      <span v-else-if="match.table_2 === 2">{{ formatTeam(match.table_2_team) }}</span>
-                    </td>
-                    <td v-if="hasTable34(round)" class="text-center px-2 py-1">
-                      <span v-if="match.table_1 === 3">{{ formatTeam(match.table_1_team) }}</span>
-                      <span v-else-if="match.table_2 === 3">{{ formatTeam(match.table_2_team) }}</span>
-                    </td>
-                    <td v-if="hasTable34(round)" class="text-center px-2 py-1">
-                      <span v-if="match.table_1 === 4">{{ formatTeam(match.table_1_team) }}</span>
-                      <span v-else-if="match.table_2 === 4">{{ formatTeam(match.table_2_team) }}</span>
+                    <td
+                      v-for="place in matchPlaces(round)"
+                      :key="place"
+                      class="text-center px-2 py-1"
+                      :class="matchCell(match, place).fit && `volunteer-fit--${matchCell(match, place).fit}`"
+                      :title="volunteerFitLabel(matchCell(match, place).fit)"
+                    >
+                      {{ matchCell(match, place).text }}
                     </td>
                   </tr>
                 </tbody>
@@ -805,6 +841,29 @@ onBeforeUnmount(hideTeamTip)
 </template>
 
 <style scoped>
+.volunteer-fit--ok {
+  background: color-mix(in srgb, var(--color-success, #22c55e) 35%, transparent);
+}
+
+.volunteer-fit--tight {
+  background: color-mix(in srgb, var(--color-warning, #facc15) 45%, transparent);
+}
+
+.volunteer-fit--later {
+  background: color-mix(in srgb, var(--color-info, #3b82f6) 35%, transparent);
+}
+
+.volunteer-fit--none {
+  background: color-mix(in srgb, var(--color-danger, #dc2626) 35%, transparent);
+}
+
+.volunteer-fit__swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.2rem;
+}
+
 /* alle Spalten gleich breit */
 table {
   table-layout: fixed;

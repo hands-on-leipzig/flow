@@ -21,6 +21,7 @@ class Activity extends Model
         'table_1_team',
         'table_2',
         'table_2_team',
+        'volunteer_team', // fills the empty place (0) without being scored
         'activity_type_detail',
         'extra_block',
         'slot_team', // team_number_plan (same semantics as jury_team / table_*_team)

@@ -14,7 +14,7 @@ const props = defineProps<{
   /** API path, e.g. /events/1/cockpit. */
   basePath: string
   http: AxiosInstance
-  /** Admin test clock in FLOW; sent along with every request. */
+  /** Test clock in FLOW; sent along with every request. */
   testClock?: {test_time: string, test_day: number} | null
 }>()
 
@@ -41,7 +41,7 @@ const confirmMessage = computed(() => {
     '',
     noUndo,
     ...(props.testClock
-      ? ['', `Achtung: Die Test-Uhr steht auf ${props.testClock.test_time}. Verschoben wird trotzdem der echte Zeitplan!`]
+      ? ['', `Achtung: Die Uhr ist zum Testen auf ${props.testClock.test_time} gestellt. Verschoben wird trotzdem der echte Zeitplan!`]
       : []),
   ].join('\n')
 })
@@ -153,7 +153,7 @@ onUnmounted(() => {
       <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"/>
     </p>
     <p v-if="testClock" class="cp-shift__test-note">
-      Die Test-Uhr ist an. Verschoben wird trotzdem der echte Zeitplan.
+      Die Uhr ist zum Testen auf {{ testClock.test_time }} gestellt. Verschoben wird trotzdem der echte Zeitplan!
     </p>
     <p class="cp-shift__note">Im Notfall kann der Ablauf unter
       <ScreenLink to="/plan/schedule"/>

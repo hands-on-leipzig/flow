@@ -150,11 +150,11 @@ function formatDate(dateStr: string | null | undefined): string {
   return `${day}.${month}.${year}`
 }
 
-function activityTeamCaption(teamNum: unknown, teamName: unknown): string {
+function activityTeamCaption(teamNum: unknown, teamName: unknown, emptyPlace = false): string {
   if (teamNum == null || teamNum === '') return ''
   const num = Number(teamNum)
   if (!Number.isFinite(num)) return ''
-  if (num === 0) return '–'
+  if (num === 0) return emptyPlace ? 'Freiwilliges Team ohne Wertung' : '–'
   return planTeamName(typeof teamName === 'string' ? teamName : teamName == null ? null : String(teamName))
 }
 
@@ -178,8 +178,8 @@ const splitWith = (a: any) => {
     const t2Right = a?.table_2 ? (a?.table_2_name || defaultTableFieldLabel(fp, Number(a.table_2), count)) : ''
     const right = [t1Right, t2Right].filter(Boolean).join(' : ')
 
-    const t1Team = a?.table_1 ? activityTeamCaption(a?.table_1_team, a?.table_1_team_name) : ''
-    const t2Team = a?.table_2 ? activityTeamCaption(a?.table_2_team, a?.table_2_team_name) : ''
+    const t1Team = a?.table_1 ? activityTeamCaption(a?.table_1_team, a?.table_1_team_name, !!a?.table_1_empty) : ''
+    const t2Team = a?.table_2 ? activityTeamCaption(a?.table_2_team, a?.table_2_team_name, !!a?.table_2_empty) : ''
     const bottom = [t1Team, t2Team].filter(Boolean).join(' : ')
 
     return { right, bottom }

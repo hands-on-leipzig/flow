@@ -11,7 +11,10 @@ export type CockpitScheduleItem = {
 
 export type CockpitScheduleState = {
   has_plan: boolean
-  clock: {date: string, time: string, day: number, days: number}
+  /** Published level of the public page, 1 to 4. */
+  public_level: number
+  /** `test_allowed`: false on the days of the event, then only the real clock counts. */
+  clock: {date: string, time: string, day: number, days: number, test_allowed: boolean}
   now: CockpitScheduleItem[]
   next: CockpitScheduleItem[]
 }

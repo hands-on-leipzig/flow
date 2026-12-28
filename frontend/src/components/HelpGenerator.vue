@@ -156,7 +156,7 @@ function jumpTo(id: string) {
         </li>
         <li>
           Bei <strong>ungerader Teamzahl</strong> treffen nicht alle Teams so viele unterschiedliche andere Teams wie
-          möglich wäre.
+          möglich wäre. In jeder Runde bleibt ein Platz leer, dafür schlägt FLOW ein freiwilliges Team vor.
         </li>
         <li>
           Eine Jury-Gruppe bewertet <strong>höchstens 6 Teams</strong>. Mehr Teams brauchen mehr Gruppen (höchstens 5).

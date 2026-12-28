@@ -83,6 +83,9 @@ class PlanGeneratorCore
         // The same for teams on stage: a locked selection goes back into the new activities.
         app(\App\Services\StagePresentationPlanSync::class)->applyToPlan($planId);
 
+        // Odd team count: a team that fills the empty place of each round without being scored.
+        app(\App\Services\VolunteerTeams::class)->assign($planId);
+
         Log::info("PlanGeneratorCore: Finished generation for plan {$planId}");
     }
 

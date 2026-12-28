@@ -62,6 +62,21 @@ class PlanPreviewRobotGameTest extends TestCase
         $this->assertSame(3, $teamOne['different_opponents']);
     }
 
+    public function test_preview_names_the_volunteer_but_does_not_count_the_match(): void
+    {
+        $this->seedPlan(FirstProgram::CHALLENGE->value, maxRound: 3);
+        $this->insertScoringPath(FirstProgram::CHALLENGE->value, maxRound: 3);
+        DB::table('match')->where('round', 3)->update(['table_2_team' => 0, 'volunteer_team' => 4, 'volunteer_fit' => 'tight']);
+
+        $response = $this->getJson('/api/plans/preview/1/robot-game')->assertOk();
+
+        $match = $response->json('rounds.3.matches.0');
+        $this->assertSame([0, 4, 'tight'], [$match['table_2_team'], $match['volunteer_team'], $match['volunteer_fit']]);
+        $this->assertNull($response->json('rounds.2.matches.0.volunteer_fit'));
+        $this->assertSame(1, collect($response->json('team_summary'))->firstWhere('team', 4)['different_opponents']);
+        $this->assertSame(2, collect($response->json('team_summary'))->firstWhere('team', 1)['different_opponents']);
+    }
+
     private function createSchema(): void
     {
         Schema::dropAllTables();
@@ -119,6 +134,8 @@ class PlanPreviewRobotGameTest extends TestCase
             $table->unsignedInteger('table_2');
             $table->unsignedInteger('table_1_team');
             $table->unsignedInteger('table_2_team');
+            $table->unsignedInteger('volunteer_team')->nullable();
+            $table->string('volunteer_fit')->nullable();
         });
 
         Schema::create('table_event', function (Blueprint $table) {

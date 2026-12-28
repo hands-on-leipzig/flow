@@ -115,6 +115,7 @@ final class GesamtplanTcpdfRenderer
             $action = (string) ($row['action'] ?? '');
             $strike = $row['strike'] ?? [];
             $italic = $row['italic'] ?? [];
+            $volunteer = $row['volunteer'] ?? [];
 
             $hRoom = $pdf->getStringHeight($wRoom, $room, false, true, '', 1);
             $hAction = $pdf->getStringHeight($wAction, $action, false, true, '', 1);
@@ -153,7 +154,7 @@ final class GesamtplanTcpdfRenderer
             $pdf->restoreCellPaddings($pads);
             $pdf->SetXY($x + $wStart + $wEnd, $startY);
             $pdf->MultiCell($wRoom, $h, $room, 0, 'L', false, 0);
-            $this->writeAction($pdf, $x + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $italic);
+            $this->writeAction($pdf, $x + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $italic, $volunteer);
 
             if (self::shouldStrike($action, $strike)) {
                 self::strikeNames($pdf, $x + $wStart + $wEnd + $wRoom, $startY, $h, $wAction, $action, $strike);
@@ -293,6 +294,7 @@ final class GesamtplanTcpdfRenderer
 
     /**
      * @param  list<string>  $italic
+     * @param  list<string>  $volunteer
      */
     private function writeAction(
         EventPrintPdf $pdf,
@@ -302,78 +304,17 @@ final class GesamtplanTcpdfRenderer
         float $width,
         string $action,
         array $italic,
+        array $volunteer = [],
     ): void {
-        $parts = self::italicParts($action, $italic);
-        $needsItalic = false;
-        foreach ($parts as $part) {
-            if ($part['italic'] && $part['text'] !== '') {
-                $needsItalic = true;
-                break;
-            }
-        }
-
         $pdf->SetFont($pdf->regularFont, '', 9);
-        if (! $needsItalic) {
+        $html = ActionText::html($action, $italic, $volunteer);
+        if ($html === null) {
             $pdf->SetXY($x, $y);
             $pdf->MultiCell($width, $h, $action, 0, 'L', false, 1);
 
             return;
         }
-
-        $html = '';
-        foreach ($parts as $part) {
-            $text = htmlspecialchars($part['text'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $html .= $part['italic'] ? '<i>'.$text.'</i>' : $text;
-        }
         $pdf->writeHTMLCell($width, $h, $x, $y, $html, 0, 0, false, true, 'L', true);
-    }
-
-    /**
-     * @param  list<string>  $italic
-     * @return list<array{text: string, italic: bool}>
-     */
-    private static function italicParts(string $action, array $italic): array
-    {
-        $names = [];
-        foreach ($italic as $name) {
-            if (is_string($name) && $name !== '' && str_contains($action, $name) && ! in_array($name, $names, true)) {
-                $names[] = $name;
-            }
-        }
-        usort($names, fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
-        if ($action === '' || $names === []) {
-            return [['text' => $action, 'italic' => false]];
-        }
-
-        $parts = [['text' => $action, 'italic' => false]];
-        foreach ($names as $name) {
-            $next = [];
-            foreach ($parts as $part) {
-                if ($part['italic'] || ! str_contains($part['text'], $name)) {
-                    $next[] = $part;
-
-                    continue;
-                }
-                $pos = mb_strpos($part['text'], $name);
-                if ($pos === false) {
-                    $next[] = $part;
-
-                    continue;
-                }
-                $before = mb_substr($part['text'], 0, $pos);
-                $after = mb_substr($part['text'], $pos + mb_strlen($name));
-                if ($before !== '') {
-                    $next[] = ['text' => $before, 'italic' => false];
-                }
-                $next[] = ['text' => $name, 'italic' => true];
-                if ($after !== '') {
-                    $next[] = ['text' => $after, 'italic' => false];
-                }
-            }
-            $parts = $next;
-        }
-
-        return $parts;
     }
 
     /**

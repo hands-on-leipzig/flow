@@ -57,6 +57,7 @@ class CockpitService
             'enabled' => (bool) $event->cockpit_enabled,
             'pin' => $pin,
             'app_path' => $event->slug ? '/'.$event->slug.'/cockpit' : null,
+            'test_allowed' => self::testClockAllowed($event),
         ];
     }
 
@@ -108,8 +109,16 @@ class CockpitService
 
     public const TEST_CLOCK_APP = 'cockpit-test-clock';
 
+    public static function testClockAllowed(Event $event): bool
+    {
+        return EventDayClock::testAllowed(
+            $event->date ? Carbon::parse($event->date)->format('Y-m-d') : null,
+            max(1, (int) ($event->days ?? 1)),
+        );
+    }
+
     /**
-     * Lets the app preview in FLOW run at another time. The app has no FLOW login, so an admin gets
+     * Lets the app preview in FLOW run at another time. The app has no FLOW login, so the planner gets
      * this signed token in FLOW and the preview hands it back. Null if the time does not fit the event.
      */
     public function makeTestClockToken(Event $event, string $time, int $day): ?string

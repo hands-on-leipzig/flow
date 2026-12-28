@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Print;
 
+use App\Services\VolunteerTeams;
 use App\Support\TableFieldLabels;
 
 final class RoleSheetCells
@@ -111,7 +112,7 @@ final class RoleSheetCells
 
     /**
      * @param  array<string, mixed>  $activity
-     * @return array{text: string, strike: list<string>, italic: list<string>, omit: bool}
+     * @return array{text: string, strike: list<string>, italic: list<string>, omit: bool, volunteer?: list<string>}
      */
     public static function action(
         array $activity,
@@ -128,6 +129,7 @@ final class RoleSheetCells
         $extra = '';
         $useAtd = true;
         $italic = [];
+        $volunteerOwn = [];
 
         if ($roleName === 'Schiedsrichter:in' && $roleParam === 'table') {
             if (self::isMatch($activity)) {
@@ -156,6 +158,11 @@ final class RoleSheetCells
             if ($roleParam === 'team' && (self::isMatch($activity) || self::isAlliance($activity)) && $extra !== '') {
                 $italic[] = $extra;
             }
+            // The plan of the volunteer team itself: the match it plays without scoring says so
+            if ($roleParam === 'team' && $selfTeam !== null && self::isOwnVolunteer($activity, $selfTeam)) {
+                $extra = $extra === '' ? trim(VolunteerTeams::SUFFIX) : $extra.VolunteerTeams::SUFFIX;
+                $volunteerOwn[] = $extra;
+            }
         }
 
         $text = $useAtd ? self::combineAction($atd, $extra) : $extra;
@@ -164,6 +171,7 @@ final class RoleSheetCells
             'text' => $text,
             'strike' => self::strikeNames($activity, $text),
             'italic' => $italic,
+            'volunteer' => $volunteerOwn,
             'omit' => false,
         ];
     }
@@ -458,6 +466,73 @@ final class RoleSheetCells
         }
 
         return null;
+    }
+
+    /**
+     * A match, robot check or alliance talk with a table side that has no team (odd team count; the database
+     * keeps 0 there) and no released volunteer team either.
+     *
+     * @param  array<string, mixed>  $activity
+     */
+    public static function hasEmptyPlace(array $activity): bool
+    {
+        if (! in_array((string) ($activity['activity_type_code'] ?? ''), ['r_match', 'f8_r_match', 'r_check', 'f8_r_alliance'], true)) {
+            return false;
+        }
+        foreach ([1, 2] as $side) {
+            $table = self::intOrNull($activity["table_{$side}"] ?? null);
+            $team = $activity["table_{$side}_team"] ?? null;
+            if ($table !== null && $table >= 1 && $team !== null && (int) $team === 0
+                && ! self::isTruthy($activity["table_{$side}_volunteer"] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the team of this plan plays the activity as the volunteer team without scoring.
+     *
+     * @param  array<string, mixed>  $activity
+     */
+    private static function isOwnVolunteer(array $activity, int $selfTeam): bool
+    {
+        foreach ([1, 2] as $side) {
+            if (self::isTruthy($activity["table_{$side}_volunteer"] ?? false)
+                && self::intOrNull($activity["table_{$side}_team"] ?? null) === $selfTeam) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The ways the volunteer team without scoring (odd team count) is written in this activity: the plain
+     * name and the labels with and without the HOT number. Empty when no side is a released volunteer.
+     *
+     * @param  array<string, mixed>  $activity
+     * @return list<string>
+     */
+    public static function volunteerLabels(array $activity): array
+    {
+        $labels = [];
+        foreach ([1, 2] as $side) {
+            if (! self::isTruthy($activity["table_{$side}_volunteer"] ?? false)) {
+                continue;
+            }
+            $name = self::stringOrNull($activity["table_{$side}_team_name"] ?? null);
+            $number = $activity["table_{$side}_team"] ?? null;
+            $hot = $activity["table_{$side}_team_number_hot"] ?? null;
+            foreach ([trim((string) $name), self::teamLabel($name, $number, $hot, true), self::teamLabel($name, $number)] as $label) {
+                if ($label !== '' && ! in_array($label, $labels, true)) {
+                    $labels[] = $label;
+                }
+            }
+        }
+
+        return $labels;
     }
 
     public static function teamLabel(?string $name, mixed $number, mixed $hot = null, bool $withHot = false): string

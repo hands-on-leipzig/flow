@@ -4,6 +4,7 @@ import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
 import QRCode from 'qrcode'
 import {imageUrl} from '@/utils/images'
+import {publicationLevelName} from '@/constants/publicationLevels'
 import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
 import CockpitToolShell from '@/components/molecules/CockpitToolShell.vue'
@@ -14,6 +15,7 @@ import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
+import CockpitVolunteerPanel from '@/components/molecules/CockpitVolunteerPanel.vue'
 
 defineOptions({name: 'CockpitApp'})
 
@@ -28,6 +30,7 @@ type Bootstrap = {
 type CockpitToolId =
   | 'people'
   | 'slideshow'
+  | 'volunteers'
   | 'results'
   | 'stage'
 
@@ -106,7 +109,7 @@ const unlocked = computed(() => !!token.value && !!bootstrap.value?.enabled)
 
 const basePath = computed(() => `/cockpit/${slug.value}`)
 const showRooms = ref(false)
-/** Set by the preview in FLOW, admins only. */
+/** Set by the preview in FLOW; the server ignores it on the days of the event. */
 const testClock = computed(() => (typeof route.query.test_clock === 'string' ? route.query.test_clock : ''))
 const {
   state: schedule,
@@ -135,6 +138,13 @@ const tools: CockpitTool[] = [
     icons: ['bi-images'],
   },
   {
+    id: 'volunteers',
+    title: 'Freiwillige Teams ohne Wertung',
+    homeLabel: 'Freiwillige Teams',
+    explanation: '',
+    icons: ['bi-person-raised-hand'],
+  },
+  {
     id: 'results',
     title: 'Ergebnisse sichtbar machen',
     homeLabel: 'Ergebnisse',
@@ -149,6 +159,28 @@ const tools: CockpitTool[] = [
     icons: ['bi-easel'],
   },
 ]
+
+/** Only with an odd team count; null until the app knows. */
+const hasVolunteers = ref<boolean | null>(null)
+const homeTools = computed(() => tools.filter((tool) => tool.id !== 'volunteers' || hasVolunteers.value))
+
+async function loadVolunteers() {
+  const path = basePath.value
+  try {
+    const {data} = await api.get(`${path}/volunteers`)
+    if (path === basePath.value) hasVolunteers.value = (data?.programs ?? []).length > 0
+  } catch {
+    // The next refresh of the schedule tries again.
+  }
+}
+
+watch(() => unlocked.value && view.value === 'home', (home) => {
+  if (home) void loadVolunteers()
+}, {immediate: true})
+
+watch(schedule, () => {
+  if (unlocked.value && hasVolunteers.value === null) void loadVolunteers()
+})
 
 const activeTool = computed(() =>
   view.value === 'home' || view.value === 'qr'
@@ -266,6 +298,7 @@ watch(slug, async () => {
   token.value = sessionStorage.getItem(storageKey.value) || ''
   view.value = 'home'
   organizer.value = null
+  hasVolunteers.value = null
   await loadBootstrap()
   if (token.value && bootstrap.value?.enabled) {
     logUnlocked()
@@ -369,6 +402,10 @@ onMounted(async () => {
         <div class="cp-panel cp-panel--wide">
           <h1 class="sr-only">Cockpit</h1>
 
+          <p v-if="schedule" class="cp-level">
+            Öffentliche Seite zeigt: <strong>{{ publicationLevelName(schedule.public_level) }}</strong>
+          </p>
+
           <section class="glass-card liquid-surface-inner cp-now" aria-labelledby="cp-now-title">
             <div class="cp-now__head">
               <h2 id="cp-now-title" class="cp-now__title">Zeitplan</h2>
@@ -377,7 +414,7 @@ onMounted(async () => {
                 <ToggleSwitch v-model="showRooms" aria-labelledby="cp-now-rooms"/>
               </div>
             </div>
-            <p v-if="testClock" class="cp-now__test">Test-Uhr: {{ clockLabel }}</p>
+            <p v-if="testClock && schedule?.clock.test_allowed" class="cp-now__test">Test-Uhr: {{ clockLabel }}</p>
             <p v-if="scheduleError" class="glass-alert-error !mb-0" role="alert">{{ scheduleError }}</p>
             <p v-if="scheduleLoading" class="cp-muted">Lade…</p>
             <p v-else-if="schedule && !schedule.has_plan" class="cp-muted">
@@ -397,7 +434,7 @@ onMounted(async () => {
 
           <div class="cp-grid" role="list">
             <button
-                v-for="tool in tools"
+                v-for="tool in homeTools"
                 :key="tool.id"
                 type="button"
                 class="cp-grid__cell glass-card liquid-surface-inner"
@@ -434,6 +471,12 @@ onMounted(async () => {
               :base-path="basePath"
               :event-id="bootstrap?.event_id ?? null"
               :http="api"
+          />
+          <CockpitVolunteerPanel
+              v-else-if="activeTool.id === 'volunteers'"
+              :base-path="basePath"
+              :http="api"
+              @available="hasVolunteers = $event"
           />
           <CockpitPeopleBox
               v-else-if="activeTool.id === 'people'"
@@ -604,6 +647,18 @@ onMounted(async () => {
 .cp-break {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.cp-level {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.cp-level strong {
+  font-weight: 650;
 }
 
 .cp-muted {

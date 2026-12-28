@@ -13,8 +13,8 @@ use App\Services\CockpitScheduleService;
 use App\Services\CockpitService;
 use App\Services\CockpitStagePresentationService;
 use App\Services\CockpitTimeShiftService;
+use App\Services\CockpitVolunteerService;
 use App\Support\EventDayClock;
-use App\Support\FlowAccess;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,13 +35,14 @@ class EventCockpitController extends Controller
         private CockpitStagePresentationService $stagePresentations,
         private CockpitService $cockpit,
         private CockpitRoomSearchService $roomSearch,
+        private CockpitVolunteerService $volunteers,
     ) {}
 
-    /** Admins only: a test clock for the preview of the Cockpit app. */
+    /** A test clock for the preview of the Cockpit app. */
     public function appTestClock(Request $request, Event $event): JsonResponse
     {
-        if (! FlowAccess::requestIsAdmin($request)) {
-            return response()->json(['error' => 'Nur für Admins.'], 403);
+        if (! CockpitService::testClockAllowed($event)) {
+            return response()->json(['error' => 'Die Uhr lässt sich gerade nicht verstellen. Am Tag der Veranstaltung gilt die echte Uhr.'], 422);
         }
 
         $data = $request->validate([
@@ -139,6 +140,25 @@ class EventCockpitController extends Controller
         return response()->json($this->stagePresentations->setLock($event, $data['program'], (bool) $data['locked']));
     }
 
+    public function volunteers(Event $event): JsonResponse
+    {
+        return response()->json($this->volunteers->state($event));
+    }
+
+    public function chooseVolunteer(Request $request, Event $event, int $match): JsonResponse
+    {
+        $data = $request->validate(CockpitVolunteerService::CHOICE_RULES);
+
+        return response()->json($this->volunteers->choose($event, $match, $data['team']));
+    }
+
+    public function publishVolunteers(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+
+        return response()->json($this->volunteers->publish($event, (bool) $data['enabled']));
+    }
+
     /** Checked-in counts per program, as in the Check-In app. */
     public function attendanceTotals(Event $event): JsonResponse
     {
@@ -173,14 +193,14 @@ class EventCockpitController extends Controller
         return response()->json($this->checkIn->status($event, $subjectType, $subjectId));
     }
 
-    /** Admins may test with another time (test_time, test_day); for everyone else it is ignored. */
+    /** Another time for testing (test_time, test_day); on the days of the event it is ignored. */
     private function pivot(Request $request, Event $event): Carbon
     {
         $date = $event->date ? Carbon::parse($event->date)->format('Y-m-d') : null;
         $days = max(1, (int) ($event->days ?? 1));
         $time = $request->input('test_time');
 
-        if (is_string($time) && FlowAccess::requestIsAdmin($request)) {
+        if (is_string($time) && CockpitService::testClockAllowed($event)) {
             $test = EventDayClock::at($date, $days, $time, (int) $request->input('test_day', 1));
             if ($test) {
                 return $test;

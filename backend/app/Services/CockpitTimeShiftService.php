@@ -31,7 +31,7 @@ class CockpitTimeShiftService
     }
 
     /**
-     * @param  Carbon|null  $now  Only for the admin test clock in FLOW; the app always uses the server clock.
+     * @param  Carbon|null  $now  Only for the test clock in FLOW, which is off on the days of the event.
      * @return array{plan_id: int, locked: bool, current_day_date: string, now_time: string, end_of_day_time: ?string, upcoming_end_time: ?string, upcoming_count: int}
      */
     public function state(Event $event, ?Carbon $now = null): array

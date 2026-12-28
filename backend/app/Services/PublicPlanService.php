@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\FirstProgram;
+use App\Models\Publication;
 use App\Support\EventDayClock;
 use App\Support\PlanParameter;
 use App\Support\ProgramCatalog;
@@ -19,6 +21,9 @@ class PublicPlanService
     private const LANE_MEETING_CODES = ['j_with_team', 'e_with_team', 'f8_j_with_team'];
 
     private const TABLE_MATCH_CODES = ['r_match', 'f8_r_match'];
+
+    /** Shown at the empty place of a match while the volunteer team is not released. */
+    public const EMPTY_PLACE_LABEL = 'Freiwilliges Team ohne Wertung';
 
     private const WITH_TEAM_CODES = ['e_with_team', 'j_with_team', 'f8_j_with_team', 'lc_with_team', 'f8_d1_with_team'];
 
@@ -44,6 +49,7 @@ class PublicPlanService
         private AudienceSchedule $audience,
         private RoleFetcherService $roleFetcher,
         private EventTitleService $eventTitles,
+        private VolunteerTeams $volunteers = new VolunteerTeams,
     ) {}
 
     /**
@@ -103,7 +109,7 @@ class PublicPlanService
             'event_id' => (int) $plan->event_id,
             'event_name' => $titles['title_long'],
             'slug' => $plan->event_slug ?: null,
-            'publication_level' => $this->publicationLevelForEvent((int) $plan->event_id),
+            'publication_level' => Publication::levelOf((int) $plan->event_id),
             'check_in_enabled' => (bool) $plan->check_in_enabled,
             'cockpit_enabled' => (bool) $plan->cockpit_enabled,
             'programs' => $this->eventPrograms((int) $plan->event_id),
@@ -112,17 +118,6 @@ class PublicPlanService
             'wifi_qrcode' => self::wifiQrPng($plan),
             ...$titles,
         ];
-    }
-
-    private function publicationLevelForEvent(int $eventId): int
-    {
-        $level = DB::table('publication')
-            ->where('event', $eventId)
-            ->orderBy('last_change', 'desc')
-            ->orderBy('id', 'desc')
-            ->value('level');
-
-        return $level !== null ? (int) $level : 1;
     }
 
     /**
@@ -390,6 +385,7 @@ class PublicPlanService
         $matches = [];
         if ($firstProgram >= 1 && $table >= 1) {
             $teams = $this->teamsByPlanNumber($planId);
+            $volunteersPublic = $this->volunteers->isPublic($planId);
             $rows = DB::table('activity as a')
                 ->join('activity_group as ag', 'a.activity_group', '=', 'ag.id')
                 ->join('m_activity_type_detail as atd', 'a.activity_type_detail', '=', 'atd.id')
@@ -406,22 +402,39 @@ class PublicPlanService
                     'a.table_1_team',
                     'a.table_2',
                     'a.table_2_team',
+                    'a.volunteer_team',
                 ]);
 
             foreach ($rows as $row) {
-                $team = 0;
+                $team = null;
                 if ((int) $row->table_1 === $table) {
-                    $team = $row->table_1_team !== null ? (int) $row->table_1_team : 0;
+                    $team = $row->table_1_team !== null ? (int) $row->table_1_team : null;
                 } elseif ((int) $row->table_2 === $table) {
-                    $team = $row->table_2_team !== null ? (int) $row->table_2_team : 0;
+                    $team = $row->table_2_team !== null ? (int) $row->table_2_team : null;
                 }
-                if ($team < 1) {
+                if ($team === null) {
+                    continue;
+                }
+                if ($team === 0) {
+                    // The empty place keeps 0 in the database; the volunteer is only named once released.
+                    $volunteer = (int) $row->volunteer_team;
+                    $named = $volunteersPublic && $volunteer >= 1;
+                    $matches[] = [
+                        'start_time' => $row->start_time,
+                        'team' => $named ? $volunteer : 0,
+                        'label' => $named
+                            ? $this->teamPickerLabel($volunteer, $teams[$firstProgram][$volunteer] ?? null).VolunteerTeams::SUFFIX
+                            : self::EMPTY_PLACE_LABEL,
+                        'volunteer' => true,
+                    ];
+
                     continue;
                 }
                 $matches[] = [
                     'start_time' => $row->start_time,
                     'team' => $team,
                     'label' => $this->teamPickerLabel($team, $teams[$firstProgram][$team] ?? null),
+                    'volunteer' => false,
                 ];
             }
         }
@@ -432,6 +445,77 @@ class PublicPlanService
             'table' => $table,
             'matches' => $matches,
         ];
+    }
+
+    /**
+     * Empty places of the robot game that nobody is named for yet, for the "volunteers wanted" line.
+     * Only for the online schedule (level 4), only matches that have not ended.
+     *
+     * @return array{plan_id:int,places:list<array<string,mixed>>}
+     */
+    public function openVolunteerPlaces(int $planId, ?string $nowParam = null): array
+    {
+        $plan = DB::table('plan')
+            ->join('event', 'event.id', '=', 'plan.event')
+            ->where('plan.id', $planId)
+            ->select('plan.id', 'plan.event as event_id', 'event.date as event_date', 'event.days as event_days')
+            ->first();
+        if (! $plan) {
+            abort(404, 'Plan not found');
+        }
+        if (Publication::levelOf((int) $plan->event_id) < 4) {
+            return ['plan_id' => $planId, 'places' => []];
+        }
+
+        $now = $this->resolveNow(
+            $nowParam,
+            $plan->event_date ? (string) $plan->event_date : null,
+            max(1, (int) ($plan->event_days ?? 1)),
+        );
+        $teams = $this->teamsByPlanNumber($planId);
+        $tableNames = $this->tableNamesForEvent((int) $plan->event_id);
+        $counts = [];
+        try {
+            $params = PlanParameter::load($planId);
+            foreach ([3, 8] as $fp) {
+                $counts[$fp] = max(0, (int) $params->get(TableFieldLabels::countParamName($fp), 0));
+            }
+        } catch (\Throwable) {
+        }
+
+        $open = array_values(array_filter(
+            $this->volunteers->openPlaces($planId),
+            fn (array $place): bool => ! Carbon::parse($place['end'], EventDayClock::TZ)->lt($now),
+        ));
+
+        // The group of the robot check (or alliance talk) and the match, in the format of the schedule, so a click
+        // can open the same detail as a card of one's own plan. The plan of a team does not carry this match.
+        $rowsByProgram = [];
+        foreach (array_unique(array_column($open, 'program')) as $program) {
+            $role = FirstProgram::tryFrom((int) $program)?->audienceRoleId();
+            $rowsByProgram[$program] = $role === null ? collect() : $this->audience->rows($planId, [$role], null);
+        }
+
+        $places = [];
+        foreach ($open as $place) {
+            $fp = $place['program'];
+            $rows = $rowsByProgram[$fp]->filter(fn ($row) => in_array((int) $row->activity_id, $place['activities'], true))->values();
+            $group = $this->audience->present($rows)[0] ?? null;
+            $places[] = [
+                'program' => $fp,
+                'round' => $place['round'],
+                'check_start' => $place['check_start'],
+                'start' => $place['start'],
+                'end' => $place['end'],
+                'table' => $place['table'],
+                'table_label' => TableFieldLabels::effective($fp, $place['table'], $tableNames[$fp][$place['table']] ?? null, $counts[$fp] ?? 0),
+                'opponent' => $place['opponent'],
+                'opponent_label' => $this->teamPickerLabel($place['opponent'], $teams[$fp][$place['opponent']] ?? null),
+                'group' => $group,
+            ];
+        }
+
+        return ['plan_id' => $planId, 'places' => $places];
     }
 
     /**

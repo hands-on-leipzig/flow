@@ -52,6 +52,21 @@ final class EventDayClock
     }
 
     /**
+     * Whether a chosen time may replace the clock. On the days of the event only the real one counts.
+     */
+    public static function testAllowed(?string $eventDate, int $eventDays = 1): bool
+    {
+        if (! $eventDate) {
+            return false;
+        }
+
+        $first = Carbon::createFromFormat('Y-m-d', substr($eventDate, 0, 10), self::TZ)->startOfDay();
+        $last = $first->copy()->addDays(max(1, $eventDays) - 1)->endOfDay();
+
+        return ! now(self::TZ)->betweenIncluded($first, $last);
+    }
+
+    /**
      * A chosen time (HH:MM) on an event day, for testing. Null if it is no valid time.
      */
     public static function at(?string $eventDate, int $eventDays, string $time, int $day = 1): ?Carbon

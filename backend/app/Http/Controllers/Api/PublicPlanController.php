@@ -55,4 +55,14 @@ class PublicPlanController extends Controller
 
         return response()->json($this->publicPlan->getTableMatches($planId, $program, $table));
     }
+
+    /**
+     * Empty robot-game places nobody is named for (the "volunteers wanted" line).
+     *
+     * Query: now (optional, as for the schedule).
+     */
+    public function openVolunteerPlaces(int $planId, Request $request): JsonResponse
+    {
+        return response()->json($this->publicPlan->openVolunteerPlaces($planId, $request->query('now')));
+    }
 }

@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Enums\FirstProgram;
 use App\Http\Middleware\KeycloakJwtMiddleware;
 use App\Models\User;
-use App\Support\EventDayClock;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,12 +22,19 @@ class EventCockpitAccessTest extends TestCase
             $this->markTestSkipped('Requires sqlite.');
         }
 
+        Carbon::setTestNow('2027-01-20 12:00:00');
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
         $this->createSchema();
         DB::table('event')->insert([
             ['id' => 1, 'name' => 'Eigenes', 'date' => '2027-01-30', 'days' => 2],
             ['id' => 2, 'name' => 'Fremdes', 'date' => '2027-01-30', 'days' => 1],
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     public function test_own_event_is_open_and_foreign_event_is_not(): void
@@ -41,6 +48,21 @@ class EventCockpitAccessTest extends TestCase
         $this->getJson('/api/events/2/cockpit/schedule')->assertForbidden();
     }
 
+    public function test_schedule_names_the_latest_published_level_of_this_event(): void
+    {
+        $this->actingAsUser(admin: false, events: [1]);
+        $path = '/api/events/1/cockpit/schedule';
+
+        $this->getJson($path)->assertOk()->assertJsonPath('public_level', 1);
+
+        DB::table('publication')->insert([
+            ['event' => 1, 'level' => 3, 'last_change' => '2027-01-02 10:00:00'],
+            ['event' => 1, 'level' => 4, 'last_change' => '2027-01-01 10:00:00'],
+            ['event' => 2, 'level' => 2, 'last_change' => '2027-01-03 10:00:00'],
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonPath('public_level', 3);
+    }
+
     public function test_pin_settings_and_reset_are_closed_for_foreign_events(): void
     {
         $this->actingAsUser(admin: false, events: [1]);
@@ -51,29 +73,47 @@ class EventCockpitAccessTest extends TestCase
         $this->postJson('/api/events/1/cockpit/reset')->assertUnprocessable();
     }
 
-    public function test_admin_can_open_every_event_and_set_the_test_clock(): void
+    public function test_admin_can_open_every_event(): void
     {
         $this->actingAsUser(admin: true, events: []);
 
-        $this->getJson('/api/events/1/cockpit/schedule?test_time=09:15&test_day=2')
-            ->assertOk()
-            ->assertJsonPath('clock.date', '2027-01-31')
-            ->assertJsonPath('clock.time', '09:15:00')
-            ->assertJsonPath('clock.day', 2);
+        $this->getJson('/api/events/1/cockpit/schedule')->assertOk();
         $this->getJson('/api/events/2/cockpit/schedule')->assertOk();
     }
 
-    public function test_test_clock_is_ignored_without_admin(): void
+    public function test_every_planner_can_set_the_clock_before_and_after_the_event(): void
     {
         $this->actingAsUser(admin: false, events: [1]);
-        $other = now(EventDayClock::TZ)->addHours(5)->format('H:i');
 
-        $time = $this->getJson("/api/events/1/cockpit/schedule?test_time=$other&test_day=2")
+        foreach (['2027-01-20 12:00:00', '2027-02-02 12:00:00'] as $now) {
+            Carbon::setTestNow($now);
+            $this->getJson('/api/events/1/cockpit/schedule?test_time=09:15&test_day=2')
+                ->assertOk()
+                ->assertJsonPath('clock.date', '2027-01-31')
+                ->assertJsonPath('clock.time', '09:15:00')
+                ->assertJsonPath('clock.day', 2)
+                ->assertJsonPath('clock.test_allowed', true);
+        }
+        $this->getJson('/api/events/2/cockpit/schedule?test_time=09:15&test_day=1')->assertForbidden();
+    }
+
+    public function test_only_the_real_clock_counts_on_the_days_of_the_event(): void
+    {
+        Carbon::setTestNow('2027-01-30 09:30:00'); // 10:30 in Berlin
+
+        foreach ([false, true] as $admin) {
+            $this->actingAsUser(admin: $admin, events: [1]);
+            $this->getJson('/api/events/1/cockpit/schedule?test_time=08:00&test_day=2')
+                ->assertOk()
+                ->assertJsonPath('clock.date', '2027-01-30')
+                ->assertJsonPath('clock.time', '10:30:00')
+                ->assertJsonPath('clock.test_allowed', false);
+        }
+        $this->seedPlan();
+        $this->postJson('/api/events/1/cockpit/timeshift/shift', ['minutes' => 10, 'test_time' => '08:00', 'test_day' => 1])
             ->assertOk()
-            ->assertJsonPath('clock.day', 1)
-            ->json('clock.time');
-
-        $this->assertNotSame($other, substr($time, 0, 5));
+            ->assertJsonPath('shifted_count', 1);
+        $this->assertSame('2027-01-30 10:00:00', DB::table('activity')->orderBy('id')->value('start'));
     }
 
     public function test_shift_moves_the_same_activities_the_test_clock_shows_as_next(): void
@@ -196,7 +236,7 @@ class EventCockpitAccessTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity', 'match', 'scor_event'] as $table) {
+        foreach (['event', 'event_program', 'm_first_program', 'plan', 'activity_group', 'activity', 'match', 'scor_event', 'publication'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('event', function (Blueprint $table) {
@@ -204,6 +244,12 @@ class EventCockpitAccessTest extends TestCase
             $table->string('name');
             $table->date('date')->nullable();
             $table->unsignedTinyInteger('days')->default(1);
+        });
+        Schema::create('publication', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->unsignedTinyInteger('level');
+            $table->dateTime('last_change');
         });
         Schema::create('event_program', function (Blueprint $table) {
             $table->increments('id');
