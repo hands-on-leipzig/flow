@@ -28,7 +28,7 @@ class GesamtplanVolunteerTest extends TestCase
 
     public function test_switch_off_keeps_the_single_name_as_before(): void
     {
-        $row = $this->row(['table_1_team_name' => 'Alpha']);
+        $row = $this->row(['table_1' => 1, 'table_1_team' => 3, 'table_1_team_name' => 'Alpha']);
 
         $this->assertSame('Robot-Game — Alpha', $row['action']);
         $this->assertSame([], $row['volunteer']);
@@ -37,8 +37,8 @@ class GesamtplanVolunteerTest extends TestCase
     public function test_switch_on_names_both_teams_and_marks_the_volunteer(): void
     {
         $row = $this->row([
-            'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
-            'table_2_team' => 7, 'table_2_team_name' => 'Beta (ohne Wertung)', 'table_2_volunteer' => true,
+            'table_1' => 1, 'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
+            'table_2' => 2, 'table_2_team' => 7, 'table_2_team_name' => 'Beta (ohne Wertung)', 'table_2_volunteer' => true,
         ]);
 
         $this->assertSame('Robot-Game — Alpha, Beta (ohne Wertung)', $row['action']);
@@ -57,7 +57,7 @@ class GesamtplanVolunteerTest extends TestCase
         $this->assertSame([], $row['volunteer']);
     }
 
-    public function test_a_match_with_two_teams_has_no_empty_place(): void
+    public function test_a_match_with_two_teams_names_both_and_has_no_empty_place(): void
     {
         $row = $this->row([
             'activity_type_code' => 'r_match',
@@ -65,21 +65,41 @@ class GesamtplanVolunteerTest extends TestCase
             'table_2' => 2, 'table_2_team' => 4, 'table_2_team_name' => 'Beta',
         ]);
 
-        $this->assertSame('Robot-Game', $row['action']);
+        $this->assertSame('Robot-Game — Alpha, Beta', $row['action']);
     }
 
-    public function test_two_real_teams_stay_without_names_as_before(): void
+    public function test_both_teams_of_a_match_are_named_like_the_jury_team(): void
     {
-        $row = $this->row(['table_1_team_name' => 'Alpha', 'table_2_team_name' => 'Beta']);
+        $row = $this->row([
+            'table_1' => 1, 'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
+            'table_2' => 2, 'table_2_team' => 4, 'table_2_team_name' => 'Beta',
+        ]);
+        $this->assertSame('Robot-Game — Alpha, Beta', $row['action']);
 
-        $this->assertSame('Robot-Game', $row['action']);
+        $jury = $this->row(['activity_atd_name' => 'Jurygespräch', 'jury_team_name' => 'Gamma']);
+        $this->assertSame('Jurygespräch — Gamma', $jury['action']);
+    }
+
+    public function test_a_team_not_yet_registered_is_named_by_its_number(): void
+    {
+        $row = $this->row([
+            'table_1' => 1, 'table_1_team' => 7, 'table_1_team_name' => '',
+            'table_2' => 2, 'table_2_team' => 4, 'table_2_team_name' => 'Beta',
+        ]);
+
+        $this->assertSame('Robot-Game — T07 (Noch nicht angemeldet), Beta', $row['action']);
+    }
+
+    public function test_an_activity_without_teams_has_no_names(): void
+    {
+        $this->assertSame('Robot-Game', $this->row(['table_1' => null, 'table_1_team' => null])['action']);
     }
 
     public function test_the_volunteer_name_is_set_in_grey_in_the_pdf(): void
     {
         $row = $this->row([
-            'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
-            'table_2_team' => 7, 'table_2_team_name' => 'Beta (ohne Wertung)', 'table_2_volunteer' => true,
+            'table_1' => 1, 'table_1_team' => 3, 'table_1_team_name' => 'Alpha',
+            'table_2' => 2, 'table_2_team' => 7, 'table_2_team_name' => 'Beta (ohne Wertung)', 'table_2_volunteer' => true,
         ]);
         $plain = $row;
         $plain['volunteer'] = [];

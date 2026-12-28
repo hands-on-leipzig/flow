@@ -216,21 +216,25 @@ final class GesamtplanAssembler
     private function row(object $row): array
     {
         $action = trim((string) ($row->activity_atd_name ?? ''));
+        // Teams named like the jury: one name for a jury talk or slot, both teams of a match,
+        // robot check or alliance talk (an empty place says so, as on the role sheets)
         $names = [];
-        foreach (['jury_team_name', 'table_1_team_name', 'table_2_team_name', 'slot_team_name'] as $field) {
-            $name = trim((string) ($row->{$field} ?? ''));
+        $add = function (string $name) use (&$names): void {
             if ($name !== '' && ! in_array($name, $names, true)) {
                 $names[] = $name;
             }
+        };
+        $add(trim((string) ($row->jury_team_name ?? '')));
+        foreach ([1, 2] as $side) {
+            $table = (int) ($row->{"table_{$side}"} ?? 0);
+            $team = $row->{"table_{$side}_team"} ?? null;
+            if ($table >= 1 && $team !== null) {
+                $add(RoleSheetCells::teamLabel($row->{"table_{$side}_team_name"} ?? null, $team));
+            }
         }
-        // A volunteer team without scoring (odd team count) is named next to the team it plays with
+        $add(trim((string) ($row->slot_team_name ?? '')));
         $volunteer = RoleSheetCells::volunteerLabels((array) $row);
-        // Not released: the empty place says so, as on the role sheets
-        $empty = RoleSheetCells::hasEmptyPlace((array) $row);
-        if ($empty) {
-            $names[] = RoleSheetCells::VOLUNTEER;
-        }
-        if (count($names) === 1 || ($volunteer !== [] && $names !== []) || $empty) {
+        if ($names !== []) {
             $joined = implode(', ', $names);
             $action = $action === '' ? $joined : $action.' — '.$joined;
         }
