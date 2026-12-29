@@ -37,7 +37,9 @@ const mirrorScreenKeys = computed(() => {
   return noticeMirrorScreenKeysForPath(path)
 })
 
-const allowJump = computed(() => isOverview.value || mirrorScreenKeys.value.length > 0)
+const allowJump = computed(() =>
+  isOverview.value || mirrorScreenKeys.value.length > 0 || screenKey.value === TEAMS_PROGRAM_HELP_KEY
+)
 
 /**
  * One condition can have a notice on several screens (e.g. team counts on Ablauf and per program on
@@ -65,9 +67,11 @@ const visibleMessages = computed(() => {
   if (key === TEAMS_PROGRAM_HELP_KEY) {
     const compact = programCompact(String(route.params.program ?? ''))
     // Program-less notices belong to the whole page, the others to their program's tab.
+    // The two problems below are fixed elsewhere (Teamdaten, Ablauf Allgemein): repeated here with a link.
     return all.filter((row) =>
-      row.screen_key === TEAMS_PROGRAM_HELP_KEY
-      && (!row.program || programCompact(row.program) === compact)
+      (row.screen_key === TEAMS_PROGRAM_HELP_KEY && (!row.program || programCompact(row.program) === compact))
+      || (row.condition_key === 'teams_discrepancy' && !!row.program && programCompact(row.program) === compact)
+      || (row.condition_key === 'schedule_counts' && !!noticeStore.dots.schedule_counts_by_program?.[compact])
     )
   }
   return all.filter((row) => row.screen_key === key)

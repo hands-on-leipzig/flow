@@ -12,7 +12,7 @@ import {imageUrl} from '@/utils/images'
 import AppSwitcher from '@/components/AppSwitcher.vue'
 import SidebarEventContext from '@/components/molecules/SidebarEventContext.vue'
 import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
-import {eventPrograms, teamPathFor, programCompact} from '@/utils/eventPrograms'
+import {eventPrograms, teamPathFor} from '@/utils/eventPrograms'
 import {PLAN_NAV, TEAMS_ORDER_PATH, type PlanNavChild} from '@/constants/planNav'
 import {usePlanNavConditions} from '@/composables/usePlanNavConditions'
 import {
@@ -332,15 +332,13 @@ function hasWarning(tabPath: string): boolean {
   const dots = noticeStore.dots
   const path = normalizePlanPath(tabPath)
 
+  // A dot sits only where the problem can be fixed. Other pages repeat the hint without a dot.
   // Teamdaten: registration changes to sync, teams incomplete after the deadline, or missing order answers.
-  // Reihenfolge: planned ≠ registered counts. Coach overlaps stay on the page, without a dot.
   if (path === '/plan/teams/data') {
     return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data || !!dots.orders_teams
   }
-  if (path.startsWith('/plan/teams/')) {
-    const compact = programCompact(path.replace(/^\/plan\/teams\//, ''))
-    return !!dots.schedule_counts_by_program?.[compact]
-  }
+  // Reihenfolge pages repeat the hints without a dot: the fix is on Teamdaten or Ablauf.
+  if (path.startsWith('/plan/teams/')) return false
 
   switch (path) {
     case '/plan/schedule':
@@ -353,9 +351,6 @@ function hasWarning(tabPath: string): boolean {
       return !!dots.orders_helpers
     case '/plan/volunteers/staffing':
       return !!dots.volunteers_staffing
-    case '/plan/publish/analog':
-    case '/plan/publish/orders':
-      return !!dots.orders_teams || !!dots.orders_helpers
     case '/plan/live/cockpit':
       return !!dots.event_day
     default:

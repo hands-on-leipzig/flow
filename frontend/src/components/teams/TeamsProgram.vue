@@ -5,7 +5,6 @@
 import {computed, onActivated, onMounted, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useEventStore} from '@/stores/event'
-import {useNoticeStore} from '@/stores/notice'
 import {usePlanCacheStore} from '@/stores/planCache'
 import TeamList from '@/components/molecules/TeamList.vue'
 import TeamsRegistrationStats from '@/components/teams/TeamsRegistrationStats.vue'
@@ -19,7 +18,6 @@ import {
   eventPrograms,
   findProgram,
   firstTeamsPath,
-  programCompact,
   programDisplayName,
   programSlug,
   teamPathFor,
@@ -30,7 +28,6 @@ defineOptions({name: 'TeamsProgram'})
 const route = useRoute()
 const router = useRouter()
 const eventStore = useEventStore()
-const noticeStore = useNoticeStore()
 const planCache = usePlanCacheStore()
 const event = computed(() => eventStore.selectedEvent)
 
@@ -52,23 +49,12 @@ const listVersion = ref(0)
 
 const attachedProgram = computed(() => findProgram(event.value, program.value))
 
-function programDotTitle(compact: string): string {
-  const reasons: string[] = []
-  if (noticeStore.dots.schedule_counts_by_program?.[compact]) reasons.push('Anzahl Teams im Ablauf passt nicht zur Anmeldung')
-  return reasons.join(' · ')
-}
-
 const programTabs = computed(() =>
-  eventPrograms(event.value).map((row) => {
-    const dotTitle = programDotTitle(programCompact(row.name))
-    return {
-      id: programSlug(row.name),
-      label: programDisplayName(row),
-      iconSrc: programLogoSrc(row),
-      dot: dotTitle !== '',
-      dotTitle,
-    }
-  }),
+  eventPrograms(event.value).map((row) => ({
+    id: programSlug(row.name),
+    label: programDisplayName(row),
+    iconSrc: programLogoSrc(row),
+  })),
 )
 
 const activeSlug = computed(() =>

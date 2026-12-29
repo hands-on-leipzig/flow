@@ -421,6 +421,10 @@ class NoticeApiTest extends TestCase
 
     public function test_pending_hero_inquiry_lights_volunteers_until_decided(): void
     {
+        DB::table('m_help_screen')->insert(
+            ['id' => 8, 'key' => 'volunteers-people', 'name' => 'Personen', 'route_path' => '/plan/volunteers', 'sort_order' => 5],
+        );
+        $this->addNotice('volunteer_inquiries', 'red_dot', 'volunteer_inquiries_pending', 8, 'Es gibt offene Anfragen für eine Rolle.', 9);
         $this->seedEvent(date: '2026-11-20');
 
         $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
@@ -432,10 +436,15 @@ class NoticeApiTest extends TestCase
         ]);
         $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
         $this->assertTrue($payload['dots']['volunteer_inquiries']);
+        // The reason stands on the page that carries the dot.
+        $message = collect($payload['messages'])->firstWhere('key', 'volunteer_inquiries');
+        $this->assertSame('volunteers-people', $message['screen_key']);
+        $this->assertSame('/plan/volunteers', $message['jump_path']);
 
         DB::table('volunteer_inquiry')->where('id', 1)->update(['status' => 'accepted']);
         $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
         $this->assertFalse($payload['dots']['volunteer_inquiries']);
+        $this->assertNotContains('volunteer_inquiries', collect($payload['messages'])->pluck('key')->all());
     }
 
     public function test_incomplete_teams_light_teamdaten_only_after_deadline(): void
