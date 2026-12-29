@@ -34,7 +34,7 @@ final class OrderListAssembler
     }
 
     /**
-     * Helpers who did not call off, by last name. Without cut and size the text stays empty.
+     * Helpers who did not call off, by last name. Without cut and size the text is a question mark.
      *
      * @return array{title_short: string, title_long: string, rows: list<array{label: string, count: int}>}
      */
@@ -56,7 +56,7 @@ final class OrderListAssembler
                 'first' => trim((string) $row->person->first_name),
                 'text' => $cut !== '' && $size !== ''
                     ? trim(VolunteerRosterDetailFields::exportLabel($cut).' '.$size)
-                    : '',
+                    : '?',
             ];
         }
         usort($rows, fn (array $a, array $b) => strcoll(mb_strtolower($a['last'].' '.$a['first']), mb_strtolower($b['last'].' '.$b['first'])));

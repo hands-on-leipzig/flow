@@ -195,9 +195,9 @@ class EventOrderSummaryTest extends TestCase
 
         $this->assertSame([
             ['label' => 'Hans Muster', 'text' => 'Frauen M'],
-            ['label' => 'Hedi Muster', 'text' => ''],
-            ['label' => 'Hilda Muster', 'text' => ''],
-            ['label' => 'Holger Muster', 'text' => ''],
+            ['label' => 'Hedi Muster', 'text' => '?'],
+            ['label' => 'Hilda Muster', 'text' => '?'],
+            ['label' => 'Holger Muster', 'text' => '?'],
         ], $document['rows']);
         $text = self::pdfText((new OrderListTcpdfRenderer)->render($document, 'T-Shirts'));
         $this->assertStringNotContainsString('Heiner', $text);
