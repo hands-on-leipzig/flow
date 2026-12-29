@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, watch, ref} from 'vue';
+import {computed, nextTick, onMounted, onUnmounted, watch, ref} from 'vue';
 import ImageSlideContentRenderer from './ImageSlideContentRenderer.vue';
 import RobotGameSlideContentRenderer from './robotGame/RobotGameSlideContentRenderer.vue';
 import {ImageSlideContent} from "../../models/imageSlideContent.js";
@@ -150,9 +150,14 @@ function startAdvanceTimeout() {
   }
 
   const seconds = props.slide.transition_time || props.defaultTransitionTime || 15;
-  advanceTimeout = setTimeout(() => {
+  advanceTimeout = setTimeout(async () => {
     advanceTimeout = null;
     emit('next');
+    // Still shown because it is the only slide: keep the clock running, others may be added.
+    await nextTick();
+    if (props.visible && !advanceTimeout && root.value) {
+      startAdvanceTimeout();
+    }
   }, seconds * 1000);
 }
 

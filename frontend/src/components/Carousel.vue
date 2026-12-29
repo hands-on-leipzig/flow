@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref, watch} from "vue";
+import {onMounted, onUnmounted, ref, shallowRef, watch} from "vue";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import {Slide} from "../models/slide.js";
 import axios from "axios";
@@ -39,12 +39,14 @@ watch(clockMode, (mode) => {
   setPreviewClock(mode === 'override' ? (previewTime.value || null) : null);
 });
 
-let slideshow = ref(null)
-let showSlide = ref(false)
-let slideKey = ref(0)
+type SlideEntry = {key: string, source: string, slide: Slide}
+
+const slideshow = ref(null)
+const entries = shallowRef<SlideEntry[]>([])
+const currentId = ref<number | null>(null)
 
 const container = ref<HTMLElement>(null);
-const renderers = ref([]);
+const renderers = new Map<number, any>();
 
 useAutoHideCursor(container, 3000);
 
@@ -89,45 +91,53 @@ async function loadShow() {
   return data.slideshow
 }
 
+/** A slide with unchanged content keeps its key and stays as it is; a changed one is built anew. */
+function toEntry(raw: any, previous?: SlideEntry): SlideEntry {
+  const slide = Slide.fromObject(raw)
+  if (previous && previous.source === raw.content && previous.slide.type === raw.type) {
+    slide.content = previous.slide.content
+    return {...previous, slide}
+  }
+  return {key: `${raw.id}-${requestNo}`, source: raw.content, slide}
+}
+
+/** The slide to show after a reload: the same one, or if it is gone the next one that is left. */
+function slideToKeep(before: SlideEntry[], after: SlideEntry[]): number | null {
+  const index = Math.max(0, before.findIndex((entry) => entry.slide.id === currentId.value))
+  const candidates = [...before.slice(index), ...before.slice(0, index)]
+  const kept = candidates.find((entry) => after.some((other) => other.slide.id === entry.slide.id))
+  return (kept ?? after[0])?.slide.id ?? null
+}
+
 async function fetchSlides() {
   const no = ++requestNo
   const show = await loadShow()
   if (no !== requestNo) return
-  if (show) show.slides = show.slides.map((slide) => Slide.fromObject(slide))
-  if (show?.id !== slideshow.value?.id || slideKey.value >= (show?.slides.length ?? 0)) slideKey.value = 0
+  const before = show?.id === slideshow.value?.id ? entries.value : []
+  const after = (show?.slides ?? []).map((raw) => toEntry(raw, before.find((entry) => entry.slide.id === raw.id)))
+  currentId.value = slideToKeep(before, after)
+  entries.value = after
   slideshow.value = show
-  showSlide.value = !!show?.slides.length
 }
 
 async function checkScreen() {
   const {data} = await axios.get(`${screenUrl}/state`)
-  if (data.slideshow_id !== (slideshow.value?.id ?? null)) await fetchSlides()
+  const show = slideshow.value
+  if (data.slideshow_id !== (show?.id ?? null) || data.version !== (show?.version ?? null)) await fetchSlides()
 }
 
-function nextSlide() {
-  if (!slideshow.value?.slides?.length) {
-    return;
-  }
-  let i = slideKey.value + 1;
-  if (i >= slideshow.value.slides.length) {
-    i = 0;
-  }
-  slideKey.value = i;
+function step(by: number) {
+  const count = entries.value.length
+  if (!count) return
+  const index = entries.value.findIndex((entry) => entry.slide.id === currentId.value)
+  currentId.value = entries.value[(index + by + count) % count].slide.id
 }
 
-function prevSlide() {
-  if (!slideshow.value?.slides?.length) {
-    return;
-  }
-  let i = slideKey.value - 1;
-  if (i < 0) {
-    i = slideshow.value.slides.length - 1;
-  }
-  slideKey.value = i;
-}
+const nextSlide = () => step(1)
+const prevSlide = () => step(-1)
 
 function handleKeyDown(event) {
-  const wrapper = renderers.value?.[slideKey.value];
+  const wrapper = renderers.get(currentId.value);
   if (!wrapper) return;
 
   const direction = event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowLeft' ? 'left' : null;
@@ -148,22 +158,19 @@ function handleKeyDown(event) {
 }
 
 const SCREEN_CHECK_MS = 10 * 1000
-const REFETCH_MS = 5 * 60 * 1000
-let refetchTimer: ReturnType<typeof setInterval> | undefined
-let screenTimer: ReturnType<typeof setInterval> | undefined
+const PREVIEW_REFETCH_MS = 5 * 60 * 1000
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 // Without network the display keeps showing what it has.
 const keepShowing = (e: unknown) => console.error('Slideshow could not be loaded:', e)
 
 function startFetchingSlides() {
-  refetchTimer = setInterval(() => fetchSlides().catch(keepShowing), REFETCH_MS)
-  if (!previewShowId) screenTimer = setInterval(() => checkScreen().catch(keepShowing), SCREEN_CHECK_MS)
+  refreshTimer = previewShowId
+    ? setInterval(() => fetchSlides().catch(keepShowing), PREVIEW_REFETCH_MS)
+    : setInterval(() => checkScreen().catch(keepShowing), SCREEN_CHECK_MS)
 }
 
-onUnmounted(() => {
-  clearInterval(refetchTimer)
-  clearInterval(screenTimer)
-})
+onUnmounted(() => clearInterval(refreshTimer))
 
 onMounted(startFetchingSlides)
 onMounted(() => fetchSlides().catch(keepShowing))
@@ -176,13 +183,13 @@ onUnmounted(stopHeartbeat);
 </script>
 
 <template>
-  <div v-if="showSlide" ref="container" id="container" class="h-screen w-full">
+  <div v-if="entries.length" ref="container" id="container" class="h-screen w-full">
     <!-- Another slideshow starts from scratch, with its own timers -->
     <div :key="slideshow.id" class="contents">
       <SlideContentRenderer
-          v-for="(slide, index) in slideshow.slides" :key="index" v-show="index === slideKey"
-          ref="renderers"
-          :slide="slide" :preview="false" :eventId="+props.eventId" :visible="index === slideKey"
+          v-for="{key, slide} in entries" :key="key" v-show="slide.id === currentId"
+          :ref="(el) => el ? renderers.set(slide.id, el) : renderers.delete(slide.id)"
+          :slide="slide" :preview="false" :eventId="+props.eventId" :visible="slide.id === currentId"
           :defaultTransitionTime="slideshow.transition_time" @next="nextSlide"/>
     </div>
     <fieldset v-if="plannerPreview" class="test-clock">

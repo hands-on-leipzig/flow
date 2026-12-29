@@ -191,7 +191,7 @@ class CockpitAppTest extends TestCase
     private function createSchema(): void
     {
         Schema::disableForeignKeyConstraints();
-        foreach (['event_screen', 'slideshow', 'm_season', 'event', 'event_program', 'm_first_program', 'plan', 'match', 'scor_event', 'publication'] as $table) {
+        foreach (['event_screen', 'slide', 'slideshow', 'm_season', 'event', 'event_program', 'm_first_program', 'plan', 'match', 'scor_event', 'publication'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('publication', function (Blueprint $table) {
@@ -249,6 +249,12 @@ class CockpitAppTest extends TestCase
             $table->string('name');
             $table->unsignedInteger('event');
             $table->integer('transition_time')->default(15);
+        });
+        Schema::create('slide', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('slideshow_id');
+            $table->integer('order')->default(0);
+            $table->boolean('active')->default(true);
         });
         Schema::enableForeignKeyConstraints();
         (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();
