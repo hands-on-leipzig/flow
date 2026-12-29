@@ -21,6 +21,11 @@ export function hasFrame(type: string): boolean {
     return type in DEFAULT_HEADINGS;
 }
 
+/** Free slides have a heading only if one is entered. */
+export function hasHeading(type: string): boolean {
+    return hasFrame(type) || type === 'FabricSlideContent';
+}
+
 export function defaultHeading(type: string): string {
     return DEFAULT_HEADINGS[type] ?? '';
 }

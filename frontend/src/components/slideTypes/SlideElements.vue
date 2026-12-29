@@ -2,6 +2,7 @@
 import {onMounted, onUnmounted, ref} from 'vue';
 import {StaticCanvas} from 'fabric';
 import {slideElements} from '@/utils/slideElements';
+import '@/components/slideEditor/textPanel';
 import {SLIDE_HEIGHT, SLIDE_WIDTH} from '@/components/slideEditor/constants';
 
 /** Texts, shapes and images placed on the slide in the editor, scaled to the largest 16:9 area. */

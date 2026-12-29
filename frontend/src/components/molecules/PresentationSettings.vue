@@ -255,8 +255,8 @@ async function fillWithSample(slide: Slide) {
   if (slide.type === 'UrlSlideContent') {
     (slide.content as UrlSlideContent).url = await publicPageUrl(event.value!);
   } else if (slide.type === 'FabricSlideContent') {
-    const text = createText('heading');
-    text.set({text: 'Eigener Inhalt'});
+    slide.content.heading = 'Eigener Inhalt';
+    const text = createText('panel');
     slide.content.background = {version: '6.7.1', objects: [text.toObject()]};
   }
 }

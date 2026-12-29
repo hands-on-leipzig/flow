@@ -78,8 +78,12 @@ const componentName = computed(() => {
   return null;
 });
 
+// On a free slide they are the content and lie above everything, as in the editor.
 // The map covers its whole area, so texts placed on it have to lie above.
-const elementsOnTop = computed(() => props.slide.type === 'TeamsMapSlideContent');
+const elementsLayer = computed(() => ({
+  FabricSlideContent: 'z-40',
+  TeamsMapSlideContent: 'z-20',
+}[props.slide.type] ?? 'z-[1]'));
 
 const useDefaultAdvance = computed(() => !advancesByItself(props.slide));
 
@@ -154,7 +158,7 @@ onUnmounted(() => {
                   :subtitle="renderer?.subtitle">
         <template #elements>
           <SlideElements v-if="props.slide.type !== 'UrlSlideContent'" :elements="props.slide.content.background"
-                         :class="elementsOnTop ? 'z-20' : 'z-[1]'"/>
+                         :class="elementsLayer"/>
         </template>
         <component v-if="componentName" ref="renderer" :is="componentName" :content="props.slide.content"
                    :preview="props.preview" :eventId="props.eventId" :visible="props.visible"

@@ -7,7 +7,7 @@ import {imageUrl, programLogoSrc} from '@/utils/images';
 
 /**
  * The frame around the content of a slide: background, heading, season logo and the footer with the logos.
- * Free slides have only the parts that are switched on, and the content of a website covers everything.
+ * Free slides have a heading only if one is entered, and the content of a website covers everything.
  * All sizes are relative to the frame, so it looks the same on a display, in a thumbnail and in the editor.
  */
 const props = defineProps<{
@@ -35,15 +35,14 @@ const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.va
     <img v-if="!isWebsite && frame.background" :src="frame.background" alt="" class="slide-frame__background"/>
     <slot name="elements"/>
 
-    <header v-if="framed" class="slide-frame__header">
+    <header v-if="!isWebsite" class="slide-frame__header">
       <img v-if="programLogo" :src="programLogo" alt="" class="slide-frame__program-logo"/>
       <div class="slide-frame__titles">
-        <h1 class="slide-frame__heading" :class="{ 'slide-frame__heading--single': props.subtitle }">{{ heading }}</h1>
+        <h1 v-if="heading" class="slide-frame__heading" :class="{ 'slide-frame__heading--single': props.subtitle }">{{ heading }}</h1>
         <p v-if="props.subtitle" class="slide-frame__subtitle">{{ props.subtitle }}</p>
       </div>
       <img v-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
     </header>
-    <img v-else-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
 
     <main v-if="framed || isWebsite" class="slide-frame__content">
       <slot/>
@@ -139,18 +138,6 @@ const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.va
   max-width: 32cqw;
   object-fit: contain;
   object-position: right center;
-}
-
-.slide-frame--free > .slide-frame__season-logo {
-  position: absolute;
-  top: 1cqh;
-  left: 50%;
-  z-index: 50;
-  height: 23cqh;
-  max-width: 40cqw;
-  object-position: center;
-  transform: translateX(-50%);
-  pointer-events: none;
 }
 
 .slide-frame__content {

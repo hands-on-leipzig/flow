@@ -185,6 +185,8 @@ const SHORTCUTS = [
           </div>
         </div>
         <ColorField label="Schriftfarbe" :model-value="selection.fill" @update:model-value="update({ fill: $event ?? '#000000' })"/>
+        <ColorField v-if="selection.isPanel" label="Kasten" allow-transparent :model-value="selection.panelColor"
+                    @update:model-value="update({ panelColor: $event })"/>
         <ColorField label="Hervorhebung" allow-transparent :model-value="selection.textBackgroundColor"
                     @update:model-value="update({ textBackgroundColor: $event })"/>
         <label class="se-range">

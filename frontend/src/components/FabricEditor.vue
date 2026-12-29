@@ -6,11 +6,12 @@ import {Popover, PopoverButton, PopoverPanel} from '@headlessui/vue';
 import PageTabs from '@hands-on/glass/page-tabs';
 import axios from "axios";
 import {Slide} from "@/models/slide";
-import {imageUrl} from '@/utils/images'
+import {imageUrl, seasonImageSrc} from '@/utils/images'
 import {rewriteImageSrcs} from '@/utils/sameOriginSrc'
 import {slideElements} from '@/utils/slideElements'
 import SlideFrame from '@/components/slideTypes/SlideFrame.vue'
 import {programDisplayName} from '@/utils/eventPrograms'
+import {eventSeasonName} from '@/utils/eventTitle'
 import {useEventStore} from "@/stores/event";
 import {showGlassToast} from '@/composables/useGlassToast';
 import EditorInspector from '@/components/slideEditor/EditorInspector.vue';
@@ -104,12 +105,11 @@ const zoom = ref(1);
 // ---------------------------------------------------------------------------
 
 function standardImages() {
+  const season = eventSeasonName(event.value);
   return [
     {title: 'Hands on Technology', url: imageUrl('flow/hot.png')},
     {title: 'Hands on Technology', url: imageUrl('flow/hot_outline.png')},
-    {title: 'Bioglow', url: imageUrl('flow/season_bioglow+fll_h.png')},
-    {title: 'Bioglow', url: imageUrl('flow/season_bioglow_v.png')},
-    {title: 'Bioglow', url: imageUrl('flow/season_bioglow_wordmark.png')},
+    ...(season ? ['+fll_h', '_v', '_wordmark'].map((ending) => ({title: season, url: seasonImageSrc(season, ending)})) : []),
     {title: 'FIRST LEGO League', url: imageUrl('flow/first+fll_h.png')},
     {title: 'FIRST LEGO League', url: imageUrl('flow/first+fll_v.png')},
     {title: 'FIRST', url: imageUrl('flow/first_h.png')},
@@ -126,7 +126,8 @@ function standardImages() {
   ]
 }
 
-const availableImages = ref(standardImages());
+const uploadedImages = ref<{ title?: string, url: string }[]>([]);
+const availableImages = computed(() => [...uploadedImages.value, ...standardImages()]);
 const availableQrCodes = ref<{ title: string, content: string }[]>([]);
 const imagePicker = ref<null | 'images' | 'qr'>(null);
 const uploading = ref(false);
@@ -134,7 +135,7 @@ const uploading = ref(false);
 async function loadImages() {
   try {
     const {data} = await axios.get('/logos');
-    availableImages.value = [...data, ...standardImages()];
+    uploadedImages.value = data;
   } catch (e) {
     console.error('Fehler beim Laden der Logos:', e);
   }

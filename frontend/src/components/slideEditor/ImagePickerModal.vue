@@ -26,6 +26,8 @@ const emit = defineEmits<{
 
 const fileInput = ref<HTMLInputElement | null>(null);
 const dragOver = ref(false);
+// Not every season has every image.
+const missing = ref(new Set<string>());
 
 function onFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
@@ -67,10 +69,10 @@ function onDrop(event: DragEvent) {
         </div>
 
         <div class="picker-grid">
-          <button v-for="(img, index) in images" :key="(img.url ?? img.content ?? '') + index" type="button"
+          <button v-for="(img, index) in images.filter((img) => !missing.has(img.url ?? ''))" :key="(img.url ?? img.content ?? '') + index" type="button"
                   class="picker-grid__item" :title="img.title" @click="emit('pick', img)">
             <span class="picker-grid__thumb">
-              <img :src="img.content || img.url" :alt="img.title ?? ''" loading="lazy"/>
+              <img :src="img.content || img.url" :alt="img.title ?? ''" loading="lazy" @error="missing.add(img.url ?? '')"/>
             </span>
             <span class="picker-grid__title">{{ img.title }}</span>
           </button>

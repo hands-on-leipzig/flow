@@ -4,7 +4,7 @@ import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
 import {Slide} from "@/models/slide";
-import {defaultHeading, hasFrame} from "@/models/slideFrame";
+import {defaultHeading, hasHeading} from "@/models/slideFrame";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
 import NumberField from "@/components/slideEditor/NumberField.vue";
@@ -358,14 +358,14 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
       Texte und Bilder, die du hier einfügst, liegen zusätzlich auf der Folie. Den Inhalt der Folie ergänzt FLOW bei der Anzeige.
     </div>
     <FabricEditor :slide="slide"
-                  :default-panel="slide.type === 'FabricSlideContent' ? 'design' : 'settings'"
+                  default-panel="settings"
                   @change="scheduleSave">
       <template #settings>
         <section v-if="slide.type !== 'UrlSlideContent'" class="se-section">
           <h3 class="se-section__title">Anzeige</h3>
-          <label v-if="hasFrame(slide.type)" class="flex flex-col gap-1">
+          <label v-if="hasHeading(slide.type)" class="flex flex-col gap-1">
             <span class="se-label">Überschrift</span>
-            <input class="se-input" type="text" maxlength="60" :placeholder="defaultHeading(slide.type)"
+            <input class="se-input" type="text" maxlength="60" :placeholder="defaultHeading(slide.type) || 'Keine Überschrift'"
                    :value="slide.content.heading"
                    @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
           </label>

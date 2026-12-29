@@ -78,6 +78,10 @@ export class Slide {
 
     public static createNewSlide(type: string): Slide {
         const content = Slide.getContentFromType({type, content: "{}"});
+        if (type === 'FabricSlideContent') {
+            // Older free slides have no logos unless switched on; new ones start like all other slides.
+            Object.assign(content, {showSeasonLogo: true, showEventLogos: true});
+        }
         return new Slide({type}, content);
     }
 }
