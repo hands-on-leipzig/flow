@@ -155,7 +155,7 @@ const hints = computed(() => {
   }
   if (h.people_counted_repeatedly) {
     list.push({
-      text: `${plural(h.people_counted_repeatedly, 'Person kommt', 'Personen kommen')} mehrfach vor, zum Beispiel als Coach und Helfer:in.`,
+      text: `${plural(h.people_counted_repeatedly, 'Person kommt', 'Personen kommen')} mehrfach vor.`,
     })
   }
   return list
@@ -236,68 +236,69 @@ onActivated(() => {
     <p v-else-if="!summary" class="vol-muted">Keine Zahlen verfügbar.</p>
 
     <div v-else class="orders">
-      <section
-          v-for="table in tables"
-          :key="table.key"
-          class="glass-card liquid-surface-inner vol-tile orders__tile"
-          :class="{'orders__tile--off': !table.enabled, 'orders__tile--tall': table.key === 'shirts'}"
-      >
-        <h2 class="orders__title">{{ table.title }}</h2>
-        <p v-if="!table.enabled" class="vol-muted">{{ table.offText }}</p>
-        <table class="orders__table">
-          <thead>
-            <tr>
-              <th scope="col"><span class="sr-only">{{ table.title }}</span></th>
-              <th v-if="table.withTeams" scope="col">Teams</th>
-              <th scope="col">Helfer:innen</th>
-              <th v-if="table.withTeams" scope="col">Gesamt</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-                v-for="row in table.rows"
-                :key="row.key"
-                :class="{'orders__row--total': row.strong, 'orders__row--missing': row.missing}"
-            >
-              <th scope="row">{{ row.label }}</th>
-              <td v-if="table.withTeams">{{ table.enabled ? row.teams : '–' }}</td>
-              <td>{{ table.enabled ? (row.helpers ?? '–') : '–' }}</td>
-              <td v-if="table.withTeams">{{ table.enabled ? (row.teams ?? 0) + (row.helpers ?? 0) : '–' }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- First row: Personen, Fehlende Rückmeldungen. Second row: Essen, T-Shirts. -->
+      <template v-for="table in tables" :key="table.key">
+        <section
+            class="glass-card liquid-surface-inner vol-tile orders__tile"
+            :class="{'orders__tile--off': !table.enabled}"
+        >
+          <h2 class="orders__title">{{ table.title }}</h2>
+          <p v-if="!table.enabled" class="vol-muted">{{ table.offText }}</p>
+          <table class="orders__table">
+            <thead>
+              <tr>
+                <th scope="col"><span class="sr-only">{{ table.title }}</span></th>
+                <th v-if="table.withTeams" scope="col">Teams</th>
+                <th scope="col">Helfer:innen</th>
+                <th v-if="table.withTeams" scope="col">Gesamt</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                  v-for="row in table.rows"
+                  :key="row.key"
+                  :class="{'orders__row--total': row.strong, 'orders__row--missing': row.missing}"
+              >
+                <th scope="row">{{ row.label }}</th>
+                <td v-if="table.withTeams">{{ table.enabled ? row.teams : '–' }}</td>
+                <td>{{ table.enabled ? (row.helpers ?? '–') : '–' }}</td>
+                <td v-if="table.withTeams">{{ table.enabled ? (row.teams ?? 0) + (row.helpers ?? 0) : '–' }}</td>
+              </tr>
+            </tbody>
+          </table>
 
-        <ul v-if="table.key === 'people' && hints.length" class="orders__hints">
-          <li v-for="hint in hints" :key="hint.text">
-            {{ hint.text }}
-            <ScreenLink v-if="hint.to" :to="hint.to"/>
-          </li>
-        </ul>
-        <ul v-if="table.key === 'meals' && table.enabled && summary.meals.surplus" class="orders__hints">
-          <li>
-            Teams haben {{ summary.meals.surplus }} Essen mehr gemeldet, als sie Personen haben.
-            <ScreenLink :to="TEAMS_LINK"/>
-          </li>
-        </ul>
-      </section>
+          <ul v-if="table.key === 'people' && hints.length" class="orders__hints">
+            <li v-for="hint in hints" :key="hint.text">
+              {{ hint.text }}
+              <ScreenLink v-if="hint.to" :to="hint.to"/>
+            </li>
+          </ul>
+          <ul v-if="table.key === 'meals' && table.enabled && summary.meals.surplus" class="orders__hints">
+            <li>
+              Teams haben {{ summary.meals.surplus }} Essen mehr gemeldet, als sie Personen haben.
+              <ScreenLink :to="TEAMS_LINK"/>
+            </li>
+          </ul>
+        </section>
 
-      <section class="glass-card liquid-surface-inner vol-tile orders__tile">
-        <h2 class="orders__title">Fehlende Rückmeldungen</h2>
-        <table class="orders__table">
-          <tbody>
-            <tr v-for="row in missingRows" :key="row.key" :class="{'orders__row--off': !row.enabled}">
-              <th scope="row">
-                {{ row.label }}
-                <ScreenLink v-if="row.enabled && row.count" :to="row.to" class="orders__jump"/>
-              </th>
-              <td>
-                {{ row.enabled ? row.count : '–' }}
-                <span v-if="row.enabled && row.detail" class="orders__detail">{{ row.detail }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+        <section v-if="table.key === 'people'" class="glass-card liquid-surface-inner vol-tile orders__tile">
+          <h2 class="orders__title">Fehlende Rückmeldungen</h2>
+          <table class="orders__table">
+            <tbody>
+              <tr v-for="row in missingRows" :key="row.key" :class="{'orders__row--off': !row.enabled}">
+                <th scope="row">
+                  {{ row.label }}
+                  <ScreenLink v-if="row.enabled && row.count" :to="row.to" class="orders__jump"/>
+                </th>
+                <td>
+                  {{ row.enabled ? row.count : '–' }}
+                  <span v-if="row.enabled && row.detail" class="orders__detail">{{ row.detail }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </template>
     </div>
   </div>
 </template>
@@ -305,10 +306,15 @@ onActivated(() => {
 <style scoped>
 .orders {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  grid-template-rows: auto 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .orders {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .orders__tile {
@@ -316,11 +322,6 @@ onActivated(() => {
   flex-direction: column;
   gap: 0.6rem;
   min-width: 0;
-}
-
-/* Beside the long T-shirt list, the short tiles stack instead of leaving a gap. */
-.orders__tile--tall {
-  grid-row: span 2;
 }
 
 .orders__tile--off .orders__title,
