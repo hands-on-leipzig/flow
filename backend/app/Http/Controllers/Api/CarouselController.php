@@ -314,7 +314,7 @@ class CarouselController extends Controller
 
     /**
      * The slideshow for the day of the event. Created if there is none, for example after it was deleted;
-     * one that exists stays as the organiser changed it.
+     * one that exists stays as the organiser changed it. An event that is over does not get one anymore.
      */
     public function ensureStandardSlideshow(Event $event)
     {
@@ -325,6 +325,10 @@ class CarouselController extends Controller
             $this->liveContent->refresh($event, $slideshow->slides);
 
             return response()->json(['created' => false, 'slideshow' => $slideshow]);
+        }
+
+        if ($event->isOver()) {
+            return response()->json(['created' => false, 'slideshow' => null]);
         }
 
         try {

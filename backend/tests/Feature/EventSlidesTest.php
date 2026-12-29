@@ -112,6 +112,29 @@ class EventSlidesTest extends TestCase
         $this->postJson('/api/slideshow/3/standard')->assertOk()->assertJsonPath('created', true);
     }
 
+    public function test_an_event_that_is_over_gets_no_standard_slideshow(): void
+    {
+        $this->actAsOrganiserOf(3);
+        $create = function (string $date, int $days) {
+            DB::table('slideshow')->where('standard', true)->delete();
+            DB::table('event')->where('id', 3)->update(['date' => $date, 'days' => $days]);
+
+            return $this->postJson('/api/slideshow/3/standard')->assertOk()->json('created');
+        };
+        $this->travelTo('2027-01-24 12:00:00');
+
+        $this->assertFalse($create('2027-01-23', 1));
+        $this->assertSame(0, DB::table('slideshow')->where('standard', true)->count());
+        $this->assertTrue($create('2027-01-23', 2));
+        $this->assertTrue($create('2027-01-24', 1));
+        $this->assertTrue($create('1970-01-01', 1));
+
+        // One that exists stays, also after the event.
+        $this->travelTo('2027-03-01 12:00:00');
+        DB::table('event')->where('id', 3)->update(['date' => '2027-01-24']);
+        $this->assertNotNull($this->postJson('/api/slideshow/3/standard')->assertOk()->json('slideshow.id'));
+    }
+
     public function test_the_standard_slideshow_needs_access_to_the_event(): void
     {
         $this->actAsOrganiserOf(3);
@@ -153,6 +176,8 @@ class EventSlidesTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');
+            $table->date('date')->nullable();
+            $table->integer('days')->nullable();
             $table->string('wifi_ssid')->nullable();
             $table->text('wifi_password')->nullable();
             $table->text('wifi_instruction')->nullable();

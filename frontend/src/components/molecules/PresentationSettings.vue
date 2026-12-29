@@ -65,7 +65,7 @@ const deleteSlideshowMessage = computed(() => {
   const name = (slideshowToDelete.value.name || '').trim() || 'Unbenannt';
   const message = `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`;
   return slideshowToDelete.value.standard
-      ? `${message} Beim nächsten Öffnen dieser Seite legt FLOW sie mit den Standardfolien neu an.`
+      ? `${message} Solange die Veranstaltung nicht vorbei ist, legt FLOW sie beim nächsten Öffnen dieser Seite mit den Standardfolien neu an.`
       : message;
 });
 
@@ -533,6 +533,7 @@ async function addSlide(selectedType: string) {
               <i class="bi bi-info-circle" aria-hidden="true"/>
               <p>
                 Wir haben dir die Slideshow „{{ createdStandardName }}“ angelegt. Du kannst sie frei anpassen.
+                <template v-if="slideshows.length > 1">Deine bisherigen Slideshows sind unverändert.</template>
               </p>
               <button type="button" aria-label="Hinweis schließen" title="Hinweis schließen" @click="createdStandardName = ''">
                 <i class="bi bi-x-lg" aria-hidden="true"/>
