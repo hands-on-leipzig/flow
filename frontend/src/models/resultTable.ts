@@ -10,6 +10,7 @@ export type ResultRow = { id: number, rank: number, name: string, cells: ResultC
 
 /** One table of a result slide. Long tables are spread over several pages. */
 export type ResultTableData = {
+    /** Second line of the heading, only for tables that need one. */
     title?: string,
     columns: string[],
     rows: ResultRow[],
@@ -17,7 +18,6 @@ export type ResultTableData = {
 };
 
 export type FutureGameResponse = {
-    event?: { name?: string },
     rounds?: { round: number, label: string, visible: boolean }[],
     teams?: { id: number, name: string, points: (number | null)[], average: number, rank: number }[],
 };
@@ -32,7 +32,6 @@ export function robotGameTables(scores: ScoresResponse | null): ResultTableData[
     const preliminary = ['vr1', 'vr2', 'vr3'].map((round) => released.includes(round));
     if (preliminary.includes(true) && scores?.rounds?.VR) {
         tables.push({
-            title: 'Vorrunden',
             columns: preliminary.map((_, index) => `Runde ${index + 1}`),
             rows: rowsByBestScore(scores.rounds.VR, preliminary),
         });

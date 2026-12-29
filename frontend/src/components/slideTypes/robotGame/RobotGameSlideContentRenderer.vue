@@ -36,6 +36,6 @@ defineExpose({
 </script>
 
 <template>
-  <ResultSlide ref="slide" :tables="tables" :event-name="scores?.name" :content="props.content"
+  <ResultSlide ref="slide" :tables="tables" :content="props.content"
                :preview="props.preview" :visible="props.visible" @next="emit('next')"/>
 </template>

@@ -33,7 +33,7 @@ const colorVars = computed(() => ({
 <template>
   <div ref="wrapperRef" class="result-table-wrapper" :style="colorVars">
     <div v-if="!props.table" class="result-empty">
-      <p>Hier erscheinen die Ergebnisse, sobald die Runde komplett ist.</p>
+      <p>Hier erscheinen die Ergebnisse, sobald die erste Runde komplett ist.</p>
     </div>
     <div v-else ref="tableRef" class="result-table">
       <table>

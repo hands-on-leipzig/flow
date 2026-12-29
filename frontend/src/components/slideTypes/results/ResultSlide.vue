@@ -9,7 +9,6 @@ import ResultTable from "./ResultTable.vue";
 /** The result slides of all programs: they page through their tables and then hand over to the next slide. */
 const props = defineProps<{
   tables: ResultTableData[],
-  eventName?: string,
   content: RobotGameSlideContent | FutureGameSlideContent,
   preview: boolean,
   visible: boolean,
@@ -33,7 +32,7 @@ const {paginatedItems, handleArrow} = useMultiPageTable<ResultTableData>({
   onAutoEnd: () => emit('next'),
 });
 const page = computed(() => paginatedItems.value[0]);
-const subtitle = computed(() => [page.value?.title, props.eventName].filter(Boolean).join(' · '));
+const subtitle = computed(() => page.value?.title);
 
 function handleKeyDown(event: KeyboardEvent) {
   if (props.visible && !props.preview && event.key === 'Enter') {
