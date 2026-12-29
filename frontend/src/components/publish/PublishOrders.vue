@@ -18,9 +18,10 @@ import '@/assets/volunteers.css'
 
 defineOptions({name: 'PublishOrders'})
 
-type Counts = {teams?: number; helpers: number | null}
-type Row = Counts & {key: string; label: string; strong?: boolean; missing?: boolean}
-type Block = {enabled: boolean; rows: Row[]; missing: Counts; total: Counts}
+type Counts = {teams: number; helpers: number | null}
+type ShirtCounts = {cuts?: Record<string, number>; helpers: number}
+type Block<T> = {enabled: boolean; rows: Array<T & {key: string; label: string}>; missing: T; total: T}
+type TableRow = {key: string; label: string; cells: Array<number | null>; strong?: boolean; missing?: boolean}
 type Summary = {
   people: {
     adults: Counts
@@ -33,8 +34,8 @@ type Summary = {
       helpers_without_role: number
     }
   }
-  meals: Block & {teams_missing: number; surplus: number}
-  shirts: Block
+  meals: Block<Counts> & {teams_missing: number; surplus: number}
+  shirts: Block<ShirtCounts> & {cuts: Array<{key: string; label: string}>}
 }
 
 const TEAMS_LINK = {path: '/plan/teams/data', query: INCOMPLETE_FILTER_QUERY}
@@ -88,45 +89,50 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
 
-function blockRows(block: Block): Row[] {
+const PEOPLE_COLUMNS = ['Teams', 'Helfer:innen', 'Gesamt']
+
+function peopleCells(counts: Counts): Array<number | null> {
+  return [counts.teams, counts.helpers, counts.teams + (counts.helpers ?? 0)]
+}
+
+function blockRows<T>(block: Block<T>, cells: (counts: T) => Array<number | null>): TableRow[] {
   return [
-    ...block.rows,
-    {key: '_missing', label: 'Rückmeldung fehlt', missing: true, ...block.missing},
-    {key: '_total', label: 'Gesamt', strong: true, ...block.total},
+    ...block.rows.map((row) => ({key: row.key, label: row.label, cells: cells(row)})),
+    {key: '_missing', label: 'Rückmeldung fehlt', missing: true, cells: cells(block.missing)},
+    {key: '_total', label: 'Gesamt', strong: true, cells: cells(block.total)},
   ]
 }
 
 const tables = computed(() => {
   const data = summary.value
   if (!data) return []
+  const {people, meals, shirts} = data
+  const rows: TableRow[] = [
+    {key: 'adults', label: 'Erwachsene', cells: peopleCells(people.adults)},
+    {key: 'children', label: 'Kinder', cells: peopleCells(people.children)},
+    {key: 'total', label: 'Gesamt', strong: true, cells: peopleCells(people.total)},
+  ]
   return [
-    {
-      key: 'people',
-      title: 'Personen',
-      enabled: true,
-      offText: '',
-      withTeams: true,
-      rows: [
-        {key: 'adults', label: 'Erwachsene', ...data.people.adults},
-        {key: 'children', label: 'Kinder', ...data.people.children},
-        {key: 'total', label: 'Gesamt', strong: true, ...data.people.total},
-      ] as Row[],
-    },
+    {key: 'people', title: 'Personen', enabled: true, offText: '', columns: PEOPLE_COLUMNS, rows},
     {
       key: 'meals',
       title: 'Essen',
-      enabled: data.meals.enabled,
+      enabled: meals.enabled,
       offText: 'Essen wird für diese Veranstaltung nicht abgefragt.',
-      withTeams: true,
-      rows: blockRows(data.meals),
+      columns: PEOPLE_COLUMNS,
+      rows: blockRows(meals, peopleCells),
     },
     {
       key: 'shirts',
-      title: 'T-Shirts',
-      enabled: data.shirts.enabled,
+      title: 'T-Shirts (nur Helfer:innen)',
+      enabled: shirts.enabled,
       offText: 'T-Shirts werden für diese Veranstaltung nicht abgefragt.',
-      withTeams: false,
-      rows: blockRows(data.shirts),
+      columns: [...shirts.cuts.map((cut) => cut.label), 'Gesamt'],
+      // Without an answer the cut is unknown, so „Rückmeldung fehlt“ only has a total.
+      rows: blockRows(shirts, (counts) => [
+        ...shirts.cuts.map((cut) => counts.cuts?.[cut.key] ?? null),
+        counts.helpers,
+      ]),
     },
   ]
 })
@@ -169,7 +175,7 @@ const missingRows = computed(() => {
       key: 'meals-teams',
       label: 'Essen, Teams',
       enabled: data.meals.enabled,
-      count: data.meals.missing.teams ?? 0,
+      count: data.meals.missing.teams,
       detail: data.meals.teams_missing ? `in ${plural(data.meals.teams_missing, 'Team', 'Teams')}` : '',
       to: TEAMS_LINK,
     },
@@ -185,7 +191,7 @@ const missingRows = computed(() => {
       key: 'shirts-helpers',
       label: 'T-Shirts, Helfer:innen',
       enabled: data.shirts.enabled,
-      count: data.shirts.missing.helpers ?? 0,
+      count: data.shirts.missing.helpers,
       detail: '',
       to: ROSTER_LINK,
     },
@@ -248,9 +254,7 @@ onActivated(() => {
             <thead>
               <tr>
                 <th scope="col"><span class="sr-only">{{ table.title }}</span></th>
-                <th v-if="table.withTeams" scope="col">Teams</th>
-                <th scope="col">Helfer:innen</th>
-                <th v-if="table.withTeams" scope="col">Gesamt</th>
+                <th v-for="column in table.columns" :key="column" scope="col">{{ column }}</th>
               </tr>
             </thead>
             <tbody>
@@ -260,9 +264,7 @@ onActivated(() => {
                   :class="{'orders__row--total': row.strong, 'orders__row--missing': row.missing}"
               >
                 <th scope="row">{{ row.label }}</th>
-                <td v-if="table.withTeams">{{ table.enabled ? row.teams : '–' }}</td>
-                <td>{{ table.enabled ? (row.helpers ?? '–') : '–' }}</td>
-                <td v-if="table.withTeams">{{ table.enabled ? (row.teams ?? 0) + (row.helpers ?? 0) : '–' }}</td>
+                <td v-for="(cell, index) in row.cells" :key="index">{{ table.enabled ? (cell ?? '–') : '–' }}</td>
               </tr>
             </tbody>
           </table>

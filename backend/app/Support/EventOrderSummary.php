@@ -161,26 +161,31 @@ final class EventOrderSummary
             ? $roster->countBy(fn (EventVolunteerRoster $row) => $row->detail?->t_shirt_cut.':'.$row->detail?->t_shirt_size)
             : collect();
 
-        $rows = [];
-        $answered = 0;
+        $cuts = [];
         foreach (VolunteerRosterDetailFields::T_SHIRT_CUTS as $cut) {
-            foreach (VolunteerRosterDetailFields::T_SHIRT_SIZES as $size) {
-                $helpers = (int) $counts->get($cut.':'.$size, 0);
-                $answered += $helpers;
-                $rows[] = [
-                    'key' => $cut.':'.$size,
-                    'label' => VolunteerRosterDetailFields::exportLabel($cut).' '.$size,
-                    'helpers' => $helpers,
-                ];
-            }
+            $cuts[] = ['key' => $cut, 'label' => VolunteerRosterDetailFields::exportLabel($cut)];
         }
+
+        $rows = [];
+        $totals = array_fill_keys(VolunteerRosterDetailFields::T_SHIRT_CUTS, 0);
+        foreach (VolunteerRosterDetailFields::T_SHIRT_SIZES as $size) {
+            $byCut = [];
+            foreach (VolunteerRosterDetailFields::T_SHIRT_CUTS as $cut) {
+                $byCut[$cut] = (int) $counts->get($cut.':'.$size, 0);
+                $totals[$cut] += $byCut[$cut];
+            }
+            $rows[] = ['key' => $size, 'label' => $size, 'cuts' => $byCut, 'helpers' => array_sum($byCut)];
+        }
+        $answered = array_sum($totals);
         $missing = $enabled ? $roster->count() - $answered : 0;
 
         return [
             'enabled' => $enabled,
+            'cuts' => $cuts,
             'rows' => $rows,
+            // Without an answer the cut is unknown as well.
             'missing' => ['helpers' => $missing],
-            'total' => ['helpers' => $answered + $missing],
+            'total' => ['cuts' => $totals, 'helpers' => $answered + $missing],
         ];
     }
 

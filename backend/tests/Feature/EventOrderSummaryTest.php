@@ -77,11 +77,12 @@ class EventOrderSummaryTest extends TestCase
         $shirts = $this->summary()['shirts'];
         $rows = array_column($shirts['rows'], null, 'label');
 
-        $this->assertCount(14, $shirts['rows']);
-        $this->assertSame(1, $rows['Frauen M']['helpers']);
+        $this->assertSame(['Männer', 'Frauen'], array_column($shirts['cuts'], 'label'));
+        $this->assertSame(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'], array_keys($rows));
+        $this->assertSame(['maenner' => 0, 'frauen' => 1], $rows['M']['cuts']);
         $this->assertSame(1, array_sum(array_column($shirts['rows'], 'helpers')));
         $this->assertSame(['helpers' => 3], $shirts['missing']);
-        $this->assertSame(['helpers' => 4], $shirts['total']);
+        $this->assertSame(['cuts' => ['maenner' => 0, 'frauen' => 1], 'helpers' => 4], $shirts['total']);
     }
 
     public function test_switched_off_blocks_are_empty_and_not_exported(): void
@@ -92,7 +93,7 @@ class EventOrderSummaryTest extends TestCase
         $this->assertFalse($summary['meals']['enabled']);
         $this->assertSame(['teams' => 0, 'helpers' => 0], $summary['meals']['total']);
         $this->assertFalse($summary['shirts']['enabled']);
-        $this->assertSame(['helpers' => 0], $summary['shirts']['total']);
+        $this->assertSame(['cuts' => ['maenner' => 0, 'frauen' => 0], 'helpers' => 0], $summary['shirts']['total']);
 
         $this->assertSame(['Personen'], array_column($this->sheets(), 'title'));
     }
@@ -113,7 +114,10 @@ class EventOrderSummaryTest extends TestCase
         $this->assertSame(['Erwachsene', 4, 4, 8], $sheets[0]->rows[0]);
         $this->assertSame(['Kinder', 5, null, 5], $sheets[0]->rows[1]);
         $this->assertSame(['Rückmeldung fehlt', 9, 2, 11], $sheets[1]->rows[2]);
-        $this->assertSame(['Gesamt', 4], $sheets[2]->rows[15]);
+        $this->assertSame(['Größe', 'Männer', 'Frauen', 'Gesamt'], array_column($sheets[2]->columns, 'label'));
+        $this->assertSame(['M', 0, 1, 1], $sheets[2]->rows[2]);
+        $this->assertSame(['Rückmeldung fehlt', null, null, 3], $sheets[2]->rows[7]);
+        $this->assertSame(['Gesamt', 0, 1, 4], $sheets[2]->rows[8]);
 
         $text = json_encode(array_map(fn ($sheet) => $sheet->rows, $sheets), JSON_UNESCAPED_UNICODE);
         foreach (['Cora', 'Hans', 'Hilda', 'Team A', '@'] as $personal) {

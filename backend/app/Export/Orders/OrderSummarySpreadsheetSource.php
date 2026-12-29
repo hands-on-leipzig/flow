@@ -30,7 +30,7 @@ final class OrderSummarySpreadsheetSource implements SpreadsheetSource
             $sheets[] = $this->sheet('Essen', 'Essen', $this->withTotals($summary['meals']));
         }
         if ($summary['shirts']['enabled']) {
-            $sheets[] = $this->sheet('T-Shirts', 'T-Shirt', $this->withTotals($summary['shirts']), false);
+            $sheets[] = $this->shirtSheet($summary['shirts']);
         }
 
         return new SpreadsheetDocument(
@@ -57,23 +57,50 @@ final class OrderSummarySpreadsheetSource implements SpreadsheetSource
     /**
      * @param  list<array<string, mixed>>  $rows
      */
-    private function sheet(string $title, string $heading, array $rows, bool $withTeams = true): SpreadsheetSheet
+    private function sheet(string $title, string $heading, array $rows): SpreadsheetSheet
     {
-        $number = SpreadsheetColumnType::Number;
-        $columns = [new SpreadsheetColumn('label', $heading)];
-        if ($withTeams) {
-            $columns[] = new SpreadsheetColumn('teams', 'Teams', $number);
-        }
-        $columns[] = new SpreadsheetColumn('helpers', 'Helfer:innen', $number);
-        if ($withTeams) {
-            $columns[] = new SpreadsheetColumn('total', 'Gesamt', $number);
-        }
-
-        return new SpreadsheetSheet($title, $columns, array_map(
-            fn (array $row) => $withTeams
-                ? [$row['label'], $row['teams'], $row['helpers'], $row['teams'] + (int) $row['helpers']]
-                : [$row['label'], $row['helpers']],
+        return new SpreadsheetSheet($title, $this->columns($heading, ['Teams', 'Helfer:innen', 'Gesamt']), array_map(
+            fn (array $row) => [$row['label'], $row['teams'], $row['helpers'], $row['teams'] + (int) $row['helpers']],
             $rows,
         ));
+    }
+
+    /**
+     * Sizes in the rows, cuts in the columns.
+     *
+     * @param  array<string, mixed>  $shirts
+     */
+    private function shirtSheet(array $shirts): SpreadsheetSheet
+    {
+        $rows = [];
+        foreach ($this->withTotals($shirts) as $row) {
+            $cells = [$row['label']];
+            foreach ($shirts['cuts'] as $cut) {
+                $cells[] = $row['cuts'][$cut['key']] ?? null;
+            }
+            $cells[] = $row['helpers'];
+            $rows[] = $cells;
+        }
+
+        return new SpreadsheetSheet(
+            'T-Shirts',
+            $this->columns('Größe', [...array_column($shirts['cuts'], 'label'), 'Gesamt']),
+            $rows,
+        );
+    }
+
+    /**
+     * @param  list<string>  $numberLabels
+     * @return list<SpreadsheetColumn>
+     */
+    private function columns(string $heading, array $numberLabels): array
+    {
+        return [
+            new SpreadsheetColumn('label', $heading),
+            ...array_map(
+                fn (string $label) => new SpreadsheetColumn($label, $label, SpreadsheetColumnType::Number),
+                $numberLabels,
+            ),
+        ];
     }
 }
