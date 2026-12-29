@@ -31,6 +31,13 @@ const savingToast = ref(null);
 const selectedSlideshowId = ref<number | null>(null);
 const leftWidth = ref(28);
 
+const sections = [
+  {id: 'slideshows', label: 'Slideshows'},
+  {id: 'screens', label: 'Bildschirme'},
+  {id: 'media', label: 'Medien'},
+] as const;
+const section = ref<typeof sections[number]['id']>('slideshows');
+
 const selectedSlideshow = computed(() =>
     slideshows.value.find((s) => s.id === selectedSlideshowId.value) ?? null
 );
@@ -379,8 +386,22 @@ async function addSlide(selectedType: string) {
     <SavingToast ref="savingToast" message="Änderungen werden gespeichert…"/>
     <div class="digital-workspace__split">
       <section class="digital-workspace__left" :style="{ flex: `0 0 ${leftWidth}%` }">
-        <div class="digital-workspace__pane">
-          <div class="space-y-2">
+        <div class="digital-workspace__pane digital-workspace__pane--sections">
+          <div class="glass-segment digital-workspace__sections" role="group" aria-label="Bereich">
+            <button
+                v-for="item in sections"
+                :key="item.id"
+                type="button"
+                class="glass-segment__btn"
+                :class="{'glass-segment__btn--active': section === item.id}"
+                :aria-pressed="section === item.id"
+                @click="section = item.id"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+
+          <div v-show="section === 'slideshows'" class="digital-workspace__section space-y-2">
             <ItemComposer
                 ref="composerRef"
                 v-model:title="newSlideshowName"
@@ -416,18 +437,16 @@ async function addSlide(selectedType: string) {
               </p>
             </ItemCard>
           </div>
-        </div>
 
-        <div v-if="event?.id" class="digital-workspace__pane digital-workspace__pane--screens">
-          <h2 class="glass-card__heading">Bildschirme</h2>
-          <PresentationScreens :key="event.id" :event-id="event.id"/>
-        </div>
+          <div v-show="section === 'screens'" class="digital-workspace__section">
+            <PresentationScreens v-if="event?.id" :key="event.id" :event-id="event.id"/>
+          </div>
 
-        <div class="digital-workspace__pane digital-workspace__pane--medien">
-          <h2 class="glass-card__heading">Medien</h2>
-          <p class="glass-settings-hint !mb-0">
-            Hier kommt die Verwaltung für zusätzliche Fotos und Videos hin… demnächst.
-          </p>
+          <div v-show="section === 'media'" class="digital-workspace__section">
+            <p class="glass-settings-hint !mb-0">
+              Hier kommt die Verwaltung für zusätzliche Fotos und Videos hin… demnächst.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -761,8 +780,8 @@ async function addSlide(selectedType: string) {
 .digital-workspace__left {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
+  /* The section switch stays readable. */
+  min-width: 18rem;
   min-height: 0;
   height: 100%;
   overflow: hidden;
@@ -791,12 +810,31 @@ async function addSlide(selectedType: string) {
     0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
-.digital-workspace__pane--screens {
-  flex: 0 1 auto;
+.digital-workspace__pane--sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  overflow: hidden;
+  padding: 0;
 }
 
-.digital-workspace__pane--medien {
-  flex: 0 0 auto;
+.digital-workspace__sections {
+  flex-shrink: 0;
+  margin: 1.1rem 1.15rem 0;
+}
+
+.digital-workspace__sections .glass-segment__btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 0.4rem;
+}
+
+.digital-workspace__section {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.15rem 1.15rem 1.25rem;
 }
 
 .digital-workspace__pane--editor {
