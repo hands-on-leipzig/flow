@@ -7,7 +7,10 @@ export type VolunteerMealOption = {
   value: string
   label: string
   sequence?: number
+  /** Helpers who chose this option. */
   usage_count?: number
+  /** Meals the teams reported for this option. */
+  team_usage_count?: number
 }
 
 export function useVolunteerMealOptions(eventId: Ref<number | undefined>) {

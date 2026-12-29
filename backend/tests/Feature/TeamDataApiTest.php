@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Export\Spreadsheet\SpreadsheetColumnType;
 use App\Export\Teams\TeamDataSpreadsheetSource;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Http\Controllers\Api\EventVolunteerCollectController;
@@ -163,6 +164,11 @@ class TeamDataApiTest extends TestCase
         $standardIdx = array_search('Essen: Standard', $labels, true);
         $this->assertNotFalse($standardIdx);
         $this->assertSame(1, $rows[0][$standardIdx]);
+        $this->assertSame(SpreadsheetColumnType::Number, $sheet->columns[$standardIdx]->type);
+        $this->assertSame(
+            SpreadsheetColumnType::Number,
+            $sheet->columns[array_search('Personen', $labels, true)]->type,
+        );
     }
 
     public function test_export_respects_team_ids_filter(): void

@@ -67,6 +67,17 @@ function excelFilename() {
 
 type CoachContact = {email: string}
 
+/** At least one program could not be loaded: no list is better than a list with gaps. */
+class CoachesUnavailableError extends Error {}
+
+function unavailableMessage(slugs: string[]): string {
+  const names = slugs.map((slug) => {
+    const program = programs.value.find((prog) => programSlug(prog.name) === slug)
+    return programDisplayName(program ?? slug)
+  })
+  return `Die Daten aus der Anmeldung für ${names.join(', ')} sind gerade nicht verfügbar. Versuche es später noch einmal.`
+}
+
 function parseTeamNumber(value: unknown): number | null {
   if (value === null || value === undefined) return null
   if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -82,6 +93,7 @@ async function loadCoachEmails(): Promise<string[]> {
 
   const seen = new Set<string>()
   const emails: string[] = []
+  const failed: string[] = []
   const allowedTeamNumbers = new Set(
     (props.teamNumbers ?? [])
         .map((n) => (typeof n === 'number' ? n : parseTeamNumber(n)))
@@ -122,9 +134,10 @@ async function loadCoachEmails(): Promise<string[]> {
         }
       }
     } catch {
-      // skip program on failure
+      failed.push(slug)
     }
   }
+  if (failed.length) throw new CoachesUnavailableError(unavailableMessage(failed))
 
   return emails
 }
@@ -141,8 +154,8 @@ async function copyEmails() {
     await navigator.clipboard.writeText(emails.join('; '))
     showGlassToast(`${emails.length} E-Mails kopiert`, 'success')
     close()
-  } catch {
-    showGlassToast('Zwischenablage nicht verfügbar', 'error')
+  } catch (e) {
+    showGlassToast(e instanceof CoachesUnavailableError ? e.message : 'Zwischenablage nicht verfügbar', 'error', 8000)
   } finally {
     busy.value = false
   }
@@ -159,8 +172,23 @@ async function openMailto() {
     }
     window.location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}`
     close()
+  } catch (e) {
+    showGlassToast(e instanceof CoachesUnavailableError ? e.message : 'E-Mails konnten nicht geladen werden', 'error', 8000)
   } finally {
     busy.value = false
+  }
+}
+
+/** With responseType blob the error payload arrives as a blob, too. */
+async function exportErrorMessage(e: unknown): Promise<string> {
+  const fallback = 'Export fehlgeschlagen'
+  const data = (e as {response?: {data?: unknown}})?.response?.data
+  if (!(data instanceof Blob)) return fallback
+  try {
+    const {error} = JSON.parse(await data.text())
+    return typeof error === 'string' && error ? error : fallback
+  } catch {
+    return fallback
   }
 }
 
@@ -183,8 +211,8 @@ async function downloadExcel() {
     link.click()
     window.URL.revokeObjectURL(url)
     close()
-  } catch {
-    showGlassToast('Export fehlgeschlagen', 'error')
+  } catch (e) {
+    showGlassToast(await exportErrorMessage(e), 'error', 8000)
   } finally {
     busy.value = false
   }

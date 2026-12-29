@@ -108,6 +108,34 @@ final class TeamMealCounts
         return EventTeamMealCount::query()->whereIn('team', $teamIds)->delete();
     }
 
+    /** Meals the event's teams reported for one option. */
+    public static function sumForOption(int $eventId, string $mealValue): int
+    {
+        if (! Schema::hasTable('team') || ! Schema::hasTable('event_team_meal_count')) {
+            return 0;
+        }
+
+        return (int) EventTeamMealCount::query()
+            ->whereIn('team', Team::query()->where('event', $eventId)->select('id'))
+            ->where('meal_value', $mealValue)
+            ->sum('count');
+    }
+
+    /**
+     * @param  list<string>  $mealValues
+     */
+    public static function clearForOptions(int $eventId, array $mealValues): int
+    {
+        if (! Schema::hasTable('team') || ! Schema::hasTable('event_team_meal_count')) {
+            return 0;
+        }
+
+        return EventTeamMealCount::query()
+            ->whereIn('team', Team::query()->where('event', $eventId)->select('id'))
+            ->whereIn('meal_value', $mealValues)
+            ->delete();
+    }
+
     public static function sumForTeam(int $teamId): int
     {
         return (int) EventTeamMealCount::query()->where('team', $teamId)->sum('count');
