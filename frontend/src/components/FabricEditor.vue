@@ -952,10 +952,10 @@ function onStageMouseDown() {
           <i class="bi bi-qr-code"></i><span>QR-Code</span>
         </button>
         <button type="button" class="se-tool" title="Logo einfügen" @click="openLogoPicker">
-          <i class="bi bi-images"></i><span>Logos</span>
+          <i class="bi bi-hexagon-half"></i><span>Logos</span>
         </button>
         <button type="button" class="se-tool" title="Foto einfügen" @click="openMediaPicker">
-          <i class="bi bi-camera"></i><span>Medien</span>
+          <i class="bi bi-images"></i><span>Medien</span>
         </button>
       </div>
 
