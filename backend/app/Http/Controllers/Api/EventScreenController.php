@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
-use App\Models\SlideShow;
 use App\Services\EventScreenService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,18 +45,14 @@ class EventScreenController extends Controller
     /** Public: the slideshow this screen shows, with its active slides. */
     public function show(Event $event, int $number): JsonResponse
     {
-        $id = $this->screens->slideshowId($event, $number);
-
-        return response()->json([
-            'slideshow' => $id === null ? null : SlideShow::query()
-                ->with(['slides' => fn ($query) => $query->where('active', true)])
-                ->find($id),
-        ]);
+        return response()->json(['slideshow' => $this->screens->shown($event, $number)]);
     }
 
-    /** Public and polled by every display, so it only says which slideshow to show. */
+    /** Public and polled by every display, so it only says which slideshow to show in which version. */
     public function state(Event $event, int $number): JsonResponse
     {
-        return response()->json(['slideshow_id' => $this->screens->slideshowId($event, $number)]);
+        $slideshow = $this->screens->shown($event, $number);
+
+        return response()->json(['slideshow_id' => $slideshow?->id, 'version' => $slideshow?->version]);
     }
 }

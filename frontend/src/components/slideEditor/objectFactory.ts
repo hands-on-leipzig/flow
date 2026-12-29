@@ -1,21 +1,23 @@
 import {Circle, FabricObject, Line, Path, Polygon, Rect, Textbox, Triangle} from 'fabric';
+import {TextPanel} from './textPanel';
 import {SLIDE_HEIGHT, SLIDE_WIDTH} from './constants';
 
 const CENTER = {left: SLIDE_WIDTH / 2, top: SLIDE_HEIGHT / 2};
 const SHAPE_FILL = '#ff7a00';
 const LINE_COLOR = '#0f172a';
 
-export type TextPresetId = 'heading' | 'subheading' | 'body';
+export type TextPresetId = 'heading' | 'subheading' | 'body' | 'panel';
 
 export const TEXT_PRESETS: { id: TextPresetId, label: string, sample: string, fontSize: number, bold: boolean, width: number }[] = [
   {id: 'heading', label: 'Überschrift', sample: 'Überschrift', fontSize: 56, bold: true, width: 560},
   {id: 'subheading', label: 'Untertitel', sample: 'Untertitel', fontSize: 32, bold: false, width: 460},
   {id: 'body', label: 'Fließtext', sample: 'Hier steht dein Text', fontSize: 20, bold: false, width: 360},
+  {id: 'panel', label: 'Textkasten', sample: 'Hier steht dein Text', fontSize: 24, bold: false, width: 420},
 ];
 
 export function createText(presetId: TextPresetId): Textbox {
   const preset = TEXT_PRESETS.find(p => p.id === presetId) ?? TEXT_PRESETS[2];
-  return new Textbox(preset.sample, {
+  const options = {
     ...CENTER,
     width: preset.width,
     fontFamily: 'Uniform',
@@ -25,7 +27,10 @@ export function createText(presetId: TextPresetId): Textbox {
     textAlign: 'center',
     lineHeight: 1.16,
     editable: true,
-  });
+  } as const;
+  return presetId === 'panel'
+      ? new TextPanel(preset.sample, {...options, textAlign: 'left', backgroundColor: 'rgba(255, 255, 255, 0.92)'})
+      : new Textbox(preset.sample, options);
 }
 
 export type ShapeId = 'rect' | 'rounded' | 'circle' | 'triangle' | 'diamond' | 'star' | 'line' | 'arrow';

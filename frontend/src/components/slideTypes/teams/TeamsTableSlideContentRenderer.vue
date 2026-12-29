@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import {computed, nextTick, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onMounted, onUnmounted, ref} from "vue";
 import {TeamsTableSlideContent} from "../../../models/teamsTableSlideContent";
-import {useMultiPageTable} from "@/composables/useMultiPageTable";
-import FabricSlideContentRenderer from "@/components/slideTypes/FabricSlideContentRenderer.vue";
 import ProgramOfficialName from "@/components/atoms/ProgramOfficialName.vue";
-import {useTableFontResize} from "@/composables/useTableFontResize";
 import {programLogoAlt, programLogoSrc} from "../../../utils/images";
 import {programId, programOfficialHtml, type EventProgramRef} from "@/utils/eventPrograms";
 import {loadEventPrograms, loadTeamLanes, programForLane, selectedLanes} from "./teamLanes";
+import {slidesPaused, useHeldByEnter} from "../slidePause";
+import {useScrollThenHold} from "../useScrollThenHold";
 
 const props = withDefaults(defineProps<{
   content: TeamsTableSlideContent,
@@ -34,31 +33,51 @@ type LaneCard = {
 
 const lanes = ref<LaneCard[]>([]);
 const wrapperRef = ref<HTMLElement | null>(null);
-const gridRef = ref<HTMLElement | null>(null);
 
-const pageSize = computed(() => props.content.teamsPerPage || 8);
-const secondsPerPage = computed(() => props.content.secondsPerPage || 15);
-const isActive = computed(() => !!props.visible && !props.preview);
+const active = computed(() => props.visible && !props.preview);
+const heldByKey = useHeldByEnter(() => active.value);
 
-const rowIndexes = computed(() => {
-  const longest = Math.max(0, ...lanes.value.map((lane) => lane.teams.length));
-  return Array.from({length: longest}, (_, index) => index);
+// The least width of a program and the height, in letters: about seven teams with two lines each.
+const LANE_EM = 15;
+const HEIGHT_EM = 24;
+/** Lists that are only a little too long get smaller letters instead of scrolling. */
+const LEAST_SHRINK = 0.8;
+
+/** Sets the letter size and returns how far each program has to scroll. */
+function fit() {
+  const wrapper = wrapperRef.value;
+  if (!wrapper?.clientHeight) return {scrolls: [], emPx: 16};
+
+  const full = Math.min(wrapper.clientHeight / HEIGHT_EM, wrapper.clientWidth / (LANE_EM * Math.max(1, lanes.value.length)));
+  const measure = (emPx: number) => {
+    wrapper.style.setProperty('--table-font-size', `${emPx}px`);
+    const scrolls = [...wrapper.querySelectorAll<HTMLElement>('.teams-lane__list')].map((element) => ({
+      element,
+      px: Math.max(0, element.offsetHeight - element.parentElement!.clientHeight),
+    }));
+    return {scrolls, emPx};
+  };
+
+  for (let size = full; size >= full * LEAST_SHRINK; size -= full * 0.02) {
+    const fitted = measure(size);
+    if (fitted.scrolls.every(({px}) => px <= 1)) return {scrolls: [], emPx: size};
+  }
+  return measure(full);
+}
+
+const {start} = useScrollThenHold({
+  wrapper: wrapperRef,
+  fit,
+  active: () => active.value,
+  paused: () => heldByKey.value || slidesPaused.value,
+  shape: () => JSON.stringify(lanes.value),
+  onDone: async () => {
+    emit('next');
+    // Still shown if it is the only slide.
+    await nextTick();
+    if (active.value) start();
+  },
 });
-
-const {currentIndex, paginatedItems, handleArrow} = useMultiPageTable<number>({
-  items: rowIndexes,
-  pageSize,
-  secondsPerPage,
-  isActive,
-  onAutoEnd: () => emit('next')
-});
-
-const visibleLanes = computed(() => lanes.value
-  .map((lane) => ({
-    ...lane,
-    teams: lane.teams.slice(currentIndex.value, currentIndex.value + pageSize.value),
-  }))
-  .filter((lane) => lane.teams.length > 0));
 
 function laneColor(program: EventProgramRef): string {
   return program.color_hex ? `#${String(program.color_hex).replace(/^#/, '')}` : '#334155';
@@ -70,7 +89,7 @@ async function fetchTeams() {
       loadTeamLanes(props.eventId),
       loadEventPrograms(props.eventId),
     ]);
-    lanes.value = selectedLanes(laneRows, props.content.programs).map((lane) => {
+    const loaded = selectedLanes(laneRows, props.content.programs).map((lane) => {
       const program = programForLane(lane, eventProgramRows);
       const list = Array.isArray(lane.teams) ? lane.teams : [];
       return {
@@ -82,59 +101,33 @@ async function fetchTeams() {
         })),
       };
     });
-    nextTick(adjustFontSize);
+    lanes.value = loaded.filter((lane) => lane.teams.length > 0);
   } catch (error) {
     console.error("Error fetching teams:", error);
   }
 }
 
-const {adjustFontSize} = useTableFontResize({
-  wrapperRef,
-  tableRef: gridRef as any,
-  minFont: 8,
-  maxFont: 40,
-  getAvailableSize: () => {
-    const wrapperRect = wrapperRef.value?.getBoundingClientRect();
-    if (!wrapperRect) {
-      return {width: 0, height: 0};
-    }
+const REFRESH_MS = 5 * 60 * 1000;
+let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
-    return {
-      width: Math.max(0, wrapperRect.width - 8),
-      height: Math.max(0, wrapperRect.height - 8)
-    };
-  }
+onMounted(() => {
+  fetchTeams();
+  if (!props.preview) refreshTimer = setInterval(fetchTeams, REFRESH_MS);
 });
-
-onMounted(fetchTeams);
-
-watch(() => [paginatedItems.value], () => {
-  nextTick(adjustFontSize);
-}, {deep: true});
-
-
-defineExpose({handleArrow});
+onUnmounted(() => clearInterval(refreshTimer));
 </script>
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer
-      v-if="props.content.background"
-      class="absolute inset-0 z-0"
-      :content="props.content"
-      :preview="props.preview"
-    />
-
-    <div class="relative z-10 w-full h-full p-6">
+    <div class="relative w-full h-full">
       <div ref="wrapperRef" class="teams-shell">
         <div
-          ref="gridRef"
           class="teams-grid"
-          :style="{ '--lane-count': Math.max(1, visibleLanes.length) }"
+          :style="{ '--lane-count': Math.max(1, lanes.length) }"
         >
-          <div v-if="!visibleLanes.length" class="teams-empty">Keine Teams vorhanden</div>
+          <div v-if="!lanes.length" class="teams-empty">Keine Teams vorhanden</div>
           <article
-            v-for="lane in visibleLanes"
+            v-for="lane in lanes"
             :key="programId(lane.program)"
             class="teams-lane"
             :style="{ '--lane-color': lane.color }"
@@ -149,12 +142,14 @@ defineExpose({handleArrow});
                 <ProgramOfficialName :html="programOfficialHtml(lane.program)"/>
               </h3>
             </header>
-            <ol class="teams-lane__list">
-              <li v-for="(team, index) in lane.teams" :key="`${index}-${team.name}`" class="teams-lane__item">
-                <span class="teams-lane__name">{{ team.name }}</span>
-                <span v-if="team.meta" class="teams-lane__meta">{{ team.meta }}</span>
-              </li>
-            </ol>
+            <div class="teams-lane__viewport">
+              <ol class="teams-lane__list">
+                <li v-for="(team, index) in lane.teams" :key="`${index}-${team.name}`" class="teams-lane__item">
+                  <span class="teams-lane__name">{{ team.name }}</span>
+                  <span v-if="team.meta" class="teams-lane__meta">{{ team.meta }}</span>
+                </li>
+              </ol>
+            </div>
           </article>
         </div>
       </div>
@@ -166,14 +161,15 @@ defineExpose({handleArrow});
 .teams-shell {
   width: 100%;
   height: 100%;
-  padding: 1rem;
 }
 
 .teams-grid {
   display: grid;
   grid-template-columns: repeat(var(--lane-count, 1), minmax(0, 1fr));
   gap: 1.25em;
+  grid-template-rows: minmax(0, 1fr);
   align-items: start;
+  height: 100%;
   font-size: var(--table-font-size, 16px);
   color: #0f172a;
 }
@@ -181,15 +177,14 @@ defineExpose({handleArrow});
 .teams-lane {
   display: flex;
   flex-direction: column;
-  gap: 0.75em;
-  padding: 0.85em 1em;
-  border-radius: 0.9em;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-left: 0.2em solid var(--lane-color);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.09),
-  0 4px 12px rgba(15, 23, 42, 0.045),
-  inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+  gap: 0.5em;
+  max-height: 100%;
+  padding: 0.7em 1em;
+  border-radius: 0.45em;
+  border: 1px solid #e2e8f0;
+  border-left: 0.3em solid var(--lane-color);
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
   overflow: hidden;
 }
 
@@ -197,7 +192,13 @@ defineExpose({handleArrow});
   display: flex;
   align-items: center;
   gap: 0.55em;
+  flex-shrink: 0;
   min-width: 0;
+}
+
+.teams-lane__viewport {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .teams-lane__logo {
@@ -240,7 +241,7 @@ defineExpose({handleArrow});
 }
 
 .teams-lane__name {
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }

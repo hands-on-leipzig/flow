@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\EventScreen;
+use App\Models\Slide;
 use App\Models\SlideShow;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
@@ -12,10 +13,13 @@ use Illuminate\Validation\Rules\Exists;
  * Which slideshow runs on which screen.
  *
  * Screen 1 always exists and has the link /carousel/{event}. A screen without a choice, or one that
- * was deleted while a display still shows it, falls back to the first slideshow of the event.
+ * was deleted while a display still shows it, falls back to the standard slideshow
+ * of the event, or to the oldest one if there is none.
  */
 class EventScreenService
 {
+    public function __construct(private readonly SlideLiveContentService $liveContent) {}
+
     public const FIRST = 1;
 
     /** Screens and the slideshows to choose from. */
@@ -23,7 +27,7 @@ class EventScreenService
     {
         return [
             'screens' => $this->screens($event),
-            'slideshows' => SlideShow::query()->where('event', $event->id)->orderBy('id')->get(['id', 'name']),
+            'slideshows' => SlideShow::query()->where('event', $event->id)->orderByDesc('standard')->orderBy('id')->get(['id', 'name']),
         ];
     }
 
@@ -56,6 +60,24 @@ class EventScreenService
         return $chosen !== null ? (int) $chosen : $this->defaultSlideshowId($event);
     }
 
+    /**
+     * What a screen shows: the slideshow with its active slides and a version.
+     * The version changes with everything a display has to load again, so not with names.
+     */
+    public function shown(Event $event, int $number): ?SlideShow
+    {
+        $id = $this->slideshowId($event, $number);
+        $slideshow = $id === null ? null : SlideShow::query()
+            ->with(['slides' => fn ($query) => $query->where('active', true)])
+            ->find($id);
+        $this->liveContent->refresh($event, $slideshow?->slides ?? []);
+
+        return $slideshow?->setAttribute('version', md5((string) json_encode([
+            $slideshow->transition_time,
+            $slideshow->slides->map(fn (Slide $slide) => [$slide->id, $slide->type, $slide->content, $slide->transition_time]),
+        ])));
+    }
+
     public function add(Event $event): void
     {
         $last = (int) EventScreen::query()->where('event', $event->id)->max('number');
@@ -86,7 +108,7 @@ class EventScreenService
 
     private function defaultSlideshowId(Event $event): ?int
     {
-        $id = SlideShow::query()->where('event', $event->id)->min('id');
+        $id = SlideShow::query()->where('event', $event->id)->orderByDesc('standard')->orderBy('id')->value('id');
 
         return $id !== null ? (int) $id : null;
     }

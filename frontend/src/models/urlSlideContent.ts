@@ -1,5 +1,5 @@
 import {SlideContent} from "./slideContent";
-import {readShowSeasonLogo} from "./seasonLogo";
+import {websiteAddress} from "@/utils/website";
 
 export class UrlSlideContent extends SlideContent {
 
@@ -8,7 +8,11 @@ export class UrlSlideContent extends SlideContent {
     constructor(data: object)  {
         super();
         Object.assign(this, data);
-        this.showSeasonLogo = readShowSeasonLogo(data, 'UrlSlideContent');
+    }
+
+    /** What the slide shows; empty if there is no usable address. */
+    public get address(): string {
+        return websiteAddress(this.url);
     }
 
     public toJSON(): object {
@@ -16,7 +20,7 @@ export class UrlSlideContent extends SlideContent {
             type: "UrlSlideContent",
             background: this.background,
             url: this.url,
-            showSeasonLogo: this.showSeasonLogo,
+            ...this.frameFields(),
         };
     }
 }

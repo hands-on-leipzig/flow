@@ -4,10 +4,11 @@ import type FllEvent from "../../../models/FllEvent";
 import {resolvedAudienceSelection} from "@/models/abstractPublicPlanSlideContent";
 import {isPlannerPreview} from "@/utils/usageCapture";
 
+const POLL_MS = 60 * 1000;
+
 export type PlanActionEndpoint = 'now' | 'next' | 'upcoming';
 
 export interface PlanActionContent {
-    planId: number;
     joint: boolean;
     programs: number[];
     legacyRole?: number | null;
@@ -78,45 +79,40 @@ function eventDayStamp(event?: FllEvent): string | null {
 }
 
 /**
- * Fetch plan action (now or next) for the stored Übergreifend and program selection.
- * Returns result, loading, refresh and the fetched event ref.
- * Use refresh() when data should be re-fetched.
+ * Loads the schedule of the event for the stored Übergreifend and program selection, now and every minute.
+ * After an error the last result stays.
  */
-export function usePlanAction(
+export function usePlanActionWithPolling(
     content: PlanActionContent,
     endpoint: PlanActionEndpoint
 ) {
-    const loading = ref(false);
     const result = ref<any>(null);
-    const event = ref<any>();
-
-    onMounted(async () => {
-        event.value = await fetchEvent(content.eventId);
-    });
+    const event = ref<any>(null);
 
     async function refresh() {
-        loading.value = true;
         try {
-            const params: Record<string, string | number> = {
-                ...buildRequestParameters(content, event.value),
-            };
+            // The date and programs of the event are part of the request.
+            event.value ??= await fetchEvent(content.eventId);
             const {data} = await axios.get(
-                `/plans/action-${endpoint}/${content.planId}`,
-                {params}
+                `/carousel/${content.eventId}/schedule/${endpoint}`,
+                {params: buildRequestParameters(content, event.value)}
             );
             result.value = data;
         } catch (e) {
             console.error(e);
-        } finally {
-            loading.value = false;
         }
     }
 
-    watch(previewClock, () => {
-        refresh();
-    });
+    watch(previewClock, refresh);
 
-    return {result, loading, refresh, event};
+    let intervalId: ReturnType<typeof setInterval> | undefined;
+    onMounted(() => {
+        refresh();
+        intervalId = setInterval(refresh, POLL_MS);
+    });
+    onUnmounted(() => clearInterval(intervalId));
+
+    return {result, event};
 }
 
 async function fetchEvent(eventId: number) {
@@ -127,47 +123,4 @@ async function fetchEvent(eventId: number) {
         console.error(e);
     }
     return null;
-}
-
-/**
- * Like usePlanAction but also starts polling (e.g. every 5 minutes for "now").
- * Pass pollIntervalMs (default 5 * 60 * 1000); pass 0 to disable polling.
- */
-export function usePlanActionWithPolling(
-    content: PlanActionContent,
-    endpoint: PlanActionEndpoint,
-    pollIntervalMs: number = 5 * 60 * 1000
-) {
-    const {result, loading, refresh, event} = usePlanAction(content, endpoint);
-    let intervalId: ReturnType<typeof setInterval> | null = null;
-
-    onMounted(async () => {
-        // wait until usePlanAction fetched the event (event is set to value or null)
-        if (event.value === undefined) {
-            await new Promise<void>((resolve) => {
-                const stop = watch(event, (v) => {
-                    if (v !== undefined) {
-                        stop();
-                        resolve();
-                    }
-                });
-            });
-        }
-
-        // Now load data with the correct date set
-        await refresh();
-
-        if (pollIntervalMs > 0) {
-            intervalId = setInterval(refresh, pollIntervalMs);
-        }
-    });
-
-    onUnmounted(() => {
-        if (intervalId) {
-            clearInterval(intervalId);
-            intervalId = null;
-        }
-    });
-
-    return {result, loading, refresh, event};
 }

@@ -2,146 +2,69 @@
 
 namespace App\Services;
 
+use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\PublishController;
 use App\Models\Slide;
+use App\Support\ProgramPresence;
 
 class SlideGeneratorService
 {
-    private array $defaultBackgroundImage = [
-        'backgroundImage' => [
-            'type' => 'Image',
-            'version' => '6.7.1',
-            'left' => 0,
-            'top' => -3.4337,
-            'width' => 1660,
-            'height' => 948,
-            'scaleX' => 0.4819,
-            'scaleY' => 0.4819,
-            'originX' => 'left',
-            'originY' => 'top',
-            'src' => '/background.png',
-        ],
-    ];
-
     public function __construct(private readonly PublishController $publishController)
     {
     }
 
-    public function generatePublicPlanSlide($planId, $slideshowId, $next = false, $order = 0)
+    /**
+     * The slides every slideshow starts with. The programs of the event decide about some of them.
+     *
+     * @return list<Slide>
+     */
+    public function generateStandardSlides(int $eventId, int $slideshowId): array
     {
-        $type = $next ? 'PublicPlanNextSlideContent' : 'PublicPlanSlideContent';
-        $name = $next ? 'Zeitplan - Als nächstes' : 'Zeitplan - Jetzt';
+        $this->ensureQrCode($eventId);
+        $programs = ProgramPresence::attachedProgramIds($eventId);
+        $future8 = in_array(FirstProgram::FUTURE_8->value, $programs, true);
+        $challenge = in_array(FirstProgram::CHALLENGE->value, $programs, true);
 
-        $contentArray = [
-            'background' => $this->generatePublicPlanBackground($next),
-            'planId' => (int)$planId,
+        // Without a WLAN the slide shows the code of the schedule only, so it fits every event.
+        $codes = ['QR-Codes für WLAN und Online-Zeitplan', SlideWifiService::SLIDE_TYPE];
+        $slides = [
+            ['Herzlich willkommen', 'WelcomeSlideContent'],
+            $codes,
+            ['Teams in Zahlen', 'TeamNumbersSlideContent'],
+            ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
+            ['Alle Teams', 'TeamsTableSlideContent'],
+            // Displays skip it until there are photos.
+            ['Fotos', SlideLiveContentService::PHOTOS_TYPE],
+            $codes,
+            ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
+            ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),
+            ...($challenge ? [['Robot-Game-Ergebnisse', 'RobotGameSlideContent']] : []),
+            // Displays skip it if the event has no logos.
+            ['Unsere Partner', SlideLiveContentService::PARTNERS_TYPE],
         ];
 
-        return $this->createSlide($name, $slideshowId, $type, json_encode($contentArray), $order);
-    }
+        // Without a selection the slides show all programs of the event.
+        $content = json_encode(['background' => $this->generateDefaultBackground()]);
 
-    public function generatePublicPlanBackground(bool $next): array
-    {
-        $text = $next ? 'Als nächstes' : 'Aktuell läuft';
-        return $this->_generatePublicPlanBackground($text);
-
-    }
-
-    private function _generatePublicPlanBackground(string $textContent): array
-    {
-        $background = $this->generateDefaultBackground();
-
-        $background['objects'] = [
-            [
-                'type' => 'Textbox',
-                'version' => '6.7.1',
-                'left' => 150,
-                'top' => 15,
-                'width' => 500,
-                'height' => 40,
-                'fontSize' => 30,
-                'fontFamily' => 'Uniform',
-                'textAlign' => 'center',
-                'originX' => 'left',
-                'originY' => 'top',
-                'text' => $textContent,
-            ],
-        ];
-
-        return $background;
-    }
-
-    public function generateDefaultBackground(): array
-    {
-        return [
-            'version' => '6.7.1',
-            ...$this->defaultBackgroundImage
-        ];
-    }
-
-    public function generateQRCodeSlide($eventId, $slideshowId, $order)
-    {
-        $contentArray = [
-            'background' => $this->generateQRCodeSlideBackground($eventId),
-        ];
-
-        return $this->createSlide('QR-Code zum Zeitplan', $slideshowId, 'FabricSlideContent', json_encode($contentArray), $order);
-    }
-
-    private function generateQRCodeSlideBackground($eventId): array
-    {
-        $qrCode = $this->publishController->linkAndQRcode($eventId)->getData()->qrcode;
-
-        $background = $this->generateDefaultBackground();
-
-        $background['objects'] = [
-            [
-                'type' => 'Image',
-                'version' => '6.7.1',
-                'left' => 290,
-                'top' => 135,
-                'width' => 320,
-                'height' => 320,
-                'scaleX' => 0.7031,
-                'scaleY' => 0.7031,
-                'originX' => 'left',
-                'originY' => 'top',
-                'src' => $qrCode,
-            ],
-            [
-                'type' => 'Textbox',
-                'version' => '6.7.1',
-                'left' => 290,
-                'top' => 370,
-                'width' => 220,
-                'height' => 30,
-                'fontSize' => 25,
-                'fontFamily' => 'Uniform',
-                'textAlign' => 'center',
-                'originX' => 'left',
-                'originY' => 'top',
-                'text' => 'zum Zeitplan',
-            ],
-        ];
-
-        return $background;
-    }
-
-    public function generateRobotGameResultsSlide($slideshowId, $order)
-    {
-        $contentArray = ['background' => $this->generateDefaultBackground()];
-        return $this->createSlide("Robot-Game Ergebnisse", $slideshowId, 'RobotGameSlideContent', json_encode($contentArray), $order);
-    }
-
-    private function createSlide($name, $slideshowId, $type, $contentJson, $order)
-    {
-        return Slide::create([
-            'name' => $name,
+        return array_map(fn (array $slide, int $order) => Slide::create([
+            'name' => $slide[0],
             'slideshow_id' => $slideshowId,
-            'type' => $type,
-            'content' => $contentJson,
+            'type' => $slide[1],
+            'content' => $content,
             'order' => $order,
             'active' => 1,
-        ]);
+        ]), $slides, array_keys($slides));
+    }
+
+    /** Own elements of the slide; the background image comes from the season (SlideFrameService). */
+    public function generateDefaultBackground(): array
+    {
+        return ['version' => '6.7.1', 'objects' => []];
+    }
+
+    /** The slides show the stored code of the event; this makes sure there is one. */
+    public function ensureQrCode($eventId): void
+    {
+        $this->publishController->linkAndQRcode((int) $eventId);
     }
 }

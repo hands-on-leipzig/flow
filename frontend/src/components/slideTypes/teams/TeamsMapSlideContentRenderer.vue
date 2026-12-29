@@ -10,11 +10,9 @@ import {
   type TeamLane
 } from "./teamLanes";
 import type {EventProgramRef} from "../../../utils/eventPrograms";
-import {computed, onMounted, ref} from "vue";
-import FabricSlideContentRenderer from "../FabricSlideContentRenderer.vue";
+import {onMounted, ref} from "vue";
 import GenericLeafletMap from "../../molecules/GenericLeafletMap.vue";
 import {programLogoAlt, programLogoSrc} from "../../../utils/images";
-import {sameOriginSrc} from "../../../utils/sameOriginSrc";
 
 const props = withDefaults(defineProps<{
   content: TeamsMapSlideContent,
@@ -27,24 +25,6 @@ const props = withDefaults(defineProps<{
 const coordinates = ref<Array<{lat: number, lon: number, label: string}> | null>(null);
 
 const MAX_GEOCODE_ROUNDS = 12;
-
-const backgroundSrc = computed(() => slideBackgroundSrc(props.content.background));
-
-function slideBackgroundSrc(background: unknown): string {
-  let value = background;
-  if (typeof value === 'string') {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      return '';
-    }
-  }
-  if (!value || typeof value !== 'object') {
-    return '';
-  }
-  const src = (value as {backgroundImage?: {src?: unknown}}).backgroundImage?.src;
-  return typeof src === 'string' ? sameOriginSrc(src) : '';
-}
 
 function escapeHtml(value: string): string {
   return value
@@ -152,7 +132,6 @@ onMounted(loadCoordinates)
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <img v-if="backgroundSrc" :src="backgroundSrc" alt="" class="map-backdrop"/>
     <div class="map-slide">
       <GenericLeafletMap
           v-if="coordinates"
@@ -164,46 +143,19 @@ onMounted(loadCoordinates)
           class="w-full h-full">
       </GenericLeafletMap>
     </div>
-    <FabricSlideContentRenderer
-        v-if="props.content.background"
-        class="map-foreground"
-        overlay
-        :content="props.content"
-        :preview="props.preview"
-    />
   </div>
 </template>
 
 <style scoped>
-.map-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  pointer-events: none;
-}
-
 .map-slide {
   position: absolute;
-  z-index: 10;
-  left: 10%;
-  right: 10%;
-  top: 10%;
-  bottom: 10%;
+  inset: 0;
   box-sizing: border-box;
-  border: 8px solid #fff;
+  border: 0.8cqh solid #fff;
+  border-radius: 1.6cqh;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
   overflow: hidden;
   background: #fff;
-}
-
-.map-foreground {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  pointer-events: none;
 }
 
 .map-slide :deep(.leaflet-container) {

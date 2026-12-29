@@ -2,19 +2,16 @@
 import {computed, ref} from 'vue';
 import ColorField from './ColorField.vue';
 import NumberField from './NumberField.vue';
-import {BACKGROUND_GRADIENTS, FONT_FAMILIES} from './constants';
 import type {SelectionState, StrokeDash} from './selection';
 
 const props = defineProps<{
   selection: SelectionState
-  background: { color: string, gradientId: string | null, hasImage: boolean }
   snapping: boolean
 }>();
 
 const emit = defineEmits<{
   update: [patch: Partial<SelectionState>]
   action: [name: string]
-  background: [value: { type: 'color', color: string } | { type: 'gradient', id: string }]
   'toggle-snapping': []
 }>();
 
@@ -110,35 +107,10 @@ const SHORTCUTS = [
     <!-- Folie (keine Auswahl) -->
     <template v-if="selection.kind === 'none'">
       <section class="se-section">
-        <h3 class="se-section__title">Folie</h3>
-        <div v-if="background.hasImage" class="flex items-center justify-between gap-2">
-          <span class="se-label"><i class="bi bi-image"></i> Hintergrundbild</span>
-          <button type="button" class="se-btn !w-auto" @click="emit('action', 'remove-background-image')">
-            <i class="bi bi-x-lg"></i> Entfernen
-          </button>
-        </div>
-        <p v-if="background.hasImage" class="se-hint">
-          Das Hintergrundbild füllt auf den Displays den ganzen Bildschirm. Farbe und Verlauf liegen darunter.
-        </p>
-        <ColorField label="Hintergrundfarbe"
-                    :model-value="background.gradientId ? null : background.color"
-                    @update:model-value="emit('background', { type: 'color', color: $event ?? '#ffffff' })"/>
-        <div>
-          <span class="se-label">Verläufe</span>
-          <div class="gradient-grid mt-1.5">
-            <button v-for="g in BACKGROUND_GRADIENTS" :key="g.id" type="button" class="gradient-grid__item"
-                    :class="{ 'is-active': background.gradientId === g.id }"
-                    :style="{ background: `linear-gradient(135deg, ${g.from}, ${g.to})` }"
-                    :title="g.label" @click="emit('background', { type: 'gradient', id: g.id })"></button>
-          </div>
-        </div>
-      </section>
-
-      <section class="se-section">
         <h3 class="se-section__title">Arbeitshilfen</h3>
-        <label class="flex items-center justify-between gap-2 cursor-pointer">
-          <span class="se-label">Hilfslinien &amp; Einrasten</span>
+        <label class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" class="se-switch" :checked="snapping" @change="emit('toggle-snapping')"/>
+          <span class="se-label">Hilfslinien &amp; Einrasten</span>
         </label>
       </section>
 
@@ -183,12 +155,6 @@ const SHORTCUTS = [
       <!-- Text -->
       <section v-if="isText" class="se-section">
         <h3 class="se-section__title">Text</h3>
-        <select class="se-select" :value="selection.fontFamily"
-                @change="update({ fontFamily: ($event.target as HTMLSelectElement).value })">
-          <option v-for="f in FONT_FAMILIES" :key="f.value" :value="f.value" :style="{ fontFamily: f.value }">
-            {{ f.label }}
-          </option>
-        </select>
         <div class="flex items-center gap-1.5">
           <button type="button" class="se-icon-btn" title="Kleiner" @click="stepFontSize(-2)">
             <i class="bi bi-dash-lg"></i>
@@ -219,6 +185,8 @@ const SHORTCUTS = [
           </div>
         </div>
         <ColorField label="Schriftfarbe" :model-value="selection.fill" @update:model-value="update({ fill: $event ?? '#000000' })"/>
+        <ColorField v-if="selection.isPanel" label="Kasten" allow-transparent :model-value="selection.panelColor"
+                    @update:model-value="update({ panelColor: $event })"/>
         <ColorField label="Hervorhebung" allow-transparent :model-value="selection.textBackgroundColor"
                     @update:model-value="update({ textBackgroundColor: $event })"/>
         <label class="se-range">
@@ -267,14 +235,6 @@ const SHORTCUTS = [
         </div>
       </section>
 
-      <!-- Bild -->
-      <section v-if="selection.kind === 'image'" class="se-section">
-        <h3 class="se-section__title">Bild</h3>
-        <button type="button" class="se-btn" @click="emit('action', 'as-background')">
-          <i class="bi bi-aspect-ratio"></i> Als Folienhintergrund verwenden
-        </button>
-      </section>
-
       <!-- Gruppe / Mehrfachauswahl -->
       <section v-if="selection.kind === 'group' || isMulti" class="se-section">
         <h3 class="se-section__title">{{ isMulti ? 'Mehrere Elemente' : 'Gruppe' }}</h3>
@@ -305,10 +265,10 @@ const SHORTCUTS = [
                  @input="update({ opacity: Number(($event.target as HTMLInputElement).value) })"/>
           <span class="se-range__value">{{ selection.opacity }}%</span>
         </label>
-        <label v-if="!isMulti" class="flex items-center justify-between gap-2 cursor-pointer">
-          <span class="se-label">Schatten</span>
+        <label v-if="!isMulti" class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" class="se-switch" :checked="selection.shadow"
                  @change="update({ shadow: !selection.shadow })"/>
+          <span class="se-label">Schatten</span>
         </label>
         <div v-if="!isMulti" class="flex items-center justify-between gap-2">
           <span class="se-label">Spiegeln</span>
@@ -385,22 +345,8 @@ const SHORTCUTS = [
   background: var(--se-panel-bg);
 }
 
-.gradient-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.35rem;
-}
 
-.gradient-grid__item {
-  aspect-ratio: 16 / 10;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15);
-}
 
-.gradient-grid__item.is-active {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
 
 .shortcut-list {
   display: grid;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Ausgabe → Digital: shared page header + flexible dual-scroll workspace.
+ * Ausgabe → Slideshow: shared page header + flexible dual-scroll workspace.
  */
 import PresentationSettings from '@/components/molecules/PresentationSettings.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
@@ -14,7 +14,7 @@ defineOptions({name: 'PublishDigital'})
     <header class="vol-page__header">
       <div>
         <div class="vol-page__title-row">
-          <h1 class="vol-page__title">Digital</h1>
+          <h1 class="vol-page__title">Slideshow</h1>
           <ScreenHelpButton/>
         </div>
         <p class="vol-page__sub">Erstellen und Testen von Slideshows für den Veranstaltungstag</p>

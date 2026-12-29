@@ -10,6 +10,7 @@ import ItemCard from '@/components/molecules/ItemCard.vue'
 import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import LogoSlidePreview from '@/components/molecules/LogoSlidePreview.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 
@@ -563,7 +564,7 @@ onMounted(async () => {
             <div class="logos-workspace__scroll glass-card liquid-surface-inner">
           <h2 class="glass-card__heading">Vorschau</h2>
           <p class="glass-settings-hint !mb-4">
-            So erscheinen die aktiven Logos auf der öffentlichen Seite, im Überblicksplan und auf dem Aushang mit QR-Code.
+            So erscheinen die aktiven Logos auf der öffentlichen Seite, im Überblicksplan, auf dem Aushang mit QR-Code und in der Slideshow.
           </p>
 
           <div v-if="assignedLogosList.length === 0" class="text-sm text-[var(--color-text-subtle)] italic">
@@ -674,6 +675,15 @@ onMounted(async () => {
                 />
               </div>
               <p v-else class="glass-settings-hint">Vorschau lädt …</p>
+            </section>
+
+            <!-- The real slides -->
+            <section v-if="currentEventId" class="logo-preview-panel liquid-surface-inner">
+              <h3 class="logo-preview-panel__title">Slideshow</h3>
+              <p class="glass-settings-hint !mb-2">
+                Die Fußzeile lässt sich pro Folie ausschalten. „Unsere Partner“ siehst du nur, wenn die Folie in deiner Slideshow ist.
+              </p>
+              <LogoSlidePreview :key="currentEventId" :event-id="currentEventId" :logos="assignedLogosList.map((logo) => logo.url)"/>
             </section>
           </div>
             </div>

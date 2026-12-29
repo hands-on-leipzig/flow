@@ -67,6 +67,17 @@ class Event extends Model
         'calendar_stale' => 'boolean',
     ];
 
+    /** Whether the last day has passed. Events without a date yet have none or one in 1970. */
+    public function isOver(): bool
+    {
+        if (! $this->date) {
+            return false;
+        }
+        $lastDay = Carbon::parse($this->date)->addDays(max(1, (int) $this->days) - 1);
+
+        return $lastDay->year > 1970 && $lastDay->toDateString() < now('Europe/Berlin')->toDateString();
+    }
+
     public function checkIns()
     {
         return $this->hasMany(CheckIn::class, 'event');

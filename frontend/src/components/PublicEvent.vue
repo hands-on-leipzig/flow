@@ -1,4 +1,5 @@
 <script setup>
+import {qualificationText} from '@/utils/qualification'
 import {ref, computed, onMounted} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import axios from 'axios'
@@ -313,19 +314,12 @@ const qualificationRows = computed(() => {
   if (!Array.isArray(rows)) return []
   return rows
     .map((row) => {
-      const spots = Number(row?.spots) || 0
-      const target = String(row?.qualifies_to?.name || '').trim()
-      const places = spots === 1 ? '1 Platz' : `${spots} Plätze`
-      let text = ''
-      if (spots > 0 && target) text = `${places} für ${target}`
-      else if (spots > 0) text = spots === 1 ? '1 Quali-Platz' : `${spots} Quali-Plätze`
-      else if (target) text = `Qualifikation für ${target}`
       const hex = String(row?.color_hex || '').replace(/^#/, '')
       return {
         program_id: row?.program_id,
         name: row?.name || '',
         color: hex ? `#${hex}` : '',
-        text,
+        text: qualificationText(row),
       }
     })
     .filter((row) => row.text)

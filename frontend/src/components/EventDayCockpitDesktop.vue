@@ -166,7 +166,7 @@ watch(eventId, () => {
         />
       </section>
       <section class="glass-card liquid-surface-inner cp-desk__box">
-        <h3 class="glass-card__heading">Slide-Show</h3>
+        <h3 class="glass-card__heading">Slideshow</h3>
         <CockpitScreensBox
             v-if="eventId"
             :key="eventId"

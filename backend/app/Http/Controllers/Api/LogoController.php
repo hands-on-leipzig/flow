@@ -32,6 +32,7 @@ class LogoController extends Controller
             'file' => 'required|image|max:2048',
             'regional_partner' => 'required|exists:regional_partner,id',
         ]);
+        abort_unless($request->user()->hasRegionalPartnerAccess((int) $validated['regional_partner']), 403);
 
         $path = $request->file('file')->store('logos', 'public');
 
@@ -45,6 +46,8 @@ class LogoController extends Controller
 
     public function update(Request $request, Logo $logo)
     {
+        $this->authorize('update', $logo);
+
         $logo->update($request->only(['title', 'link']));
         return response()->json($logo);
     }
@@ -66,7 +69,10 @@ class LogoController extends Controller
 
     public function toggleEvent(Request $request, Logo $logo)
     {
-        $eventId = $request->input('event_id');
+        $eventId = (int) $request->validate(['event_id' => 'required|integer|exists:event,id'])['event_id'];
+        $this->authorize('update', $logo);
+        abort_unless($request->user()->hasEventAccess($eventId), 403);
+
         $logo->events()->toggle($eventId);
         return response()->json(['status' => 'toggled']);
     }
@@ -80,7 +86,8 @@ class LogoController extends Controller
             'logo_orders.*.sort_order' => 'required|integer|min:0'
         ]);
 
-        $eventId = $validated['event_id'];
+        $eventId = (int) $validated['event_id'];
+        abort_unless($request->user()->hasEventAccess($eventId), 403);
         
         // Update sort order for each logo
         foreach ($validated['logo_orders'] as $logoOrder) {
