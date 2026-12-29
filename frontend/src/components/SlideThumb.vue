@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Slide as Slide} from "../models/slide.js";
+import {pagesByItself, Slide} from "../models/slide.js";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
 import axios from "axios";
@@ -17,8 +17,7 @@ const props = withDefaults(defineProps<{
   defaultTransitionTime: 15,
 });
 
-// Game result slides page through their tables at their own pace.
-const hasDuration = computed(() => !['RobotGameSlideContent', 'FutureGameSlideContent'].includes(props.slide.type));
+const hasDuration = computed(() => !pagesByItself(props.slide));
 const hasOwnDuration = computed(() => (props.slide.transition_time ?? 0) > 0);
 const effectiveDuration = computed(() => hasOwnDuration.value ? props.slide.transition_time : props.defaultTransitionTime);
 

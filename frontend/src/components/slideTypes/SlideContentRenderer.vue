@@ -3,7 +3,7 @@ import {computed, nextTick, onMounted, onUnmounted, watch, ref} from 'vue';
 import ImageSlideContentRenderer from './ImageSlideContentRenderer.vue';
 import RobotGameSlideContentRenderer from './robotGame/RobotGameSlideContentRenderer.vue';
 import {ImageSlideContent} from "../../models/imageSlideContent.js";
-import {Slide} from "../../models/slide.js";
+import {pagesByItself, Slide} from "../../models/slide.js";
 import {RobotGameSlideContent} from "../../models/robotGameSlideContent.js";
 import FutureGameSlideContentRenderer from './futureGame/FutureGameSlideContentRenderer.vue';
 import {FutureGameSlideContent} from "@/models/futureGameSlideContent";
@@ -112,11 +112,7 @@ const componentName = computed(() => {
   return null;
 });
 
-const useDefaultAdvance = computed(() => {
-  return !(props.slide.content instanceof RobotGameSlideContent)
-      && !(props.slide.content instanceof FutureGameSlideContent)
-      && !(props.slide.content instanceof TeamsTableSlideContent);
-});
+const useDefaultAdvance = computed(() => !pagesByItself(props.slide));
 
 watch([() => props.visible, slidesPaused], ([vis]) => {
   if (vis && useDefaultAdvance.value) {

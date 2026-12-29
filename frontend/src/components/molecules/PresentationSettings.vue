@@ -6,7 +6,7 @@ import {useEventStore} from "@/stores/event";
 import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
-import {Slide} from "@/models/slide";
+import {pagesByItself, Slide} from "@/models/slide";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
 import SavingToast from "@/components/atoms/SavingToast.vue";
 import PresentationScreens from "@/components/molecules/PresentationScreens.vue";
@@ -284,7 +284,7 @@ const DURATION_INFO = [
 
 const slidesWithOwnDuration = computed(() =>
     (selectedSlideshow.value?.slides ?? []).filter((slide) =>
-        !['RobotGameSlideContent', 'FutureGameSlideContent'].includes(slide.type) && (slide.transition_time ?? 0) > 0)
+        !pagesByItself(slide) && (slide.transition_time ?? 0) > 0)
 );
 
 const showDurationPicker = ref(false);

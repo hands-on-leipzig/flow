@@ -71,3 +71,8 @@ export class Slide {
         return new Slide({type}, content);
     }
 }
+
+/** Slides that page through their table at their own pace, so the display time does not apply to them. */
+export function pagesByItself(slide: Slide): boolean {
+    return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent'].includes(slide.type);
+}
