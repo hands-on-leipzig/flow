@@ -2,8 +2,6 @@ import {SlideContent} from "./slideContent";
 
 export class TeamsTableSlideContent extends SlideContent {
 
-    public teamsPerPage: number = 8;
-    public secondsPerPage: number = 15;
     public programs: number[] | null = null;
 
     constructor(data: object) {
@@ -16,14 +14,10 @@ export class TeamsTableSlideContent extends SlideContent {
     public toJSON(): object {
         const json: {
             type: string;
-            teamsPerPage: number;
-            secondsPerPage: number;
             background: object;
             programs?: number[];
         } = {
             type: "TeamsTableSlideContent",
-            teamsPerPage: this.teamsPerPage,
-            secondsPerPage: this.secondsPerPage,
             ...this.frameFields(),
             background: this.background,
         };

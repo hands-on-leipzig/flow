@@ -6,7 +6,7 @@ import {useEventStore} from "@/stores/event";
 import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
-import {pagesByItself, Slide} from "@/models/slide";
+import {Slide} from "@/models/slide";
 import type {UrlSlideContent} from "@/models/urlSlideContent";
 import {publicPageUrl} from "@/utils/website";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
@@ -330,13 +330,11 @@ const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
   'Bei „Jetzt und gleich“ gilt die Zeit für jedes Programm.',
-  'Bei den Ergebnissen beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
-  'Die Team-Tabelle blättert mit eigenen Sekunden pro Seite.',
+  'Bei den Ergebnissen und der Tabelle aller Teams beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
 ].join(' ')
 
 const slidesWithOwnDuration = computed(() =>
-    (selectedSlideshow.value?.slides ?? []).filter((slide) =>
-        !pagesByItself(slide) && (slide.transition_time ?? 0) > 0)
+    (selectedSlideshow.value?.slides ?? []).filter((slide) => (slide.transition_time ?? 0) > 0)
 );
 
 const showDurationPicker = ref(false);

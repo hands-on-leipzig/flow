@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {lacksAddress, pagesByItself, Slide} from "../models/slide.js";
+import {lacksAddress, Slide} from "../models/slide.js";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
 import axios from "axios";
@@ -17,7 +17,6 @@ const props = withDefaults(defineProps<{
   defaultTransitionTime: 15,
 });
 
-const hasDuration = computed(() => !pagesByItself(props.slide));
 const hasOwnDuration = computed(() => (props.slide.transition_time ?? 0) > 0);
 const effectiveDuration = computed(() => hasOwnDuration.value ? props.slide.transition_time : props.defaultTransitionTime);
 
@@ -129,7 +128,7 @@ const componentSlide = Slide.fromObject(props.slide);
       </div>
 
       <!-- Anzeigedauer -->
-      <label v-if="hasDuration" class="duration-bubble" :class="{ 'duration-bubble--own': hasOwnDuration }"
+      <label class="duration-bubble" :class="{ 'duration-bubble--own': hasOwnDuration }"
              :title="hasOwnDuration
                ? 'Eigene Anzeigezeit dieser Folie. Zurücksetzen, um die Zeit der Slideshow zu verwenden.'
                : 'Zeit der Slideshow. Andere Zeit wählen, um dieser Folie eine eigene Zeit zu geben.'">
@@ -143,9 +142,6 @@ const componentSlide = Slide.fromObject(props.slide);
           <i class="bi bi-arrow-counterclockwise"></i>
         </button>
       </label>
-      <span v-else class="duration-bubble duration-bubble--auto" title="Blättert selbstständig durch die Seiten der Tabelle">
-        <i class="bi bi-arrow-repeat"></i> auto
-      </span>
     </div>
 
     <!-- Bottom Section -->
@@ -254,10 +250,6 @@ const componentSlide = Slide.fromObject(props.slide);
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-weight: 700;
-}
-
-.duration-bubble--auto {
-  cursor: default;
 }
 
 .duration-bubble__reset {

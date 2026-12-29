@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref, watch} from "vue";
+import {computed, ref, watch} from "vue";
 import type {ResultTableData} from "@/models/resultTable";
 import type {RobotGameSlideContent} from "@/models/robotGameSlideContent";
 import type {FutureGameSlideContent} from "@/models/futureGameSlideContent";
-import {slidesPaused} from "../slidePause";
+import {slidesPaused, useHeldByEnter} from "../slidePause";
 import ResultTable from "./ResultTable.vue";
 
 /** The result slides of all programs: they show their tables one after the other and then hand over to the next slide. */
@@ -48,16 +48,7 @@ function handleArrow(direction: 'left' | 'right'): boolean {
   return true;
 }
 
-const heldByKey = ref(false);
-
-function handleKeyDown(event: KeyboardEvent) {
-  if (active.value && event.key === 'Enter') {
-    heldByKey.value = !heldByKey.value;
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', handleKeyDown));
-onUnmounted(() => window.removeEventListener('keydown', handleKeyDown));
+const heldByKey = useHeldByEnter(() => active.value);
 
 defineExpose({handleArrow, subtitle});
 </script>

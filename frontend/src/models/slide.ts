@@ -86,15 +86,10 @@ export class Slide {
     }
 }
 
-/** Has its own seconds per page, so the display time does not apply to it. */
-export function pagesByItself(slide: Slide): boolean {
-    return slide.type === 'TeamsTableSlideContent';
-}
-
 /** Says itself when the next slide follows: its display time only starts after everything was shown once. */
 export function advancesByItself(slide: Slide): boolean {
-    return pagesByItself(slide) 
-        || ['RobotGameSlideContent', 'FutureGameSlideContent', 'PublicPlanUpcomingSlideContent'].includes(slide.type);
+    return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent']
+        .includes(slide.type);
 }
 
 /** A website slide without an address: there is nothing to show, so slideshows skip it. */
