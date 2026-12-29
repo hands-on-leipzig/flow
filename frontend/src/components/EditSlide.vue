@@ -14,7 +14,7 @@ import SavingToast from "@/components/atoms/SavingToast.vue";
 import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
-import {publicPageUrl, websiteAddress} from "@/utils/website";
+import {websiteAddress} from "@/utils/website";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 
@@ -210,15 +210,6 @@ watch(websiteUrl, (url, _previous, onCleanup) => {
 function completeWebsiteUrl() {
   const address = websiteAddress(websiteUrl.value);
   if (address && address !== websiteUrl.value) updateByName('url', address);
-}
-
-async function usePublicPage() {
-  try {
-    updateByName('url', await publicPageUrl(event.value));
-  } catch (error) {
-    console.error('Error fetching public link:', error);
-    showGlassToast('Die Adresse der öffentlichen Seite konnte nicht geladen werden.', 'error');
-  }
 }
 
 function setJoint(on: boolean) {
@@ -473,9 +464,6 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           <p class="se-hint" :class="{ 'se-hint--warn': WEBSITE_HINTS[websiteStatus].warn }" role="status">
             {{ WEBSITE_HINTS[websiteStatus].text }}
           </p>
-          <button type="button" class="se-btn" @click="usePublicPage">
-            Öffentliche Seite der Veranstaltung
-          </button>
         </section>
       </template>
     </FabricEditor>
