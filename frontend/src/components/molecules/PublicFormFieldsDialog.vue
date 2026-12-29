@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
 import axios from 'axios'
+import {useEscapeToClose} from '@/composables/useEscapeToClose'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 
@@ -102,12 +103,7 @@ function toggleField(fieldKey: string, next: boolean) {
   void save()
 }
 
-function onDialogKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    emit('close')
-  }
-}
+useEscapeToClose(() => props.open, () => emit('close'))
 
 watch(
   () => [props.open, props.eventId, props.kind] as const,
@@ -130,11 +126,13 @@ watch(
           :aria-labelledby="titleId"
           aria-modal="true"
           @click.stop
-          @keydown="onDialogKeydown"
       >
         <header class="vol-columns-dialog__header">
           <h2 :id="titleId" class="vol-columns-dialog__title">Felder im Formular</h2>
           <p class="vol-columns-dialog__hint">{{ hint }}</p>
+          <p v-if="kind === 'volunteer'" class="vol-columns-dialog__hint">
+            T-Shirt und Essen schaltest du auf der Helfer:innenliste unter „Spalten“ ab.
+          </p>
         </header>
 
         <div class="vol-columns-dialog__body">

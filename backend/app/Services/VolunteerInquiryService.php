@@ -12,6 +12,7 @@ use App\Models\VolunteerInquiry;
 use App\Models\VolunteerPerson;
 use App\Support\GermanMobileNumber;
 use App\Support\PublicHelperSearchPayload;
+use App\Support\VolunteerPersonMatcher;
 use Carbon\Carbon;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,7 @@ class VolunteerInquiryService
         $lastName = trim((string) ($input['last_name'] ?? ''));
         $message = $this->nullableTrim($input['message'] ?? null);
 
-        $mobileResult = GermanMobileNumber::validateAndNormalize($input['mobile'] ?? null);
+        $mobileResult = GermanMobileNumber::validateAndNormalize($input['mobile'] ?? null, $event->country);
         if (! $mobileResult['ok']) {
             throw ValidationException::withMessages([
                 'mobile' => $mobileResult['error'],
@@ -107,28 +108,53 @@ class VolunteerInquiryService
      */
     public function pendingForEvent(Event $event): array
     {
-        return VolunteerInquiry::query()
+        $inquiries = VolunteerInquiry::query()
             ->where('event', $event->id)
             ->where('status', VolunteerInquiry::STATUS_PENDING)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (VolunteerInquiry $inquiry) => $this->serialize($inquiry))
-            ->all();
+            ->get();
+        if ($inquiries->isEmpty()) {
+            return [];
+        }
+
+        $rp = (int) $event->regional_partner;
+        $matcher = VolunteerPersonMatcher::forPartner($rp);
+
+        return $inquiries->map(function (VolunteerInquiry $inquiry) use ($rp, $matcher) {
+            $known = $inquiry->hasAccount() && $this->personWithSameAccount($rp, (int) $inquiry->draht_id);
+
+            return [
+                ...$this->serialize($inquiry),
+                'matches' => $known ? [] : array_map(fn (VolunteerPerson $person) => [
+                    'id' => $person->id,
+                    'first_name' => $person->first_name,
+                    'last_name' => $person->last_name,
+                    'email' => $person->email,
+                    'mobile' => $person->mobile,
+                    'organization' => $person->organization,
+                ], $this->matchingPeople($inquiry, $matcher)),
+            ];
+        })->all();
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function accept(Event $event, VolunteerInquiry $inquiry): array
+    public function accept(
+        Event $event,
+        VolunteerInquiry $inquiry,
+        ?int $personId = null,
+        bool $createNew = false,
+    ): array
     {
         $this->assertInquiryOnEvent($event, $inquiry);
         $this->assertPending($inquiry);
 
-        $inquiry = DB::transaction(function () use ($event, $inquiry) {
-            $person = $this->resolveOrCreatePerson($event, $inquiry);
+        $inquiry = DB::transaction(function () use ($event, $inquiry, $personId, $createNew) {
+            $person = $this->resolveOrCreatePerson($event, $inquiry, $personId, $createNew);
 
-            EventVolunteerRoster::firstOrCreate(
+            $roster = EventVolunteerRoster::firstOrCreate(
                 [
                     'event' => $event->id,
                     'volunteer_person' => $person->id,
@@ -137,6 +163,8 @@ class VolunteerInquiryService
                     'created_at' => now(),
                 ]
             );
+            // Offering help again takes back an earlier cancellation.
+            $roster->update(['cancelled_at' => null]);
 
             $inquiry->volunteer_person = $person->id;
             $inquiry->status = VolunteerInquiry::STATUS_ACCEPTED;
@@ -200,24 +228,35 @@ class VolunteerInquiryService
         ];
     }
 
-    private function resolveOrCreatePerson(Event $event, VolunteerInquiry $inquiry): VolunteerPerson
-    {
+    private function resolveOrCreatePerson(
+        Event $event,
+        VolunteerInquiry $inquiry,
+        ?int $personId,
+        bool $createNew,
+    ): VolunteerPerson {
         $rp = (int) $event->regional_partner;
         $drahtId = $inquiry->hasAccount() ? (int) $inquiry->draht_id : null;
 
-        if ($drahtId) {
-            $person = VolunteerPerson::query()
-                ->where('regional_partner', $rp)
-                ->where('draht_id', $drahtId)
-                ->first();
-            if ($person) {
-                if ($inquiry->mobile && ! $person->mobile) {
-                    $person->mobile = $inquiry->mobile;
-                    $person->save();
-                }
+        $person = $this->personWithSameAccount($rp, $drahtId);
 
-                return $person;
+        if (! $person && ! $createNew) {
+            $matches = $this->matchingPeople($inquiry, VolunteerPersonMatcher::forPartner($rp));
+            $person = collect($matches)->firstWhere('id', $personId);
+            if (! $person && ($matches !== [] || $personId !== null)) {
+                throw ValidationException::withMessages([
+                    'person_id' => 'Unter Personen hat sich etwas geändert. Bitte neu laden und noch einmal auswählen.',
+                ]);
             }
+        }
+
+        if ($person) {
+            // Only fill gaps, never replace what the planners stored.
+            $person->draht_id = $person->draht_id ?: $drahtId;
+            $person->email = $person->email ?: $inquiry->email;
+            $person->mobile = $person->mobile ?: $inquiry->mobile;
+            $person->save();
+
+            return $person;
         }
 
         return VolunteerPerson::create([
@@ -228,6 +267,32 @@ class VolunteerInquiryService
             'email' => $inquiry->email,
             'mobile' => $inquiry->mobile,
         ]);
+    }
+
+    private function personWithSameAccount(int $regionalPartner, ?int $drahtId): ?VolunteerPerson
+    {
+        if (! $drahtId) {
+            return null;
+        }
+
+        return VolunteerPerson::query()
+            ->where('regional_partner', $regionalPartner)
+            ->where('draht_id', $drahtId)
+            ->first();
+    }
+
+    /**
+     * People who could be the inquirer. Two different accounts are two different people.
+     *
+     * @param  VolunteerPersonMatcher<VolunteerPerson>  $matcher
+     * @return list<VolunteerPerson>
+     */
+    private function matchingPeople(VolunteerInquiry $inquiry, VolunteerPersonMatcher $matcher): array
+    {
+        return array_values(array_filter(
+            $matcher->find($inquiry->first_name, $inquiry->last_name, $inquiry->email),
+            fn (VolunteerPerson $person) => ! $inquiry->hasAccount() || ! $person->hasAccount(),
+        ));
     }
 
     private function positiveInt(mixed $value): ?int

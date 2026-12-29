@@ -414,6 +414,7 @@ class TeamDataApiTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->unsignedInteger('volunteer_person');
                 $table->timestamp('created_at')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
         if (! Schema::hasTable('event_volunteer_roster_detail')) {

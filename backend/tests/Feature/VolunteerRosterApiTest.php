@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Api\EventVolunteerCollectController;
 use App\Http\Controllers\Api\EventVolunteerFieldController;
+use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventVolunteerRosterController;
 use App\Models\Event;
+use App\Models\EventStaffingRole;
 use App\Models\EventVolunteerField;
 use App\Models\VolunteerPerson;
 use App\Support\VolunteerRosterColumns;
@@ -14,6 +16,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class VolunteerRosterApiTest extends TestCase
@@ -179,6 +182,127 @@ class VolunteerRosterApiTest extends TestCase
         $this->assertNotNull(collect($columns)->firstWhere('key', 't_shirt'));
     }
 
+    public function test_photo_consent_saves_alone_when_shirt_and_meal_are_off(): void
+    {
+        $this->seedRoster();
+        DB::table('event')->where('id', 1)->update(['volunteer_collect_t_shirt' => false, 'collect_meal' => false]);
+
+        $response = app(EventVolunteerRosterController::class)->updateDetail(
+            Request::create('/', 'PATCH', ['photo_consent' => true]),
+            Event::query()->findOrFail(1),
+            VolunteerPerson::query()->findOrFail(10),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertTrue($response->getData(true)['detail']['photo_consent']);
+    }
+
+    public function test_update_detail_keeps_fields_that_are_not_sent(): void
+    {
+        $this->seedRoster();
+        DB::table('event_volunteer_roster_detail')->insert([
+            'event_volunteer_roster' => 100,
+            't_shirt_cut' => 'maenner',
+            't_shirt_size' => 'M',
+            'meal' => 'standard',
+            'photo_consent' => null,
+            'updated_at' => now(),
+        ]);
+
+        $detail = app(EventVolunteerRosterController::class)->updateDetail(
+            Request::create('/', 'PATCH', ['photo_consent' => false]),
+            Event::query()->findOrFail(1),
+            VolunteerPerson::query()->findOrFail(10),
+        )->getData(true)['detail'];
+
+        $this->assertSame(['maenner', 'M', 'standard', false], [
+            $detail['t_shirt_cut'], $detail['t_shirt_size'], $detail['meal'], $detail['photo_consent'],
+        ]);
+    }
+
+    public function test_last_change_counts_answers_but_not_personal_data(): void
+    {
+        $this->seedRoster();
+        $event = Event::query()->findOrFail(1);
+        $person = VolunteerPerson::query()->findOrFail(10);
+        $controller = app(EventVolunteerRosterController::class);
+        $field = EventVolunteerField::create([
+            'event' => 1, 'field_key' => 'parkplatz', 'label' => 'Parkplatz', 'type' => 'text', 'options' => null, 'sequence' => 1,
+        ]);
+        $lastChanged = fn () => $controller->index($event)->getData(true)['roster'][0]['last_changed_at'];
+
+        $person->update(['mobile' => '+491701234567']);
+        $this->assertNull($lastChanged());
+
+        $this->travelTo('2026-10-01 10:00:00');
+        $controller->updateDetail(Request::create('/', 'PATCH', ['photo_consent' => true]), $event, $person);
+        $this->assertStringStartsWith('2026-10-01T10:00:00', $lastChanged());
+
+        $this->travelTo('2026-10-02 10:00:00');
+        $controller->updateCustom(Request::create('/', 'PATCH', ['fields' => ['parkplatz' => 'P1']]), $event, $person);
+        $this->assertStringStartsWith('2026-10-02T10:00:00', $lastChanged());
+
+        $this->travelTo('2026-10-03 10:00:00');
+        $cleared = $controller->updateCustom(Request::create('/', 'PATCH', ['fields' => ['parkplatz' => null]]), $event, $person);
+        $this->assertStringStartsWith('2026-10-03T10:00:00', $cleared->getData(true)['last_changed_at']);
+        $this->assertTrue($controller->index($event)->getData(true)['roster'][0]['detail']['photo_consent']);
+    }
+
+    public function test_roster_shows_role_and_message_of_the_accepted_inquiry(): void
+    {
+        $this->seedRoster();
+        foreach ([['Jury', 'accepted', 10], ['Check-in', 'pending', null]] as [$role, $status, $person]) {
+            DB::table('volunteer_inquiry')->insert([
+                'event' => 1, 'volunteer_person' => $person, 'role' => $role, 'message' => 'Erst ab 10 Uhr', 'status' => $status,
+            ]);
+        }
+
+        $entry = app(EventVolunteerRosterController::class)
+            ->index(Event::query()->findOrFail(1))->getData(true)['roster'][0];
+
+        $this->assertSame(['role' => 'Jury', 'message' => 'Erst ab 10 Uhr'], $entry['inquiry']);
+    }
+
+    public function test_cancellation_removes_roles_blocks_assigning_and_can_be_taken_back(): void
+    {
+        $this->seedRoster();
+        $event = Event::query()->findOrFail(1);
+        $person = VolunteerPerson::query()->findOrFail(10);
+        $role = EventStaffingRole::query()->create([
+            'event' => 1, 'label' => 'Springer', 'min' => 0, 'best' => 1, 'sequence' => 1, 'surplus' => false,
+        ]);
+        $assign = fn () => app(EventStaffingAssignmentController::class)
+            ->storeOnRole(Request::create('/', 'POST', ['volunteer_person' => 10]), $event, $role)->getStatusCode();
+        $cancel = fn (bool $cancelled) => app(EventVolunteerRosterController::class)
+            ->updateCancellation(Request::create('/', 'PUT', ['cancelled' => $cancelled]), $event, $person)->getData(true)['cancelled_at'];
+
+        $this->assertContains($assign(), [200, 201]);
+        $this->assertNotNull($cancel(true));
+        $this->assertDatabaseMissing('event_staffing_assignment', ['volunteer_person' => 10]);
+        $entry = app(EventVolunteerRosterController::class)->index($event)->getData(true)['roster'][0];
+        $this->assertNotNull($entry['cancelled_at']);
+        $this->assertSame(422, $assign());
+
+        $this->assertNull($cancel(false));
+        $this->assertContains($assign(), [200, 201]);
+    }
+
+    public function test_local_role_may_have_min_zero_but_needs_an_ideal(): void
+    {
+        $this->seedRoster();
+        $event = Event::query()->findOrFail(1);
+        $controller = app(EventStaffingAssignmentController::class);
+        $store = fn (int $min, int $best) => $controller->storeLocalRole(
+            Request::create('/', 'POST', ['label' => 'Springer', 'min' => $min, 'best' => $best]),
+            $event,
+        );
+
+        $this->assertSame(201, $store(0, 1)->getStatusCode());
+        $this->assertDatabaseHas('event_staffing_role', ['label' => 'Springer', 'min' => 0, 'best' => 1]);
+        $this->expectException(ValidationException::class);
+        $store(0, 0);
+    }
+
     public function test_field_public_form_checklist_and_type_immutable(): void
     {
         $event = Event::query()->findOrFail(1);
@@ -269,6 +393,7 @@ class VolunteerRosterApiTest extends TestCase
             'event_volunteer_field_value',
             'event_volunteer_field',
             'event_volunteer_roster_detail',
+            'volunteer_inquiry',
             'event_volunteer_roster',
             'event_volunteer_meal_option',
             'volunteer_person',
@@ -276,6 +401,16 @@ class VolunteerRosterApiTest extends TestCase
         ] as $table) {
             if (Schema::hasTable($table)) {
                 DB::table($table)->delete();
+            }
+        }
+    }
+
+    /** @param array<string, string> $columns name => Blueprint method */
+    private function addMissingColumns(string $table, array $columns): void
+    {
+        foreach ($columns as $name => $type) {
+            if (! Schema::hasColumn($table, $name)) {
+                Schema::table($table, fn (Blueprint $blueprint) => $blueprint->{$type}($name)->nullable());
             }
         }
     }
@@ -329,8 +464,20 @@ class VolunteerRosterApiTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->unsignedInteger('volunteer_person');
                 $table->timestamp('created_at')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
+        if (! Schema::hasTable('volunteer_inquiry')) {
+            Schema::create('volunteer_inquiry', function (Blueprint $table) {
+                $table->increments('id');
+                $table->unsignedInteger('event');
+                $table->unsignedInteger('volunteer_person')->nullable();
+                $table->string('role');
+                $table->text('message')->nullable();
+                $table->string('status')->default('pending');
+            });
+        }
+
         if (! Schema::hasTable('event_volunteer_roster_detail')) {
             Schema::create('event_volunteer_roster_detail', function (Blueprint $table) {
                 $table->increments('id');
@@ -376,6 +523,16 @@ class VolunteerRosterApiTest extends TestCase
                 $table->timestamp('updated_at')->nullable();
             });
         }
+        if (! Schema::hasTable('m_role')) {
+            Schema::create('m_role', function (Blueprint $table) {
+                $table->increments('id');
+            });
+        }
+        // Other tests may have created these tables with fewer columns.
+        $this->addMissingColumns('m_role', [
+            'name' => 'string', 'first_program' => 'unsignedInteger', 'sequence' => 'unsignedInteger',
+        ]);
+
         if (! Schema::hasTable('event_staffing_role')) {
             Schema::create('event_staffing_role', function (Blueprint $table) {
                 $table->increments('id');
@@ -389,6 +546,7 @@ class VolunteerRosterApiTest extends TestCase
                 $table->boolean('surplus')->default(false);
             });
         }
+        $this->addMissingColumns('event_staffing_role', ['ui_description' => 'text']);
         if (! Schema::hasTable('event_staffing_group')) {
             Schema::create('event_staffing_group', function (Blueprint $table) {
                 $table->increments('id');

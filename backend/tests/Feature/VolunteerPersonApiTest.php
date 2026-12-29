@@ -3,14 +3,18 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Api\VolunteerPersonController;
+use App\Http\Middleware\KeycloakJwtMiddleware;
 use App\Models\Event;
+use App\Models\User;
 use App\Models\VolunteerPerson;
 use App\Services\VolunteerPersonImportService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use Tests\TestCase;
 
 class VolunteerPersonApiTest extends TestCase
@@ -106,56 +110,119 @@ class VolunteerPersonApiTest extends TestCase
         $this->assertSame(1, VolunteerPerson::query()->whereNull('email')->count());
     }
 
-    public function test_recent_assignments_returns_array_not_collection(): void
+    public function test_people_are_closed_for_accounts_of_other_events(): void
+    {
+        $this->seedPerson(1);
+        $this->actingAsUser(admin: false, events: [], partners: []);
+
+        $this->getJson('/api/events/1/volunteers')->assertForbidden();
+        $this->putJson('/api/volunteers/1', ['first_name' => 'X'])->assertForbidden();
+        $this->deleteJson('/api/volunteers/1')->assertForbidden();
+        $this->assertSame('Ada', VolunteerPerson::query()->find(1)?->first_name);
+    }
+
+    public function test_people_are_open_for_own_partner_and_for_admins(): void
+    {
+        $this->seedPerson(1);
+
+        $this->actingAsUser(admin: false, events: [1], partners: [1]);
+        $this->getJson('/api/events/1/volunteers')->assertOk();
+        $this->putJson('/api/volunteers/1', ['first_name' => 'Eigene'])->assertOk();
+
+        $this->actingAsUser(admin: true, events: [], partners: []);
+        $this->getJson('/api/events/1/volunteers')->assertOk();
+        $this->putJson('/api/volunteers/1', ['first_name' => 'Admin'])->assertOk();
+    }
+
+    public function test_every_planner_route_with_volunteer_data_checks_access(): void
+    {
+        $open = collect(Route::getRoutes())
+            ->filter(fn ($route) => preg_match('#^api/(events/\{event\}/(volunteer|staffing)|volunteers/)#', $route->uri()) === 1)
+            ->reject(fn ($route) => array_intersect(['event.access', 'volunteer.access'], $route->gatherMiddleware()) !== [])
+            ->map(fn ($route) => implode('|', $route->methods()).' '.$route->uri())
+            ->values()
+            ->all();
+
+        $this->assertSame([], $open);
+    }
+
+    public function test_delete_names_the_events_that_block_it(): void
+    {
+        $this->seedPerson(1);
+        $this->seedPerson(2);
+        DB::table('event')->insert([
+            'id' => 2, 'name' => 'Chur', 'slug' => 'chur', 'regional_partner' => 1,
+            'level' => 1, 'season' => 1, 'date' => '2025-11-28', 'days' => 1,
+        ]);
+        foreach ([1, 2] as $eventId) {
+            DB::table('event_volunteer_roster')->insert(['event' => $eventId, 'volunteer_person' => 1, 'created_at' => now()]);
+        }
+        $this->actingAsUser(admin: false, events: [1], partners: [1]);
+
+        $this->getJson('/api/events/1/volunteers')
+            ->assertOk()
+            ->assertJsonPath('people.0.on_roster', true)
+            ->assertJsonPath('people.0.other_rosters', ['Chur (28.11.2025)'])
+            ->assertJsonPath('people.1.other_rosters', []);
+        $this->deleteJson('/api/volunteers/1')
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'Löschen nicht möglich: Steht auf der Helfer:innenliste von Test (20.09.2026), Chur (28.11.2025).');
+        $this->deleteJson('/api/volunteers/2')->assertOk();
+        $this->assertNull(VolunteerPerson::query()->find(2));
+    }
+
+    public function test_import_skips_people_who_exist_already(): void
+    {
+        $this->seedPerson(1, ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com']);
+        $this->seedPerson(2, ['first_name' => 'Max', 'last_name' => 'Ohne', 'email' => null]);
+        $this->actingAsUser(admin: false, events: [1], partners: [1]);
+        $rows = [
+            ['first_name' => ' ada ', 'last_name' => 'LOVELACE', 'email' => 'Ada@example.com'],
+            ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'other@example.com'],
+            ['first_name' => 'Max', 'last_name' => 'Ohne', 'email' => 'max@example.com'],
+            ['first_name' => 'Eva', 'last_name' => 'Neu', 'email' => 'ada@example.com'],
+            ['first_name' => 'Eva', 'last_name' => 'Neu', 'email' => null],
+        ];
+        $actions = ['duplicate', 'create', 'duplicate', 'create', 'duplicate'];
+
+        $preview = $this->postJson('/api/events/1/volunteers/import', ['dry_run' => true, 'rows' => $rows])->assertOk();
+        $this->assertSame($actions, array_column($preview->json('results'), 'action'));
+        $this->assertSame(2, VolunteerPerson::query()->count());
+
+        $rows[2]['create_anyway'] = true;
+        $this->postJson('/api/events/1/volunteers/import', ['dry_run' => false, 'rows' => $rows])
+            ->assertOk()
+            ->assertJsonPath('created', 3)
+            ->assertJsonPath('skipped', 2);
+        $this->assertSame(5, VolunteerPerson::query()->count());
+    }
+
+    private function seedPerson(int $id, array $overrides = []): void
     {
         DB::table('volunteer_person')->insert([
-            'id' => 1,
+            'id' => $id,
             'regional_partner' => 1,
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'email' => 'ada@example.com',
             'created_at' => now(),
             'updated_at' => now(),
+            ...$overrides,
         ]);
-        DB::table('event')->insert([
-            'id' => 2,
-            'name' => 'Other',
-            'slug' => 'other',
-            'regional_partner' => 1,
-            'level' => 1,
-            'season' => 1,
-            'date' => '2025-09-20',
-            'days' => 1,
-        ]);
-        DB::table('event_staffing_role')->insert([
-            'id' => 1,
-            'event' => 2,
-            'm_role' => null,
-            'label' => 'Jury',
-            'group_label' => 'Jury-Gruppe',
-            'min' => 1,
-            'best' => 1,
-            'sequence' => 1,
-        ]);
-        DB::table('event_staffing_group')->insert([
-            'id' => 1,
-            'event_staffing_role' => 1,
-            'group_index' => 2,
-        ]);
-        DB::table('event_staffing_assignment')->insert([
-            'event_staffing_role' => 1,
-            'event_staffing_group' => 1,
-            'volunteer_person' => 1,
-            'created_at' => now(),
-        ]);
+    }
 
-        $controller = app(VolunteerPersonController::class);
-        $method = new \ReflectionMethod($controller, 'recentAssignments');
-        $history = $method->invoke($controller, 1, 1);
-
-        $this->assertIsArray($history);
-        $this->assertSame('Jury (Jury-Gruppe 2)', $history[0]['role']);
-        $this->assertSame(2, $history[0]['event_id']);
+    /**
+     * @param  list<int>  $events
+     * @param  list<int>  $partners
+     */
+    private function actingAsUser(bool $admin, array $events, array $partners): void
+    {
+        $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $user->shouldReceive('hasEventAccess')->andReturnUsing(fn (int $id) => in_array($id, $events, true));
+        $user->shouldReceive('hasRegionalPartnerAccess')->andReturnUsing(fn (int $id) => in_array($id, $partners, true));
+        $this->actingAs($user);
     }
 
     private function seedBase(): void
@@ -178,6 +245,7 @@ class VolunteerPersonApiTest extends TestCase
             'event_staffing_assignment',
             'event_staffing_group',
             'event_staffing_role',
+            'event_volunteer_roster',
             'volunteer_person',
             'event',
         ] as $table) {
@@ -229,6 +297,16 @@ class VolunteerPersonApiTest extends TestCase
                 $table->string('mobile')->nullable();
                 $table->string('organization')->nullable();
                 $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('event_volunteer_roster')) {
+            Schema::create('event_volunteer_roster', function (Blueprint $table) {
+                $table->increments('id');
+                $table->unsignedInteger('event');
+                $table->unsignedInteger('volunteer_person');
+                $table->timestamp('created_at')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
 

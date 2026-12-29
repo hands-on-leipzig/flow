@@ -76,8 +76,6 @@ async function confirm() {
   }
 
   const detail = entry.detail ?? defaultRosterDetail()
-  const meal = detail.meal
-  const photoConsent = detail.photo_consent
 
   saving.value = true
   try {
@@ -86,8 +84,6 @@ async function confirm() {
       {
         t_shirt_cut: hasCut ? cut : null,
         t_shirt_size: hasSize ? size : null,
-        meal,
-        photo_consent: photoConsent,
       },
     )
     entry.detail = data.detail ?? {
@@ -95,6 +91,7 @@ async function confirm() {
       t_shirt_cut: hasCut ? cut : null,
       t_shirt_size: hasSize ? size : null,
     }
+    entry.last_changed_at = data.last_changed_at
     emit('saved', entry)
     emit('close')
   } catch (e: unknown) {

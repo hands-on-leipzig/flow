@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CountryCode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -37,7 +38,7 @@ class GeocodeService
      */
     public function address(string $address, ?string $country = null): ?array
     {
-        $country = $this->normalizeCountry($country) ?? $this->countryFromAddress($address);
+        $country = CountryCode::normalize($country) ?? CountryCode::markedInAddress($address);
         $parsed = $this->parsePostalAddress($address, $country);
 
         foreach ($this->addressAttempts($parsed, $country) as $attempt) {
@@ -56,6 +57,14 @@ class GeocodeService
         }
 
         return null;
+    }
+
+    /** Country of a postal address, or null when only the free-text search finds something. */
+    public function countryOf(string $address): ?string
+    {
+        $hit = $this->address($address);
+
+        return $hit === null || $hit['precision'] === 'text' ? null : CountryCode::named($hit['display_name']);
     }
 
     /**
@@ -216,7 +225,7 @@ class GeocodeService
      */
     private function postalLine(string $line, ?string $country): ?array
     {
-        if (! preg_match('/^(?:(?:CH|A|D)[-\s]*)?(\d{4,5})\b\s*(.*)$/iu', $line, $match)) {
+        if (! preg_match('/^(?:(?:CH|AT|A|DE|D)[-\s]*)?(\d{4,5})\b\s*(.*)$/iu', $line, $match)) {
             return null;
         }
 
@@ -293,44 +302,6 @@ class GeocodeService
         return preg_match('/\p{L}/u', $line) === 1
             && preg_match('/\d/', $line) === 1
             && preg_match('/^\d{4,5}\b/u', $line) !== 1;
-    }
-
-    private function normalizeCountry(?string $country): ?string
-    {
-        $value = mb_strtolower(trim((string) $country));
-        if ($value === '') {
-            return null;
-        }
-
-        return match ($value) {
-            'de', 'd', 'deutschland', 'germany' => 'de',
-            'at', 'a', 'österreich', 'oesterreich', 'austria' => 'at',
-            'ch', 'schweiz', 'switzerland', 'suisse', 'svizzera' => 'ch',
-            'fr', 'frankreich', 'france' => 'fr',
-            default => preg_match('/^[a-z]{2}$/', $value) === 1 ? $value : null,
-        };
-    }
-
-    private function countryFromAddress(string $address): ?string
-    {
-        $lower = mb_strtolower($address);
-        if (preg_match('/\b(schweiz|switzerland|suisse|svizzera|svizra)\b/u', $lower) === 1) {
-            return 'ch';
-        }
-        if (preg_match('/\b(österreich|oesterreich|austria)\b/u', $lower) === 1) {
-            return 'at';
-        }
-        if (preg_match('/\b(deutschland|germany)\b/u', $lower) === 1) {
-            return 'de';
-        }
-        if (preg_match('/\bCH[-\s]\d{4}\b/u', $address) === 1) {
-            return 'ch';
-        }
-        if (preg_match('/\bA-\d{4}\b/u', $address) === 1) {
-            return 'at';
-        }
-
-        return null;
     }
 
     private function displayHasPostal(string $displayName, string $postal): bool

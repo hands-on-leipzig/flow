@@ -11,6 +11,7 @@ use App\Models\EventVolunteerField;
 use App\Models\EventVolunteerFieldValue;
 use App\Models\EventVolunteerRoster;
 use App\Models\EventVolunteerRosterDetail;
+use App\Models\VolunteerInquiry;
 use App\Models\VolunteerPerson;
 use App\Support\PersonIdsFilter;
 use App\Support\StaffingAssignmentLabel;
@@ -44,8 +45,9 @@ class EventVolunteerRosterController extends Controller
 
         $assignedPersonIds = $this->assignedPersonIds($event->id);
         $assignmentsByPerson = $this->assignmentsByPerson($event->id);
+        $inquiriesByPerson = $this->acceptedInquiriesByPerson($event->id);
 
-        $roster = $rows->map(function (EventVolunteerRoster $row) use ($assignedPersonIds, $assignmentsByPerson, $customFields) {
+        $roster = $rows->map(function (EventVolunteerRoster $row) use ($assignedPersonIds, $assignmentsByPerson, $inquiriesByPerson, $customFields) {
             $person = $row->person;
             if (! $person) {
                 return null;
@@ -57,6 +59,9 @@ class EventVolunteerRosterController extends Controller
                 'created_at' => optional($row->created_at)?->toIso8601String(),
                 'has_assignment' => in_array($person->id, $assignedPersonIds, true),
                 'assignments' => $assignmentsByPerson[$person->id] ?? [],
+                'cancelled_at' => $row->cancelled_at?->toIso8601String(),
+                'inquiry' => $inquiriesByPerson[$person->id] ?? null,
+                'last_changed_at' => $row->answersChangedAt()?->toIso8601String(),
                 'detail' => VolunteerRosterDetailFields::serialize($row->detail),
                 'custom' => VolunteerRosterCustomFields::apiValuesForRow($row, $customFields),
                 'person' => [
@@ -174,6 +179,7 @@ class EventVolunteerRosterController extends Controller
 
         return response()->json([
             'detail' => VolunteerRosterDetailFields::serialize($detail),
+            'last_changed_at' => $roster->load(['detail', 'fieldValues'])->answersChangedAt()?->toIso8601String(),
         ]);
     }
 
@@ -235,6 +241,11 @@ class EventVolunteerRosterController extends Controller
         }
 
         DB::transaction(function () use ($roster, $validatedUpdates) {
+            // Clearing an answer deletes its row, so the time of the change is kept on the detail row.
+            EventVolunteerRosterDetail::query()->updateOrCreate(
+                ['event_volunteer_roster' => $roster->id],
+                ['updated_at' => now()],
+            );
             foreach ($validatedUpdates as $entry) {
                 /** @var EventVolunteerField $field */
                 $field = $entry['field'];
@@ -259,11 +270,12 @@ class EventVolunteerRosterController extends Controller
         });
 
         $roster->unsetRelation('fieldValues');
-        $roster->load('fieldValues.field');
+        $roster->load(['detail', 'fieldValues.field']);
         $customFields = VolunteerRosterColumns::customFieldsForEvent($event->id);
 
         return response()->json([
             'custom' => VolunteerRosterCustomFields::apiValuesForRow($roster, $customFields),
+            'last_changed_at' => $roster->answersChangedAt()?->toIso8601String(),
         ]);
     }
 
@@ -275,6 +287,29 @@ class EventVolunteerRosterController extends Controller
                 PersonIdsFilter::parse($request),
             ))->document()
         );
+    }
+
+    /** Record that a person called off, or take it back. Calling off also removes all roles of this event. */
+    public function updateCancellation(Request $request, Event $event, VolunteerPerson $volunteer): JsonResponse
+    {
+        $cancelled = (bool) $request->validate(['cancelled' => 'required|boolean'])['cancelled'];
+
+        $roster = EventVolunteerRoster::query()
+            ->where('event', $event->id)
+            ->where('volunteer_person', $volunteer->id)
+            ->first();
+        if (! $roster) {
+            return response()->json(['error' => 'Person ist nicht auf der Helfer:innenliste.'], 404);
+        }
+
+        DB::transaction(function () use ($event, $volunteer, $roster, $cancelled) {
+            if ($cancelled) {
+                $this->deleteAssignmentsOnEvent($event->id, $volunteer->id);
+            }
+            $roster->update(['cancelled_at' => $cancelled ? ($roster->cancelled_at ?? now()) : null]);
+        });
+
+        return response()->json(['cancelled_at' => $roster->cancelled_at?->toIso8601String()]);
     }
 
     public function destroy(Event $event, VolunteerPerson $volunteer): JsonResponse
@@ -293,6 +328,25 @@ class EventVolunteerRosterController extends Controller
         });
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Role and message people sent with their inquiry for this event. The newest one wins.
+     *
+     * @return array<int, array{role: string, message: ?string}>
+     */
+    private function acceptedInquiriesByPerson(int $eventId): array
+    {
+        return VolunteerInquiry::query()
+            ->where('event', $eventId)
+            ->where('status', VolunteerInquiry::STATUS_ACCEPTED)
+            ->whereNotNull('volunteer_person')
+            ->orderBy('id')
+            ->get(['volunteer_person', 'role', 'message'])
+            ->mapWithKeys(fn (VolunteerInquiry $inquiry) => [
+                (int) $inquiry->volunteer_person => ['role' => $inquiry->role, 'message' => $inquiry->message],
+            ])
+            ->all();
     }
 
     /**

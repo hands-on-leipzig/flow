@@ -52,6 +52,7 @@ class ScorAdminController extends Controller
 
         $people = EventVolunteerRoster::query()
             ->where('event', $eventId)
+            ->attending()
             ->with('person')
             ->get()
             ->map(function ($roster) {
@@ -98,6 +99,7 @@ class ScorAdminController extends Controller
         $onRoster = EventVolunteerRoster::query()
             ->where('event', $eventId)
             ->where('volunteer_person', $personId)
+            ->attending()
             ->first();
         $person = $onRoster?->person;
         if (!$person) {

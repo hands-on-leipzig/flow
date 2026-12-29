@@ -518,6 +518,7 @@ final class PptxEventData
 
         return EventVolunteerRoster::query()
             ->where('event', $eventId)
+            ->attending()
             ->with('person')
             ->get()
             ->filter(fn (EventVolunteerRoster $row) => $row->person !== null)

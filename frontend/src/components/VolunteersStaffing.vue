@@ -24,7 +24,7 @@ import {
   toggleStaffingFilter,
   type StaffingFilterKey,
 } from '@/utils/volunteerStaffingFilters'
-import {type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
 import {staffingContainerTitle, staffingTileKey} from '@/volunteers/staffingLabel'
 import {
   FIRST_PROGRAM_CHALLENGE,
@@ -43,6 +43,7 @@ import {
   type StaffingRole,
   type StaffingTile,
 } from '@/volunteers/staffingTypes'
+import type {RosterEntry} from '@/volunteers/rosterTypes'
 import {computeStaffingSummary} from '@/utils/volunteerStaffingSummary'
 import {type OpenPositionApiScope} from '@/utils/volunteerOpenPositions'
 
@@ -70,7 +71,7 @@ const eventId = computed(() => eventStore.selectedEvent?.id)
 
 const roles = ref<Role[]>([])
 const openPositions = ref<OpenPositionApiScope[]>([])
-const roster = ref<{person: Person; has_assignment: boolean}[]>([])
+const roster = ref<RosterEntry[]>([])
 const pool = ref<Person[]>([])
 const personSearch = ref('')
 const planId = ref<number | null>(null)
@@ -144,7 +145,7 @@ const multiAssignedPeople = computed<MultiAssignEntry[]>(() => {
         return a.id - b.id
       }),
     }))
-    .sort((a, b) => sortPeople(a.person, b.person))
+    .sort((a, b) => compareVolunteersByName(a.person, b.person))
 })
 
 function isMatchPlaceRole(role: Role): boolean {
@@ -218,7 +219,7 @@ const visibleTilePeople = computed(() => {
       if (!byId.has(person.id)) byId.set(person.id, person)
     }
   }
-  return [...byId.values()].sort(sortPeople)
+  return [...byId.values()].sort(compareVolunteersByName)
 })
 
 const assignedIds = computed(() => {
@@ -235,13 +236,22 @@ const assignedIds = computed(() => {
 
 const unassignedPeople = computed(() =>
   roster.value
+    .filter((entry) => !entry.cancelled_at)
     .map((entry) => entry.person)
     .filter((person) => !assignedIds.value.has(person.id))
-    .sort(sortPeople),
+    .sort(compareVolunteersByName),
 )
 
 const rosterPool = ref<Person[]>([])
 const searchDisplayPool = ref<Person[]>([])
+
+const inquiryByPersonId = computed(() => new Map(
+  roster.value.flatMap((entry) => entry.inquiry ? [[entry.person.id, entry.inquiry] as const] : []),
+))
+
+const cancelledPersonIds = computed(() => new Set(
+  roster.value.filter((entry) => entry.cancelled_at).map((entry) => entry.person.id),
+))
 
 const rosterPersonIds = computed(() => new Set(roster.value.map((entry) => entry.person.id)))
 
@@ -251,13 +261,7 @@ const personSearchMatches = computed(() => {
 
   return pool.value
     .filter((p) => volunteerSearchHaystack(p).includes(q))
-    .sort((a, b) => {
-      const av = volunteerDisplayName(a).toLocaleLowerCase('de')
-      const bv = volunteerDisplayName(b).toLocaleLowerCase('de')
-      if (av < bv) return -1
-      if (av > bv) return 1
-      return a.id - b.id
-    })
+    .sort(compareVolunteersByName)
 })
 
 const hasPersonPool = computed(() => pool.value.length > 0)
@@ -285,18 +289,12 @@ const multiAssignMessage = computed(() => {
 const peopleGroup = {name: 'staffing-people', pull: true, put: false}
 const searchDragGroup = {name: 'staffing-people', pull: 'clone', put: false}
 
-function sortPeople(a: Person, b: Person) {
-  const last = a.last_name.localeCompare(b.last_name, 'de')
-  if (last !== 0) return last
-  return a.first_name.localeCompare(b.first_name, 'de')
-}
-
 function isOnRoster(person: Person) {
   return rosterPersonIds.value.has(person.id)
 }
 
-function canDragFromSearch(_person: Person) {
-  return true
+function canDragFromSearch(person: Person) {
+  return !cancelledPersonIds.value.has(person.id)
 }
 
 function personAssignedRoleIds(personId: number): Set<number> {
@@ -500,7 +498,7 @@ async function handleDrop(event: any, tile: Tile) {
         volunteer_person: person.id,
       })
     } catch (e: any) {
-      showGlassToast(apiError(e, 'Zuweisen fehlgeschlagen'), 'error')
+      showGlassToast(apiError(e, 'Zuordnen fehlgeschlagen'), 'error')
     } finally {
       dragSourceKey.value = null
       draggedPerson.value = null
@@ -536,7 +534,7 @@ async function handleDrop(event: any, tile: Tile) {
       volunteer_person: person.id,
     })
   } catch (e: any) {
-    showGlassToast(apiError(e, 'Zuweisen fehlgeschlagen'), 'error')
+    showGlassToast(apiError(e, 'Zuordnen fehlgeschlagen'), 'error')
   } finally {
     dragSourceKey.value = null
     draggedPerson.value = null
@@ -555,7 +553,7 @@ async function confirmMultiAssign() {
       volunteer_person: pending.person.id,
     })
   } catch (e: any) {
-    showGlassToast(apiError(e, 'Zuweisen fehlgeschlagen'), 'error')
+    showGlassToast(apiError(e, 'Zuordnen fehlgeschlagen'), 'error')
   } finally {
     await load()
   }
@@ -671,7 +669,7 @@ watch(programFilters, () => syncTileFilters())
         <p class="vol-page__sub">Zuordnung der Helfer:innen auf die Rollen im Veranstaltungsplan</p>
       </div>
       <div class="vol-page__actions">
-        <VolunteerEmailOutreach scope="roster" :people="visibleTilePeople"/>
+        <VolunteerEmailOutreach scope="roster" :people="visibleTilePeople" :total="assignedIds.size" qualifier="mit Zuordnung"/>
       </div>
     </header>
 
@@ -744,14 +742,17 @@ watch(programFilters, () => syncTileFilters())
                 v-model="personSearch"
                 type="search"
                 class="glass-input glass-input--sm vol-search-tile__input"
-                :placeholder="hasPersonPool ? 'Personen suchen…' : ''"
+                :placeholder="hasPersonPool ? 'Personen suchen…' : loading ? 'Laden…' : ''"
                 :disabled="!hasPersonPool"
                 autocomplete="off"
             />
-            <span v-if="!hasPersonPool" class="vol-person-search-empty">
+            <span v-if="!hasPersonPool && !loading" class="vol-person-search-empty">
               <span>Anlegen unter <ScreenLink to="/plan/volunteers"/></span>
             </span>
           </div>
+          <p v-if="hasPersonPool" class="vol-sidebar-muted vol-search-hint">
+            Für eine weitere Rolle: Person hier suchen und auf die Rolle ziehen.
+          </p>
           <div v-if="personSearch.trim()" class="vol-search-results">
             <p v-if="!personSearchMatches.length" class="vol-sidebar-muted">
               Keine Treffer unter Personen.
@@ -779,7 +780,10 @@ watch(programFilters, () => syncTileFilters())
                       :class="searchChipIconClass(person)"
                       aria-hidden="true"
                   />
-                  <span class="vol-person-chip__label">{{ volunteerDisplayName(person) }}</span>
+                  <span class="vol-person-chip__label">
+                    {{ volunteerDisplayName(person) }}
+                    <template v-if="cancelledPersonIds.has(person.id)">(abgesagt)</template>
+                  </span>
                 </span>
               </template>
             </draggable>
@@ -821,7 +825,7 @@ watch(programFilters, () => syncTileFilters())
             Personen hinzufügen.
           </p>
           <p v-else-if="!unassignedPeople.length" class="vol-sidebar-muted">
-            Alle auf der Helfer:innenliste sind zugeordnet.
+            Alle auf der Helfer:innenliste sind zugeordnet oder haben abgesagt.
           </p>
 
           <draggable
@@ -834,9 +838,23 @@ watch(programFilters, () => syncTileFilters())
               @end="onDragEnd"
           >
             <template #item="{element: person}">
-              <span class="glass-row-item glass-row-item--interactive vol-person-chip cursor-move">
+              <span
+                  class="glass-row-item glass-row-item--interactive vol-person-chip cursor-move"
+                  :title="inquiryByPersonId.get(person.id)?.message || undefined"
+              >
                 <i class="bi bi-person-fill vol-person-chip__icon" aria-hidden="true"/>
-                <span class="vol-person-chip__label">{{ volunteerDisplayName(person) }}</span>
+                <span class="vol-person-chip__label">
+                  {{ volunteerDisplayName(person) }}
+                  <span v-if="inquiryByPersonId.has(person.id)" class="vol-person-chip__wish">
+                    Wunsch: {{ inquiryByPersonId.get(person.id)?.role }}
+                    <i
+                        v-if="inquiryByPersonId.get(person.id)?.message"
+                        class="bi bi-chat-left-text"
+                        role="img"
+                        aria-label="mit Nachricht"
+                    />
+                  </span>
+                </span>
               </span>
             </template>
           </draggable>

@@ -221,7 +221,8 @@ class PublicFormOtpService
                     $query->selectRaw('1')
                         ->from('event_volunteer_roster')
                         ->whereColumn('event_volunteer_roster.volunteer_person', 'volunteer_person.id')
-                        ->where('event_volunteer_roster.event', $event->id);
+                        ->where('event_volunteer_roster.event', $event->id)
+                        ->whereNull('event_volunteer_roster.cancelled_at');
                 })
                 ->exists();
         }

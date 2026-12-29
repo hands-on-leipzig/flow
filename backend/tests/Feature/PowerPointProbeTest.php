@@ -424,6 +424,7 @@ class PowerPointProbeTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('event');
             $t->unsignedBigInteger('volunteer_person');
+            $t->timestamp('cancelled_at')->nullable();
         });
         Schema::create('m_role', function (Blueprint $t) {
             $t->id();

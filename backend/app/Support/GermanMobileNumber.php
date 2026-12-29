@@ -42,11 +42,19 @@ class GermanMobileNumber
     ];
 
     /**
-     * German national numbers keep the German format. Other countries need + or 00 and an assigned calling code.
+     * Calling codes for numbers with a leading 0, by event country. Keep identical to mobileNumber.ts.
+     *
+     * @var array<string, string>
+     */
+    private const NATIONAL_CALLING_CODES = ['at' => '43', 'ch' => '41', 'fr' => '33'];
+
+    /**
+     * A leading 0 means a number of the event country, Germany when that is unknown.
+     * Numbers of other countries need + or 00 and an assigned calling code.
      *
      * @return array{ok: true, normalized: string|null}|array{ok: false, error: string}
      */
-    public static function validateAndNormalize(?string $raw): array
+    public static function validateAndNormalize(?string $raw, ?string $country = null): array
     {
         $trimmed = trim((string) $raw);
         if ($trimmed === '' || self::isEmptyPlaceholder($trimmed)) {
@@ -71,6 +79,11 @@ class GermanMobileNumber
         }
 
         if (str_starts_with($digits, '0')) {
+            $code = self::NATIONAL_CALLING_CODES[$country] ?? null;
+            if ($code !== null) {
+                return self::internationalFromDigits($code.substr($digits, 1));
+            }
+
             return self::germanFromNational(substr($digits, 1));
         }
 
