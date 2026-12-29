@@ -4,7 +4,7 @@ import draggable from "vuedraggable";
 import SlideThumb from "@/components/SlideThumb.vue";
 import {useEventStore} from "@/stores/event";
 import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
-import {Slideshow} from "@/models/slideshow";
+import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
 import {Slide} from "@/models/slide";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
@@ -276,18 +276,11 @@ async function updateTransitionTime(slideshow: Slideshow) {
   }
 }
 
-const DURATIONS = [5, 10, 15, 30, 60];
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
   'Robot-Game- und Future-8+-Ergebnisse und die Team-Tabelle blättern mit eigenen Sekunden pro Seite.',
 ].join(' ')
-
-/** Older slideshows may have another time; it stays on offer until a different one is chosen. */
-const durationChoices = computed(() => {
-  const current = selectedSlideshow.value?.transition_time;
-  return current && !DURATIONS.includes(current) ? [...DURATIONS, current].sort((a, b) => a - b) : DURATIONS;
-});
 
 const slidesWithOwnDuration = computed(() =>
     (selectedSlideshow.value?.slides ?? []).filter((slide) =>
@@ -494,7 +487,7 @@ async function addSlide(selectedType: string) {
                     </div>
                     <div class="digital-workspace__timing-presets" role="group" aria-labelledby="slideshow-duration">
                       <button
-                          v-for="seconds in durationChoices"
+                          v-for="seconds in durationChoices(selectedSlideshow.transition_time)"
                           :key="seconds"
                           type="button"
                           class="digital-workspace__timing-preset"

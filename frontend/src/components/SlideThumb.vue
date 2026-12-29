@@ -4,6 +4,7 @@ import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
 import axios from "axios";
 import {useEventStore} from "@/stores/event";
+import {durationChoices} from "@/models/slideshow";
 import {computed, ref} from "vue";
 
 const eventStore = useEventStore();
@@ -30,12 +31,10 @@ function saveTransitionTime(seconds: number) {
   });
 }
 
-/** Empty or equal to the slideshow time means: follow the slideshow time. */
+/** The slideshow time means: follow the slideshow time. */
 function onDurationChange(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const seconds = Math.max(0, Math.round(Number(input.value) || 0));
+  const seconds = Number((event.target as HTMLSelectElement).value);
   saveTransitionTime(seconds === props.defaultTransitionTime ? 0 : seconds);
-  input.value = String(effectiveDuration.value);
 }
 
 const showDeleteModal = ref(false);
@@ -128,12 +127,12 @@ const componentSlide = Slide.fromObject(props.slide);
       <label v-if="hasDuration" class="duration-bubble" :class="{ 'duration-bubble--own': hasOwnDuration }"
              :title="hasOwnDuration
                ? 'Eigene Anzeigezeit dieser Folie. Zurücksetzen, um die Zeit der Slideshow zu verwenden.'
-               : 'Zeit der Slideshow. Wert ändern, um dieser Folie eine eigene Zeit zu geben.'">
+               : 'Zeit der Slideshow. Andere Zeit wählen, um dieser Folie eine eigene Zeit zu geben.'">
         <i class="bi bi-clock"></i>
-        <input type="number" min="1" max="600" :value="effectiveDuration"
-               aria-label="Anzeigezeit dieser Folie in Sekunden" draggable="false"
-               @change="onDurationChange" @keydown.enter="($event.target as HTMLInputElement).blur()"/>
-        <span>s</span>
+        <select :value="effectiveDuration" aria-label="Anzeigezeit dieser Folie" @change="onDurationChange">
+          <option v-for="seconds in durationChoices(defaultTransitionTime, effectiveDuration)" :key="seconds"
+                  :value="seconds">{{ seconds }}s</option>
+        </select>
         <button v-if="hasOwnDuration" type="button" class="duration-bubble__reset"
                 title="Zeit der Slideshow verwenden" @click.prevent="saveTransitionTime(0)">
           <i class="bi bi-arrow-counterclockwise"></i>
@@ -223,7 +222,6 @@ const componentSlide = Slide.fromObject(props.slide);
   font-size: 0.75rem;
   font-weight: 500;
   color: #475569;
-  cursor: text;
 }
 
 .duration-bubble:focus-within {
@@ -231,22 +229,20 @@ const componentSlide = Slide.fromObject(props.slide);
   outline-offset: 1px;
 }
 
-.duration-bubble input {
-  width: 1.9rem;
+.duration-bubble select {
+  padding: 0;
   border: 0;
   background: transparent;
-  text-align: right;
   font: inherit;
   font-variant-numeric: tabular-nums;
   color: inherit;
   outline: none;
-  -moz-appearance: textfield;
+  cursor: pointer;
 }
 
-.duration-bubble input::-webkit-outer-spin-button,
-.duration-bubble input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+.duration-bubble option {
+  background: #fff;
+  color: #475569;
 }
 
 .duration-bubble--own {
