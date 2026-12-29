@@ -493,7 +493,7 @@ class NoticeApiTest extends TestCase
         $this->seedOrders();
         $orders = function (): array {
             $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
-            $keys = collect($payload['messages'])->where('screen_key', 'publish-orders')->pluck('key')->values()->all();
+            $keys = collect($payload['messages'])->whereIn('key', ['orders_missing_teams', 'orders_missing_helpers'])->pluck('key')->values()->all();
 
             return [$payload['dots']['orders_teams'], $payload['dots']['orders_helpers'], $keys];
         };
@@ -539,9 +539,13 @@ class NoticeApiTest extends TestCase
 
     private function seedOrders(): void
     {
-        // Attached to any article: the notices belong to Bestellungen even without one of its own.
-        $this->addNotice('orders_missing_teams', 'red_dot', 'orders_missing_teams', 1, 'Es fehlen Rückmeldungen von Coaches.', 8);
-        $this->addNotice('orders_missing_helpers', 'red_dot', 'orders_missing_helpers', 1, 'Es fehlen Rückmeldungen von Helfer:innen.', 9);
+        // The notices belong to the pages where the answers are collected: Teamdaten and Helfer:innenliste.
+        DB::table('m_help_screen')->insert([
+            ['id' => 2, 'key' => 'teams-data', 'name' => 'Teamdaten', 'route_path' => '/plan/teams/data', 'sort_order' => 2],
+            ['id' => 6, 'key' => 'volunteers-roster', 'name' => 'Helfer:innenliste', 'route_path' => '/plan/volunteers/roster', 'sort_order' => 6],
+        ]);
+        $this->addNotice('orders_missing_teams', 'red_dot', 'orders_missing_teams', 2, 'Es fehlen Rückmeldungen von Coaches.', 8);
+        $this->addNotice('orders_missing_helpers', 'red_dot', 'orders_missing_helpers', 6, 'Es fehlen Rückmeldungen von Helfer:innen.', 9);
         $this->seedEvent(date: '2026-11-20');
         DB::table('team')->insert(['id' => 1, 'name' => 'A', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 10]);
         $this->mockDraht([], [101 => ['10' => [
