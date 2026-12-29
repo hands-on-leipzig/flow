@@ -17,6 +17,7 @@ import IconDangerButton from "@/components/atoms/IconDangerButton.vue";
 import PanelSplitter from "@/components/atoms/PanelSplitter.vue";
 import LoaderFlow from "@/components/atoms/LoaderFlow.vue";
 import Spinner from "@/components/atoms/Spinner.vue";
+import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import {showGlassToast} from "@/composables/useGlassToast";
 import IconChallenge from "@/components/icons/IconChallenge.vue";
 import IconFuture8 from "@/components/icons/IconFuture8.vue";
@@ -277,6 +278,12 @@ async function updateTransitionTime(slideshow: Slideshow) {
 
 const DURATIONS = [5, 10, 15, 30, 60];
 /** Older slideshows may have another time; it stays on offer until a different one is chosen. */
+const DURATION_INFO = [
+  'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
+  'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
+  'Robot-Game- und Future-8+-Ergebnisse und die Team-Tabelle blättern mit eigenen Sekunden pro Seite.',
+].join(' ')
+
 const durationChoices = computed(() => {
   const current = selectedSlideshow.value?.transition_time;
   return current && !DURATIONS.includes(current) ? [...DURATIONS, current].sort((a, b) => a - b) : DURATIONS;
@@ -480,10 +487,13 @@ async function addSlide(selectedType: string) {
             <div class="digital-workspace__editor-meta">
               <div class="digital-workspace__timing-box">
                 <div class="digital-workspace__timing-row">
-                  <h3 id="slideshow-duration" class="digital-workspace__timing-label">
-                    <i class="bi bi-clock" aria-hidden="true"/>
-                    Anzeigezeit pro Folie
-                  </h3>
+                  <div class="d-flex align-items-center gap-1">
+                    <h3 id="slideshow-duration" class="digital-workspace__timing-label">
+                      <i class="bi bi-clock" aria-hidden="true"/>
+                      Anzeigezeit pro Folie
+                    </h3>
+                    <InfoPopover :text="DURATION_INFO"/>
+                  </div>
                   <div class="digital-workspace__timing-presets" role="group" aria-labelledby="slideshow-duration">
                     <button
                         v-for="seconds in durationChoices"
