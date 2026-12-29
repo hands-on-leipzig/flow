@@ -252,7 +252,7 @@ class CarouselController extends Controller
             $slideshow = SlideShow::create([
                 'event' => $eventId,
                 'name' => $this->slideshowNameFromRequest($request),
-                'transition_time' => 5,
+                'transition_time' => 10,
             ]);
             return response()->json(['success' => true, 'slideshow' => $slideshow->setRelation('slides', collect())]);
         }
@@ -266,7 +266,7 @@ class CarouselController extends Controller
             $slideshow = SlideShow::create([
                 'event' => $eventId,
                 'name' => $this->slideshowNameFromRequest($request),
-                'transition_time' => 5,
+                'transition_time' => 10,
             ]);
 
             $slides = [];

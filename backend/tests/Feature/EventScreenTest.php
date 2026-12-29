@@ -137,6 +137,7 @@ class EventScreenTest extends TestCase
         $id = $this->postJson('/api/slideshow/1', ['empty' => true, 'name' => 'Alle Templates'])
             ->assertOk()
             ->assertJsonPath('slideshow.name', 'Alle Templates')
+            ->assertJsonPath('slideshow.transition_time', 10)
             ->assertJsonPath('slideshow.slides', [])
             ->json('slideshow.id');
         $this->assertSame(0, DB::table('slide')->where('slideshow_id', $id)->count());
