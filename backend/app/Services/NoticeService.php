@@ -189,6 +189,9 @@ class NoticeService
             'staffing_surplus' => ($conditions['staffing_surplus'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
                 : [],
+            'volunteer_inquiries_pending' => ($conditions['volunteer_inquiries_pending'] ?? false)
+                ? [$this->singletonMessage($row, hideable: false)]
+                : [],
             'orders_missing_teams' => ($conditions['orders_missing']['teams'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
                 : [],
