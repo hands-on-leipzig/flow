@@ -6,7 +6,7 @@ import {useEventStore} from "@/stores/event";
 import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
-import {Slide} from "@/models/slide";
+import {showsTeams, Slide} from "@/models/slide";
 import type {UrlSlideContent} from "@/models/urlSlideContent";
 import {publicPageUrl} from "@/utils/website";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
@@ -122,9 +122,15 @@ const currentSlideshow = ref<Slideshow | null>(null);
 const creatingSlideType = ref<string | null>(null);
 const isDragging = ref(false);
 const draggedSlideId = ref<number | null>(null);
+const eventChoices = [
+  {slide: 'WelcomeSlideContent', label: 'Herzlich willkommen', icon: 'bi-emoji-smile'},
+  {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
+];
 const publicPlanChoices = [
   {slide: 'PublicPlanUpcomingSlideContent', label: 'Jetzt und gleich, nach Programm', icon: 'bi-collection-play'},
   {slide: 'PublicPlanNextEventSlideContent', label: 'Nächster Programmpunkt (groß)', icon: 'bi-alphabet-uppercase'},
+  {slide: 'QrPlanSlideContent', label: 'QR-Code zum Online-Zeitplan', icon: 'bi-qr-code'},
+  {slide: 'QrWifiSlideContent', label: 'QR-Codes für WLAN und Online-Zeitplan', icon: 'bi-wifi'},
 ];
 const teamsChoices = [
   {slide: 'TeamsMapSlideContent', label: 'Karte aller Teams', icon: 'bi-geo-alt'},
@@ -132,6 +138,7 @@ const teamsChoices = [
 ];
 
 const slideTypes = [
+  {subModal: eventChoices, label: 'Veranstaltung', icon: 'bi-flag'},
   {subModal: publicPlanChoices, label: 'Online-Zeitplan', icon: 'bi-calendar'},
   {subModal: teamsChoices, label: 'Teams', icon: 'bi-people'},
   {slide: 'FutureGameSlideContent', label: 'Spiel-Ergebnisse', iconComponent: markRaw(IconFuture8)},
@@ -407,9 +414,9 @@ function changeSlideChoices(value) {
 function newSlide(type: string): Slide {
   const slide = Slide.createNewSlide(type);
   const programs = eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0);
-  if (publicPlanChoices.some((choice) => choice.slide === type)) {
+  if (['PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'].includes(type)) {
     Object.assign(slide.content, {planId: planId.value, joint: true, programs, legacyRole: null});
-  } else if (teamsChoices.some((choice) => choice.slide === type)) {
+  } else if (showsTeams(slide)) {
     Object.assign(slide.content, {programs});
   }
   return slide;

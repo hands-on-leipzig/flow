@@ -16,12 +16,15 @@ const props = defineProps<{
   eventId: number
   /** Changes with the content, for example the round of the results. */
   subtitle?: string
+  /** Replaces the default of the type if the content turns out different. */
+  defaultHeading?: string
 }>();
 
 const frame = useSlideFrame(props.eventId);
 const framed = computed(() => hasFrame(props.type));
 const isWebsite = computed(() => props.type === 'UrlSlideContent');
-const heading = computed(() => props.content?.heading || defaultHeading(props.type));
+/** The welcome slide has its heading as large text in the middle. */
+const heading = computed(() => props.type === 'WelcomeSlideContent' ? '' : props.content?.heading || props.defaultHeading || defaultHeading(props.type));
 const programLogo = computed(() => {
   const stem = programLogoStem(props.type);
   return stem ? programLogoSrc({logo_stem: stem}) : null;

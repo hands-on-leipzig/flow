@@ -9,6 +9,7 @@ import {PublicPlanUpcomingSlideContent} from './publicPlanUpcomingSlideContent';
 import {TeamsMapSlideContent} from "./teamsMapSlideContent";
 import {TeamsTableSlideContent} from "./teamsTableSlideContent";
 import {PublicPlanNextEventSlideContent} from "./publicPlanNextEventSlideContent";
+import {EventSlideContent} from "./eventSlideContent";
 
 /** Templates that no longer exist: their slides become "Jetzt und gleich" with the part they showed. */
 const REPLACED_TYPES: Record<string, { window: string, heading: string }> = {
@@ -70,6 +71,11 @@ export class Slide {
                 return new TeamsMapSlideContent(content);
             case "TeamsTableSlideContent":
                 return new TeamsTableSlideContent(content);
+            case "WelcomeSlideContent":
+            case "TeamNumbersSlideContent":
+            case "QrPlanSlideContent":
+            case "QrWifiSlideContent":
+                return new EventSlideContent(type, content);
             default:
                 console.error("Unknown slide content type: " + type);
                 return null;
@@ -90,6 +96,11 @@ export class Slide {
 export function advancesByItself(slide: Slide): boolean {
     return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent']
         .includes(slide.type);
+}
+
+/** Shows teams, and the organiser can choose of which programs. */
+export function showsTeams(slide: Slide | null | undefined): boolean {
+    return ['TeamsTableSlideContent', 'TeamsMapSlideContent', 'TeamNumbersSlideContent'].includes(slide?.type ?? '');
 }
 
 /** A website slide without an address: there is nothing to show, so slideshows skip it. */

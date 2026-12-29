@@ -19,6 +19,9 @@ import {TeamsTableSlideContent} from "../../models/teamsTableSlideContent";
 import TeamsTableSlideContentRenderer from "./teams/TeamsTableSlideContentRenderer.vue";
 import {PublicPlanNextEventSlideContent} from "../../models/publicPlanNextEventSlideContent";
 import PublicPlanNextEventSlideContentRenderer from "./publicPlan/PublicPlanNextEventSlideContentRenderer.vue";
+import WelcomeSlideContentRenderer from "./event/WelcomeSlideContentRenderer.vue";
+import TeamNumbersSlideContentRenderer from "./event/TeamNumbersSlideContentRenderer.vue";
+import QrSlideContentRenderer from "./event/QrSlideContentRenderer.vue";
 import {slidesPaused} from "./slidePause";
 import {slideSecondsKey} from "./slideSeconds";
 import SlideFrame from "./SlideFrame.vue";
@@ -53,7 +56,16 @@ const stageStyle = computed(() => {
   return {width: `${PREVIEW_WIDTH}px`, height: `${height / scale}px`, transform: `scale(${scale})`};
 });
 
+const EVENT_RENDERERS = {
+  WelcomeSlideContent: WelcomeSlideContentRenderer,
+  TeamNumbersSlideContent: TeamNumbersSlideContentRenderer,
+  QrPlanSlideContent: QrSlideContentRenderer,
+  QrWifiSlideContent: QrSlideContentRenderer,
+};
+
 const componentName = computed(() => {
+  const eventRenderer = EVENT_RENDERERS[props.slide.type];
+  if (eventRenderer) return eventRenderer;
   const content = props.slide.content;
   if (content instanceof ImageSlideContent) {
     return ImageSlideContentRenderer;
@@ -155,12 +167,12 @@ onUnmounted(() => {
   <div ref="root" class="relative w-full h-full overflow-hidden">
     <div class="absolute left-0 top-0 origin-top-left" :style="stageStyle">
       <SlideFrame :content="props.slide.content" :type="props.slide.type" :event-id="props.eventId"
-                  :subtitle="renderer?.subtitle">
+                  :subtitle="renderer?.subtitle" :default-heading="renderer?.defaultHeading">
         <template #elements>
           <SlideElements v-if="props.slide.type !== 'UrlSlideContent'" :elements="props.slide.content.background"
                          :class="elementsLayer"/>
         </template>
-        <component v-if="componentName" ref="renderer" :is="componentName" :content="props.slide.content"
+        <component v-if="componentName" ref="renderer" :is="componentName" :content="props.slide.content" :type="props.slide.type"
                    :preview="props.preview" :eventId="props.eventId" :visible="props.visible"
                    @next="emit('next')"></component>
       </SlideFrame>

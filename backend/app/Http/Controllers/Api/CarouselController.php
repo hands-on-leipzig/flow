@@ -8,6 +8,7 @@ use App\Models\Slide;
 use App\Models\SlideShow;
 use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
+use App\Services\SlideWifiService;
 use App\Services\WebsiteEmbedService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -50,6 +51,12 @@ class CarouselController extends Controller
     public function getFrame(Event $event, SlideFrameService $frame)
     {
         return response()->json($frame->forEvent($event));
+    }
+
+    /** Public: null unless a slide of the event shows the WLAN. */
+    public function getWifi(Event $event, SlideWifiService $wifi)
+    {
+        return response()->json(['wifi' => $wifi->forEvent($event)]);
     }
 
     private function hasEventAccess($eventId): bool
@@ -188,6 +195,10 @@ class CarouselController extends Controller
 
         // TODO Input-Validierung (Type korrekt, etc.)
 
+        if (in_array($data['type'], ['QrPlanSlideContent', SlideWifiService::SLIDE_TYPE], true)) {
+            $this->slideGeneratorService->ensureQrCode($slideshow->event);
+        }
+
         $slide = Slide::create($data);
 
         return response()->json(['success' => true, 'slide' => $slide]);
@@ -236,6 +247,14 @@ class CarouselController extends Controller
             $slide['name'] = 'Karte aller Teams';
         } else if ($type === 'TeamsTableSlideContent') {
             $slide['name'] = 'Alle Teams';
+        } else if ($type === 'WelcomeSlideContent') {
+            $slide['name'] = 'Herzlich willkommen';
+        } else if ($type === 'TeamNumbersSlideContent') {
+            $slide['name'] = 'Teams in Zahlen';
+        } else if ($type === 'QrPlanSlideContent') {
+            $slide['name'] = 'QR-Code zum Online-Zeitplan';
+        } else if ($type === SlideWifiService::SLIDE_TYPE) {
+            $slide['name'] = 'QR-Codes für WLAN und Online-Zeitplan';
         }
 
         if (!array_key_exists('background', $providedContent)) {
@@ -275,9 +294,10 @@ class CarouselController extends Controller
             ]);
 
             $slides = [];
-            $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id, 0);
-            $slides[] = $this->slideGeneratorService->generateQRCodeSlide($eventId, $slideshow->id, 1);
-            $slides[] = $this->slideGeneratorService->generateRobotGameResultsSlide($slideshow->id, 2);
+            $slides[] = $this->slideGeneratorService->generateWelcomeSlide($slideshow->id, 0);
+            $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id, 1);
+            $slides[] = $this->slideGeneratorService->generateQRCodeSlide($eventId, $slideshow->id, 2);
+            $slides[] = $this->slideGeneratorService->generateRobotGameResultsSlide($slideshow->id, 3);
 
             $slideshow->slides = $slides;
 

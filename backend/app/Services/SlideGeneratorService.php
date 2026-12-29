@@ -27,52 +27,25 @@ class SlideGeneratorService
         return ['version' => '6.7.1', 'objects' => []];
     }
 
-    public function generateQRCodeSlide($eventId, $slideshowId, $order)
+    public function generateWelcomeSlide($slideshowId, $order)
     {
-        $contentArray = [
-            'background' => $this->generateQRCodeSlideBackground($eventId),
-        ];
+        $contentArray = ['background' => $this->generateDefaultBackground()];
 
-        return $this->createSlide('QR-Code zum Zeitplan', $slideshowId, 'FabricSlideContent', json_encode($contentArray), $order);
+        return $this->createSlide('Herzlich willkommen', $slideshowId, 'WelcomeSlideContent', json_encode($contentArray), $order);
     }
 
-    private function generateQRCodeSlideBackground($eventId): array
+    /** The slides show the stored code of the event; this makes sure there is one. */
+    public function ensureQrCode($eventId): void
     {
-        $qrCode = $this->publishController->linkAndQRcode($eventId)->getData()->qrcode;
+        $this->publishController->linkAndQRcode((int) $eventId);
+    }
 
-        $background = $this->generateDefaultBackground();
+    public function generateQRCodeSlide($eventId, $slideshowId, $order)
+    {
+        $this->ensureQrCode($eventId);
+        $contentArray = ['background' => $this->generateDefaultBackground()];
 
-        $background['objects'] = [
-            [
-                'type' => 'Image',
-                'version' => '6.7.1',
-                'left' => 290,
-                'top' => 135,
-                'width' => 320,
-                'height' => 320,
-                'scaleX' => 0.7031,
-                'scaleY' => 0.7031,
-                'originX' => 'left',
-                'originY' => 'top',
-                'src' => $qrCode,
-            ],
-            [
-                'type' => 'Textbox',
-                'version' => '6.7.1',
-                'left' => 290,
-                'top' => 370,
-                'width' => 220,
-                'height' => 30,
-                'fontSize' => 25,
-                'fontFamily' => 'Uniform',
-                'textAlign' => 'center',
-                'originX' => 'left',
-                'originY' => 'top',
-                'text' => 'zum Zeitplan',
-            ],
-        ];
-
-        return $background;
+        return $this->createSlide('QR-Code zum Online-Zeitplan', $slideshowId, 'QrPlanSlideContent', json_encode($contentArray), $order);
     }
 
     public function generateRobotGameResultsSlide($slideshowId, $order)

@@ -101,6 +101,7 @@ Route::get('/profile', function (Illuminate\Http\Request $request) {
 Route::get('/carousel/{event}/slideshows', [CarouselController::class, 'getPublicSlideshowForEvent']);
 Route::get('/carousel/{event}/slide/{slide}', [CarouselController::class, 'getPublicSingleSlide']);
 Route::get('/carousel/{event}/frame', [CarouselController::class, 'getFrame']);
+Route::get('/carousel/{event}/wifi', [CarouselController::class, 'getWifi']);
 Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
 Route::get('/carousel/{event}/screens/{number}/state', [EventScreenController::class, 'state'])->whereNumber('number');
 Route::get('/carousel/{event}/schedule/{window}', [PlanActivityController::class, 'forEvent'])->whereIn('window', ['now', 'next', 'upcoming']); // schedule slides; same options as below

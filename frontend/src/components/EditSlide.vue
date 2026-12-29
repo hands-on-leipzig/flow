@@ -3,7 +3,7 @@
 import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
-import {Slide} from "@/models/slide";
+import {showsTeams, Slide} from "@/models/slide";
 import {defaultHeading, hasHeading} from "@/models/slideFrame";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
@@ -226,11 +226,9 @@ function toggleProgram(id: number, on: boolean) {
   updateByName('programs', next);
 }
 
-const teamSlideTypes = ['TeamsTableSlideContent', 'TeamsMapSlideContent'];
-
 function teamPrograms(): number[] | null | undefined {
   const content = slide.value?.content as {programs?: number[] | null} | undefined;
-  if (!content || !teamSlideTypes.includes(slide.value?.type ?? '')) {
+  if (!content || !showsTeams(slide.value)) {
     return undefined;
   }
   return content.programs ?? null;
@@ -416,8 +414,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           </div>
         </section>
 
-        <section v-if="slide.type === 'TeamsTableSlideContent' || slide.type === 'TeamsMapSlideContent'"
-                 class="se-section">
+        <section v-if="showsTeams(slide)" class="se-section">
           <h3 class="se-section__title">Teams</h3>
           <span class="se-label">Sichtbare Programme</span>
           <div class="program-list">
@@ -432,6 +429,17 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
              class="se-hint se-hint--warn">
             <i class="bi bi-exclamation-triangle"></i> Nichts ausgewählt. Es werden keine Teams angezeigt.
           </p>
+        </section>
+
+        <section v-if="slide.type === 'QrWifiSlideContent'" class="se-section">
+          <h3 class="se-section__title">WLAN</h3>
+          <p class="se-hint" :class="{ 'se-hint--warn': !event?.wifi_ssid }">
+            <template v-if="event?.wifi_ssid">Name, Passwort und Hinweis kommen aus den WLAN-Daten der Veranstaltung. Wer die Adresse der Slideshow kennt, kann sie lesen.</template>
+            <template v-else>Für diese Veranstaltung ist kein WLAN eingetragen. Die Folie zeigt nur den QR-Code zum Online-Zeitplan.</template>
+          </p>
+          <router-link to="/plan/publish/wlan" class="text-sm text-[var(--color-accent)] hover:underline">
+            <i class="bi bi-wifi" aria-hidden="true"></i> WLAN {{ event?.wifi_ssid ? 'ändern' : 'eintragen' }}
+          </router-link>
         </section>
 
         <section v-if="slide.type === 'RobotGameSlideContent' || slide.type === 'FutureGameSlideContent'"
