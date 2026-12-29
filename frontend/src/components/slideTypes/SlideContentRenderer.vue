@@ -36,6 +36,8 @@ const props = withDefaults(defineProps<{
   eventId: number,
   defaultTransitionTime?: number
   visible?: boolean
+  /** Shown in the footer instead of the saved logos of the event. */
+  footerLogos?: string[]
 }>(), {
   preview: false,
   visible: false,
@@ -173,7 +175,7 @@ onUnmounted(() => {
 <template>
   <div ref="root" class="relative w-full h-full overflow-hidden">
     <div class="absolute left-0 top-0 origin-top-left" :style="stageStyle">
-      <SlideFrame :content="props.slide.content" :type="props.slide.type" :event-id="props.eventId"
+      <SlideFrame :content="props.slide.content" :type="props.slide.type" :event-id="props.eventId" :logos="props.footerLogos"
                   :subtitle="renderer?.subtitle" :default-heading="renderer?.defaultHeading">
         <template #elements>
           <SlideElements v-if="props.slide.type !== 'UrlSlideContent'" :elements="props.slide.content.background"

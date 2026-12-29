@@ -18,6 +18,8 @@ const props = defineProps<{
   subtitle?: string
   /** Replaces the default of the type if the content turns out different. */
   defaultHeading?: string
+  /** Instead of the saved logos of the event. */
+  logos?: string[]
 }>();
 
 const frame = useSlideFrame(props.eventId);
@@ -30,7 +32,7 @@ const programLogo = computed(() => {
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
 const seasonLogo = computed(() => props.content?.showSeasonLogo && !isWebsite.value ? frame.value.season_logo : null);
-const eventLogos = computed(() => props.content?.showEventLogos && canShowEventLogos(props.type) ? frame.value.logos : []);
+const eventLogos = computed(() => props.content?.showEventLogos && canShowEventLogos(props.type) ? props.logos ?? frame.value.logos : []);
 </script>
 
 <template>
