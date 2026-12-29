@@ -4,6 +4,7 @@ import type {RobotGameSlideContent} from "@/models/robotGameSlideContent";
 import {ROBOT_GAME_EXAMPLE, robotGameTables} from "@/models/resultTable";
 import {useScores} from "@/services/useScores";
 import ResultSlide from "../results/ResultSlide.vue";
+import {useRobotGameTestResults} from "../results/testResults";
 
 const props = withDefaults(defineProps<{
   content: RobotGameSlideContent,
@@ -17,7 +18,9 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'next'): void }>();
 
 const {scores, loadScores, startAutoRefresh, stopAutoRefresh} = useScores(props.eventId);
+const testResults = useRobotGameTestResults(props.eventId);
 const tables = computed(() => {
+  if (testResults.value) return robotGameTables(testResults.value);
   const results = robotGameTables(scores.value);
   return results.length || !props.preview ? results : robotGameTables(ROBOT_GAME_EXAMPLE);
 });

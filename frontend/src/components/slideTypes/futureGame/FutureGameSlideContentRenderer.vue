@@ -4,6 +4,7 @@ import axios from "axios";
 import type {FutureGameSlideContent} from "@/models/futureGameSlideContent";
 import {FUTURE_GAME_EXAMPLE, futureGameTables, type FutureGameResponse} from "@/models/resultTable";
 import ResultSlide from "../results/ResultSlide.vue";
+import {useFutureGameTestResults} from "../results/testResults";
 
 const props = withDefaults(defineProps<{
   content: FutureGameSlideContent,
@@ -19,7 +20,9 @@ const emit = defineEmits<{ (e: 'next'): void }>();
 const REFRESH_MS = 60 * 1000;
 
 const game = ref<FutureGameResponse | null>(null);
+const testResults = useFutureGameTestResults(props.eventId, () => game.value?.rounds);
 const tables = computed(() => {
+  if (testResults.value) return futureGameTables(testResults.value());
   const results = futureGameTables(game.value);
   return results.length || !props.preview ? results : futureGameTables(FUTURE_GAME_EXAMPLE);
 });

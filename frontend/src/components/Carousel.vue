@@ -35,6 +35,9 @@ const entries = shallowRef<SlideEntry[]>([])
 const currentId = ref<number | null>(null)
 const currentIndex = computed(() => entries.value.findIndex((entry) => entry.slide.id === currentId.value))
 
+const hasResults = computed(() => entries.value.some(({slide}) =>
+    ['RobotGameSlideContent', 'FutureGameSlideContent'].includes(slide.type)))
+
 const container = ref<HTMLElement>(null);
 const renderers = new Map<number, any>();
 
@@ -131,7 +134,8 @@ function page(direction: 'left' | 'right') {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
-  // In the time field the arrow keys change the time.
+  // In these fields the arrow keys change the value.
+  if (event.target instanceof HTMLSelectElement) return
   if (event.target instanceof HTMLInputElement && event.target.type === 'time') return
   if (event.key === 'ArrowRight') page('right')
   else if (event.key === 'ArrowLeft') page('left')
@@ -175,6 +179,7 @@ onUnmounted(stopHeartbeat);
         v-if="showControls"
         :position="currentIndex + 1"
         :count="entries.length"
+        :has-results="hasResults"
         @previous="page('left')"
         @next="page('right')"
     />

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-/** Paging and test clock for the preview window. Displays never show them. */
+/** Paging, test clock and test results for the preview window. Displays never show them. */
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import {slidesPaused} from '@/components/slideTypes/slidePause'
+import {TEST_STATES, testState} from '@/components/slideTypes/results/testResults'
 import {setPreviewClock} from '@/components/slideTypes/publicPlan/usePlanAction'
 
 defineProps<{
   /** Position of the slide shown, starting at 1. */
   position: number
   count: number
+  /** The test results are only offered with a slide that shows results. */
+  hasResults: boolean
 }>()
 
 const emit = defineEmits<{previous: [], next: []}>()
@@ -51,7 +54,7 @@ function onWindowMove() {
 }
 
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key !== ' ' || (event.target as HTMLElement).closest?.('button, input')) return
+  if (event.key !== ' ' || (event.target as HTMLElement).closest?.('button, input, select')) return
   event.preventDefault()
   slidesPaused.value = !slidesPaused.value
 }
@@ -67,6 +70,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   slidesPaused.value = false
   setPreviewClock(null)
+  testState.value = null
 })
 </script>
 
@@ -105,6 +109,25 @@ onUnmounted(() => {
           <i class="bi bi-skip-end-fill" aria-hidden="true"/>
         </button>
         <span class="preview-box__position">{{ position }} / {{ count }}</span>
+      </div>
+    </div>
+
+    <div
+        v-if="hasResults"
+        class="preview-box"
+        :class="{'preview-box--hidden': hidden && testState === null}"
+        role="group"
+        aria-label="Ergebnisse zum Testen, nur in der Vorschau"
+    >
+      <span class="preview-box__note">Nur in der Vorschau</span>
+      <div class="preview-box__row">
+        <label>
+          Ergebnisse zum Testen
+          <select v-model="testState">
+            <option :value="null">Echte Ergebnisse</option>
+            <option v-for="state in TEST_STATES" :key="state.value" :value="state.value">{{ state.label }}</option>
+          </select>
+        </label>
       </div>
     </div>
 
@@ -207,6 +230,7 @@ onUnmounted(() => {
   color: #0f172a;
 }
 
+.preview-box__row select,
 .preview-box__row input[type="time"] {
   margin-left: 0.35rem;
   padding: 0.15rem 0.4rem;
