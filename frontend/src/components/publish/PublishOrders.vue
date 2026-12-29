@@ -27,7 +27,6 @@ type Summary = {
     children: Counts
     total: Counts
     hints: {
-      teams_without_children: number
       teams_with_few_children: number
       teams_without_people_count: number
       people_counted_repeatedly: number
@@ -139,12 +138,6 @@ const hints = computed(() => {
   if (h.teams_without_people_count) {
     list.push({
       text: `Für ${plural(h.teams_without_people_count, 'Team', 'Teams')} ist keine Personenzahl verfügbar.`,
-      to: '/plan/teams/data',
-    })
-  }
-  if (h.teams_without_children) {
-    list.push({
-      text: `${plural(h.teams_without_children, 'Team hat', 'Teams haben')} noch keine Kinder eingetragen.`,
       to: '/plan/teams/data',
     })
   }

@@ -52,7 +52,6 @@ final class EventOrderSummary
     {
         $coaches = 0;
         $children = 0;
-        $withoutChildren = 0;
         $fewChildren = 0;
         $unknown = 0;
         foreach ($teamIds as $teamId) {
@@ -64,9 +63,6 @@ final class EventOrderSummary
             }
             $coaches += (int) $breakdown['coaches'];
             $children += (int) $breakdown['players'];
-            if ((int) $breakdown['players'] === 0) {
-                $withoutChildren++;
-            }
             if ((int) $breakdown['players'] < self::FEW_CHILDREN) {
                 $fewChildren++;
             }
@@ -79,7 +75,6 @@ final class EventOrderSummary
             'children' => ['teams' => $children, 'helpers' => null],
             'total' => ['teams' => $coaches + $children, 'helpers' => $roster->count()],
             'hints' => [
-                'teams_without_children' => $withoutChildren,
                 // Includes the teams without any.
                 'teams_with_few_children' => $fewChildren,
                 'teams_without_people_count' => $unknown,
