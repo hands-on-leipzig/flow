@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
-import {defaultHeading, hasFrame} from '@/models/slideFrame';
+import {defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
-import {imageUrl} from '@/utils/images';
+import {imageUrl, programLogoSrc} from '@/utils/images';
 
 /**
  * The frame around the content of a slide: background, heading, season logo and the footer with the logos.
@@ -22,6 +22,10 @@ const frame = useSlideFrame(props.eventId);
 const framed = computed(() => hasFrame(props.type));
 const isWebsite = computed(() => props.type === 'UrlSlideContent');
 const heading = computed(() => props.content?.heading || defaultHeading(props.type));
+const programLogo = computed(() => {
+  const stem = programLogoStem(props.type);
+  return stem ? programLogoSrc({logo_stem: stem}) : null;
+});
 const seasonLogo = computed(() => props.content?.showSeasonLogo ? frame.value.season_logo : null);
 const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.value ? frame.value.logos : []);
 </script>
@@ -32,6 +36,7 @@ const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.va
     <slot name="elements"/>
 
     <header v-if="framed" class="slide-frame__header">
+      <img v-if="programLogo" :src="programLogo" alt="" class="slide-frame__program-logo"/>
       <div class="slide-frame__titles">
         <h1 class="slide-frame__heading" :class="{ 'slide-frame__heading--single': props.subtitle }">{{ heading }}</h1>
         <p v-if="props.subtitle" class="slide-frame__subtitle">{{ props.subtitle }}</p>
@@ -82,13 +87,22 @@ const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.va
   display: flex;
   flex: 0 0 17cqh;
   align-items: center;
-  justify-content: space-between;
-  gap: 3cqw;
+  gap: 2cqw;
   min-height: 0;
   padding: 0 3cqw;
 }
 
+.slide-frame__program-logo {
+  flex-shrink: 0;
+  width: 14cqh;
+  height: 14cqh;
+  border-radius: 1.6cqh;
+  background: rgba(255, 255, 255, 0.95);
+  object-fit: contain;
+}
+
 .slide-frame__titles {
+  flex: 1;
   min-width: 0;
   text-shadow: 0 0 1.2cqh #fff, 0 0 2.4cqh #fff;
 }

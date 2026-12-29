@@ -54,3 +54,13 @@ function headingFromElements(background: unknown): {heading: string, background:
         background: {...elements, objects: elements.objects.filter((o) => o !== title)},
     };
 }
+
+/** Slides that belong to one program show its logo. Displays have no login, so the catalog is not there to ask. */
+const PROGRAM_LOGO_STEMS: Record<string, string> = {
+    RobotGameSlideContent: 'fll_challenge',
+    FutureGameSlideContent: 'fll_future8',
+};
+
+export function programLogoStem(type: string): string | null {
+    return PROGRAM_LOGO_STEMS[type] ?? null;
+}
