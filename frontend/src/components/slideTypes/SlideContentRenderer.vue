@@ -1,21 +1,15 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, watch, ref} from 'vue';
+import {computed, nextTick, onMounted, onUnmounted, provide, watch, ref} from 'vue';
 import ImageSlideContentRenderer from './ImageSlideContentRenderer.vue';
 import RobotGameSlideContentRenderer from './robotGame/RobotGameSlideContentRenderer.vue';
 import {ImageSlideContent} from "../../models/imageSlideContent.js";
-import {Slide} from "../../models/slide.js";
+import {advancesByItself, Slide} from "../../models/slide.js";
 import {RobotGameSlideContent} from "../../models/robotGameSlideContent.js";
 import FutureGameSlideContentRenderer from './futureGame/FutureGameSlideContentRenderer.vue';
 import {FutureGameSlideContent} from "@/models/futureGameSlideContent";
 import {UrlSlideContent} from "../../models/urlSlideContent.js";
 import UrlSlideContentRenderer from "./UrlSlideContentRenderer.vue";
 import {FabricSlideContent} from "../../models/fabricSlideContent.js";
-import FabricSlideContentRenderer from "./FabricSlideContentRenderer.vue";
-import {PublicPlanSlideContent} from '@/models/publicPlanSlideContent';
-import {PublicPlanNextSlideContent} from '@/models/publicPlanNextSlideContent';
-import PublicPlanSlideContentRenderer from '@/components/slideTypes/publicPlan/PublicPlanSlideContentRenderer.vue';
-import PublicPlanNextSlideContentRenderer
-  from '@/components/slideTypes/publicPlan/PublicPlanNextSlideContentRenderer.vue';
 import {PublicPlanUpcomingSlideContent} from '@/models/publicPlanUpcomingSlideContent';
 import PublicPlanUpcomingSlideContentRenderer
   from '@/components/slideTypes/publicPlan/PublicPlanUpcomingSlideContentRenderer.vue';
@@ -25,7 +19,16 @@ import {TeamsTableSlideContent} from "../../models/teamsTableSlideContent";
 import TeamsTableSlideContentRenderer from "./teams/TeamsTableSlideContentRenderer.vue";
 import {PublicPlanNextEventSlideContent} from "../../models/publicPlanNextEventSlideContent";
 import PublicPlanNextEventSlideContentRenderer from "./publicPlan/PublicPlanNextEventSlideContentRenderer.vue";
-import {seasonLogoPlacement, SEASON_LOGO_HEIGHT, SEASON_LOGO_WIDTH} from "@/models/seasonLogo";
+import WelcomeSlideContentRenderer from "./event/WelcomeSlideContentRenderer.vue";
+import TeamNumbersSlideContentRenderer from "./event/TeamNumbersSlideContentRenderer.vue";
+import QrSlideContentRenderer from "./event/QrSlideContentRenderer.vue";
+import PartnersSlideContentRenderer from "./event/PartnersSlideContentRenderer.vue";
+import SurveySlideContentRenderer from "./event/SurveySlideContentRenderer.vue";
+import PhotosSlideContentRenderer from "./photos/PhotosSlideContentRenderer.vue";
+import {slidesPaused} from "./slidePause";
+import {slideSecondsKey} from "./slideSeconds";
+import SlideFrame from "./SlideFrame.vue";
+import SlideElements from "./SlideElements.vue";
 
 const props = withDefaults(defineProps<{
   slide: Slide,
@@ -33,6 +36,8 @@ const props = withDefaults(defineProps<{
   eventId: number,
   defaultTransitionTime?: number
   visible?: boolean
+  /** Shown in the footer instead of the saved logos of the event. */
+  footerLogos?: string[]
 }>(), {
   preview: false,
   visible: false,
@@ -43,46 +48,33 @@ const emit = defineEmits<{ (e: 'next'): void }>();
 
 const renderer = ref(null);
 const root = ref<HTMLElement | null>(null);
-const frame = ref({width: 0, height: 0});
-const DESIGN_WIDTH = 800;
-const DESIGN_HEIGHT = 450;
+
+// A thumbnail is the slide of a display, scaled down.
+const PREVIEW_WIDTH = 1280;
+const size = ref({width: 0, height: 0});
 let resizeObserver: ResizeObserver | null = null;
 
-function measureFrame() {
-  const rect = root.value?.getBoundingClientRect();
-  frame.value = {
-    width: rect?.width ?? 0,
-    height: rect?.height ?? 0,
-  };
-}
-
-const seasonLogoStyle = computed(() => {
-  if (!props.slide.content?.showSeasonLogo) {
-    return null;
-  }
-  if (frame.value.width <= 0 || frame.value.height <= 0) {
-    return null;
-  }
-  const width = props.preview ? 238 : frame.value.width;
-  const height = props.preview ? 134 : frame.value.height;
-  const zoom = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
-  if (zoom === 0) {
-    return null;
-  }
-  const place = seasonLogoPlacement(props.slide.content.background);
-  const boxWidth = DESIGN_WIDTH * zoom;
-  const boxHeight = DESIGN_HEIGHT * zoom;
-  const canvasLeft = (frame.value.width - boxWidth) / 2;
-  const canvasTop = (frame.value.height - boxHeight) / 2;
-  return {
-    left: `${canvasLeft + place.centerX * zoom}px`,
-    top: `${canvasTop + place.top * zoom}px`,
-    width: `${SEASON_LOGO_WIDTH * place.scaleX * zoom}px`,
-    height: `${SEASON_LOGO_HEIGHT * place.scaleY * zoom}px`,
-  };
+const stageStyle = computed(() => {
+  const {width, height} = size.value;
+  if (!props.preview || !width) return {width: '100%', height: '100%'};
+  const scale = width / PREVIEW_WIDTH;
+  return {width: `${PREVIEW_WIDTH}px`, height: `${height / scale}px`, transform: `scale(${scale})`};
 });
 
+const EVENT_RENDERERS = {
+  WelcomeSlideContent: WelcomeSlideContentRenderer,
+  TeamNumbersSlideContent: TeamNumbersSlideContentRenderer,
+  QrPlanSlideContent: QrSlideContentRenderer,
+  QrWifiSlideContent: QrSlideContentRenderer,
+  SurveyTeamsSlideContent: SurveySlideContentRenderer,
+  SurveyCoachesSlideContent: SurveySlideContentRenderer,
+  PhotosSlideContent: PhotosSlideContentRenderer,
+  PartnersSlideContent: PartnersSlideContentRenderer,
+};
+
 const componentName = computed(() => {
+  const eventRenderer = EVENT_RENDERERS[props.slide.type];
+  if (eventRenderer) return eventRenderer;
   const content = props.slide.content;
   if (content instanceof ImageSlideContent) {
     return ImageSlideContentRenderer;
@@ -93,11 +85,7 @@ const componentName = computed(() => {
   } else if (content instanceof UrlSlideContent) {
     return UrlSlideContentRenderer;
   } else if (content instanceof FabricSlideContent) {
-    return FabricSlideContentRenderer;
-  } else if (content instanceof PublicPlanSlideContent) {
-    return PublicPlanSlideContentRenderer;
-  } else if (content instanceof PublicPlanNextSlideContent) {
-    return PublicPlanNextSlideContentRenderer;
+    return null; // only own elements
   } else if (content instanceof PublicPlanUpcomingSlideContent) {
     return PublicPlanUpcomingSlideContentRenderer;
   } else if (content instanceof PublicPlanNextEventSlideContent) {
@@ -111,13 +99,19 @@ const componentName = computed(() => {
   return null;
 });
 
-const useDefaultAdvance = computed(() => {
-  return !(props.slide.content instanceof RobotGameSlideContent)
-      && !(props.slide.content instanceof FutureGameSlideContent)
-      && !(props.slide.content instanceof TeamsTableSlideContent);
-});
+// On a free slide they are the content and lie above everything, as in the editor.
+// The map covers its whole area, so texts placed on it have to lie above.
+const elementsLayer = computed(() => ({
+  FabricSlideContent: 'z-40',
+  TeamsMapSlideContent: 'z-20',
+}[props.slide.type] ?? 'z-[1]'));
 
-watch(() => props.visible, (vis) => {
+const useDefaultAdvance = computed(() => !advancesByItself(props.slide));
+
+const displaySeconds = computed(() => props.slide.transition_time || props.defaultTransitionTime || 15);
+provide(slideSecondsKey, displaySeconds);
+
+watch([() => props.visible, slidesPaused], ([vis]) => {
   if (vis && useDefaultAdvance.value) {
     startAdvanceTimeout();
   } else {
@@ -145,24 +139,27 @@ function clearAdvanceTimeout() {
 
 function startAdvanceTimeout() {
   clearAdvanceTimeout();
-  if (props.preview || !useDefaultAdvance.value) {
+  if (props.preview || !useDefaultAdvance.value || slidesPaused.value) {
     return;
   }
 
-  const seconds = props.slide.transition_time || props.defaultTransitionTime || 15;
-  advanceTimeout = setTimeout(() => {
+  advanceTimeout = setTimeout(async () => {
     advanceTimeout = null;
     emit('next');
-  }, seconds * 1000);
+    // Still shown because it is the only slide: keep the clock running, others may be added.
+    await nextTick();
+    if (props.visible && !advanceTimeout && root.value) {
+      startAdvanceTimeout();
+    }
+  }, displaySeconds.value * 1000);
 }
 
 onMounted(() => {
-  measureFrame();
-  if (root.value && window.ResizeObserver) {
-    resizeObserver = new ResizeObserver(() => measureFrame());
-    resizeObserver.observe(root.value);
-  } else {
-    window.addEventListener('resize', measureFrame);
+  if (props.preview) {
+    resizeObserver = new ResizeObserver(([entry]) => {
+      size.value = {width: entry.contentRect.width, height: entry.contentRect.height};
+    });
+    resizeObserver.observe(root.value!);
   }
   if (props.visible && !props.preview && useDefaultAdvance.value) {
     startAdvanceTimeout();
@@ -171,32 +168,23 @@ onMounted(() => {
 
 onUnmounted(() => {
   resizeObserver?.disconnect();
-  resizeObserver = null;
-  window.removeEventListener('resize', measureFrame);
   clearAdvanceTimeout();
 });
 </script>
 
 <template>
-  <div ref="root" class="relative w-full h-full">
-    <component ref="renderer" :is="componentName" :content="props.slide.content" :preview="props.preview"
-               :eventId="props.eventId" :visible="props.visible"
-               @next="emit('next')"></component>
-    <img
-        v-if="seasonLogoStyle"
-        class="season-logo"
-        src="/logo.png"
-        alt=""
-        :style="seasonLogoStyle"
-    />
+  <div ref="root" class="relative w-full h-full overflow-hidden">
+    <div class="absolute left-0 top-0 origin-top-left" :style="stageStyle">
+      <SlideFrame :content="props.slide.content" :type="props.slide.type" :event-id="props.eventId" :logos="props.footerLogos"
+                  :subtitle="renderer?.subtitle" :default-heading="renderer?.defaultHeading">
+        <template #elements>
+          <SlideElements v-if="props.slide.type !== 'UrlSlideContent'" :elements="props.slide.content.background"
+                         :class="elementsLayer"/>
+        </template>
+        <component v-if="componentName" ref="renderer" :is="componentName" :content="props.slide.content" :type="props.slide.type"
+                   :preview="props.preview" :eventId="props.eventId" :visible="props.visible"
+                   @next="emit('next')"></component>
+      </SlideFrame>
+    </div>
   </div>
 </template>
-
-<style scoped>
-.season-logo {
-  position: absolute;
-  z-index: 50;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-</style>

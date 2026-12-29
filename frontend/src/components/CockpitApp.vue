@@ -132,9 +132,9 @@ const tools: CockpitTool[] = [
   },
   {
     id: 'slideshow',
-    title: 'Slide-Show',
-    homeLabel: 'Slide-Show',
-    explanation: 'Wähle, welche Slide-Show auf welchem Bildschirm läuft.',
+    title: 'Slideshow',
+    homeLabel: 'Slideshow',
+    explanation: 'Wähle, welche Slideshow auf welchem Bildschirm läuft.',
     icons: ['bi-images'],
   },
   {

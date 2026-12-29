@@ -15,6 +15,11 @@ class SlideShow extends Model
         'name',
         'event',
         'transition_time',
+        'standard',
+    ];
+
+    protected $casts = [
+        'standard' => 'boolean',
     ];
 
     public function event()
@@ -24,6 +29,6 @@ class SlideShow extends Model
 
     public function slides()
     {
-        return $this->hasMany(Slide::class, 'slideshow_id')->orderBy('order');
+        return $this->hasMany(Slide::class, 'slideshow_id')->orderBy('order')->orderBy('id');
     }
 }

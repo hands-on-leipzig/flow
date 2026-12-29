@@ -1,15 +1,22 @@
 import {SlideContent} from "./slideContent";
+import {readFrameSettings} from "./slideFrame";
 import {ImageSlideContent} from "./imageSlideContent";
 import {RobotGameSlideContent} from "./robotGameSlideContent";
 import {FutureGameSlideContent} from "./futureGameSlideContent";
 import {UrlSlideContent} from "./urlSlideContent";
 import {FabricSlideContent} from "./fabricSlideContent";
-import {PublicPlanSlideContent} from './publicPlanSlideContent';
-import {PublicPlanNextSlideContent} from './publicPlanNextSlideContent';
 import {PublicPlanUpcomingSlideContent} from './publicPlanUpcomingSlideContent';
 import {TeamsMapSlideContent} from "./teamsMapSlideContent";
 import {TeamsTableSlideContent} from "./teamsTableSlideContent";
 import {PublicPlanNextEventSlideContent} from "./publicPlanNextEventSlideContent";
+import {EventSlideContent} from "./eventSlideContent";
+import {PhotosSlideContent} from "./photosSlideContent";
+
+/** Templates that no longer exist: their slides become "Jetzt und gleich" with the part they showed. */
+const REPLACED_TYPES: Record<string, { window: string, heading: string }> = {
+    PublicPlanSlideContent: {window: 'now', heading: 'Aktuell läuft'},
+    PublicPlanNextSlideContent: {window: 'next', heading: 'Als Nächstes'},
+};
 
 export class Slide {
 
@@ -26,18 +33,27 @@ export class Slide {
     }
 
     public static fromObject(obj: any): Slide {
+        const replaced = REPLACED_TYPES[obj.type];
+        const data = replaced ? {...obj, type: 'PublicPlanUpcomingSlideContent'} : obj;
         let content: SlideContent;
 
-        // @ts-ignore
-        if (obj.content) {
-            content = this.getContentFromType(obj);
+        if (data.content) {
+            content = this.getContentFromType(data);
+            if (replaced) {
+                Object.assign(content, {window: replaced.window, heading: content.heading || replaced.heading});
+            }
         }
-        return new Slide(obj, content);
+        return new Slide(data, content);
     }
 
     private static getContentFromType(data: any): SlideContent {
-        const content = JSON.parse(data.content);
-        switch (data.type) {
+        const stored = JSON.parse(data.content);
+        const content = this.createContent(data.type, stored);
+        return content && Object.assign(content, readFrameSettings(stored, data.type));
+    }
+
+    private static createContent(type: string, content: any): SlideContent {
+        switch (type) {
             case "ImageSlideContent":
                 return new ImageSlideContent(content);
             case "RobotGameSlideContent":
@@ -48,10 +64,6 @@ export class Slide {
                 return new UrlSlideContent(content);
             case "FabricSlideContent":
                 return new FabricSlideContent(content);
-            case "PublicPlanSlideContent":
-                return new PublicPlanSlideContent(content);
-            case "PublicPlanNextSlideContent":
-                return new PublicPlanNextSlideContent(content);
             case "PublicPlanUpcomingSlideContent":
                 return new PublicPlanUpcomingSlideContent(content);
             case "PublicPlanNextEventSlideContent":
@@ -60,14 +72,47 @@ export class Slide {
                 return new TeamsMapSlideContent(content);
             case "TeamsTableSlideContent":
                 return new TeamsTableSlideContent(content);
+            case "PhotosSlideContent":
+                return new PhotosSlideContent(content);
+            case "WelcomeSlideContent":
+            case "TeamNumbersSlideContent":
+            case "QrPlanSlideContent":
+            case "QrWifiSlideContent":
+            case "SurveyTeamsSlideContent":
+            case "SurveyCoachesSlideContent":
+            case "PartnersSlideContent":
+                return new EventSlideContent(type, content);
             default:
-                console.error("Unknown slide content type: " + data.type);
+                console.error("Unknown slide content type: " + type);
                 return null;
         }
     }
 
     public static createNewSlide(type: string): Slide {
         const content = Slide.getContentFromType({type, content: "{}"});
+        if (type === 'FabricSlideContent') {
+            // Older free slides have no logos unless switched on; new ones start like all other slides.
+            Object.assign(content, {showSeasonLogo: true, showEventLogos: true});
+        }
         return new Slide({type}, content);
     }
+}
+
+/** Says itself when the next slide follows: its display time only starts after everything was shown once. */
+export function advancesByItself(slide: Slide): boolean {
+    return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent', 'PhotosSlideContent']
+        .includes(slide.type);
+}
+
+/** Shows teams, and the organiser can choose of which programs. */
+export function showsTeams(slide: Slide | null | undefined): boolean {
+    return ['TeamsTableSlideContent', 'TeamsMapSlideContent', 'TeamNumbersSlideContent'].includes(slide?.type ?? '');
+}
+
+/** What is missing if there is nothing to show; slideshows skip such a slide. */
+export function missingContent(slide: Slide): string | null {
+    if (slide.content instanceof UrlSlideContent && !slide.content.address) return 'Adresse fehlt';
+    if (slide.content instanceof PhotosSlideContent && !slide.content.photos.length) return 'Keine Fotos';
+    if (slide.type === 'PartnersSlideContent' && !(slide.content as EventSlideContent).logos.length) return 'Keine Logos';
+    return null;
 }

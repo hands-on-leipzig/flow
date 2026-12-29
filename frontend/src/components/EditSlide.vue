@@ -1,9 +1,10 @@
 <script setup lang="ts">
 
-import {computed, onMounted, onBeforeUnmount, ref} from "vue";
+import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
-import {Slide} from "@/models/slide";
+import {showsTeams, Slide} from "@/models/slide";
+import {canShowEventLogos, defaultHeading, hasHeading} from "@/models/slideFrame";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
 import NumberField from "@/components/slideEditor/NumberField.vue";
@@ -13,7 +14,10 @@ import SavingToast from "@/components/atoms/SavingToast.vue";
 import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
+import {websiteAddress} from "@/utils/website";
+import PhotoSettings from "@/components/slideEditor/PhotoSettings.vue";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import {showGlassToast} from '@/composables/useGlassToast'
 
 const router = useRouter();
 const props = defineProps<{
@@ -31,6 +35,8 @@ const hasUnsavedChanges = ref(false);
 const isSaving = ref(false);
 const saveTimeoutId = ref<NodeJS.Timeout | null>(null);
 const showIndicatorTimeoutId = ref<NodeJS.Timeout | null>(null);
+// Counts the edits, so that one made while a save is running is not taken as saved.
+let revision = 0;
 const SAVE_DELAY = 5000; // 5 seconds delay
 const SHOW_INDICATOR_DELAY = 1000; // Show "unsaved changes" after 1 second
 
@@ -44,9 +50,10 @@ const saveButtonText = computed(() => {
   return 'Alle Änderungen gespeichert';
 });
 
-const shouldLoadRooms = ['PublicPlanSlideContent', 'PublicPlanNextSlideContent', 'PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'];
+const shouldLoadRooms = ['PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'];
 const isPublicPlan = computed(() => shouldLoadRooms.includes(slide.value?.type ?? ''));
-const isPlanLookahead = computed(() => ['PublicPlanNextSlideContent', 'PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'].includes(slide.value?.type ?? ''));
+/** The slide with the next item always looks ahead as far as needed. */
+const isPlanLookahead = computed(() => slide.value?.type === 'PublicPlanUpcomingSlideContent' && slide.value.content.window !== 'now');
 
 const roomOptions = computed(() => [
   {value: 0, label: 'Alle Räume', description: 'Alle Aktivitäten der Veranstaltung', icon: 'bi-grid-3x3-gap'},
@@ -92,12 +99,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   // Save any pending changes before leaving (the indicator only appears after a delay)
   const hasPendingSave = hasUnsavedChanges.value || !!saveTimeoutId.value;
-  if (saveTimeoutId.value) {
-    clearTimeout(saveTimeoutId.value);
-  }
-  if (showIndicatorTimeoutId.value) {
-    clearTimeout(showIndicatorTimeoutId.value);
-  }
+  clearSaveTimers();
   if (hasPendingSave) {
     saveSlide();
   }
@@ -117,13 +119,8 @@ async function loadRooms() {
 }
 
 function scheduleSave() {
-  // Clear existing timeouts
-  if (saveTimeoutId.value) {
-    clearTimeout(saveTimeoutId.value);
-  }
-  if (showIndicatorTimeoutId.value) {
-    clearTimeout(showIndicatorTimeoutId.value);
-  }
+  revision++;
+  clearSaveTimers();
 
   // Show unsaved changes indicator after a delay (so it doesn't flash on every click)
   showIndicatorTimeoutId.value = setTimeout(() => {
@@ -132,39 +129,41 @@ function scheduleSave() {
 
   // Schedule new save
   saveTimeoutId.value = setTimeout(() => {
+    saveTimeoutId.value = null;
     saveSlide();
   }, SAVE_DELAY);
 }
 
 async function saveSlide() {
+  // A running save picks up later edits itself, unless their own save is still scheduled.
   if (!slide.value || isSaving.value) return;
 
-  materializeAudienceSelection();
-
-  // Clear indicator timeout if save happens before it shows
-  if (showIndicatorTimeoutId.value) {
-    clearTimeout(showIndicatorTimeoutId.value);
-    showIndicatorTimeoutId.value = null;
-  }
-
   isSaving.value = true;
-  // The display time is edited in the slideshow overview, not here.
-  const {transition_time: _ignored, ...editable} = slide.value;
-  const s = {...editable, content: slide.value.content.toJSON()};
-
   try {
-    await axios.put(`slides/${slide.value.id}`, s);
-    console.log('Slide saved:', s);
-    hasUnsavedChanges.value = false;
-    if (saveTimeoutId.value) {
-      clearTimeout(saveTimeoutId.value);
-      saveTimeoutId.value = null;
-    }
+    let saved: number;
+    do {
+      saved = revision;
+      clearSaveTimers();
+      materializeAudienceSelection();
+      // The display time is edited in the slideshow overview, not here.
+      const {transition_time: _ignored, ...editable} = slide.value;
+      await axios.put(`slides/${slide.value.id}`, {...editable, content: slide.value.content.toJSON()});
+    } while (saved !== revision && !saveTimeoutId.value);
+    if (saved === revision) hasUnsavedChanges.value = false;
   } catch (error) {
     console.error('Error saving slide:', error);
+    hasUnsavedChanges.value = true;
+    showGlassToast('Die letzten Änderungen an der Folie konnten nicht gespeichert werden.', 'error');
   } finally {
     isSaving.value = false;
   }
+}
+
+function clearSaveTimers() {
+  clearTimeout(saveTimeoutId.value ?? undefined);
+  clearTimeout(showIndicatorTimeoutId.value ?? undefined);
+  saveTimeoutId.value = null;
+  showIndicatorTimeoutId.value = null;
 }
 
 function updateByName(name: string, value: any) {
@@ -172,6 +171,47 @@ function updateByName(name: string, value: any) {
   slide.value.content[name] = value;
   scheduleSave();
   savingToast?.value?.show();
+}
+
+const WEBSITE_HINTS: Record<string, { text: string, warn?: boolean }> = {
+  empty: {text: 'Ohne Adresse wird die Folie in der Slideshow übersprungen.', warn: true},
+  invalid: {text: 'Das ist keine gültige Adresse. Die Folie wird übersprungen.', warn: true},
+  checking: {text: 'Adresse wird geprüft…'},
+  ok: {text: 'Die Website wird auf der ganzen Folie angezeigt.'},
+  blocked: {text: 'Diese Website erlaubt keine Anzeige in einer Slideshow. Die Folie bleibt leer.', warn: true},
+  insecure: {text: 'Adressen mit http:// kann FLOW nicht anzeigen. Bitte https:// verwenden.', warn: true},
+  unreachable: {text: 'FLOW konnte diese Website nicht öffnen. Bitte die Adresse prüfen.', warn: true},
+  private: {text: 'FLOW kann diese Adresse nicht prüfen. Bitte in der Vorschau nachsehen, ob sie erscheint.', warn: true},
+  unknown: {text: 'Die Adresse konnte gerade nicht geprüft werden.'},
+};
+const websiteStatus = ref('checking');
+const websiteUrl = computed(() => slide.value?.type === 'UrlSlideContent' ? String(slide.value.content.url ?? '') : null);
+
+watch(websiteUrl, (url, _previous, onCleanup) => {
+  if (url === null) return;
+  const address = websiteAddress(url);
+  if (!address) {
+    websiteStatus.value = url.trim() ? 'invalid' : 'empty';
+    return;
+  }
+  websiteStatus.value = 'checking';
+  let outdated = false;
+  // Wait until the typing pauses.
+  const timer = setTimeout(async () => {
+    const status = await axios.post('/website-check', {url: address})
+        .then(({data}) => data.status in WEBSITE_HINTS ? data.status : 'unknown', () => 'unknown');
+    if (!outdated) websiteStatus.value = status;
+  }, 700);
+  onCleanup(() => {
+    outdated = true;
+    clearTimeout(timer);
+  });
+}, {immediate: true});
+
+/** Shows the address the way it is opened, with https:// in front. */
+function completeWebsiteUrl() {
+  const address = websiteAddress(websiteUrl.value);
+  if (address && address !== websiteUrl.value) updateByName('url', address);
 }
 
 function setJoint(on: boolean) {
@@ -188,11 +228,9 @@ function toggleProgram(id: number, on: boolean) {
   updateByName('programs', next);
 }
 
-const teamSlideTypes = ['TeamsTableSlideContent', 'TeamsMapSlideContent'];
-
 function teamPrograms(): number[] | null | undefined {
   const content = slide.value?.content as {programs?: number[] | null} | undefined;
-  if (!content || !teamSlideTypes.includes(slide.value?.type ?? '')) {
+  if (!content || !showsTeams(slide.value)) {
     return undefined;
   }
   return content.programs ?? null;
@@ -212,14 +250,6 @@ function toggleTeamProgram(id: number, on: boolean) {
   const next = base.filter((program) => program !== id);
   if (on) next.push(id);
   updateByName('programs', next);
-}
-
-function handleManualSave() {
-  if (saveTimeoutId.value) {
-    clearTimeout(saveTimeoutId.value);
-    saveTimeoutId.value = null;
-  }
-  saveSlide();
 }
 
 const tableBgHex = computed<string | undefined>({
@@ -305,7 +335,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
     <span v-if="!!slide" class="font-bold">{{ slide.name }}</span>
 
     <button
-        @click="handleManualSave"
+        @click="saveSlide()"
         :disabled="isSaving || !hasUnsavedChanges"
         :class="[
           'flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors',
@@ -323,20 +353,31 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
   </div>
 
   <div v-if="!!slide" class="glass-card liquid-surface-inner !p-0 flex flex-1 flex-col min-h-0">
-    <div v-if="slide.type !== 'FabricSlideContent'" class="shrink-0 px-5 py-2.5 text-sm text-[var(--color-text-muted)]">
+    <div v-if="!['FabricSlideContent', 'UrlSlideContent'].includes(slide.type)" class="shrink-0 px-5 py-2.5 text-sm text-[var(--color-text-muted)]">
       <i class="bi bi-info-circle"></i>
-      Hier gestaltest du den <strong>Hintergrund</strong>. Die Inhalte der Folie werden bei der Anzeige darüber gelegt.
+      Texte und Bilder, die du hier einfügst, liegen zusätzlich auf der Folie. Den Inhalt der Folie ergänzt FLOW bei der Anzeige.
     </div>
     <FabricEditor :slide="slide"
-                  :default-panel="slide.type === 'FabricSlideContent' ? 'design' : 'settings'"
+                  default-panel="settings"
                   @change="scheduleSave">
       <template #settings>
-        <section class="se-section">
+        <section v-if="slide.type !== 'UrlSlideContent'" class="se-section">
           <h3 class="se-section__title">Anzeige</h3>
-          <label class="flex items-center justify-between gap-2 cursor-pointer">
-            <span class="se-label">Saison-Logo anzeigen</span>
+          <label v-if="hasHeading(slide.type)" class="flex flex-col gap-1">
+            <span class="se-label">Überschrift</span>
+            <input class="se-input" type="text" maxlength="60" :placeholder="defaultHeading(slide.type) || 'Keine Überschrift'"
+                   :value="slide.content.heading"
+                   @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" class="se-switch" :checked="slide.content.showSeasonLogo"
                    @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
+            <span class="se-label">Saison-Logo anzeigen</span>
+          </label>
+          <label v-if="canShowEventLogos(slide.type)" class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" class="se-switch" :checked="slide.content.showEventLogos"
+                   @change="updateByName('showEventLogos', ($event.target as HTMLInputElement).checked)"/>
+            <span class="se-label">Logos der Veranstaltung anzeigen</span>
           </label>
         </section>
 
@@ -375,8 +416,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           </div>
         </section>
 
-        <section v-if="slide.type === 'TeamsTableSlideContent' || slide.type === 'TeamsMapSlideContent'"
-                 class="se-section">
+        <section v-if="showsTeams(slide)" class="se-section">
           <h3 class="se-section__title">Teams</h3>
           <span class="se-label">Sichtbare Programme</span>
           <div class="program-list">
@@ -393,26 +433,37 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           </p>
         </section>
 
+        <PhotoSettings v-if="slide.type === 'PhotosSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
+                       @update="updateByName"/>
+
+        <section v-if="slide.type === 'PartnersSlideContent'" class="se-section">
+          <h3 class="se-section__title">Logos</h3>
+          <p class="se-hint">
+            Die Folie zeigt alle Logos, die für die Veranstaltung eingeschaltet sind, in derselben Reihenfolge. Ohne Logos wird sie übersprungen.
+          </p>
+          <ScreenLink to="/plan/publish/logos" icon/>
+        </section>
+
+        <section v-if="slide.type === 'QrWifiSlideContent'" class="se-section">
+          <h3 class="se-section__title">WLAN</h3>
+          <p class="se-hint" :class="{ 'se-hint--warn': !event?.wifi_ssid }">
+            <template v-if="event?.wifi_ssid">Name, Passwort und Hinweis kommen aus den WLAN-Daten der Veranstaltung. Wer die Adresse der Slideshow kennt, kann sie lesen.</template>
+            <template v-else>Für diese Veranstaltung ist kein WLAN eingetragen. Die Folie zeigt nur den QR-Code zum Online-Zeitplan.</template>
+          </p>
+          <router-link to="/plan/publish/wlan" class="text-sm text-[var(--color-accent)] hover:underline">
+            <i class="bi bi-wifi" aria-hidden="true"></i> WLAN {{ event?.wifi_ssid ? 'ändern' : 'eintragen' }}
+          </router-link>
+        </section>
+
         <section v-if="slide.type === 'RobotGameSlideContent' || slide.type === 'FutureGameSlideContent'"
                  class="se-section">
           <h3 class="se-section__title">Tabelle</h3>
-          <div class="flex items-center justify-between gap-2">
-            <span class="se-label">Teams pro Seite</span>
-            <NumberField class="w-24" :min="1" :model-value="Number(slide.content.teamsPerPage)"
-                         @update:model-value="updateByName('teamsPerPage', $event)"/>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="se-label">Sekunden pro Seite</span>
-            <NumberField class="w-24" :min="1" suffix="s" :model-value="Number(slide.content.secondsPerPage)"
-                         @update:model-value="updateByName('secondsPerPage', $event)"/>
-          </div>
           <ColorField label="Textfarbe" :model-value="slide.content.textColor"
-                      @update:model-value="updateByName('textColor', $event || '#222222')"/>
-          <ColorField v-if="slide.type === 'RobotGameSlideContent'" label="Hervorhebung"
-                      :model-value="slide.content.highlightColor"
-                      @update:model-value="updateByName('highlightColor', $event || '#FFD700')"/>
+                      @update:model-value="updateByName('textColor', $event || '#0f172a')"/>
+          <ColorField label="Hervorhebung" :model-value="slide.content.highlightColor"
+                      @update:model-value="updateByName('highlightColor', $event || '#F78B1F')"/>
           <ColorField label="Rahmenfarbe" :model-value="slide.content.tableBorderColor"
-                      @update:model-value="updateByName('tableBorderColor', $event || '#000000')"/>
+                      @update:model-value="updateByName('tableBorderColor', $event || '#e2e8f0')"/>
           <ColorField label="Hintergrund" :model-value="tableBgHex ?? '#ffffff'"
                       @update:model-value="setTableBackgroundFromHexAndOpacity($event || '#ffffff', tableBgOpacity ?? 100)"/>
           <label class="se-range">
@@ -428,9 +479,12 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           <label class="flex flex-col gap-1">
             <span class="se-label">URL</span>
             <input class="se-input" type="url" placeholder="https://…" :value="slide.content.url"
-                   @input="updateByName('url', ($event.target as HTMLInputElement).value || '')"/>
+                   @input="updateByName('url', ($event.target as HTMLInputElement).value || '')"
+                   @change="completeWebsiteUrl"/>
           </label>
-          <p class="se-hint">Die Website wird auf der ganzen Folie angezeigt.</p>
+          <p class="se-hint" :class="{ 'se-hint--warn': WEBSITE_HINTS[websiteStatus].warn }" role="status">
+            {{ WEBSITE_HINTS[websiteStatus].text }}
+          </p>
         </section>
       </template>
     </FabricEditor>

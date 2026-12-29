@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Event;
 use App\Services\AudienceSchedule;
 use App\Support\EventDayClock;
 use App\Support\StagePresentationBlock;
@@ -28,6 +29,25 @@ class PlanActivityController extends Controller
     public function actionUpcoming(int $planId, Request $req): JsonResponse
     {
         return response()->json($this->respond($planId, $req, 'upcoming'));
+    }
+
+    /**
+     * Schedule slides ask by event: a plan can be deleted and created anew while a slide stays.
+     * Never creates a plan; without one the lists are empty.
+     */
+    public function forEvent(Event $event, string $window, Request $req): JsonResponse
+    {
+        $planId = DB::table('plan')->where('event', $event->id)->min('id');
+        if ($planId === null) {
+            return response()->json([
+                'plan_id' => null,
+                'pivot' => EventDayClock::pivot($event->date, max(1, (int) $event->days))->format('Y-m-d H:i:s'),
+                'groups' => [],
+            ]);
+        }
+
+        // The slide with the next item has nothing else to show, so it looks ahead as far as needed.
+        return response()->json($this->respond((int) $planId, $req, $window === 'next' ? 'following' : $window));
     }
 
     /**
@@ -60,7 +80,10 @@ class PlanActivityController extends Controller
             $interval = 30;
         }
 
-        $rows = $this->schedule->window(StagePresentationBlock::mergeRows($rows), $window, $pivot, $window === 'now' ? 0 : $interval);
+        $rows = StagePresentationBlock::mergeRows($rows);
+        $rows = $window === 'following'
+            ? $this->schedule->following($rows, $pivot)
+            : $this->schedule->window($rows, $window, $pivot, $window === 'now' ? 0 : $interval);
 
         return [
             'plan_id' => $planId,

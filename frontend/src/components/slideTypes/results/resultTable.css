@@ -1,0 +1,112 @@
+/* Look of the result tables: a light card with a header, like the cards of the schedule. */
+.result-table-wrapper {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.result-table {
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--table-font-size, 16px);
+  line-height: 1.3;
+  border-radius: 0.45em;
+  overflow: hidden;
+  background: var(--result-background);
+  color: var(--result-text);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+}
+
+.result-table__head {
+  flex-shrink: 0;
+}
+
+.result-table__viewport {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.result-table__track {
+  will-change: transform;
+}
+
+.result-table table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.result-table th,
+.result-table td {
+  padding: 0.32em 0.7em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-table th {
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #64748b;
+  background: rgba(248, 250, 252, 0.9);
+  border-bottom: 2px solid var(--result-border);
+}
+
+.result-table td {
+  border-top: 1px solid var(--result-border);
+}
+
+.result-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.result-table .team {
+  text-align: left;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.result-table .points {
+  padding-inline: 0;
+  white-space: nowrap;
+}
+
+/* The header has smaller letters; its text starts where the names start. */
+.result-table th.team {
+  padding-inline: 0.875em;
+}
+
+.result-table .rank {
+  font-weight: 700;
+}
+
+.result-table .best span {
+  display: inline-block;
+  min-width: 2.6em;
+  padding: 0 0.35em;
+  border-radius: 0.3em;
+  font-weight: 700;
+  background: var(--result-highlight);
+}
+
+.result-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.result-empty p {
+  max-width: 70cqw;
+  margin: 0;
+  padding: 4cqh 4cqw;
+  border-radius: 1.6cqh;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+  font-size: 5cqh;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  color: #334155;
+}

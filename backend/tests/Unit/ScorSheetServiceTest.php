@@ -1072,12 +1072,20 @@ class ScorSheetServiceTest extends TestCase
         DB::table('scor_event')->update(['public_rounds' => '[1,2]']);
         $result = $game->game(1);
 
-        $this->assertSame([1, 2], array_column($result['rounds'], 'round'));
+        $this->assertSame([true, false], array_column($result['rounds'], 'visible'), 'The last round stays empty');
         $this->assertSame([2, 3, 1], array_column($result['teams'], 'id'));
         $this->assertSame([1, 2, 3], array_column($result['teams'], 'rank'));
         $this->assertSame([30, null], $result['teams'][0]['points']);
         $this->assertSame([10, null], $result['teams'][2]['points']);
-        $this->assertEquals(15, $result['teams'][0]['average']);
+        $this->assertEquals(30, $result['teams'][0]['average']);
+
+        // Every round has its column, also while it is not released.
+        DB::table('match')->insert(['id' => 90, 'round' => 3] + (array) DB::table('match')->where('id', 2)->first());
+        DB::table('scor_event')->update(['public_rounds' => '[1,3]']);
+        $result = $game->game(1);
+        $this->assertSame([[1, true], [2, false], [3, false]], array_map(fn ($round) => [$round['round'], $round['visible']], $result['rounds']));
+        $this->assertSame([30, null, null], $result['teams'][0]['points']);
+        $this->assertEquals(30, $result['teams'][0]['average']);
     }
 
     private function seedContaoRanking(): void

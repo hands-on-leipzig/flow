@@ -102,8 +102,13 @@ export function programLogoAlt(program: ProgramLogoRef) {
 /** Season challenge logo, e.g. BIOGLOW → /flow/season_bioglow_v.png */
 export function seasonLogoSrc(seasonName: string | null | undefined, orientation: 'v' | 'h' = 'v') {
   if (!seasonName) return imageUrl(`/flow/first+fll_${orientation}.png`)
+  return seasonImageSrc(seasonName, `_${orientation}`)
+}
+
+/** Image of a season by the end of its file name, e.g. BIOGLOW and _wordmark → /flow/season_bioglow_wordmark.png */
+export function seasonImageSrc(seasonName: string, ending: string) {
   const key = String(seasonName).toLowerCase().trim().replace(/\s+/g, '_')
-  return imageUrl(`/flow/season_${key}_${orientation}.png`)
+  return imageUrl(`/flow/season_${key}${ending}.png`)
 }
 
 export function seasonLogoAlt(seasonName: string | null | undefined) {

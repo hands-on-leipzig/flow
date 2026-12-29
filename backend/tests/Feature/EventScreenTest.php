@@ -52,6 +52,19 @@ class EventScreenTest extends TestCase
         $this->assertSame(0, DB::table('event_screen')->count());
     }
 
+    public function test_the_standard_slideshow_comes_first_unless_another_one_is_chosen(): void
+    {
+        DB::table('slideshow')->insert(['id' => 12, 'name' => 'Veranstaltungstag', 'event' => 1, 'standard' => true]);
+
+        $this->assertSame(12, $this->shownOn(1));
+        $this->getJson('/api/events/1/screens')->assertOk()
+            ->assertJsonPath('screens.0.slideshow_id', 12)
+            ->assertJsonPath('slideshows.*.id', [12, 10, 11]);
+
+        $this->putJson('/api/events/1/screens/1', ['slideshow' => 10])->assertOk();
+        $this->assertSame(10, $this->shownOn(1));
+    }
+
     public function test_screens_switch_independently(): void
     {
         $this->postJson('/api/events/1/screens')
@@ -102,6 +115,68 @@ class EventScreenTest extends TestCase
         $this->getJson('/api/carousel/1/screens/1')->assertOk()->assertExactJson(['slideshow' => null]);
     }
 
+    public function test_version_changes_with_everything_a_display_has_to_load_again(): void
+    {
+        $this->putJson('/api/events/1/screens/1', ['slideshow' => 11])->assertOk();
+        [$first, $second, $hidden] = DB::table('slide')->orderByRaw("name = 'Aus'")->orderBy('order')->pluck('id')->all();
+
+        $version = $this->version();
+        $this->assertSame($version, $this->version());
+        $this->getJson('/api/carousel/1/screens/1')->assertJsonPath('slideshow.version', $version);
+
+        $changes = [
+            'content' => fn () => $this->putJson("/api/slides/$first", ['content' => '{"a":1}']),
+            'slide time' => fn () => $this->putJson("/api/slides/$first", ['transition_time' => 7]),
+            'slideshow time' => fn () => $this->putJson('/api/slideshow/11', ['transition_time' => 30]),
+            'order' => fn () => $this->putJson('/api/slideshow/11/updateOrder', ['slide_ids' => [$second, $first, $hidden]]),
+            'switched on' => fn () => $this->putJson("/api/slides/$hidden", ['active' => 1]),
+            'deleted' => fn () => $this->deleteJson("/api/slides/$second"),
+        ];
+        foreach ($changes as $what => $change) {
+            $change()->assertOk();
+            $this->assertNotSame($version, $this->version(), $what);
+            $version = $this->version();
+        }
+
+        $this->putJson("/api/slides/$first", ['name' => 'Neuer Name'])->assertOk();
+        $this->putJson("/api/slides/$hidden", ['active' => 0])->assertOk();
+        $withoutHidden = $this->version();
+        $this->putJson("/api/slides/$hidden", ['content' => '{"b":2}'])->assertOk();
+        $this->assertSame($withoutHidden, $this->version());
+    }
+
+    public function test_an_empty_slideshow_gets_its_slides_from_the_caller(): void
+    {
+        $id = $this->postJson('/api/slideshow/1', ['empty' => true, 'name' => 'Alle Templates'])
+            ->assertOk()
+            ->assertJsonPath('slideshow.name', 'Alle Templates')
+            ->assertJsonPath('slideshow.transition_time', 10)
+            ->assertJsonPath('slideshow.slides', [])
+            ->json('slideshow.id');
+        $this->assertSame(0, DB::table('slide')->where('slideshow_id', $id)->count());
+
+        $this->putJson("/api/slideshow/$id/add", ['type' => 'UrlSlideContent', 'content' => '{}', 'order' => 0])->assertOk();
+        $this->assertSame(1, DB::table('slide')->where('slideshow_id', $id)->count());
+
+        $this->postJson('/api/slideshow/2', ['empty' => true])->assertForbidden();
+    }
+
+    public function test_foreign_slides_are_closed(): void
+    {
+        $slide = DB::table('slide')->insertGetId(
+            ['name' => 'F', 'type' => 'X', 'content' => '{}', 'order' => 0, 'slideshow_id' => 20, 'active' => true],
+        );
+
+        $this->getJson("/api/slides/$slide")->assertForbidden();
+        $this->putJson("/api/slides/$slide", ['active' => 0])->assertForbidden();
+        $this->deleteJson("/api/slides/$slide")->assertForbidden();
+        $this->getJson('/api/slideshow/2')->assertForbidden();
+        $this->putJson('/api/slideshow/20', ['name' => 'x'])->assertForbidden();
+        $this->putJson('/api/slideshow/20/add', ['type' => 'FabricSlideContent'])->assertForbidden();
+        $this->deleteJson('/api/slideshow/20')->assertForbidden();
+        $this->getJson("/api/carousel/1/slide/$slide")->assertNotFound();
+    }
+
     public function test_foreign_events_and_slideshows_are_closed(): void
     {
         $this->getJson('/api/events/2/screens')->assertForbidden();
@@ -115,6 +190,11 @@ class EventScreenTest extends TestCase
     private function shownOn(int $number): ?int
     {
         return $this->getJson("/api/carousel/1/screens/$number/state")->assertOk()->json('slideshow_id');
+    }
+
+    private function version(): ?string
+    {
+        return $this->getJson('/api/carousel/1/screens/1/state')->assertOk()->json('version');
     }
 
     private function createSchema(): void
@@ -141,6 +221,8 @@ class EventScreenTest extends TestCase
             $table->string('name');
             $table->unsignedInteger('event');
             $table->integer('transition_time')->default(15);
+            $table->boolean('standard')->nullable();
+            $table->unique(['event', 'standard']);
         });
         Schema::create('slide', function (Blueprint $table) {
             $table->increments('id');
@@ -150,6 +232,7 @@ class EventScreenTest extends TestCase
             $table->integer('order')->default(0);
             $table->unsignedInteger('slideshow_id');
             $table->boolean('active')->default(true);
+            $table->integer('transition_time')->default(0);
         });
         Schema::enableForeignKeyConstraints();
         (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();

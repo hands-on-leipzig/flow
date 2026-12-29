@@ -5,6 +5,8 @@ namespace App\Scor;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\RoundAutoRelease;
+use App\Support\FutureRounds;
+use App\Support\PlanParameter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -12,7 +14,8 @@ use Illuminate\Support\Facades\Schema;
  * Future Spiel results for the carousel, round by round.
  * Only rounds released in the Cockpit are shown, and only sheets confirmed by referee and team count.
  * With the automatic release on, finished rounds are released when they are read.
- * Average and rank follow the shown rounds; a missing sheet counts as 0.
+ * Every round is listed, so the table keeps its columns; points come with the release.
+ * The points of the last round are never shown. Average and rank follow the released rounds; a missing sheet counts as 0.
  */
 final class ScorPublicGame
 {
@@ -72,7 +75,7 @@ final class ScorPublicGame
     }
 
     /**
-     * @return array{event: array{id: int, name: mixed}, rounds: list<array{round: int, label: string}>, teams: list<array<string, mixed>>}
+     * @return array{event: array{id: int, name: mixed}, rounds: list<array{round: int, label: string, visible: bool}>, teams: list<array<string, mixed>>}
      */
     public function game(int $eventId): array
     {
@@ -81,10 +84,15 @@ final class ScorPublicGame
         $results = $this->sheets->results($user, $eventId, public: true);
 
         $visible = $this->visibleRounds($eventId);
-        $rounds = array_values(array_filter(
-            $results['rounds'],
-            fn (array $round) => in_array((int) $round['round'], $visible, true),
-        ));
+        $planned = $results['rounds'] ?: $this->roundsFromParameters($eventId);
+        $last = (int) (end($planned)['round'] ?? 0);
+        $rounds = array_map(
+            fn (array $round) => $round + [
+                'visible' => (int) $round['round'] !== $last && in_array((int) $round['round'], $visible, true),
+            ],
+            $planned,
+        );
+        $released = count(array_filter(array_column($rounds, 'visible')));
 
         $rows = [];
         foreach ($results['teams'] as $team) {
@@ -94,13 +102,13 @@ final class ScorPublicGame
                     $byRound[(int) $cell['round']] = (int) $cell['points'];
                 }
             }
-            $points = array_map(fn (array $round) => $byRound[(int) $round['round']] ?? null, $rounds);
+            $points = array_map(fn (array $round) => $round['visible'] ? $byRound[(int) $round['round']] ?? null : null, $rounds);
             $rows[] = [
                 'id' => (int) $team['id'],
                 'number' => $team['number'],
                 'name' => $team['name'],
                 'points' => $points,
-                'average' => $rounds === [] ? 0.0 : (float) array_sum(array_filter($points)) / count($rounds),
+                'average' => $released === 0 ? 0.0 : (float) array_sum(array_filter($points)) / $released,
             ];
         }
 
@@ -121,8 +129,26 @@ final class ScorPublicGame
         return [
             'event' => $results['event'],
             'rounds' => $rounds,
-            'teams' => $rounds === [] ? [] : $rows,
+            'teams' => $released === 0 ? [] : $rows,
         ];
+    }
+
+    /**
+     * Rounds the generator will create, for a plan that has no matches yet.
+     *
+     * @return list<array{round: int, label: string}>
+     */
+    private function roundsFromParameters(int $eventId): array
+    {
+        $planId = DB::table('plan')->where('event', $eventId)->orderByDesc('id')->value('id');
+        if (!$planId) {
+            return [];
+        }
+
+        return array_map(
+            fn (int $round) => ['round' => $round, 'label' => 'Runde '.$round],
+            range(1, FutureRounds::fromParams(PlanParameter::load((int) $planId))),
+        );
     }
 
     /** Nothing released, nothing hidden by hand. The last round keeps its state. */

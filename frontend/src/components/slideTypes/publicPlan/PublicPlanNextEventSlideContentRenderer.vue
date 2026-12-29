@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {usePlanActionWithPolling} from "./usePlanAction";
 import {PublicPlanNextEventSlideContent} from "../../../models/publicPlanNextEventSlideContent";
-import FabricSlideContentRenderer from "../FabricSlideContentRenderer.vue";
 import {computed} from "vue";
+import {eventPrograms, programId} from "@/utils/eventPrograms";
 import {formatTimeOnly} from "@/utils/dateTimeFormat";
 
 const props = withDefaults(
@@ -14,19 +14,21 @@ const props = withDefaults(
     {preview: false}
 );
 
-const {result} = usePlanActionWithPolling(
+const {result, event} = usePlanActionWithPolling(
     {
-      planId: props.content.planId,
       joint: props.content.joint,
       programs: props.content.programs,
       legacyRole: props.content.legacyRole,
       room: props.content.room,
-      interval: props.content.interval,
       eventId: props.eventId,
     },
-    'next',
-    5 * 60 * 1000
+    'next'
 );
+
+function programColor(id: unknown): string {
+  const program = eventPrograms(event.value).find((row) => programId(row) === Number(id));
+  return program?.color_hex ? `#${String(program.color_hex).replace(/^#/, '')}` : '#475569';
+}
 
 const nextEvent = computed(() => {
   if (!result.value?.groups?.[0]) {
@@ -42,41 +44,67 @@ const nextEvent = computed(() => {
   const firstActivityKey = Object.keys(activities)[0];
   const activity = activities[firstActivityKey];
 
+  // On the evening of the first day the next item is on the second day.
+  const [day, today] = [activity.start_time, result.value.pivot].map((time) => String(time ?? '').slice(0, 10));
+  const weekday = today && day !== today
+      ? new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', {weekday: 'long'}) : '';
+
   return {
+    weekday,
     startTime: activity.start_time,
-    name: firstGroup.group_meta.name || activity.activity_name || 'Unbekannt'
+    name: firstGroup.group_meta.name || activity.activity_name || 'Unbekannt',
+    room: activity.room?.room_name || activity.room?.room_type_name || '',
+    color: programColor(firstGroup.group_meta.first_program_id),
   };
 });
 
 </script>
+
 <template>
-  <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer
-        v-if="props.content.background"
-        class="absolute inset-0 z-0"
-        :content="props.content"
-        :preview="props.preview"
-    />
-    <div class="relative z-10 w-full h-full flex flex-col items-center justify-center" :class="props.preview ? 'text-size-sm' : 'text-4xl md:text-6xl'">
-      <div v-if="nextEvent" class="text-center">
-        <div class="font-bold mb-6 md:mb-10">
-          Als nächstes folgt
-        </div>
-        <div class="font-semibold">
-          {{ formatTimeOnly(nextEvent.startTime, true) }} {{ nextEvent.name }}
-        </div>
-      </div>
-      <div v-else class="text-center opacity-70">
-        Keine weiteren Programmpunkte verfügbar
-      </div>
-    </div>
+  <div class="next-event">
+    <article v-if="nextEvent" class="next-event__card" :style="{ '--program-color': nextEvent.color }">
+      <div class="next-event__time"><template v-if="nextEvent.weekday">{{ nextEvent.weekday }}, </template>{{ formatTimeOnly(nextEvent.startTime, true) }}</div>
+      <div class="next-event__name">{{ nextEvent.name }}</div>
+      <div v-if="nextEvent.room" class="next-event__room"><i class="bi bi-geo" aria-hidden="true"/> {{ nextEvent.room }}</div>
+    </article>
+    <div v-else class="next-event__card">Keine weiteren Programmpunkte</div>
   </div>
 </template>
 
-
 <style scoped>
-div {
-  box-sizing: border-box;
+.next-event {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
 }
 
+.next-event__card {
+  max-width: 85cqw;
+  padding: 5cqh 5cqw;
+  border-left: 1.4cqh solid var(--program-color, #94a3b8);
+  border-radius: 2cqh;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+  font-size: 5cqh;
+  line-height: 1.25;
+}
+
+.next-event__time {
+  font-size: 9cqh;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #9a3412;
+}
+
+.next-event__name {
+  font-size: 8.5cqh;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.next-event__room {
+  margin-top: 1cqh;
+  color: #6b7280;
+}
 </style>

@@ -1,28 +1,30 @@
 <script setup lang="ts">
-import {computed, nextTick, onUnmounted, ref, watch} from 'vue';
+import {computed, inject, nextTick, onUnmounted, ref, watch} from 'vue';
 import {formatTimeOnly} from '@/utils/dateTimeFormat';
 import {programLogoAlt, programLogoSrc} from '@/utils/images';
 import {eventPrograms, programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms';
 import {defaultTableFieldLabel} from '@/utils/tableFieldLabels';
+import {HOLD_SECONDS, SCROLL_EM_PER_SECOND} from '../scrollPace';
+import {slidesPaused} from '../slidePause';
+import {slideSecondsKey} from '../slideSeconds';
 
 const props = withDefaults(defineProps<{
   result: any;
   programs?: EventProgramRef[];
   /** Runs tabs and scrolling. Off in previews and while the slide is hidden. */
   active?: boolean;
-  /** Leaves room for the season logo at the top. */
-  reserveTop?: boolean;
   emptyText?: string;
 }>(), {
   programs: () => [],
   active: false,
-  reserveTop: false,
   emptyText: 'Gerade keine Programmpunkte',
 });
 
-const TAB_SECONDS = 10;
-const HOLD_SECONDS = 3;
-const SCROLL_EM_PER_SECOND = 1.2;
+/** Every tab was shown to its end. */
+const emit = defineEmits<{ (e: 'done'): void }>();
+
+const slideSeconds = inject(slideSecondsKey, ref(15));
+
 const JOINT_KEY = 'joint';
 
 type BoardSection = {
@@ -144,7 +146,7 @@ function programTab(program: EventProgramRef, groups: any[]): BoardTab {
 const activeIndex = ref(0);
 const offsets = ref<number[]>([]);
 const scrollSeconds = ref<number[]>([]);
-const tabSeconds = ref(TAB_SECONDS);
+const tabSeconds = ref(slideSeconds.value);
 const rotates = computed(() => tabs.value.length > 1);
 const progressRun = ref(0);
 const viewportEls: (HTMLElement | null)[] = [];
@@ -177,28 +179,34 @@ function overflowOf(index: number): { px: number; emPx: number } {
   return {px: Math.max(0, track.scrollHeight - viewport.clientHeight), emPx};
 }
 
+/** Every tab has the display time of the slide, or longer if it takes longer to scroll through. */
 async function runTab(index: number) {
   clearTimers();
   activeIndex.value = index;
   setScroll(index, 0, 0);
-  if (!props.active || !tabs.value.length) return;
+  if (!props.active) return;
 
   await nextTick();
+  if (slidesPaused.value) return;
   const {px, emPx} = overflowOf(index);
-  const scroll = px > 0 ? px / (emPx * SCROLL_EM_PER_SECOND) : 0;
+  const scroll = px / (emPx * SCROLL_EM_PER_SECOND);
   if (px > 0) {
     schedule(HOLD_SECONDS * 1000, () => setScroll(index, -px, scroll));
   }
-  if (!rotates.value && px === 0) return;
-
-  const needed = px > 0 ? HOLD_SECONDS * 2 + scroll : 0;
-  tabSeconds.value = rotates.value ? Math.max(TAB_SECONDS, needed) : needed;
+  tabSeconds.value = Math.max(slideSeconds.value, px > 0 ? HOLD_SECONDS * 2 + scroll : 0);
   progressRun.value++;
   schedule(tabSeconds.value * 1000, advance);
 }
 
-function advance() {
-  runTab((activeIndex.value + 1) % tabs.value.length);
+async function advance() {
+  if (activeIndex.value + 1 < tabs.value.length) {
+    runTab(activeIndex.value + 1);
+    return;
+  }
+  emit('done');
+  // Still shown if it is the only slide.
+  await nextTick();
+  if (props.active) runTab(0);
 }
 
 function handleArrow(direction: 'left' | 'right'): boolean {
@@ -209,6 +217,18 @@ function handleArrow(direction: 'left' | 'right'): boolean {
 }
 
 defineExpose({handleArrow});
+
+watch(slidesPaused, (paused) => {
+  if (!props.active) return;
+  if (!paused) {
+    runTab(activeIndex.value);
+    return;
+  }
+  clearTimers();
+  // Hold the text where it has scrolled to.
+  const track = trackEls[activeIndex.value];
+  if (track) setScroll(activeIndex.value, new DOMMatrixReadOnly(getComputedStyle(track).transform).m42, 0);
+});
 
 watch(() => props.active, (active) => {
   if (active) {
@@ -223,7 +243,7 @@ watch(() => props.active, (active) => {
 
 watch(() => tabs.value.map((t) => t.key).join('|'), (keys, previous) => {
   if (!props.active) return;
-  if (!previous || activeIndex.value >= tabs.value.length || !timers.length) {
+  if (!previous || activeIndex.value >= tabs.value.length || (!timers.length && !slidesPaused.value)) {
     runTab(0);
   }
 });
@@ -278,7 +298,7 @@ function countdownLabel(a: any): string {
 </script>
 
 <template>
-  <div class="board" :class="{ 'board--reserve-top': props.reserveTop }">
+  <div class="board">
     <div v-if="tabs.length" class="board-tabs" role="tablist">
       <div
           v-for="(tab, index) in tabs"
@@ -296,7 +316,7 @@ function countdownLabel(a: any): string {
             v-if="index === activeIndex && props.active && rotates"
             :key="progressRun"
             class="board-tab-progress"
-            :style="{ animationDuration: `${tabSeconds}s` }"
+            :style="{ animationDuration: `${tabSeconds}s`, animationPlayState: slidesPaused ? 'paused' : 'running' }"
         />
       </div>
     </div>
@@ -309,6 +329,7 @@ function countdownLabel(a: any): string {
             :ref="(el) => { viewportEls[index] = el as HTMLElement | null }"
             class="board-viewport"
             :aria-hidden="index !== activeIndex"
+            :style="{ '--tab-color': tab.color }"
         >
           <div
               :ref="(el) => { trackEls[index] = el as HTMLElement | null }"
@@ -322,7 +343,7 @@ function countdownLabel(a: any): string {
             <div class="board-section" :class="`board-section--${section.kind}`">
               <span v-if="section.kind === 'now'" class="board-live-dot" aria-hidden="true"/>
               <i v-else class="bi bi-clock" aria-hidden="true"/>
-              {{ section.kind === 'now' ? 'Läuft gerade' : 'Als nächstes' }}
+              {{ section.kind === 'now' ? 'Läuft gerade' : 'Als Nächstes' }}
             </div>
             <section
                 v-for="g in section.groups"
@@ -375,20 +396,13 @@ function countdownLabel(a: any): string {
 
 <style scoped>
 .board {
-  --board-pad-x: 4vw;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.6em;
-  padding: 4vh var(--board-pad-x) 3vh;
-  box-sizing: border-box;
-  font-size: clamp(16px, 3.4vh, 64px);
+  font-size: 3.4cqh;
   color: #0f172a;
-}
-
-.board--reserve-top {
-  padding-top: 25vh;
 }
 
 .board-tabs {
@@ -473,7 +487,7 @@ function countdownLabel(a: any): string {
   display: flex;
   flex-direction: column;
   gap: 0.5em;
-  padding: 0.6em 0 1.2em;
+  padding: 0.6em 0.15em 1.2em;
   transition-property: transform;
   transition-timing-function: linear;
   will-change: transform;
@@ -483,15 +497,15 @@ function countdownLabel(a: any): string {
   width: 0.5em;
   height: 0.5em;
   border-radius: 50%;
-  background: #16a34a;
+  background: #ea580c;
   flex-shrink: 0;
   animation: board-live 1.6s ease-out infinite;
 }
 
 @keyframes board-live {
-  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
-  70% { box-shadow: 0 0 0 0.45em rgba(22, 163, 74, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.6); }
+  70% { box-shadow: 0 0 0 0.45em rgba(234, 88, 12, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
 }
 
 .board-section {
@@ -513,7 +527,7 @@ function countdownLabel(a: any): string {
 }
 
 .board-section--now {
-  background: #16a34a;
+  background: #ea580c;
   color: #fff;
 }
 
@@ -531,23 +545,24 @@ function countdownLabel(a: any): string {
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   column-gap: 1em;
   background: rgba(255, 255, 255, 0.92);
-  border-radius: 0.4em;
+  border-left: 0.3em solid var(--tab-color);
+  border-radius: 0.45em;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   overflow: hidden;
 }
 
 .board-group--now {
   background: #fff;
-  box-shadow: inset 0.3em 0 0 #16a34a, 0 4px 18px rgba(22, 163, 74, 0.25);
+  box-shadow: 0 0 0 0.1em rgba(249, 115, 22, 0.55), 0 4px 18px rgba(15, 23, 42, 0.15);
 }
 
 .board-group--now .board-group-title {
-  background: #f0fdf4;
-  border-bottom-color: #bbf7d0;
+  background: #ffedd5;
+  border-bottom-color: #fdba74;
 }
 
 .board-group--next {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .board-group--next .board-group-title {
@@ -587,12 +602,8 @@ function countdownLabel(a: any): string {
   white-space: nowrap;
 }
 
-.board-group--now .board-time {
-  padding-left: 0.9em !important;
-}
-
 .board-time--now {
-  color: #15803d;
+  color: #9a3412;
 }
 
 .board-countdown {
@@ -643,7 +654,7 @@ function countdownLabel(a: any): string {
 }
 
 .board-team {
-  font-weight: 600;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

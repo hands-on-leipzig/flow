@@ -116,6 +116,8 @@ class ContaoController extends Controller
                 "id" => $tournament->id,
                 "name" => $tournament->name,
                 "rounds" => [],
+                // Points of the other rounds are 0 below, which must not be taken for a score.
+                "released" => array_keys(array_filter((array) $roundShowSetting)),
             ];
 
             // Determine which rounds to show

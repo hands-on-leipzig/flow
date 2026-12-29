@@ -1,5 +1,4 @@
 import {SlideContent} from "./slideContent";
-import {readShowSeasonLogo, slideBackgroundOrDefault} from "./seasonLogo";
 
 export class TeamsMapSlideContent extends SlideContent {
 
@@ -10,14 +9,12 @@ export class TeamsMapSlideContent extends SlideContent {
         const hasPrograms = Object.prototype.hasOwnProperty.call(data, 'programs');
         Object.assign(this, data);
         this.programs = hasPrograms ? positiveProgramIds((data as {programs?: unknown}).programs) : null;
-        this.showSeasonLogo = readShowSeasonLogo(data, 'TeamsMapSlideContent');
-        this.background = slideBackgroundOrDefault(this.background);
     }
 
     public toJSON(): object {
-        const json: {type: string; showSeasonLogo: boolean; background: object; programs?: number[]} = {
+        const json: {type: string; background: object; programs?: number[]} = {
             type: "TeamsMapSlideContent",
-            showSeasonLogo: this.showSeasonLogo,
+            ...this.frameFields(),
             background: this.background,
         };
         if (Array.isArray(this.programs)) {

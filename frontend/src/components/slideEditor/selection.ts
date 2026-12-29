@@ -15,6 +15,7 @@ import {
   Textbox,
   Triangle,
 } from 'fabric';
+import {TextPanel} from './textPanel';
 
 export type SelectionKind = 'none' | 'text' | 'shape' | 'line' | 'image' | 'group' | 'multi';
 export type StrokeDash = 'solid' | 'dashed' | 'dotted';
@@ -48,6 +49,8 @@ export interface SelectionState {
   lineHeight: number;
   charSpacing: number;
   textBackgroundColor: string | null;
+  isPanel: boolean;
+  panelColor: string | null;
 }
 
 export interface LayerItem {
@@ -66,6 +69,7 @@ export function emptySelection(): SelectionState {
     radius: 0, hasRadius: false, shadow: false, locked: false, flipX: false, flipY: false,
     fontFamily: 'Uniform', fontSize: 24, bold: false, italic: false, underline: false, linethrough: false,
     textAlign: 'left', lineHeight: 1.16, charSpacing: 0, textBackgroundColor: null,
+    isPanel: false, panelColor: null,
   };
 }
 
@@ -187,6 +191,8 @@ export function readSelection(obj: FabricObject | undefined | null): SelectionSt
       lineHeight: round(obj.lineHeight ?? 1.16, 2),
       charSpacing: round(obj.charSpacing ?? 0),
       textBackgroundColor: style.textBackgroundColor || null,
+      isPanel: obj instanceof TextPanel,
+      panelColor: obj.backgroundColor || null,
     });
   }
   return state;
@@ -229,6 +235,9 @@ function toFabricProps(obj: FabricObject, patch: Partial<SelectionState>): Recor
         break;
       case 'textBackgroundColor':
         props.textBackgroundColor = value || '';
+        break;
+      case 'panelColor':
+        props.backgroundColor = value || '';
         break;
       case 'fill':
       case 'stroke':

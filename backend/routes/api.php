@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ContaoController;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EnrollmentsController;
 use App\Http\Controllers\Api\EventCockpitController;
+use App\Http\Controllers\Api\EventMediaController;
 use App\Http\Controllers\Api\EventScreenController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
@@ -100,8 +101,11 @@ Route::get('/profile', function (Illuminate\Http\Request $request) {
 // Public routes (no authentication required)
 Route::get('/carousel/{event}/slideshows', [CarouselController::class, 'getPublicSlideshowForEvent']);
 Route::get('/carousel/{event}/slide/{slide}', [CarouselController::class, 'getPublicSingleSlide']);
+Route::get('/carousel/{event}/frame', [CarouselController::class, 'getFrame']);
+Route::get('/carousel/{event}/wifi', [CarouselController::class, 'getWifi']);
 Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
 Route::get('/carousel/{event}/screens/{number}/state', [EventScreenController::class, 'state'])->whereNumber('number');
+Route::get('/carousel/{event}/schedule/{window}', [PlanActivityController::class, 'forEvent'])->whereIn('window', ['now', 'next', 'upcoming']); // schedule slides; same options as below
 Route::get('/plans/action-now/{planId}', [PlanActivityController::class, 'actionNow']); // optional: ?room=24&point_in_time=YYYY-MM-DD HH:mm
 Route::get('/plans/action-next/{planId}', [PlanActivityController::class, 'actionNext']); // optional: ?room=24&interval=15&point_in_time=...
 Route::get('/plans/action-upcoming/{planId}', [PlanActivityController::class, 'actionUpcoming']); // now + next; optional: ?room=24&interval=15
@@ -385,6 +389,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/table-field-labels', [EventController::class, 'tableFieldLabels']);
 
     // Carousel controller
+    Route::post('/website-check', [CarouselController::class, 'checkWebsite'])->middleware('throttle:60,1');
     Route::get('/slides/{slide}', [CarouselController::class, 'getSlide']);
     Route::put('/slides/{slide}', [CarouselController::class, 'updateSlide']);
     Route::delete('/slides/{slide}', [CarouselController::class, 'deleteSlide']);
@@ -394,6 +399,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::delete('/slideshow/{slideshow}', [CarouselController::class, 'deleteSlideshow']);
     Route::put('/slideshow/{slideshow}/add', [CarouselController::class, 'addSlide']);
     Route::post('/slideshow/{event}', [CarouselController::class, 'generateSlideshow']);
+    Route::post('/slideshow/{event}/standard', [CarouselController::class, 'ensureStandardSlideshow']);
 
     // Update public rounds (only authenticated access)
     Route::get('/contao/rounds/{eventId}', [ContaoController::class, 'getRoundsToShowEndpoint']);
@@ -662,6 +668,12 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/', [EventScreenController::class, 'store']);
         Route::put('/{number}', [EventScreenController::class, 'update'])->whereNumber('number');
         Route::delete('/{number}', [EventScreenController::class, 'destroy'])->whereNumber('number');
+    });
+
+    Route::prefix('events/{event}/media')->middleware('event.access')->group(function () {
+        Route::get('/', [EventMediaController::class, 'index']);
+        Route::post('/', [EventMediaController::class, 'store']);
+        Route::delete('/{media}', [EventMediaController::class, 'destroy'])->whereNumber('media');
     });
 
     Route::prefix('events/{event}/cockpit')->middleware('event.access')->group(function () {
