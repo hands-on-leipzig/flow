@@ -34,6 +34,9 @@ const event = computed(() => data.value?.event);
 const wifi = computed(() => data.value?.wifi);
 
 const address = computed(() => String(event.value?.link ?? '').replace(/^https?:\/\//, ''));
+/** A long address breaks after a slash; its longest part sets the letter size. */
+const addressParts = computed(() => address.value.split(/(?<=\/)/));
+const longestPart = computed(() => Math.max(1, ...addressParts.value.map((part) => part.length)));
 
 // Without a WLAN the slide is the one with the public page only.
 defineExpose({defaultHeading: computed(() => data.value && !wifi.value ? defaultHeading('QrPlanSlideContent') : undefined)});
@@ -54,7 +57,9 @@ defineExpose({defaultHeading: computed(() => data.value && !wifi.value ? default
     <section v-if="event?.qrcode" class="qr__card" :class="{ 'qr__card--single': !wifi }">
       <h2 v-if="wifi" class="qr__title">Online-Zeitplan</h2>
       <img :src="event.qrcode" alt="" class="qr__code"/>
-      <p class="qr__text"><strong>{{ address }}</strong></p>
+      <p class="qr__text qr__address" :style="{ '--letters': longestPart }">
+        <span v-for="part in addressParts" :key="part">{{ part }}</span>
+      </p>
     </section>
   </div>
 </template>
@@ -76,8 +81,8 @@ defineExpose({defaultHeading: computed(() => data.value && !wifi.value ? default
   gap: 0.8cqh;
   box-sizing: border-box;
   min-width: 0;
-  max-width: 60cqw;
-  padding: 2cqh 2cqw;
+  max-width: 62cqh;
+  padding: 2cqh 3cqh;
   border-radius: 1.6cqh;
   background: #fff;
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
@@ -104,14 +109,41 @@ defineExpose({defaultHeading: computed(() => data.value && !wifi.value ? default
   object-fit: contain;
 }
 
+/* As wide as the code, so the white margin is the same all around. */
+.qr__card--single {
+  --code: min(52cqh, 80cqw);
+  flex: none;
+  align-self: center;
+  max-width: none;
+  padding: 3cqh;
+}
+
+.qr__card--single > * {
+  width: var(--code);
+}
+
 .qr__card--single > .qr__code {
-  flex-basis: 58cqh;
+  flex: none;
+  height: var(--code);
 }
 
 .qr__text {
   font-size: min(3.6cqh, 2.6cqw);
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.qr__address {
+  font-size: min(3.6cqh, 2.6cqw, 50cqh / (var(--letters) * 0.6));
+}
+
+.qr__address span {
+  display: inline-block;
+  font-weight: 700;
+}
+
+.qr__card--single > .qr__address {
+  font-size: min(3.6cqh, var(--code) / (var(--letters) * 0.6));
 }
 
 .qr__hint {
