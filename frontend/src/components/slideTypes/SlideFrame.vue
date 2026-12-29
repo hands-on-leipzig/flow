@@ -26,7 +26,7 @@ const programLogo = computed(() => {
   const stem = programLogoStem(props.type);
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
-const seasonLogo = computed(() => props.content?.showSeasonLogo ? frame.value.season_logo : null);
+const seasonLogo = computed(() => props.content?.showSeasonLogo && !isWebsite.value ? frame.value.season_logo : null);
 const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.value ? frame.value.logos : []);
 </script>
 

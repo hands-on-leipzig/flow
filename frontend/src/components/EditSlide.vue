@@ -361,7 +361,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
                   :default-panel="slide.type === 'FabricSlideContent' ? 'design' : 'settings'"
                   @change="scheduleSave">
       <template #settings>
-        <section class="se-section">
+        <section v-if="slide.type !== 'UrlSlideContent'" class="se-section">
           <h3 class="se-section__title">Anzeige</h3>
           <label v-if="hasFrame(slide.type)" class="flex flex-col gap-1">
             <span class="se-label">Überschrift</span>
@@ -374,7 +374,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
             <input type="checkbox" class="se-switch" :checked="slide.content.showSeasonLogo"
                    @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
           </label>
-          <label v-if="slide.type !== 'UrlSlideContent'" class="flex items-center justify-between gap-2 cursor-pointer">
+          <label class="flex items-center justify-between gap-2 cursor-pointer">
             <span class="se-label">Logos der Veranstaltung anzeigen</span>
             <input type="checkbox" class="se-switch" :checked="slide.content.showEventLogos"
                    @change="updateByName('showEventLogos', ($event.target as HTMLInputElement).checked)"/>
