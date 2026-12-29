@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Export\Teams\TeamsPeopleSpreadsheetSource;
+use App\Export\Teams\TeamsPeopleUnavailableException;
 use App\Http\Controllers\Api\DrahtController;
 use App\Models\Event;
 use App\Support\SpreadsheetExportVariant;
@@ -171,5 +172,35 @@ class TeamsPeopleSpreadsheetSourceTest extends TestCase
         $this->assertCount(1, $rows);
         // Columns: Vorname, Nachname, E-Mail
         $this->assertSame('b@example.com', $rows[0][2]);
+    }
+
+    public function test_export_stops_when_one_program_is_unavailable(): void
+    {
+        DB::table('event')->insert(['id' => 1, 'name' => 'Test', 'date' => '2027-02-27']);
+        DB::table('m_first_program')->insert([
+            ['id' => 2, 'name' => 'Explore', 'sequence' => 1],
+            ['id' => 3, 'name' => 'Challenge', 'sequence' => 2],
+        ]);
+        DB::table('event_program')->insert([
+            ['id' => 1, 'event' => 1, 'first_program' => 2, 'draht_id' => 664],
+            ['id' => 2, 'event' => 1, 'first_program' => 3, 'draht_id' => 665],
+        ]);
+
+        $draht = Mockery::mock(DrahtController::class);
+        $draht->shouldReceive('getPeople')->with(664)->andReturn(new JsonResponse([]));
+        $draht->shouldReceive('getPeople')->with(665)->andReturn(new JsonResponse(['error' => 'x'], 500));
+
+        try {
+            (new TeamsPeopleSpreadsheetSource(
+                Event::query()->find(1),
+                $draht,
+                SpreadsheetExportVariant::EMAIL,
+            ))->document();
+            $this->fail('Expected the export to stop.');
+        } catch (TeamsPeopleUnavailableException $e) {
+            $this->assertStringContainsString('Challenge', $e->getMessage());
+            $this->assertStringNotContainsString('Explore', $e->getMessage());
+            $this->assertSame(503, $e->render()->getStatusCode());
+        }
     }
 }

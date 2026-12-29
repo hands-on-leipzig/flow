@@ -27,6 +27,9 @@ final class TeamsPeopleSpreadsheetSource implements SpreadsheetSource
         private readonly ?array $teamNumbers = null,
     ) {}
 
+    /**
+     * @throws TeamsPeopleUnavailableException rather than leaving out a program without a word
+     */
     public function document(): SpreadsheetDocument
     {
         $emailOnly = $this->variant === SpreadsheetExportVariant::EMAIL;
@@ -48,6 +51,7 @@ final class TeamsPeopleSpreadsheetSource implements SpreadsheetSource
         }
 
         $rows = [];
+        $unavailable = [];
         $allowedTeamNumbers = null;
         if ($this->teamNumbers !== null) {
             // Empty list = no matches.
@@ -74,6 +78,7 @@ final class TeamsPeopleSpreadsheetSource implements SpreadsheetSource
             $programLabel = (string) ($program->display_name ?? $program->name ?? '');
             $peopleData = $this->fetchPeople($drahtId);
             if ($peopleData === null) {
+                $unavailable[] = $programLabel;
                 continue;
             }
 
@@ -165,6 +170,10 @@ final class TeamsPeopleSpreadsheetSource implements SpreadsheetSource
             }
         }
 
+        if ($unavailable !== []) {
+            throw new TeamsPeopleUnavailableException($unavailable);
+        }
+
         $stem = $emailOnly ? 'Teams_email' : 'Teams';
 
         return new SpreadsheetDocument(
@@ -174,6 +183,7 @@ final class TeamsPeopleSpreadsheetSource implements SpreadsheetSource
                 new SpreadsheetSheet('Teams', $columns, $rows),
             ],
             app(\App\Services\EventTitleService::class)->getEventTitleLong($this->event),
+            $emailOnly ? 'Teams, E-Mails' : 'Teams',
         );
     }
 
