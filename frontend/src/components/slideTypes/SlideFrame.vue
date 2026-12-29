@@ -24,7 +24,6 @@ const isWebsite = computed(() => props.type === 'UrlSlideContent');
 const heading = computed(() => props.content?.heading || defaultHeading(props.type));
 const seasonLogo = computed(() => props.content?.showSeasonLogo ? frame.value.season_logo : null);
 const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.value ? frame.value.logos : []);
-const hasFooter = computed(() => framed.value || eventLogos.value.length > 0);
 </script>
 
 <template>
@@ -45,7 +44,7 @@ const hasFooter = computed(() => framed.value || eventLogos.value.length > 0);
       <slot/>
     </main>
 
-    <footer v-if="!isWebsite" class="slide-frame__footer" :class="{ 'slide-frame__footer--strip': hasFooter }">
+    <footer v-if="!isWebsite" class="slide-frame__footer" :class="{ 'slide-frame__footer--strip': eventLogos.length }">
       <div v-if="eventLogos.length" class="slide-frame__event-logos" :style="{ '--logo-count': eventLogos.length }">
         <img v-for="logo in eventLogos" :key="logo" :src="logo" alt=""/>
       </div>
@@ -169,8 +168,19 @@ const hasFooter = computed(() => framed.value || eventLogos.value.length > 0);
   background: rgba(255, 255, 255, 0.94);
 }
 
+/* Without other logos the logo stands in a white box of its own. */
 .slide-frame__footer:not(.slide-frame__footer--strip) {
-  margin-bottom: 4cqh;
+  flex-basis: 13cqh;
+  align-items: flex-start;
+}
+
+.slide-frame__footer:not(.slide-frame__footer--strip) .slide-frame__hot-logo {
+  box-sizing: border-box;
+  height: 11cqh;
+  padding: 0.8cqh 1.6cqh;
+  border-radius: 1.2cqh;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
 }
 
 /* One row of equal height; too many logos shrink together. */
