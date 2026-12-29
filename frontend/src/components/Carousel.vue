@@ -158,16 +158,15 @@ function handleKeyDown(event) {
 }
 
 const SCREEN_CHECK_MS = 10 * 1000
-const PREVIEW_REFETCH_MS = 5 * 60 * 1000
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 // Without network the display keeps showing what it has.
 const keepShowing = (e: unknown) => console.error('Slideshow could not be loaded:', e)
 
 function startFetchingSlides() {
-  refreshTimer = previewShowId
-    ? setInterval(() => fetchSlides().catch(keepShowing), PREVIEW_REFETCH_MS)
-    : setInterval(() => checkScreen().catch(keepShowing), SCREEN_CHECK_MS)
+  // A preview has no screen to ask for the version, so it loads the slides; unchanged ones stay as they are.
+  const refresh = previewShowId ? fetchSlides : checkScreen
+  refreshTimer = setInterval(() => refresh().catch(keepShowing), SCREEN_CHECK_MS)
 }
 
 onUnmounted(() => clearInterval(refreshTimer))
