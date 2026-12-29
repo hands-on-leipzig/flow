@@ -169,13 +169,16 @@ const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.va
   background: rgba(255, 255, 255, 0.94);
 }
 
-/* Without other logos the strip is only as wide as the logo, which stays exactly where it is. */
+/*
+ * Without other logos the logo has a white box of its own but stays exactly where it is.
+ * The image has a transparent margin, so the box may end inside it and leave some background below.
+ */
 .slide-frame__footer:not(.slide-frame__footer--strip) .slide-frame__hot-logo {
   box-sizing: content-box;
-  margin-right: -1.6cqh;
-  padding: 0.5cqh 1.6cqh;
-  border-radius: 1.2cqh 1.2cqh 0 0;
-  background: rgba(255, 255, 255, 0.94);
+  margin-right: -0.4cqh;
+  padding: 0.5cqh 0.4cqh;
+  background: #fff;
+  clip-path: inset(0.8cqh 0 round 1.2cqh);
 }
 
 /* One row of equal height; too many logos shrink together. */
