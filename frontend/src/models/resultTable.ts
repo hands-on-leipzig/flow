@@ -71,7 +71,7 @@ function rowsByBestScore(teams: Record<string, { name: string, scores: { points:
     }));
 }
 
-/** A column for every planned round but the last, and the average, which decides. */
+/** A column for every planned round, and the average, which decides. The last round stays empty. */
 export function futureGameTables(game: FutureGameResponse | null): ResultTableData[] {
     const rounds = game?.rounds ?? [];
     if (!game?.teams?.length || !rounds.some((round) => round.visible)) {

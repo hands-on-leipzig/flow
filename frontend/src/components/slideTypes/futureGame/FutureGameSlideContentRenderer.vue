@@ -22,7 +22,7 @@ const REFRESH_MS = 60 * 1000;
 const game = ref<FutureGameResponse | null>(null);
 const testResults = useFutureGameTestResults(props.eventId, () => game.value?.rounds);
 const tables = computed(() => {
-  if (testResults.value) return futureGameTables(testResults.value());
+  if (testResults.value) return futureGameTables(testResults.value);
   const results = futureGameTables(game.value);
   return results.length || !props.preview ? results : futureGameTables(FUTURE_GAME_EXAMPLE);
 });

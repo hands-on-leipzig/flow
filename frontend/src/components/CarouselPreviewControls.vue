@@ -2,15 +2,15 @@
 /** Paging, test clock and test results for the preview window. Displays never show them. */
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import {slidesPaused} from '@/components/slideTypes/slidePause'
-import {TEST_STATES, testState} from '@/components/slideTypes/results/testResults'
+import {resetResultTests, type ResultTest} from '@/components/slideTypes/results/testResults'
 import {setPreviewClock} from '@/components/slideTypes/publicPlan/usePlanAction'
 
 defineProps<{
   /** Position of the slide shown, starting at 1. */
   position: number
   count: number
-  /** The test results are only offered with a slide that shows results. */
-  hasResults: boolean
+  /** Only while a slide with results is shown. */
+  resultTest?: ResultTest
 }>()
 
 const emit = defineEmits<{previous: [], next: []}>()
@@ -70,7 +70,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   slidesPaused.value = false
   setPreviewClock(null)
-  testState.value = null
+  resetResultTests()
 })
 </script>
 
@@ -113,19 +113,19 @@ onUnmounted(() => {
     </div>
 
     <div
-        v-if="hasResults"
+        v-if="resultTest"
         class="preview-box"
-        :class="{'preview-box--hidden': hidden && testState === null}"
+        :class="{'preview-box--hidden': hidden && resultTest.state.value === null}"
         role="group"
         aria-label="Ergebnisse zum Testen, nur in der Vorschau"
     >
       <span class="preview-box__note">Nur in der Vorschau</span>
       <div class="preview-box__row">
         <label>
-          Ergebnisse zum Testen
-          <select v-model="testState">
+          {{ resultTest.label }}
+          <select v-model="resultTest.state.value">
             <option :value="null">Echte Ergebnisse</option>
-            <option v-for="state in TEST_STATES" :key="state.value" :value="state.value">{{ state.label }}</option>
+            <option v-for="state in resultTest.states.value" :key="state.value" :value="state.value">{{ state.label }}</option>
           </select>
         </label>
       </div>

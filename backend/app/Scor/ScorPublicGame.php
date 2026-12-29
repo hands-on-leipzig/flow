@@ -5,6 +5,8 @@ namespace App\Scor;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\RoundAutoRelease;
+use App\Support\FutureRounds;
+use App\Support\PlanParameter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -12,8 +14,8 @@ use Illuminate\Support\Facades\Schema;
  * Future Spiel results for the carousel, round by round.
  * Only rounds released in the Cockpit are shown, and only sheets confirmed by referee and team count.
  * With the automatic release on, finished rounds are released when they are read.
- * Every round but the last is listed, so the table keeps its columns; points come with the release.
- * The last round is never shown. Average and rank follow the released rounds; a missing sheet counts as 0.
+ * Every round is listed, so the table keeps its columns; points come with the release.
+ * The points of the last round are never shown. Average and rank follow the released rounds; a missing sheet counts as 0.
  */
 final class ScorPublicGame
 {
@@ -82,9 +84,13 @@ final class ScorPublicGame
         $results = $this->sheets->results($user, $eventId, public: true);
 
         $visible = $this->visibleRounds($eventId);
+        $planned = $results['rounds'] ?: $this->roundsFromParameters($eventId);
+        $last = (int) (end($planned)['round'] ?? 0);
         $rounds = array_map(
-            fn (array $round) => $round + ['visible' => in_array((int) $round['round'], $visible, true)],
-            array_slice($results['rounds'], 0, -1),
+            fn (array $round) => $round + [
+                'visible' => (int) $round['round'] !== $last && in_array((int) $round['round'], $visible, true),
+            ],
+            $planned,
         );
         $released = count(array_filter(array_column($rounds, 'visible')));
 
@@ -125,6 +131,24 @@ final class ScorPublicGame
             'rounds' => $rounds,
             'teams' => $released === 0 ? [] : $rows,
         ];
+    }
+
+    /**
+     * Rounds the generator will create, for a plan that has no matches yet.
+     *
+     * @return list<array{round: int, label: string}>
+     */
+    private function roundsFromParameters(int $eventId): array
+    {
+        $planId = DB::table('plan')->where('event', $eventId)->orderByDesc('id')->value('id');
+        if (!$planId) {
+            return [];
+        }
+
+        return array_map(
+            fn (int $round) => ['round' => $round, 'label' => 'Runde '.$round],
+            range(1, FutureRounds::fromParams(PlanParameter::load((int) $planId))),
+        );
     }
 
     /** Nothing released, nothing hidden by hand. The last round keeps its state. */

@@ -1,27 +1,54 @@
-import {onScopeDispose, ref, shallowRef, watch} from "vue";
+import {computed, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref} from "vue";
 import type {FutureGameResponse} from "@/models/resultTable";
 import type {ScoresResponse} from "@/services/useScores";
 import {loadTeamLanes, type TeamLaneTeam} from "../teams/teamLanes";
 
-/** How far the game is. Every state includes the ones before. */
-export const TEST_STATES = [
-    {value: 0, label: 'Noch keine'},
-    {value: 1, label: 'Nach Runde 1'},
-    {value: 2, label: 'Nach Runde 2'},
-    {value: 3, label: 'Nach Runde 3'},
-    {value: 4, label: 'Mit Viertelfinale'},
-];
-const QUARTER_FINAL = 4;
-const QUARTER_FINAL_TEAMS = 8;
-
-/** Null shows the real results. Only the preview window sets it. */
-export const testState = ref<number | null>(null);
-
 const CHALLENGE = 3;
 const FUTURE_8 = 8;
 
+const QUARTER_FINAL = 4;
+const QUARTER_FINAL_TEAMS = 8;
+
+const DEFAULT_ROUNDS = [1, 2, 3].map((round) => ({round, label: `Runde ${round}`, visible: false}));
+/** The rounds of the plan, or three as long as there is no plan. */
+const futureRounds = shallowRef<NonNullable<FutureGameResponse['rounds']>>(DEFAULT_ROUNDS);
+
+/** How far the game is. Every state includes the ones before. */
+type TestState = { value: number, label: string };
+
+export type ResultTest = {
+    label: string,
+    /** Null shows the real results. Only the preview window sets it. */
+    state: Ref<number | null>,
+    states: ComputedRef<TestState[]>,
+};
+
+const afterRounds = (count: number): TestState[] => [
+    {value: 0, label: 'Noch keine'},
+    ...Array.from({length: count}, (_, index) => ({value: index + 1, label: `Nach Runde ${index + 1}`})),
+];
+
+/** What the preview window can set, by the type of the slide. */
+export const RESULT_TESTS: Record<string, ResultTest> = {
+    RobotGameSlideContent: {
+        label: 'Robot-Game-Ergebnisse zum Testen',
+        state: ref(null),
+        states: computed(() => [...afterRounds(3), {value: QUARTER_FINAL, label: 'Mit Viertelfinale'}]),
+    },
+    FutureGameSlideContent: {
+        label: 'Spiel-Ergebnisse zum Testen',
+        state: ref(null),
+        // The points of the last round are never shown.
+        states: computed(() => afterRounds(futureRounds.value.length - 1)),
+    },
+};
+
+export function resetResultTests() {
+    Object.values(RESULT_TESTS).forEach((test) => { test.state.value = null; });
+}
+
 /** Results for the chosen state with the teams of the event and invented points. Nothing is stored. */
-function useTestResults<T>(eventId: number, program: number, build: (teams: TeamLaneTeam[], state: number) => T) {
+function useTestResults<T>(eventId: number, program: number, testState: Ref<number | null>, build: (teams: TeamLaneTeam[], state: number) => T) {
     const results = shallowRef<T | null>(null);
     let teams: TeamLaneTeam[] | null = null;
 
@@ -53,7 +80,7 @@ function points(team: number, round: number, min: number, max: number): number {
 }
 
 export function useRobotGameTestResults(eventId: number) {
-    return useTestResults<ScoresResponse>(eventId, CHALLENGE, (teams, state) => {
+    return useTestResults<ScoresResponse>(eventId, CHALLENGE, RESULT_TESTS.RobotGameSlideContent.state, (teams, state) => {
         const rounds = [1, 2, 3].filter((round) => round <= state);
         const preliminary = teams.map((team, index) => ({
             name: team.name ?? '',
@@ -77,18 +104,16 @@ export function useRobotGameTestResults(eventId: number) {
     });
 }
 
-/** The columns are the rounds of the plan, or three as long as there is no plan. */
 export function useFutureGameTestResults(eventId: number, plannedRounds: () => FutureGameResponse['rounds']) {
-    const planned = () => {
-        const rounds = plannedRounds();
-        return rounds?.length ? rounds : [1, 2, 3].map((round) => ({round, label: `Runde ${round}`, visible: false}));
-    };
-    return useTestResults<() => FutureGameResponse>(eventId, FUTURE_8, (teams, state) => () => {
-        const rounds = planned().map((round) => ({...round, visible: state >= QUARTER_FINAL || round.round <= state}));
-        const released = rounds.filter((round) => round.visible).length;
+    onScopeDispose(watch(plannedRounds, (rounds) => {
+        futureRounds.value = rounds?.length ? rounds : DEFAULT_ROUNDS;
+    }, {immediate: true}));
+
+    return useTestResults<FutureGameResponse>(eventId, FUTURE_8, RESULT_TESTS.FutureGameSlideContent.state, (teams, state) => {
+        const rounds = futureRounds.value.map((round, index) => ({...round, visible: index < state}));
         const rows = teams.map((team, index) => {
             const values = rounds.map((round) => round.visible ? points(index, round.round, 20, 200) : null);
-            const average = released ? values.reduce((sum, value) => sum + (value ?? 0), 0) / released : 0;
+            const average = state ? values.reduce((sum, value) => sum + (value ?? 0), 0) / state : 0;
             return {id: index + 1, name: team.name ?? '', points: values, average, rank: 0};
         }).sort((a, b) => b.average - a.average);
         return {

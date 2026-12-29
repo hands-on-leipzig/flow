@@ -5,6 +5,7 @@ import {Slide} from "../models/slide.js";
 import axios from "axios";
 import {useAutoHideCursor} from "../composables/useAutoHideCursor";
 import {beatDisplay, isPlannerPreview} from "@/utils/usageCapture";
+import {RESULT_TESTS} from "@/components/slideTypes/results/testResults";
 import CarouselPreviewControls from "@/components/CarouselPreviewControls.vue";
 
 // TODO Socket injector
@@ -35,8 +36,7 @@ const entries = shallowRef<SlideEntry[]>([])
 const currentId = ref<number | null>(null)
 const currentIndex = computed(() => entries.value.findIndex((entry) => entry.slide.id === currentId.value))
 
-const hasResults = computed(() => entries.value.some(({slide}) =>
-    ['RobotGameSlideContent', 'FutureGameSlideContent'].includes(slide.type)))
+const resultTest = computed(() => RESULT_TESTS[entries.value[currentIndex.value]?.slide.type])
 
 const container = ref<HTMLElement>(null);
 const renderers = new Map<number, any>();
@@ -179,7 +179,7 @@ onUnmounted(stopHeartbeat);
         v-if="showControls"
         :position="currentIndex + 1"
         :count="entries.length"
-        :has-results="hasResults"
+        :result-test="resultTest"
         @previous="page('left')"
         @next="page('right')"
     />
