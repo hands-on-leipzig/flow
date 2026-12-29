@@ -566,7 +566,7 @@ async function addSlide(selectedType: string) {
                 <button
                     v-if="previewUrl && previewHasSlides"
                     type="button"
-                    class="glass-btn-accent digital-workspace__live-open"
+                    class="glass-btn-accent glass-btn--sm digital-workspace__live-open"
                     @click="openSlideshowInNewWindow(selectedSlideshow)"
                 >
                   <i class="bi bi-box-arrow-up-right" aria-hidden="true"/>
@@ -1056,7 +1056,7 @@ async function addSlide(selectedType: string) {
 .digital-workspace__live-tile {
   display: flex;
   flex-direction: column;
-  flex: 0 0 22rem;
+  flex: 0 0 15rem;
   max-width: 100%;
   overflow: hidden;
   border-radius: 0.5rem;
@@ -1147,8 +1147,8 @@ async function addSlide(selectedType: string) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
-  margin: 0.55rem;
+  gap: 0.4rem;
+  margin: 0.35rem;
 }
 
 .digital-workspace__live-empty {
