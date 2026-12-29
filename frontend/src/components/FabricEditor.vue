@@ -16,7 +16,11 @@ import {useEventStore} from "@/stores/event";
 import {showGlassToast} from '@/composables/useGlassToast';
 import EditorInspector from '@/components/slideEditor/EditorInspector.vue';
 import EditorLayers from '@/components/slideEditor/EditorLayers.vue';
-import ImagePickerModal from '@/components/slideEditor/ImagePickerModal.vue';
+import ImagePickerModal, {type PickerImage} from '@/components/slideEditor/ImagePickerModal.vue';
+import MediaUpload from '@/components/slideEditor/MediaUpload.vue';
+import ScreenLink from '@/components/atoms/ScreenLink.vue';
+import {useEventMedia} from '@/composables/useEventMedia';
+import {loadSlideElements} from '@/utils/loadSlideElements';
 import {useHistory} from '@/components/slideEditor/useHistory';
 import {createShape, createText, SHAPES, TEXT_PRESETS, type ShapeId, type TextPresetId} from '@/components/slideEditor/objectFactory';
 import {
@@ -52,10 +56,6 @@ const emit = defineEmits<{
 
 const eventStore = useEventStore();
 const event = computed(() => eventStore.selectedEvent);
-
-const qrWifiUrl = computed(() => {
-  return event.value?.wifi_qrcode ? `data:image/png;base64,${event.value.wifi_qrcode}` : '';
-});
 
 const CONTROL_STYLE = {
   transparentCorners: false,
@@ -104,7 +104,7 @@ const zoom = ref(1);
 // Images / QR codes
 // ---------------------------------------------------------------------------
 
-function standardImages() {
+function programImages(): PickerImage[] {
   const season = eventSeasonName(event.value);
   return [
     {title: 'Hands on Technology', url: imageUrl('flow/hot.png')},
@@ -126,62 +126,87 @@ function standardImages() {
   ]
 }
 
-const uploadedImages = ref<{ title?: string, url: string }[]>([]);
-const availableImages = computed(() => [...uploadedImages.value, ...standardImages()]);
-const availableQrCodes = ref<{ title: string, content: string }[]>([]);
-const imagePicker = ref<null | 'images' | 'qr'>(null);
-const uploading = ref(false);
+type Picker = 'program' | 'qr' | 'logos' | 'media';
+const picker = ref<Picker | null>(null);
+const pickerImages = ref<PickerImage[]>([]);
+const {media, loaded: mediaLoaded, uploading, load: loadMedia, upload} = useEventMedia(() => event.value?.id);
 
-async function loadImages() {
+const PICKERS: Record<Picker, { title: string, empty?: string }> = {
+  program: {title: 'Programm-Logo einfügen'},
+  qr: {title: 'QR-Code einfügen'},
+  logos: {title: 'Logo einfügen', empty: 'Noch keine Logos hochgeladen.'},
+  media: {title: 'Medien einfügen', empty: 'Noch keine Fotos hochgeladen.'},
+};
+const shownImages = computed<PickerImage[]>(() => picker.value === 'media' ? media.value : pickerImages.value);
+
+function openProgramPicker() {
+  pickerImages.value = programImages();
+  picker.value = 'program';
+}
+
+async function openLogoPicker() {
   try {
     const {data} = await axios.get('/logos');
-    uploadedImages.value = data;
+    const ofEvent = (logo: any) => (logo.events ?? []).find((entry: any) => entry.id === event.value?.id);
+    const order = (logo: any) => ofEvent(logo)?.pivot?.sort_order ?? Infinity;
+    const assigned = data.filter(ofEvent).sort((a: any, b: any) => order(a) - order(b));
+    const others = data.filter((logo: any) => !ofEvent(logo));
+    pickerImages.value = [
+      ...assigned.map((logo: any) => ({title: logo.title, url: logo.url, group: 'Logos dieser Veranstaltung'})),
+      ...others.map((logo: any) => ({title: logo.title, url: logo.url, group: 'Weitere Logos'})),
+    ];
+    picker.value = 'logos';
   } catch (e) {
     console.error('Fehler beim Laden der Logos:', e);
+    showGlassToast('Logos konnten nicht geladen werden.', 'error');
   }
 }
 
-async function loadQRCodeImages() {
-  try {
-    const publishData = await axios.get(`/publish/link/${event.value.id}`)
-    const qr = publishData.data?.qrcode ?? null;
-
-    const codes = qr ? [{title: 'Zeitplan', content: qr}] : [];
-    if (qrWifiUrl.value) {
-      codes.push({title: 'WiFi', content: qrWifiUrl.value});
-    }
-    availableQrCodes.value = codes;
-  } catch (e) {
-    console.error('Fehler beim Laden von Publish-Daten:', e);
-    showGlassToast('QR-Codes konnten nicht geladen werden.', 'error');
-  }
+async function openMediaPicker() {
+  await loadMedia();
+  if (mediaLoaded.value) picker.value = 'media';
 }
 
 async function openQrPicker() {
-  await loadQRCodeImages();
-  if (availableQrCodes.value.length > 1) {
-    imagePicker.value = 'qr';
-  } else if (availableQrCodes.value.length === 1) {
-    await insertImage(availableQrCodes.value[0].content);
+  const codes: PickerImage[] = [];
+  try {
+    const {data} = await axios.get(`/publish/link/${event.value.id}`);
+    if (data?.qrcode) codes.push({title: 'Online-Zeitplan', url: data.qrcode, qr: 'plan'});
+  } catch (e) {
+    console.error('Fehler beim Laden von Publish-Daten:', e);
+    showGlassToast('QR-Codes konnten nicht geladen werden.', 'error');
+    return;
+  }
+  if (event.value?.wifi_qrcode) {
+    codes.push({title: 'WLAN', url: `data:image/png;base64,${event.value.wifi_qrcode}`, qr: 'wifi'});
+  }
+
+  if (codes.length > 1) {
+    pickerImages.value = codes;
+    picker.value = 'qr';
+  } else if (codes.length === 1) {
+    await insertImage(codes[0]);
   } else {
     showGlassToast('Für diese Veranstaltung ist noch kein QR-Code verfügbar.', 'info');
   }
 }
 
-async function onPickImage(img: { url?: string, content?: string }) {
-  imagePicker.value = null;
-  const src = img.content || img.url;
-  if (src) await insertImage(src);
+async function onPickImage(image: PickerImage) {
+  picker.value = null;
+  await insertImage(image);
 }
 
-async function insertImage(src: string) {
+async function insertImage({url, title, qr}: PickerImage) {
   try {
-    const img = await FabricImage.fromURL(src);
+    const img = await FabricImage.fromURL(url);
     const maxWidth = SLIDE_WIDTH * 0.5;
     const maxHeight = SLIDE_HEIGHT * 0.5;
     if (img.width > maxWidth || img.height > maxHeight) {
       img.scale(Math.min(maxWidth / img.width, maxHeight / img.height));
     }
+    // The name shows in the list of layers.
+    if (qr) img.set({flowQr: qr, name: `QR-Code ${title}`});
+    else if (title) img.set('name', title);
     addObject(img);
   } catch (e) {
     console.error('Bild konnte nicht geladen werden:', e);
@@ -189,42 +214,21 @@ async function insertImage(src: string) {
   }
 }
 
-async function uploadImage(file: File) {
-  const partner = event.value?.regional_partner;
-  if (!partner) {
-    showGlassToast('Bitte wähle zuerst ein Event aus, bevor du ein Bild hochlädst.', 'info');
-    return;
-  }
-  if (!file.type.startsWith('image/') && !/\.svg$/i.test(file.name)) {
-    showGlassToast('Datei muss ein Bild sein.', 'error');
-    return;
-  }
-  if (file.size > 2 * 1024 * 1024) {
-    showGlassToast('Datei ist zu groß. Maximum: 2 MB', 'error');
-    return;
-  }
-
-  uploading.value = true;
-  try {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('regional_partner', String(partner));
-    const {data} = await axios.post('/logos', formData);
-    imagePicker.value = null;
-    loadImages();
-    if (data?.url) await insertImage(data.url);
-  } catch (e) {
-    console.error('Upload fehlgeschlagen:', e);
-    showGlassToast('Upload fehlgeschlagen.', 'error');
-  } finally {
-    uploading.value = false;
+/** A single photo goes straight onto the slide; of several, the organiser picks. */
+async function uploadMedia(files: File[]) {
+  const added = await upload(files);
+  if (disposed) return;
+  if (files.length === 1 && added.length === 1) {
+    await onPickImage(added[0]);
+  } else if (added.length) {
+    picker.value = 'media';
   }
 }
 
 function onStageDrop(e: DragEvent) {
   if (isWebsite.value) return;
-  const file = e.dataTransfer?.files?.[0];
-  if (file) uploadImage(file);
+  const files = Array.from(e.dataTransfer?.files ?? []);
+  if (files.length) uploadMedia(files);
 }
 
 // ---------------------------------------------------------------------------
@@ -249,7 +253,6 @@ onMounted(async () => {
   applyZoom();
 
   window.addEventListener('keydown', onKeyDown);
-  loadImages();
 
   await loadFonts();
   if (!disposed) await paintSlide();
@@ -277,7 +280,7 @@ async function paintSlide() {
   if (background) {
     suspended = true;
     try {
-      await canvas.loadFromJSON(slideElements(background));
+      await loadSlideElements(canvas, slideElements(background));
     } catch (e) {
       console.error('Folie konnte nicht geladen werden:', e);
     } finally {
@@ -846,7 +849,7 @@ function onLayerRename(id: number, name: string) {
 // ---------------------------------------------------------------------------
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!canvas || imagePicker.value || isWebsite.value) return;
+  if (!canvas || picker.value || isWebsite.value) return;
 
   // Don't interfere with typing in form fields (includes fabric's hidden textarea while editing text)
   const target = e.target as HTMLElement | null;
@@ -942,11 +945,17 @@ function onStageMouseDown() {
           </PopoverPanel>
         </Popover>
 
-        <button type="button" class="se-tool" title="Logo oder Bild einfügen" @click="imagePicker = 'images'">
-          <i class="bi bi-image"></i><span>Bild</span>
+        <button type="button" class="se-tool" title="Programm-Logo einfügen" @click="openProgramPicker">
+          <i class="bi bi-award"></i><span>Programm</span>
         </button>
         <button type="button" class="se-tool" title="QR-Code einfügen" @click="openQrPicker">
           <i class="bi bi-qr-code"></i><span>QR-Code</span>
+        </button>
+        <button type="button" class="se-tool" title="Logo einfügen" @click="openLogoPicker">
+          <i class="bi bi-images"></i><span>Logos</span>
+        </button>
+        <button type="button" class="se-tool" title="Foto einfügen" @click="openMediaPicker">
+          <i class="bi bi-camera"></i><span>Medien</span>
         </button>
       </div>
 
@@ -1026,19 +1035,16 @@ function onStageMouseDown() {
       </aside>
     </div>
 
-    <ImagePickerModal v-if="imagePicker === 'images'"
-                      title="Logo oder Bild einfügen"
-                      :images="availableImages"
-                      allow-upload
-                      :uploading="uploading"
+    <ImagePickerModal v-if="picker"
+                      v-bind="PICKERS[picker]"
+                      :images="shownImages"
                       @pick="onPickImage"
-                      @upload="uploadImage"
-                      @close="imagePicker = null"/>
-    <ImagePickerModal v-else-if="imagePicker === 'qr'"
-                      title="QR-Code einfügen"
-                      :images="availableQrCodes"
-                      @pick="onPickImage"
-                      @close="imagePicker = null"/>
+                      @close="picker = null">
+      <MediaUpload v-if="picker === 'media'" :uploading="uploading" @files="uploadMedia"/>
+      <template v-if="picker === 'logos'" #footer>
+        <ScreenLink to="/plan/publish/logos" icon new-tab/>
+      </template>
+    </ImagePickerModal>
   </div>
 </template>
 

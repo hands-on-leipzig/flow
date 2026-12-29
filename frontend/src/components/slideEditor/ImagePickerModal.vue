@@ -1,45 +1,39 @@
 <script setup lang="ts">
-import {ref} from 'vue';
-import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import {computed, ref} from 'vue';
 
-interface PickerImage {
+export interface PickerImage {
   title?: string
-  url?: string
-  content?: string
+  url: string
+  /** Heading the image is listed under. */
+  group?: string
+  /** Marks a QR code that FLOW keeps up to date. */
+  qr?: 'plan' | 'wifi'
 }
 
-withDefaults(defineProps<{
+const props = defineProps<{
   title: string
   images: PickerImage[]
-  allowUpload?: boolean
-  uploading?: boolean
-}>(), {
-  allowUpload: false,
-  uploading: false,
-});
+  /** Shown if there is nothing to choose from. */
+  empty?: string
+}>();
 
 const emit = defineEmits<{
   pick: [image: PickerImage]
-  upload: [file: File]
   close: []
 }>();
 
-const fileInput = ref<HTMLInputElement | null>(null);
-const dragOver = ref(false);
 // Not every season has every image.
 const missing = ref(new Set<string>());
 
-function onFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (file) emit('upload', file);
-  if (fileInput.value) fileInput.value.value = '';
-}
-
-function onDrop(event: DragEvent) {
-  dragOver.value = false;
-  const file = event.dataTransfer?.files?.[0];
-  if (file) emit('upload', file);
-}
+const groups = computed(() => {
+  const result = new Map<string, PickerImage[]>();
+  for (const image of props.images) {
+    if (missing.value.has(image.url)) continue;
+    const name = image.group ?? '';
+    result.set(name, [...(result.get(name) ?? []), image]);
+  }
+  return [...result].map(([name, images]) => ({name, images}));
+});
 </script>
 
 <template>
@@ -54,33 +48,26 @@ function onDrop(event: DragEvent) {
           </button>
         </div>
 
-        <div v-if="allowUpload" class="upload-drop" :class="{ 'is-over': dragOver }"
-             @dragover.prevent="dragOver = true" @dragleave="dragOver = false" @drop.prevent="onDrop">
-          <i class="bi bi-cloud-arrow-up text-2xl"></i>
-          <div class="text-sm">
-            <span v-if="uploading">Wird hochgeladen…</span>
-            <template v-else>
-              Bild hierher ziehen oder
-              <button type="button" class="underline font-medium" @click="fileInput?.click()">Datei auswählen</button>
-              <span class="block text-xs opacity-70">PNG, JPG, SVG – max. 2 MB. Wird in den Logos gespeichert.</span>
-            </template>
-          </div>
-          <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFile"/>
-        </div>
+        <slot/>
 
-        <div class="picker-grid">
-          <button v-for="(img, index) in images.filter((img) => !missing.has(img.url ?? ''))" :key="(img.url ?? img.content ?? '') + index" type="button"
-                  class="picker-grid__item" :title="img.title" @click="emit('pick', img)">
-            <span class="picker-grid__thumb">
-              <img :src="img.content || img.url" :alt="img.title ?? ''" loading="lazy" @error="missing.add(img.url ?? '')"/>
-            </span>
-            <span class="picker-grid__title">{{ img.title }}</span>
-          </button>
+        <div class="picker-groups">
+          <section v-for="group in groups" :key="group.name">
+            <h3 v-if="group.name" class="picker-group">{{ group.name }}</h3>
+            <div class="picker-grid">
+              <button v-for="(img, index) in group.images" :key="img.url + index" type="button"
+                      class="picker-grid__item" :title="img.title" @click="emit('pick', img)">
+                <span class="picker-grid__thumb">
+                  <img :src="img.url" :alt="img.title ?? ''" loading="lazy" @error="missing.add(img.url)"/>
+                </span>
+                <span class="picker-grid__title">{{ img.title }}</span>
+              </button>
+            </div>
+          </section>
+          <p v-if="empty && !groups.length" class="picker-empty">{{ empty }}</p>
         </div>
 
         <div class="glass-modal-footer flex items-center justify-between gap-3">
-          <ScreenLink v-if="allowUpload" to="/plan/publish/logos" icon new-tab/>
-          <span v-else></span>
+          <slot name="footer"><span></span></slot>
           <button type="button" class="glass-btn-secondary" @click="emit('close')">Abbrechen</button>
         </div>
       </div>
@@ -89,30 +76,27 @@ function onDrop(event: DragEvent) {
 </template>
 
 <style scoped>
-.upload-drop {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  margin-bottom: 1rem;
-  padding: 0.9rem 1.1rem;
-  border-radius: var(--radius);
-  border: 1.5px dashed var(--color-border-strong);
-  background: var(--color-bg-muted);
-  color: var(--color-text-muted);
-  transition: border-color 0.12s ease, background 0.12s ease;
+.picker-groups {
+  max-height: 55vh;
+  overflow-y: auto;
 }
 
-.upload-drop.is-over {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
+.picker-group {
+  margin: 0.5rem 0.25rem 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.picker-empty {
+  padding: 1rem 0.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 
 .picker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   gap: 0.75rem;
-  max-height: 55vh;
-  overflow-y: auto;
   padding: 0.25rem;
 }
 

@@ -3,7 +3,8 @@ export const SLIDE_WIDTH = 800;
 export const SLIDE_HEIGHT = 450;
 
 // Custom object properties that must survive toObject()/loadFromJSON().
-export const SERIALIZED_PROPS = ['name', 'locked'];
+// flowQr marks QR codes of the event ('plan' or 'wifi'); the server keeps their image up to date.
+export const SERIALIZED_PROPS = ['name', 'locked', 'flowQr'];
 
 export const ACCENT = '#ff7a00';
 

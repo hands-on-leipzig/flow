@@ -12,6 +12,7 @@ import {publicPageUrl} from "@/utils/website";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
 import SavingToast from "@/components/atoms/SavingToast.vue";
 import PresentationScreens from "@/components/molecules/PresentationScreens.vue";
+import PresentationMedia from "@/components/molecules/PresentationMedia.vue";
 import ItemCard from "@/components/molecules/ItemCard.vue";
 import ItemComposer from "@/components/molecules/ItemComposer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
@@ -562,9 +563,7 @@ async function addSlide(selectedType: string) {
           </div>
 
           <div v-show="section === 'media'" class="digital-workspace__section">
-            <p class="glass-settings-hint !mb-0">
-              Hier kommt die Verwaltung für zusätzliche Fotos und Videos hin… demnächst.
-            </p>
+            <PresentationMedia v-if="section === 'media' && event?.id" :key="event.id" :event-id="event.id"/>
           </div>
         </div>
       </section>

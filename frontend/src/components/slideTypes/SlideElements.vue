@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onMounted, onUnmounted, ref} from 'vue';
 import {StaticCanvas} from 'fabric';
+import {loadSlideElements} from '@/utils/loadSlideElements';
 import {slideElements} from '@/utils/slideElements';
 import '@/components/slideEditor/textPanel';
 import {SLIDE_HEIGHT, SLIDE_WIDTH} from '@/components/slideEditor/constants';
@@ -28,7 +29,7 @@ onMounted(async () => {
 
   // Text is measured on load, so the fonts must be available first.
   await loadFonts();
-  await canvas?.loadFromJSON(own);
+  if (canvas) await loadSlideElements(canvas, own);
   canvas?.requestRenderAll();
 });
 
