@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref, shallowRef, watch} from "vue";
+import {computed, onMounted, onUnmounted, ref, shallowRef} from "vue";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import {Slide} from "../models/slide.js";
 import axios from "axios";
 import {useAutoHideCursor} from "../composables/useAutoHideCursor";
 import {beatDisplay, isPlannerPreview} from "@/utils/usageCapture";
-import {setPreviewClock} from "@/components/slideTypes/publicPlan/usePlanAction";
+import CarouselPreviewControls from "@/components/CarouselPreviewControls.vue";
 
 // TODO Socket injector
 /*
@@ -25,27 +25,15 @@ const props = defineProps<{
 }>();
 
 const plannerPreview = isPlannerPreview();
-// The small live preview in the slideshow settings has no room for it.
-const showTestClock = plannerPreview && window.self === window.top;
-const clockMode = ref<'current' | 'override'>('current');
-const previewTime = ref('');
-
-function onPreviewTime(event: Event) {
-  previewTime.value = (event.target as HTMLInputElement).value;
-  if (clockMode.value === 'override') {
-    setPreviewClock(previewTime.value || null);
-  }
-}
-
-watch(clockMode, (mode) => {
-  setPreviewClock(mode === 'override' ? (previewTime.value || null) : null);
-});
+// The small live preview in the slideshow settings has no room for them.
+const showControls = plannerPreview && window.self === window.top;
 
 type SlideEntry = {key: string, source: string, slide: Slide}
 
 const slideshow = ref(null)
 const entries = shallowRef<SlideEntry[]>([])
 const currentId = ref<number | null>(null)
+const currentIndex = computed(() => entries.value.findIndex((entry) => entry.slide.id === currentId.value))
 
 const container = ref<HTMLElement>(null);
 const renderers = new Map<number, any>();
@@ -131,32 +119,22 @@ async function checkScreen() {
 function step(by: number) {
   const count = entries.value.length
   if (!count) return
-  const index = entries.value.findIndex((entry) => entry.slide.id === currentId.value)
-  currentId.value = entries.value[(index + by + count) % count].slide.id
+  currentId.value = entries.value[(currentIndex.value + by + count) % count].slide.id
 }
 
 const nextSlide = () => step(1)
-const prevSlide = () => step(-1)
 
-function handleKeyDown(event) {
-  const wrapper = renderers.get(currentId.value);
-  if (!wrapper) return;
+/** By hand: first through the pages of the slide, then to the neighbouring slide. */
+function page(direction: 'left' | 'right') {
+  if (renderers.get(currentId.value)?.handleArrow(direction)) return
+  step(direction === 'right' ? 1 : -1)
+}
 
-  const direction = event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowLeft' ? 'left' : null;
-  if (!direction) return;
-
-  let handled = false;
-  if (typeof wrapper.handleArrow === 'function') {
-    handled = wrapper.handleArrow(direction);
-  }
-
-  if (!handled) {
-    if (direction === 'right') {
-      nextSlide();
-    } else if (direction === 'left') {
-      prevSlide();
-    }
-  }
+function handleKeyDown(event: KeyboardEvent) {
+  // In the time field the arrow keys change the time.
+  if (event.target instanceof HTMLInputElement && event.target.type === 'time') return
+  if (event.key === 'ArrowRight') page('right')
+  else if (event.key === 'ArrowLeft') page('left')
 }
 
 const SCREEN_CHECK_MS = 10 * 1000
@@ -193,23 +171,13 @@ onUnmounted(stopHeartbeat);
           :slide="slide" :preview="false" :eventId="+props.eventId" :visible="slide.id === currentId"
           :defaultTransitionTime="slideshow.transition_time" @next="nextSlide"/>
     </div>
-    <fieldset v-if="showTestClock" class="test-clock">
-      <legend>Test-Uhrzeit</legend>
-      <label>
-        <input type="radio" name="test-clock" value="current" v-model="clockMode"/>
-        Aktuelle Zeit
-      </label>
-      <label>
-        <input type="radio" name="test-clock" value="override" v-model="clockMode"/>
-        Übersteuern
-        <input
-            type="time"
-            :value="previewTime"
-            :disabled="clockMode !== 'override'"
-            @change="onPreviewTime"
-        />
-      </label>
-    </fieldset>
+    <CarouselPreviewControls
+        v-if="showControls"
+        :position="currentIndex + 1"
+        :count="entries.length"
+        @previous="page('left')"
+        @next="page('right')"
+    />
   </div>
 </template>
 
@@ -237,35 +205,5 @@ footer div {
 
 footer img {
   max-height: 9vh;
-}
-
-.test-clock {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 10001;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  background: white;
-  border-radius: 0.5rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.test-clock legend {
-  padding: 0 0.25rem;
-}
-
-.test-clock label {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.test-clock input[type="time"]:disabled {
-  opacity: 0.45;
 }
 </style>

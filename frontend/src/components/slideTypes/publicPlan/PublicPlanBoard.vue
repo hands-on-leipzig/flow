@@ -4,6 +4,7 @@ import {formatTimeOnly} from '@/utils/dateTimeFormat';
 import {programLogoAlt, programLogoSrc} from '@/utils/images';
 import {eventPrograms, programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms';
 import {defaultTableFieldLabel} from '@/utils/tableFieldLabels';
+import {slidesPaused} from '../slidePause';
 
 const props = withDefaults(defineProps<{
   result: any;
@@ -184,6 +185,7 @@ async function runTab(index: number) {
   if (!props.active || !tabs.value.length) return;
 
   await nextTick();
+  if (slidesPaused.value) return;
   const {px, emPx} = overflowOf(index);
   const scroll = px > 0 ? px / (emPx * SCROLL_EM_PER_SECOND) : 0;
   if (px > 0) {
@@ -210,6 +212,18 @@ function handleArrow(direction: 'left' | 'right'): boolean {
 
 defineExpose({handleArrow});
 
+watch(slidesPaused, (paused) => {
+  if (!props.active) return;
+  if (!paused) {
+    runTab(activeIndex.value);
+    return;
+  }
+  clearTimers();
+  // Hold the text where it has scrolled to.
+  const track = trackEls[activeIndex.value];
+  if (track) setScroll(activeIndex.value, new DOMMatrixReadOnly(getComputedStyle(track).transform).m42, 0);
+});
+
 watch(() => props.active, (active) => {
   if (active) {
     runTab(0);
@@ -223,7 +237,7 @@ watch(() => props.active, (active) => {
 
 watch(() => tabs.value.map((t) => t.key).join('|'), (keys, previous) => {
   if (!props.active) return;
-  if (!previous || activeIndex.value >= tabs.value.length || !timers.length) {
+  if (!previous || activeIndex.value >= tabs.value.length || (!timers.length && !slidesPaused.value)) {
     runTab(0);
   }
 });
@@ -296,7 +310,7 @@ function countdownLabel(a: any): string {
             v-if="index === activeIndex && props.active && rotates"
             :key="progressRun"
             class="board-tab-progress"
-            :style="{ animationDuration: `${tabSeconds}s` }"
+            :style="{ animationDuration: `${tabSeconds}s`, animationPlayState: slidesPaused ? 'paused' : 'running' }"
         />
       </div>
     </div>

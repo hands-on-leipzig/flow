@@ -1,4 +1,5 @@
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
+import { slidesPaused } from '@/components/slideTypes/slidePause'
 
 export type ArrowDirection = 'left' | 'right'
 
@@ -71,10 +72,10 @@ export function useMultiPageTable<T>(options: UseMultiPageTableOptions<T>) {
   }
 
   function handleArrow(direction: ArrowDirection) {
-    if (direction === 'right') {
-      return goToNextPage()
-    }
-    return goToPreviousPage()
+    const moved = direction === 'right' ? goToNextPage() : goToPreviousPage()
+    // A page chosen by hand gets its full time.
+    if (moved) startAutoAdvance()
+    return moved
   }
 
   function stopAutoAdvance() {
@@ -87,7 +88,7 @@ export function useMultiPageTable<T>(options: UseMultiPageTableOptions<T>) {
   function startAutoAdvance() {
     stopAutoAdvance()
 
-    if (!isActive.value) {
+    if (!isActive.value || slidesPaused.value) {
       return
     }
 
@@ -113,7 +114,7 @@ export function useMultiPageTable<T>(options: UseMultiPageTableOptions<T>) {
   )
 
   watch(
-    () => [normalizedSecondsPerPage.value, normalizedPageSize.value],
+    () => [normalizedSecondsPerPage.value, normalizedPageSize.value, slidesPaused.value],
     () => {
       if (isActive.value) {
         startAutoAdvance()

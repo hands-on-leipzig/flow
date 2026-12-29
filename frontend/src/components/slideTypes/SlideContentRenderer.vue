@@ -25,6 +25,7 @@ import {TeamsTableSlideContent} from "../../models/teamsTableSlideContent";
 import TeamsTableSlideContentRenderer from "./teams/TeamsTableSlideContentRenderer.vue";
 import {PublicPlanNextEventSlideContent} from "../../models/publicPlanNextEventSlideContent";
 import PublicPlanNextEventSlideContentRenderer from "./publicPlan/PublicPlanNextEventSlideContentRenderer.vue";
+import {slidesPaused} from "./slidePause";
 import {seasonLogoPlacement, SEASON_LOGO_HEIGHT, SEASON_LOGO_WIDTH} from "@/models/seasonLogo";
 
 const props = withDefaults(defineProps<{
@@ -117,7 +118,7 @@ const useDefaultAdvance = computed(() => {
       && !(props.slide.content instanceof TeamsTableSlideContent);
 });
 
-watch(() => props.visible, (vis) => {
+watch([() => props.visible, slidesPaused], ([vis]) => {
   if (vis && useDefaultAdvance.value) {
     startAdvanceTimeout();
   } else {
@@ -145,7 +146,7 @@ function clearAdvanceTimeout() {
 
 function startAdvanceTimeout() {
   clearAdvanceTimeout();
-  if (props.preview || !useDefaultAdvance.value) {
+  if (props.preview || !useDefaultAdvance.value || slidesPaused.value) {
     return;
   }
 
