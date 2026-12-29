@@ -33,7 +33,6 @@ class SlideGeneratorService
             ['Teams in Zahlen', 'TeamNumbersSlideContent'],
             ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
             ['Alle Teams', 'TeamsTableSlideContent'],
-            ...($future8 ? [['Umfrage für Teams', 'SurveyTeamsSlideContent']] : []),
             $codes,
             ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
             ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),
