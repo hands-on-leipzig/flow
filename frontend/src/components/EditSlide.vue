@@ -4,7 +4,7 @@ import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
-import {defaultHeading, hasHeading} from "@/models/slideFrame";
+import {canShowEventLogos, defaultHeading, hasHeading} from "@/models/slideFrame";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
 import NumberField from "@/components/slideEditor/NumberField.vue";
@@ -374,7 +374,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
                    @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
             <span class="se-label">Saison-Logo anzeigen</span>
           </label>
-          <label class="flex items-center gap-2 cursor-pointer">
+          <label v-if="canShowEventLogos(slide.type)" class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" class="se-switch" :checked="slide.content.showEventLogos"
                    @change="updateByName('showEventLogos', ($event.target as HTMLInputElement).checked)"/>
             <span class="se-label">Logos der Veranstaltung anzeigen</span>
@@ -435,6 +435,14 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
 
         <PhotoSettings v-if="slide.type === 'PhotosSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
                        @update="updateByName"/>
+
+        <section v-if="slide.type === 'PartnersSlideContent'" class="se-section">
+          <h3 class="se-section__title">Logos</h3>
+          <p class="se-hint">
+            Die Folie zeigt alle Logos, die für die Veranstaltung eingeschaltet sind, in derselben Reihenfolge. Ohne Logos wird sie übersprungen.
+          </p>
+          <ScreenLink to="/plan/publish/logos" icon/>
+        </section>
 
         <section v-if="slide.type === 'QrWifiSlideContent'" class="se-section">
           <h3 class="se-section__title">WLAN</h3>

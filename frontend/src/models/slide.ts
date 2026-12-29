@@ -80,6 +80,7 @@ export class Slide {
             case "QrWifiSlideContent":
             case "SurveyTeamsSlideContent":
             case "SurveyCoachesSlideContent":
+            case "PartnersSlideContent":
                 return new EventSlideContent(type, content);
             default:
                 console.error("Unknown slide content type: " + type);
@@ -112,5 +113,6 @@ export function showsTeams(slide: Slide | null | undefined): boolean {
 export function missingContent(slide: Slide): string | null {
     if (slide.content instanceof UrlSlideContent && !slide.content.address) return 'Adresse fehlt';
     if (slide.content instanceof PhotosSlideContent && !slide.content.photos.length) return 'Keine Fotos';
+    if (slide.type === 'PartnersSlideContent' && !(slide.content as EventSlideContent).logos.length) return 'Keine Logos';
     return null;
 }

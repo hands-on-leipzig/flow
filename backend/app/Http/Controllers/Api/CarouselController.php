@@ -274,6 +274,8 @@ class CarouselController extends Controller
             $slide['name'] = 'Umfrage für Coaches';
         } else if ($type === SlideLiveContentService::PHOTOS_TYPE) {
             $slide['name'] = 'Fotos';
+        } else if ($type === SlideLiveContentService::PARTNERS_TYPE) {
+            $slide['name'] = 'Unsere Partner';
         }
 
         if (!array_key_exists('background', $providedContent)) {

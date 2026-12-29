@@ -10,6 +10,7 @@ use App\Models\Slide;
  * What slides show changes without anybody editing them. Whenever slides are read, they get:
  * - the current QR codes of the event, where the editor placed one and marked it with "flowQr"
  * - the photos of the event, on slides for photos
+ * - the logos of the event, on slides for the partners
  *
  * It is part of the content, so displays notice a change by the version of their slideshow.
  */
@@ -17,7 +18,11 @@ class SlideLiveContentService
 {
     public const PHOTOS_TYPE = 'PhotosSlideContent';
 
+    public const PARTNERS_TYPE = 'PartnersSlideContent';
+
     private const MARK = 'flowQr';
+
+    public function __construct(private readonly SlideFrameService $frame) {}
 
     /** @param iterable<Slide> $slides slides of this event; changed in memory only */
     public function refresh(Event $event, iterable $slides): void
@@ -26,7 +31,9 @@ class SlideLiveContentService
 
         foreach ($slides as $slide) {
             if ($slide->type === self::PHOTOS_TYPE) {
-                $this->setPhotos($event, $slide);
+                $this->add($slide, 'photos', $this->photos($event, $slide));
+            } elseif ($slide->type === self::PARTNERS_TYPE) {
+                $this->add($slide, 'logos', $this->frame->logos($event));
             }
             if (! str_contains((string) $slide->content, self::MARK)) {
                 continue;
@@ -54,14 +61,21 @@ class SlideLiveContentService
         return $slide->type === self::PHOTOS_TYPE && (! is_array($chosen) || in_array($id, $chosen, true));
     }
 
-    private function setPhotos(Event $event, Slide $slide): void
+    private function add(Slide $slide, string $field, array $value): void
     {
         $content = json_decode((string) $slide->content) ?? (object) [];
-        $content->photos = EventMedia::query()->where('event', $event->id)->orderByDesc('id')->get()
+        $content->$field = $value;
+        $slide->content = json_encode($content);
+    }
+
+    /** @return list<array{id: int, url: string}> newest first */
+    private function photos(Event $event, Slide $slide): array
+    {
+        return EventMedia::query()->where('event', $event->id)->orderByDesc('id')->get()
             ->filter(fn (EventMedia $media) => self::showsPhoto($slide, $media->id))
             ->map(fn (EventMedia $media) => ['id' => $media->id, 'url' => $media->url])
-            ->values();
-        $slide->content = json_encode($content);
+            ->values()
+            ->all();
     }
 
     /** @param list<object> $objects */

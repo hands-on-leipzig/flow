@@ -21,6 +21,7 @@ const DEFAULT_HEADINGS: Record<string, string> = {
     TeamsTableSlideContent: 'Unsere Teams',
     TeamsMapSlideContent: 'Unsere Teams',
     PhotosSlideContent: 'Eindrücke vom Tag',
+    PartnersSlideContent: 'Vielen Dank an unsere Partner',
 };
 
 /** Not a free design and not a website that covers everything. */
@@ -31,6 +32,11 @@ export function hasFrame(type: string): boolean {
 /** Free slides have a heading only if one is entered. */
 export function hasHeading(type: string): boolean {
     return hasFrame(type) || type === 'FabricSlideContent';
+}
+
+/** The logos of the event can be in the footer, unless they are what the slide shows. */
+export function canShowEventLogos(type: string): boolean {
+    return !['UrlSlideContent', 'PartnersSlideContent'].includes(type);
 }
 
 export function defaultHeading(type: string): string {

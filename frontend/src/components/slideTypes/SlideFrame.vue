@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
-import {defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
+import {canShowEventLogos, defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
 import {imageUrl, programLogoSrc} from '@/utils/images';
 
@@ -30,7 +30,7 @@ const programLogo = computed(() => {
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
 const seasonLogo = computed(() => props.content?.showSeasonLogo && !isWebsite.value ? frame.value.season_logo : null);
-const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.value ? frame.value.logos : []);
+const eventLogos = computed(() => props.content?.showEventLogos && canShowEventLogos(props.type) ? frame.value.logos : []);
 </script>
 
 <template>

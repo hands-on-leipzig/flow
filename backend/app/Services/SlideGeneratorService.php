@@ -39,6 +39,8 @@ class SlideGeneratorService
             ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
             ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),
             ...($challenge ? [['Robot-Game-Ergebnisse', 'RobotGameSlideContent']] : []),
+            // Displays skip it if the event has no logos.
+            ['Unsere Partner', SlideLiveContentService::PARTNERS_TYPE],
         ];
 
         // Without a selection the slides show all programs of the event.

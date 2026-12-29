@@ -127,6 +127,25 @@ class SlideMediaTest extends TestCase
             ->assertJsonPath('1.slides', ['Fotos', 'Auswahl']);
     }
 
+    public function test_the_partner_slide_shows_the_logos_of_the_event_in_their_order(): void
+    {
+        DB::table('logo')->insert([
+            ['id' => 1, 'path' => 'logos/a.png', 'regional_partner' => 5],
+            ['id' => 2, 'path' => 'logos/b.png', 'regional_partner' => 5],
+            ['id' => 3, 'path' => 'logos/aus.png', 'regional_partner' => 5],
+        ]);
+        $slide = $this->putJson('/api/slideshow/10/add', ['type' => 'PartnersSlideContent', 'content' => '{}'])->assertOk()
+            ->assertJsonPath('slide.name', 'Unsere Partner')->json('slide.id');
+        $logos = fn () => json_decode($this->getJson("/api/carousel/1/slide/$slide")->json('content'))->logos;
+        $version = fn () => $this->getJson('/api/carousel/1/screens/1/state')->json('version');
+        $this->assertSame([], $logos());
+
+        $before = $version();
+        DB::table('event_logo')->insert([['event' => 1, 'logo' => 1, 'sort_order' => 2], ['event' => 1, 'logo' => 2, 'sort_order' => 1], ['event' => 2, 'logo' => 3, 'sort_order' => 0]]);
+        $this->assertSame(['/storage/logos/b.png', '/storage/logos/a.png'], $logos());
+        $this->assertNotSame($before, $version());
+    }
+
     public function test_logos_can_only_be_changed_with_access_to_the_partner(): void
     {
         DB::table('logo')->insert([['id' => 1, 'path' => 'logos/a.png', 'regional_partner' => 5], ['id' => 2, 'path' => 'logos/b.png', 'regional_partner' => 6]]);
