@@ -1960,7 +1960,7 @@
             "help_topic": 1,
             "title": "Wie w\u00e4hle ich aus, welche zus\u00e4tzlichen Informationen pro Team bzw. Helfer:in gespeichert werden?",
             "sort_order": 2,
-            "body": "\u00dcber den Button \u201eSpalten\u201c am oberen Rand der Seite.\n\nStandardfelder k\u00f6nnen ein- und ausgeschaltet werden. Zus\u00e4tzliche eigene Felder k\u00f6nnen frei definiert werden.\n\nJedes Feld wird zu einer Spalte in der Tabelle."
+            "body": "\u00dcber den Button \u201eSpalten\u201c am oberen Rand der Seite.\n\nStandardfelder k\u00f6nnen ein- und ausgeschaltet werden. Zus\u00e4tzliche eigene Felder k\u00f6nnen frei definiert werden.\n\nJedes Feld wird zu einer Spalte in der Tabelle.\n\nT-Shirts gibt es nur in der Helfer:innenliste. Die Gr\u00f6\u00dfen sind fest vorgegeben."
         },
         {
             "id": 5,
@@ -2002,7 +2002,7 @@
             "help_topic": 6,
             "title": "Wie stelle ich ein, was in der Essensauswahl gezeigt wird?",
             "sort_order": 14,
-            "body": "\u00dcber den Button \u201eEssen\u201c am oberen Rand der Seiten Teamdaten oder Helfer:innenliste.\n\nDie Einstellung wirkt sich sowohl auf Teams als auch auf Helfer:innen aus.\n\nWenn Essen nicht verwendet werden soll, kann es in der Spaltenauswahl abgeschaltet werden."
+            "body": "\u00dcber den Button \u201eEssen\u201c am oberen Rand der Seiten Teamdaten oder Helfer:innenliste.\n\nDie Einstellung wirkt sich sowohl auf Teams als auch auf Helfer:innen aus.\n\nWenn Essen nicht verwendet werden soll, kann es in der Spaltenauswahl abgeschaltet werden.\n\nBeim Abschalten werden die vorhandenen Angaben gel\u00f6scht."
         },
         {
             "id": 16,
@@ -2731,6 +2731,34 @@
             "title": "Wie vergleiche ich Zahlen in Bedingungen?",
             "sort_order": 101,
             "body": "{{?Challenge.Teams.Anzahl<10}} beh\u00e4lt die Folie bei weniger als 10 Teams, > und = gehen genauso. {{?!Challenge.Teams.Anzahl<10}} hei\u00dft mindestens 10.\nF\u00fcr einen Bereich schreibst du zwei Bedingungen auf die Folie: {{?Challenge.Teams.Anzahl>8}} {{?Challenge.Teams.Anzahl<17}} hei\u00dft 9 bis 16 Teams.\nEin Programm, das nicht dabei ist, z\u00e4hlt als 0: {{?Explore.Teams.Anzahl=0}} trifft dann zu.\nDas geht mit jedem Platzhalter, der eine Zahl ist, sonst bekommst du eine gelbe Meldung."
+        },
+        {
+            "id": 131,
+            "help_topic": 2,
+            "title": "Was zeigt die Seite Bestellungen?",
+            "sort_order": 104,
+            "body": "Die Zahlen f\u00fcr die Bestellung von Essen und T-Shirts, f\u00fcr Teams und Helfer:innen zusammen. Es sind nur Zahlen, keine Namen.\n\nDie Seite hat die Bl\u00f6cke Personen, Essen und T-Shirts. Als Excel-Datei l\u00e4dst du alles mit den Bl\u00e4ttern Personen, Essen und T-Shirts herunter."
+        },
+        {
+            "id": 132,
+            "help_topic": 2,
+            "title": "Wie werden die Personen gez\u00e4hlt?",
+            "sort_order": 105,
+            "body": "Coaches und Helfer:innen z\u00e4hlen als Erwachsene, Teammitglieder als Kinder. Helfer:innen mit Absage z\u00e4hlen nicht.\n\nWer mehrfach vorkommt, zum Beispiel als Coach und als Helfer:in, z\u00e4hlt mehrfach. Ein Hinweis auf der Seite nennt die Anzahl.\n\nWeitere Hinweise zeigen Teams mit weniger als 3 Kindern, Helfer:innen ohne Rolle und Teams, f\u00fcr die keine Personenzahl verf\u00fcgbar ist."
+        },
+        {
+            "id": 133,
+            "help_topic": 2,
+            "title": "Wie kommen die Zahlen beim Essen und bei den T-Shirts zustande?",
+            "sort_order": 106,
+            "body": "Essen: Es gibt eine Zeile pro Essensoption. Meldet ein Team weniger Essen, als es Personen hat, fehlt die Differenz. Meldet es mehr, z\u00e4hlt die Meldung, und ein Hinweis nennt die Anzahl.\n\nT-Shirts: Gez\u00e4hlt werden nur Helfer:innen. Die Gr\u00f6\u00dfen stehen in den Zeilen, M\u00e4nner und Frauen in den Spalten. Beantwortet ist es erst, wenn Schnitt und Gr\u00f6\u00dfe angegeben sind."
+        },
+        {
+            "id": 134,
+            "help_topic": 2,
+            "title": "Was tue ich bei fehlenden R\u00fcckmeldungen?",
+            "sort_order": 107,
+            "body": "Die gelbe Box \u201eFehlende R\u00fcckmeldungen\u201c f\u00fchrt dich zu Teamdaten und zur Helfer:innenliste. Dort ist der Filter \u201eAntworten unvollst\u00e4ndig\u201c schon eingeschaltet. Er zeigt auch Eintr\u00e4ge, bei denen etwas anderes fehlt.\n\nIm Men\u00fc steht ein roter Punkt, solange Coaches oder Helfer:innen noch nicht geantwortet haben.\n\nIst Essen oder T-Shirt abgeschaltet, ist es auf der Seite ausgegraut und l\u00f6st keinen Hinweis aus."
         }
     ],
     "m_help_action_screen": [
@@ -2763,6 +2791,11 @@
             "id": 167,
             "help_action": 3,
             "help_screen": 6
+        },
+        {
+            "id": 180,
+            "help_action": 3,
+            "help_screen": 30
         },
         {
             "id": 10,
@@ -2818,6 +2851,11 @@
             "id": 20,
             "help_action": 15,
             "help_screen": 6
+        },
+        {
+            "id": 179,
+            "help_action": 15,
+            "help_screen": 30
         },
         {
             "id": 21,
@@ -3478,6 +3516,26 @@
             "id": 174,
             "help_action": 130,
             "help_screen": 27
+        },
+        {
+            "id": 175,
+            "help_action": 131,
+            "help_screen": 30
+        },
+        {
+            "id": 176,
+            "help_action": 132,
+            "help_screen": 30
+        },
+        {
+            "id": 177,
+            "help_action": 133,
+            "help_screen": 30
+        },
+        {
+            "id": 178,
+            "help_action": 134,
+            "help_screen": 30
         }
     ],
     "m_help_screen": [
@@ -3750,6 +3808,16 @@
             "must_do": "Nichts.\nAlle Briefings haben passende Standardwerte.",
             "can_do": "Briefings l\u00e4nger oder k\u00fcrzer machen.\nBriefings vor oder nach die Er\u00f6ffnung legen.\nDen Abstand zur Er\u00f6ffnung \u00e4ndern.\nAlles mit \u201eAuf Standard\u201c zur\u00fccksetzen.",
             "sort_order": 12
+        },
+        {
+            "id": 30,
+            "key": "publish-orders",
+            "name": "Bestellungen",
+            "route_path": "\/plan\/publish\/orders",
+            "description": "Hier siehst du, wie viel Essen und wie viele T-Shirts du f\u00fcr die Veranstaltung bestellen musst, f\u00fcr Teams und Helfer:innen zusammen.",
+            "must_do": "Nichts. Die Seite rechnet zusammen, was Coaches und Helfer:innen gemeldet haben. Bestellt wird au\u00dferhalb von FLOW.",
+            "can_do": "Die Zahlen f\u00fcr Essen und T-Shirts ansehen.\nFehlende R\u00fcckmeldungen finden und direkt dorthin springen.\nAlles als Excel-Datei herunterladen.",
+            "sort_order": 23
         }
     ],
     "m_help_topic": [
@@ -133291,6 +133359,36 @@
             "abs_end": null,
             "rel_start_days": null,
             "rel_end_days": null
+        },
+        {
+            "id": 16,
+            "key": "orders_missing_teams",
+            "kind": "red_dot",
+            "condition_key": "orders_missing_teams",
+            "help_screen": 2,
+            "title": null,
+            "body": "Es fehlen R\u00fcckmeldungen von Coaches.",
+            "sort_order": 8,
+            "time_mode": null,
+            "abs_start": null,
+            "abs_end": null,
+            "rel_start_days": null,
+            "rel_end_days": null
+        },
+        {
+            "id": 17,
+            "key": "orders_missing_helpers",
+            "kind": "red_dot",
+            "condition_key": "orders_missing_helpers",
+            "help_screen": 6,
+            "title": null,
+            "body": "Es fehlen R\u00fcckmeldungen von Helfer:innen.",
+            "sort_order": 9,
+            "time_mode": null,
+            "abs_start": null,
+            "abs_end": null,
+            "rel_start_days": null,
+            "rel_end_days": null
         }
     ],
     "m_parameter": [
@@ -143636,7 +143734,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-29T06:12:06.637912Z",
+        "exported_at": "2026-12-29T07:49:40.490831Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
