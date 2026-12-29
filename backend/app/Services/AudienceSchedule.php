@@ -94,6 +94,16 @@ class AudienceSchedule
         })->values();
     }
 
+    /** What starts next, however far away. Several rows if they start at the same time. */
+    public function following(Collection $rows, Carbon $pivot): Collection
+    {
+        $starts = $rows->map(fn ($row) => Carbon::parse($row->start_time, 'Europe/Berlin')->getTimestamp())
+            ->filter(fn (int $start) => $start >= $pivot->getTimestamp());
+        $first = $starts->min();
+
+        return $rows->filter(fn ($row, $key) => $starts->get($key) === $first && $first !== null)->values();
+    }
+
     /** Codes of the activities that have two table sides, where an odd team count leaves one side empty (team 0). */
     private const TABLE_SIDE_CODES = ['r_match', 'f8_r_match', 'r_check', 'f8_r_alliance'];
 

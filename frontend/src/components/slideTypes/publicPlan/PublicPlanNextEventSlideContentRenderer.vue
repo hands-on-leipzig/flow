@@ -20,7 +20,6 @@ const {result, event} = usePlanActionWithPolling(
       programs: props.content.programs,
       legacyRole: props.content.legacyRole,
       room: props.content.room,
-      interval: props.content.interval,
       eventId: props.eventId,
     },
     'next'
@@ -45,7 +44,13 @@ const nextEvent = computed(() => {
   const firstActivityKey = Object.keys(activities)[0];
   const activity = activities[firstActivityKey];
 
+  // On the evening of the first day the next item is on the second day.
+  const [day, today] = [activity.start_time, result.value.pivot].map((time) => String(time ?? '').slice(0, 10));
+  const weekday = today && day !== today
+      ? new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', {weekday: 'long'}) : '';
+
   return {
+    weekday,
     startTime: activity.start_time,
     name: firstGroup.group_meta.name || activity.activity_name || 'Unbekannt',
     room: activity.room?.room_name || activity.room?.room_type_name || '',
@@ -58,7 +63,7 @@ const nextEvent = computed(() => {
 <template>
   <div class="next-event">
     <article v-if="nextEvent" class="next-event__card" :style="{ '--program-color': nextEvent.color }">
-      <div class="next-event__time">{{ formatTimeOnly(nextEvent.startTime, true) }}</div>
+      <div class="next-event__time"><template v-if="nextEvent.weekday">{{ nextEvent.weekday }}, </template>{{ formatTimeOnly(nextEvent.startTime, true) }}</div>
       <div class="next-event__name">{{ nextEvent.name }}</div>
       <div v-if="nextEvent.room" class="next-event__room"><i class="bi bi-geo" aria-hidden="true"/> {{ nextEvent.room }}</div>
     </article>

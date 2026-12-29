@@ -46,7 +46,8 @@ class PlanActivityController extends Controller
             ]);
         }
 
-        return response()->json($this->respond((int) $planId, $req, $window));
+        // The slide with the next item has nothing else to show, so it looks ahead as far as needed.
+        return response()->json($this->respond((int) $planId, $req, $window === 'next' ? 'following' : $window));
     }
 
     /**
@@ -79,7 +80,10 @@ class PlanActivityController extends Controller
             $interval = 30;
         }
 
-        $rows = $this->schedule->window(StagePresentationBlock::mergeRows($rows), $window, $pivot, $window === 'now' ? 0 : $interval);
+        $rows = StagePresentationBlock::mergeRows($rows);
+        $rows = $window === 'following'
+            ? $this->schedule->following($rows, $pivot)
+            : $this->schedule->window($rows, $window, $pivot, $window === 'now' ? 0 : $interval);
 
         return [
             'plan_id' => $planId,
