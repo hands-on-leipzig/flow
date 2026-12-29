@@ -436,9 +436,12 @@ async function addSlide(selectedType: string) {
   slideType.value = selectedType;
 
   try {
-    slideshow.slides.push(await storeSlide(slideshow.id, newSlide(selectedType), slideshow.slides.length + 1));
+    const slide = await storeSlide(slideshow.id, newSlide(selectedType), slideshow.slides.length + 1);
+    slideshow.slides.push(slide);
     creatingSlideType.value = null;
     closeSlideTypeModal();
+    await nextTick();
+    document.querySelector(`[data-slide-id="${slide.id}"]`)?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
   } catch (e) {
     console.error(e);
     creatingSlideType.value = null;
@@ -645,22 +648,6 @@ async function addSlide(selectedType: string) {
             <!-- Slides Grid -->
             <div class="bg-gray-800 rounded-xl p-4 min-h-[200px]">
               <div class="flex flex-wrap gap-3" :class="{ 'dragging': isDragging }">
-                <!-- New Slide Button -->
-                <button
-                    class="flex flex-col items-center justify-center w-56 h-52 m-2 border-2 border-dashed border-gray-500 rounded-xl hover:border-green-500 hover:bg-gray-700 transition-all cursor-pointer group flex-shrink-0"
-                    @click="openSlideTypeModal(selectedSlideshow)">
-                  <i class="bi bi-plus-circle text-4xl text-[var(--color-text-subtle)] group-hover:text-green-500 mb-2 transition-colors"></i>
-                  <span
-                      class="text-sm font-medium text-[var(--color-text-subtle)] group-hover:text-green-500 text-center">Neue Folie</span>
-                </button>
-
-                <!-- Empty State (only shown when no slides) -->
-                <div v-if="!selectedSlideshow.slides?.length"
-                     class="flex flex-col items-center justify-center py-12 text-[var(--color-text-subtle)] flex-1 min-w-[200px]">
-                  <i class="bi bi-inbox text-4xl mb-3"></i>
-                  <p class="text-sm">Noch keine Folien vorhanden</p>
-                </div>
-
                 <!-- Slides (draggable) - using contents to make items direct children of flex container -->
                 <template v-if="selectedSlideshow.slides?.length">
                   <draggable
@@ -678,6 +665,7 @@ async function addSlide(selectedType: string) {
                       @end="onDragEnd(selectedSlideshow)">
                     <template #item="{ element }">
                       <SlideThumb
+                          class="scroll-my-6"
                           :slide="element"
                           :default-transition-time="selectedSlideshow.transition_time"
                           :class="{ 'opacity-0': draggedSlideId === element.id && isDragging }"
@@ -685,6 +673,22 @@ async function addSlide(selectedType: string) {
                     </template>
                   </draggable>
                 </template>
+
+                <!-- New Slide Button -->
+                <button
+                    class="flex flex-col items-center justify-center w-56 h-52 m-2 border-2 border-dashed border-gray-500 rounded-xl hover:border-green-500 hover:bg-gray-700 transition-all cursor-pointer group flex-shrink-0"
+                    @click="openSlideTypeModal(selectedSlideshow)">
+                  <i class="bi bi-plus-circle text-4xl text-[var(--color-text-subtle)] group-hover:text-green-500 mb-2 transition-colors"></i>
+                  <span
+                      class="text-sm font-medium text-[var(--color-text-subtle)] group-hover:text-green-500 text-center">Neue Folie</span>
+                </button>
+
+                <!-- Empty State (only shown when no slides) -->
+                <div v-if="!selectedSlideshow.slides?.length"
+                     class="flex flex-col items-center justify-center py-12 text-[var(--color-text-subtle)] flex-1 min-w-[200px]">
+                  <i class="bi bi-inbox text-4xl mb-3"></i>
+                  <p class="text-sm">Noch keine Folien vorhanden</p>
+                </div>
               </div>
             </div>
             </div>
