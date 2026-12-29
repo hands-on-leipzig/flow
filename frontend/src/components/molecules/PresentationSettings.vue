@@ -251,10 +251,16 @@ function allSlideTypes(): string[] {
   return slideTypes.flatMap((choice) => choice.subModal ?? [choice]).map((choice) => choice.slide);
 }
 
+/** Public page of the event, on the host FLOW runs on right now. */
+async function publicPageUrl(): Promise<string> {
+  const link = event.value?.link || (await axios.get(`/publish/link/${event.value?.id}`)).data.link;
+  return window.location.origin + new URL(link, window.location.origin).pathname;
+}
+
 /** Content for the types that are empty until somebody fills them in. */
-function fillWithSample(slide: Slide) {
+async function fillWithSample(slide: Slide) {
   if (slide.type === 'UrlSlideContent') {
-    (slide.content as UrlSlideContent).url = 'https://www.hands-on-technology.org';
+    (slide.content as UrlSlideContent).url = await publicPageUrl();
   } else if (slide.type === 'FabricSlideContent') {
     const text = createText('heading');
     text.set({text: 'Eigener Inhalt'});
@@ -276,7 +282,7 @@ async function addSlideshowWithAllTemplates() {
     const slides: Slide[] = [];
     for (const type of allSlideTypes()) {
       const slide = newSlide(type);
-      fillWithSample(slide);
+      await fillWithSample(slide);
       slides.push(await storeSlide(data.slideshow.id, slide, slides.length));
     }
     slideshows.value.push({...data.slideshow, slides});
