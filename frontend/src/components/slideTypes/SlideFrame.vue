@@ -169,19 +169,13 @@ const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.va
   background: rgba(255, 255, 255, 0.94);
 }
 
-/* Without other logos the logo stands in a white box of its own. */
-.slide-frame__footer:not(.slide-frame__footer--strip) {
-  flex-basis: 13cqh;
-  align-items: flex-start;
-}
-
+/* Without other logos the strip is only as wide as the logo, which stays exactly where it is. */
 .slide-frame__footer:not(.slide-frame__footer--strip) .slide-frame__hot-logo {
-  box-sizing: border-box;
-  height: 11cqh;
-  padding: 0.8cqh 1.6cqh;
-  border-radius: 1.2cqh;
-  background: #fff;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+  box-sizing: content-box;
+  margin-right: -1.6cqh;
+  padding: 0.5cqh 1.6cqh;
+  border-radius: 1.2cqh 1.2cqh 0 0;
+  background: rgba(255, 255, 255, 0.94);
 }
 
 /* One row of equal height; too many logos shrink together. */

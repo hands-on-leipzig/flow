@@ -108,9 +108,9 @@ const SHORTCUTS = [
     <template v-if="selection.kind === 'none'">
       <section class="se-section">
         <h3 class="se-section__title">Arbeitshilfen</h3>
-        <label class="flex items-center justify-between gap-2 cursor-pointer">
-          <span class="se-label">Hilfslinien &amp; Einrasten</span>
+        <label class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" class="se-switch" :checked="snapping" @change="emit('toggle-snapping')"/>
+          <span class="se-label">Hilfslinien &amp; Einrasten</span>
         </label>
       </section>
 
@@ -265,10 +265,10 @@ const SHORTCUTS = [
                  @input="update({ opacity: Number(($event.target as HTMLInputElement).value) })"/>
           <span class="se-range__value">{{ selection.opacity }}%</span>
         </label>
-        <label v-if="!isMulti" class="flex items-center justify-between gap-2 cursor-pointer">
-          <span class="se-label">Schatten</span>
+        <label v-if="!isMulti" class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" class="se-switch" :checked="selection.shadow"
                  @change="update({ shadow: !selection.shadow })"/>
+          <span class="se-label">Schatten</span>
         </label>
         <div v-if="!isMulti" class="flex items-center justify-between gap-2">
           <span class="se-label">Spiegeln</span>

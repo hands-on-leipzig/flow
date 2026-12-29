@@ -369,15 +369,15 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
                    :value="slide.content.heading"
                    @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
           </label>
-          <label class="flex items-center justify-between gap-2 cursor-pointer">
-            <span class="se-label">Saison-Logo anzeigen</span>
+          <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" class="se-switch" :checked="slide.content.showSeasonLogo"
                    @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
+            <span class="se-label">Saison-Logo anzeigen</span>
           </label>
-          <label class="flex items-center justify-between gap-2 cursor-pointer">
-            <span class="se-label">Logos der Veranstaltung anzeigen</span>
+          <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" class="se-switch" :checked="slide.content.showEventLogos"
                    @change="updateByName('showEventLogos', ($event.target as HTMLInputElement).checked)"/>
+            <span class="se-label">Logos der Veranstaltung anzeigen</span>
           </label>
         </section>
 

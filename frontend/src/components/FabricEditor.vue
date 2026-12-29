@@ -1147,7 +1147,7 @@ function onStageMouseDown() {
   display: flex;
   flex-direction: column;
   width: var(--se-panel-width);
-  min-width: min-content;
+  min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--color-border-strong);
   background: var(--se-panel-bg);

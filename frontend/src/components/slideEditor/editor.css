@@ -1,7 +1,7 @@
 /* Shared styles for the slide editor (FabricEditor + slideEditor/*). */
 
 .slide-editor {
-  --se-panel-width: 21rem;
+  --se-panel-width: 26rem;
   --se-panel-bg: color-mix(in srgb, #ffffff 94%, transparent);
   --se-stage-bg: #eef1f5;
   --se-stage-dot: rgba(15, 23, 42, 0.09);
