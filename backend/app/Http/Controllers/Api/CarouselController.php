@@ -8,6 +8,7 @@ use App\Models\Slide;
 use App\Models\SlideShow;
 use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
+use App\Services\SlideQrCodeService;
 use App\Services\SlideWifiService;
 use App\Services\WebsiteEmbedService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,7 +20,10 @@ use Illuminate\Support\Facades\DB;
 class CarouselController extends Controller
 {
 
-    public function __construct(private readonly SlideGeneratorService $slideGeneratorService)
+    public function __construct(
+        private readonly SlideGeneratorService $slideGeneratorService,
+        private readonly SlideQrCodeService $qrCodes,
+    )
     {
     }
 
@@ -33,6 +37,7 @@ class CarouselController extends Controller
                 $query->where('active', true);
             }])
             ->get();
+        $this->qrCodes->refresh($event, $slideshows->flatMap->slides);
 
         return response()->json($slideshows);
     }
@@ -45,6 +50,8 @@ class CarouselController extends Controller
                 $query->where('event', $event->id);
             })
             ->firstOrFail();
+        $this->qrCodes->refresh($event, [$slide]);
+
         return response()->json($slide);
     }
 
@@ -87,6 +94,7 @@ class CarouselController extends Controller
             ->orderBy('id')
             ->with('slides')
             ->get();
+        $this->qrCodes->refresh($event, $slideshows->flatMap->slides);
 
         return response()->json($slideshows);
     }
@@ -97,6 +105,7 @@ class CarouselController extends Controller
             ->findOrFail($slide);
 
         $this->hasEventAccessOrThrow($res->slideshow->event);
+        $this->qrCodes->refresh(Event::findOrFail($res->slideshow->event), [$res]);
 
         return response()->json($res);
     }
@@ -308,6 +317,8 @@ class CarouselController extends Controller
 
         $existing = fn () => SlideShow::where('event', $event->id)->where('standard', true)->with('slides')->first();
         if ($slideshow = $existing()) {
+            $this->qrCodes->refresh($event, $slideshow->slides);
+
             return response()->json(['created' => false, 'slideshow' => $slideshow]);
         }
 

@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ContaoController;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EnrollmentsController;
 use App\Http\Controllers\Api\EventCockpitController;
+use App\Http\Controllers\Api\EventMediaController;
 use App\Http\Controllers\Api\EventScreenController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
@@ -667,6 +668,12 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/', [EventScreenController::class, 'store']);
         Route::put('/{number}', [EventScreenController::class, 'update'])->whereNumber('number');
         Route::delete('/{number}', [EventScreenController::class, 'destroy'])->whereNumber('number');
+    });
+
+    Route::prefix('events/{event}/media')->middleware('event.access')->group(function () {
+        Route::get('/', [EventMediaController::class, 'index']);
+        Route::post('/', [EventMediaController::class, 'store']);
+        Route::delete('/{media}', [EventMediaController::class, 'destroy'])->whereNumber('media');
     });
 
     Route::prefix('events/{event}/cockpit')->middleware('event.access')->group(function () {

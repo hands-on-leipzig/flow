@@ -18,6 +18,8 @@ use Illuminate\Validation\Rules\Exists;
  */
 class EventScreenService
 {
+    public function __construct(private readonly SlideQrCodeService $qrCodes) {}
+
     public const FIRST = 1;
 
     /** Screens and the slideshows to choose from. */
@@ -68,6 +70,7 @@ class EventScreenService
         $slideshow = $id === null ? null : SlideShow::query()
             ->with(['slides' => fn ($query) => $query->where('active', true)])
             ->find($id);
+        $this->qrCodes->refresh($event, $slideshow?->slides ?? []);
 
         return $slideshow?->setAttribute('version', md5((string) json_encode([
             $slideshow->transition_time,
