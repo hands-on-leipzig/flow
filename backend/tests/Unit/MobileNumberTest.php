@@ -85,4 +85,19 @@ class MobileNumberTest extends TestCase
         $this->assertSame($invalid, GermanMobileNumber::validateAndNormalize('+41 79'));
         $this->assertSame($invalid, GermanMobileNumber::validateAndNormalize('079 123 45 67'));
     }
+
+    #[Test]
+    public function it_reads_a_leading_zero_as_a_number_of_the_event_country(): void
+    {
+        $normalize = fn (string $raw, ?string $country) => GermanMobileNumber::validateAndNormalize($raw, $country)['normalized'] ?? null;
+
+        $this->assertSame('+43 6641234567', $normalize('0664 1234567', 'at'));
+        $this->assertSame('+41 791234567', $normalize('079 123 45 67', 'ch'));
+        $this->assertSame('+49 170 1234567', $normalize('0170 1234567', 'de'));
+        $this->assertSame('+49 170 1234567', $normalize('0170 1234567', null));
+        // A calling code always wins over the event country.
+        $this->assertSame('+49 170 1234567', $normalize('+49 170 1234567', 'at'));
+        $this->assertSame('+41 791234567', $normalize('0041 79 123 45 67', 'at'));
+        $this->assertNull($normalize('079 123 45 67', 'de'));
+    }
 }

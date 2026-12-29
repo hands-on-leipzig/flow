@@ -24,7 +24,7 @@ class EventStaffingAssignmentController extends Controller
         }
 
         if ($group->surplus) {
-            return response()->json(['error' => 'Surplus-Gruppe: nur Entfernen erlaubt.'], 409);
+            return response()->json(['error' => 'Überzählige Gruppe: nur Entfernen erlaubt.'], 409);
         }
 
         $personId = $this->validatedPersonOnRoster($request, $event);
@@ -68,7 +68,7 @@ class EventStaffingAssignmentController extends Controller
         $this->assertRoleOnEvent($event, $role);
 
         if ($role->isGrouped()) {
-            return response()->json(['error' => 'Gruppierte Rolle: Zuweisung nur in eine Gruppe.'], 422);
+            return response()->json(['error' => 'Rolle mit Gruppen: Zuordnung nur in eine Gruppe.'], 422);
         }
 
         if ($role->surplus) {
@@ -99,7 +99,7 @@ class EventStaffingAssignmentController extends Controller
         $this->assertRoleOnEvent($event, $role);
 
         if ($role->isGrouped()) {
-            return response()->json(['error' => 'Gruppierte Rolle: Zuweisung nur in eine Gruppe.'], 422);
+            return response()->json(['error' => 'Rolle mit Gruppen: Zuordnung nur in eine Gruppe.'], 422);
         }
 
         EventStaffingAssignment::query()
@@ -115,13 +115,13 @@ class EventStaffingAssignmentController extends Controller
     {
         $validated = $request->validate([
             'label' => 'required|string|max:150',
-            'min' => 'required|integer|min:1',
+            'min' => 'required|integer|min:0',
             'best' => 'required|integer|min:1',
             'ui_description' => 'nullable|string',
         ]);
 
         if ($validated['min'] > $validated['best']) {
-            return response()->json(['error' => 'Es muss min ≤ best gelten.'], 422);
+            return response()->json(['error' => 'Es muss min ≤ ideal gelten.'], 422);
         }
 
         $maxSeq = (int) EventStaffingRole::query()->where('event', $event->id)->max('sequence');
@@ -149,7 +149,7 @@ class EventStaffingAssignmentController extends Controller
 
         $validated = $request->validate([
             'label' => 'sometimes|required|string|max:150',
-            'min' => 'sometimes|required|integer|min:1',
+            'min' => 'sometimes|required|integer|min:0',
             'best' => 'sometimes|required|integer|min:1',
             'ui_description' => 'nullable|string',
         ]);
@@ -157,7 +157,7 @@ class EventStaffingAssignmentController extends Controller
         $min = $validated['min'] ?? $role->min;
         $best = $validated['best'] ?? $role->best;
         if ($min > $best) {
-            return response()->json(['error' => 'Es muss min ≤ best gelten.'], 422);
+            return response()->json(['error' => 'Es muss min ≤ ideal gelten.'], 422);
         }
 
         $role->fill($validated);
@@ -177,7 +177,7 @@ class EventStaffingAssignmentController extends Controller
             ->exists();
 
         if ($hasPeople) {
-            return response()->json(['error' => 'Rolle hat noch Zuweisungen.'], 409);
+            return response()->json(['error' => 'Der Rolle sind noch Personen zugeordnet.'], 409);
         }
 
         $role->groups()->delete();
@@ -214,11 +214,15 @@ class EventStaffingAssignmentController extends Controller
             return response()->json(['error' => 'Person gehört nicht zum Regionalpartner.'], 422);
         }
 
-        if (! EventVolunteerRoster::query()
+        $roster = EventVolunteerRoster::query()
             ->where('event', $event->id)
             ->where('volunteer_person', $personId)
-            ->exists()) {
-            return response()->json(['error' => 'Person ist nicht auf der Anmeldung.'], 422);
+            ->first();
+        if (! $roster) {
+            return response()->json(['error' => 'Person ist nicht auf der Helfer:innenliste.'], 422);
+        }
+        if ($roster->cancelled_at) {
+            return response()->json(['error' => 'Person hat für diese Veranstaltung abgesagt.'], 422);
         }
 
         return $personId;

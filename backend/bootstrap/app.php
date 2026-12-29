@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.key' => \App\Http\Middleware\ApiKeyMiddleware::class,
             'api.rate_limit' => \App\Http\Middleware\ApiRateLimitMiddleware::class,
             'event.access' => \App\Http\Middleware\EnsureEventAccess::class,
+            'volunteer.access' => \App\Http\Middleware\EnsureVolunteerPersonAccess::class,
             'own.apps' => \App\Http\Middleware\OwnAppsOnly::class,
         ]);
         $middleware->append(\Illuminate\Http\Middleware\HandleCors::class);

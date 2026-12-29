@@ -89,6 +89,15 @@
   padding: 0;
 }
 
+.vol-person-chip__wish {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.vol-search-hint {
+  margin-top: 0.4rem;
+}
+
 .vol-person-chip__dismiss {
   display: inline-flex;
   align-items: center;

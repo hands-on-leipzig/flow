@@ -24,6 +24,11 @@ final class VolunteerRosterColumns
         ['key' => 'meal', 'label' => 'Essen', 'table' => true, 'export' => true, 'kind' => 'fixed', 'editor' => 'meal'],
     ];
 
+    private const LAST_CHANGED = [
+        'key' => 'last_changed', 'label' => 'Letzte Änderung', 'export' => true, 'type' => 'datetime',
+        'sortable' => true, 'kind' => 'fixed', 'public_form' => false,
+    ];
+
     /**
      * @return Collection<int, EventVolunteerField>
      */
@@ -78,6 +83,7 @@ final class VolunteerRosterColumns
         foreach (self::customFieldsForEvent($eventId) as $field) {
             $columns[] = VolunteerRosterCustomFields::serializeColumn($field);
         }
+        $columns[] = self::LAST_CHANGED;
 
         return array_values(array_map(function (array $column) {
             return [
@@ -121,6 +127,7 @@ final class VolunteerRosterColumns
             $definitions[] = array_merge($column, ['table' => false, 'export' => true]);
         }
 
+        $definitions[] = ['key' => 'cancelled_at', 'label' => 'Abgesagt am', 'export' => true, 'type' => 'datetime'];
         $definitions[] = ['key' => 'zuordnung_1_program', 'label' => 'Zuordnung 1 Programm', 'export' => true];
         $definitions[] = ['key' => 'zuordnung_1_role', 'label' => 'Zuordnung 1 Rolle', 'export' => true];
         $definitions[] = ['key' => 'photo_consent', 'label' => 'Fotoerlaubnis', 'export' => true];
@@ -139,6 +146,7 @@ final class VolunteerRosterColumns
                 'export' => true,
             ];
         }
+        $definitions[] = self::LAST_CHANGED;
 
         for ($i = 2; $i <= self::EXPORT_ASSIGNMENT_PAIRS; $i++) {
             $definitions[] = ['key' => "zuordnung_{$i}_program", 'label' => "Zuordnung {$i} Programm", 'export' => true];
@@ -154,7 +162,7 @@ final class VolunteerRosterColumns
      * @param  array<string, mixed>  $customValues
      * @param  Collection<int, EventVolunteerField>|null  $customFields  When null, loaded for the event
      * @param  array<string, string>  $mealLabelMap
-     * @return list<string>
+     * @return list<mixed>
      */
     public static function exportValuesForEvent(
         int $eventId,
@@ -178,6 +186,7 @@ final class VolunteerRosterColumns
         $collectMeal = $flags['meal'];
 
         $values = VolunteerPersonColumns::exportValues($person, ['updated_at']);
+        $values[] = $row->cancelled_at;
         $values = array_merge($values, self::assignmentPairValues($assignments[0] ?? null, $programNames));
         $values[] = VolunteerRosterDetailFields::exportPhotoConsentLabel(
             $detail?->photo_consent !== null ? (bool) $detail->photo_consent : null
@@ -195,6 +204,7 @@ final class VolunteerRosterColumns
             $stored = $apiValue === null ? null : (string) (is_bool($apiValue) ? ($apiValue ? '1' : '0') : $apiValue);
             $values[] = VolunteerRosterCustomFields::exportValue($field, $stored);
         }
+        $values[] = $row->answersChangedAt();
 
         for ($i = 1; $i < self::EXPORT_ASSIGNMENT_PAIRS; $i++) {
             $values = array_merge($values, self::assignmentPairValues($assignments[$i] ?? null, $programNames));

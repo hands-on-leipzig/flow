@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\VolunteerInquiry;
 use App\Services\VolunteerInquiryService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class EventVolunteerInquiryController extends Controller
 {
@@ -21,10 +22,20 @@ class EventVolunteerInquiryController extends Controller
         ]);
     }
 
-    public function accept(Event $event, VolunteerInquiry $inquiry): JsonResponse
+    public function accept(Request $request, Event $event, VolunteerInquiry $inquiry): JsonResponse
     {
+        $choice = $request->validate([
+            'person_id' => 'nullable|integer',
+            'create_new' => 'sometimes|boolean',
+        ]);
+
         return response()->json([
-            'inquiry' => $this->inquiries->accept($event, $inquiry),
+            'inquiry' => $this->inquiries->accept(
+                $event,
+                $inquiry,
+                isset($choice['person_id']) ? (int) $choice['person_id'] : null,
+                (bool) ($choice['create_new'] ?? false),
+            ),
         ]);
     }
 

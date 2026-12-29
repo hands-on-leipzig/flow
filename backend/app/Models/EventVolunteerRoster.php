@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,11 +19,19 @@ class EventVolunteerRoster extends Model
         'event',
         'volunteer_person',
         'created_at',
+        'cancelled_at',
     ];
 
     protected $casts = [
         'created_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    /** People who did not call off. */
+    public function scopeAttending(Builder $query): void
+    {
+        $query->whereNull('cancelled_at');
+    }
 
     public function event(): BelongsTo
     {
@@ -41,5 +51,14 @@ class EventVolunteerRoster extends Model
     public function fieldValues(): HasMany
     {
         return $this->hasMany(EventVolunteerFieldValue::class, 'event_volunteer_roster');
+    }
+
+    /** Latest change of the answers on this list. Personal data does not count. */
+    public function answersChangedAt(): ?CarbonInterface
+    {
+        return $this->fieldValues->pluck('updated_at')
+            ->push($this->detail?->updated_at)
+            ->filter()
+            ->max();
     }
 }

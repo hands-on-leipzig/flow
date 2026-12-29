@@ -97,8 +97,8 @@ export function boundsValidationError(min: number, best: number) {
   if (!Number.isInteger(min) || !Number.isInteger(best)) {
     return 'Bitte min und ideal eintragen.'
   }
-  if (min < 1 || best < 1) {
-    return 'min und ideal müssen mindestens 1 sein.'
+  if (min < 0 || best < 1) {
+    return 'min muss mindestens 0 sein, ideal mindestens 1.'
   }
   if (min > best) {
     return 'Es muss min ≤ ideal gelten.'

@@ -387,6 +387,7 @@ class AdminCockpitService
 
         $rows = DB::table('event_volunteer_roster')
             ->whereIn('event', $eventIds)
+            ->whereNull('cancelled_at')
             ->select('event', DB::raw('COUNT(*) as count'))
             ->groupBy('event')
             ->get();

@@ -231,7 +231,14 @@ async function submitForm() {
   if (!props.slug || !props.email.trim() || !selectedPersonId.value || saving.value) return
   saving.value = true
   saveError.value = ''
-  const {photo_consent: _photoConsent, ...detailPayload} = detailDraft.value
+  // Send only fields the form shows: the API rejects T-shirt and meal once the event stops collecting them.
+  const editors = new Set((lookupPayload.value?.fields ?? []).map((field) => field.editor))
+  const detailPayload: Partial<RosterDetail> = {}
+  if (editors.has('t_shirt')) {
+    detailPayload.t_shirt_cut = detailDraft.value.t_shirt_cut
+    detailPayload.t_shirt_size = detailDraft.value.t_shirt_size
+  }
+  if (editors.has('meal')) detailPayload.meal = detailDraft.value.meal
   const customPayload: Record<string, string | number | boolean | null> = {}
   for (const field of lookupPayload.value?.fields ?? []) {
     if (field.kind === 'custom' && field.field_key) {
@@ -336,6 +343,7 @@ watch(
     <div v-else-if="step === 'pick-person'" class="vol-public-form__step">
       <p class="vol-public-form__info">Mehrere Personen gefunden. Eine Person auswählen.</p>
       <p v-if="lookupLoading" class="pe-muted">Laden…</p>
+      <p v-if="lookupError" class="vol-public-form__error" role="alert">{{ lookupError }}</p>
       <ul class="vol-public-form__picker">
         <li v-for="person in people" :key="person.id">
           <button
@@ -385,7 +393,7 @@ watch(
             <input id="vol-form-first" v-model="personDraft.first_name" type="text" class="glass-input">
           </div>
           <div class="vol-public-form__row">
-            <label class="vol-public-form__label" for="vol-form-last">Name</label>
+            <label class="vol-public-form__label" for="vol-form-last">Nachname</label>
             <input id="vol-form-last" v-model="personDraft.last_name" type="text" class="glass-input">
           </div>
           <div class="vol-public-form__row">

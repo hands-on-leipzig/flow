@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
+import {useEscapeToClose} from '@/composables/useEscapeToClose'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import {useVolunteerMealOptions, type VolunteerMealOption} from '@/composables/useVolunteerMealOptions'
 
@@ -39,12 +40,7 @@ function requestClose() {
   emit('close')
 }
 
-function onDialogKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    requestClose()
-  }
-}
+useEscapeToClose(() => props.open, requestClose)
 
 async function persistOptions(next: VolunteerMealOption[]) {
   saving.value = true
@@ -133,7 +129,6 @@ watch(
           aria-labelledby="vol-meal-dialog-title"
           aria-modal="true"
           @click.stop
-          @keydown="onDialogKeydown"
       >
         <header class="vol-meal-dialog__header">
           <h2 id="vol-meal-dialog-title" class="vol-meal-dialog__title">Essensoptionen</h2>

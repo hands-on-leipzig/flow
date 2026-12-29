@@ -155,7 +155,7 @@ class VolunteerPublicFormController extends Controller
             return response()->json(['error' => 'Ungültiger Vorname.'], 422);
         }
         if ($lastName === '' || mb_strlen($lastName) > 100) {
-            return response()->json(['error' => 'Ungültiger Name.'], 422);
+            return response()->json(['error' => 'Ungültiger Nachname.'], 422);
         }
 
         $organization = array_key_exists('organization', $personInput)
@@ -166,7 +166,8 @@ class VolunteerPublicFormController extends Controller
         }
 
         $mobileResult = GermanMobileNumber::validateAndNormalize(
-            array_key_exists('mobile', $personInput) ? $personInput['mobile'] : $person->mobile
+            array_key_exists('mobile', $personInput) ? $personInput['mobile'] : $person->mobile,
+            $event->country,
         );
         if (! $mobileResult['ok']) {
             return response()->json(['error' => $mobileResult['error']], 422);
@@ -318,6 +319,7 @@ class VolunteerPublicFormController extends Controller
 
         $personIds = EventVolunteerRoster::query()
             ->where('event', $event->id)
+            ->attending()
             ->pluck('volunteer_person');
 
         return VolunteerPerson::query()
@@ -335,6 +337,7 @@ class VolunteerPublicFormController extends Controller
         $roster = EventVolunteerRoster::query()
             ->where('event', $event->id)
             ->where('volunteer_person', $person->id)
+            ->attending()
             ->first();
 
         if (! $roster) {
@@ -359,7 +362,7 @@ class VolunteerPublicFormController extends Controller
         $writableCustomFields = $this->writableCustomFieldsForEvent($event->id);
         $mealOptions = VolunteerMealOptions::bootstrapForEvent($event->id);
         $columns = collect(VolunteerRosterColumns::tablePayloadForEvent($event->id))
-            ->reject(fn (array $column) => in_array($column['key'], ['name', 'role'], true))
+            ->reject(fn (array $column) => in_array($column['key'], ['name', 'role', 'last_changed'], true))
             ->filter(function (array $column) {
                 if (($column['kind'] ?? '') === 'custom') {
                     return (bool) ($column['public_form'] ?? false);

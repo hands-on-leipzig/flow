@@ -60,7 +60,7 @@ function assignedCount(key: StaffingFilterKey) {
         <span
             v-if="hasAttention?.('cross')"
             class="glass-filter-chip__dot"
-            title="Unter Min"
+            title="Unter Mindestempfehlung"
         />
       </button>
       <button
@@ -83,7 +83,7 @@ function assignedCount(key: StaffingFilterKey) {
         <span
             v-if="hasAttention?.(`program:${programId(program)}`)"
             class="glass-filter-chip__dot"
-            title="Unter Min"
+            title="Unter Mindestempfehlung"
         />
       </button>
       <button
@@ -100,7 +100,7 @@ function assignedCount(key: StaffingFilterKey) {
         <span
             v-if="hasAttention?.('local')"
             class="glass-filter-chip__dot"
-            title="Unter Min"
+            title="Unter Mindestempfehlung"
         />
       </button>
     </template>

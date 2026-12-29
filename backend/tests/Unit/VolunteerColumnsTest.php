@@ -64,7 +64,7 @@ class VolunteerColumnsTest extends TestCase
         $keys = array_column(VolunteerRosterColumns::tablePayloadForEvent(999999), 'key');
 
         $this->assertSame(
-            ['name', 'role', 'photo_consent', 't_shirt', 'meal'],
+            ['name', 'role', 'photo_consent', 't_shirt', 'meal', 'last_changed'],
             $keys,
         );
     }
@@ -83,7 +83,7 @@ class VolunteerColumnsTest extends TestCase
         $keys = array_column(VolunteerRosterColumns::tablePayloadForEvent(1), 'key');
 
         $this->assertSame(
-            ['name', 'role', 'photo_consent', 't_shirt', 'meal', 'custom:vorabend'],
+            ['name', 'role', 'photo_consent', 't_shirt', 'meal', 'custom:vorabend', 'last_changed'],
             $keys,
         );
     }
@@ -97,12 +97,14 @@ class VolunteerColumnsTest extends TestCase
                 'E-Mail',
                 'Mobil',
                 'Organisation',
+                'Abgesagt am',
                 'Zuordnung 1 Programm',
                 'Zuordnung 1 Rolle',
                 'Fotoerlaubnis',
                 'T-Shirt Schnitt',
                 'T-Shirt Größe',
                 'Essen',
+                'Letzte Änderung',
                 'Zuordnung 2 Programm',
                 'Zuordnung 2 Rolle',
                 'Zuordnung 3 Programm',

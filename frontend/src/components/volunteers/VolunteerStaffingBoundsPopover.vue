@@ -76,7 +76,7 @@ function save() {
               v-model.number="draft.min"
               class="glass-input glass-input--sm liquid-surface-control staffing-bounds__input"
               type="number"
-              min="1"
+              min="0"
           >
         </label>
         <label class="staffing-bounds__field">

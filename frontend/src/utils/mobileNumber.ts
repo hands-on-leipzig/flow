@@ -41,6 +41,9 @@ const CALLING_CODES = [
   '98', '992', '993', '994', '995', '996', '998',
 ] as const
 
+/** Calling codes for numbers with a leading 0, by event country. Keep identical to GermanMobileNumber.php. */
+const NATIONAL_CALLING_CODES: Record<string, string> = {at: '43', ch: '41', fr: '33'}
+
 const CALLING_CODE_SET = new Set<string>(CALLING_CODES)
 
 function isMobilePlaceholder(value: string): boolean {
@@ -52,8 +55,14 @@ function isMobilePlaceholder(value: string): boolean {
   return /^[-–—.…]+$/.test(normalized)
 }
 
-/** German national numbers keep the German format. Other countries need + or 00 and an assigned calling code. */
-export function validateAndNormalizeMobile(raw: string | null | undefined): MobileNumberResult {
+/**
+ * A leading 0 means a number of the event country, Germany when that is unknown.
+ * Numbers of other countries need + or 00 and an assigned calling code.
+ */
+export function validateAndNormalizeMobile(
+  raw: string | null | undefined,
+  country?: string | null,
+): MobileNumberResult {
   const trimmed = (raw ?? '').trim()
   if (!trimmed || isMobilePlaceholder(trimmed)) return {ok: true, normalized: null}
 
@@ -73,6 +82,8 @@ export function validateAndNormalizeMobile(raw: string | null | undefined): Mobi
   }
 
   if (digits.startsWith('0')) {
+    const code = NATIONAL_CALLING_CODES[country ?? '']
+    if (code) return internationalFromDigits(code + digits.slice(1))
     return germanFromNational(digits.slice(1))
   }
 

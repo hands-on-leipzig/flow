@@ -5,8 +5,8 @@ export const PERSON_COLUMN_DEFINITIONS = [
   {key: 'last_name', label: 'Nachname', table: true, export: true, sortable: true},
   {key: 'email', label: 'E-Mail', table: true, export: true},
   {key: 'mobile', label: 'Mobil', table: true, export: true},
-  {key: 'organization', label: 'Organisation', table: true, export: true},
-  {key: 'updated_at', label: 'Letzte Änderung', table: true, export: true},
+  {key: 'organization', label: 'Organisation', table: true, export: true, sortable: true},
+  {key: 'updated_at', label: 'Letzte Änderung', table: true, export: true, sortable: true},
 ] as const satisfies readonly VolunteerColumnDef[]
 
 export const PERSON_TABLE_COLUMNS = tableColumns([...PERSON_COLUMN_DEFINITIONS])

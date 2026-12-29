@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\VolunteerPerson;
 use App\Support\GermanMobileNumber;
+use App\Support\VolunteerPersonMatcher;
 use Illuminate\Support\Facades\Validator;
 
 class VolunteerPersonImportService
@@ -12,6 +13,8 @@ class VolunteerPersonImportService
     public const MAX_ROWS = 500;
 
     /**
+     * Rows that look like an existing person or an earlier row are skipped, unless they carry create_anyway.
+     *
      * @param  list<array<string, mixed>>  $rows
      * @return array{
      *     created: int,
@@ -38,12 +41,15 @@ class VolunteerPersonImportService
         $results = [];
         $errors = [];
         $created = 0;
+        $skipped = 0;
         $toInsert = [];
+        $existing = VolunteerPersonMatcher::forPartner((int) $event->regional_partner);
+        $earlierRows = new VolunteerPersonMatcher;
 
         foreach ($rows as $index => $rawRow) {
             $rowNumber = $index + 1;
             $normalized = $this->normalizeRow($rawRow);
-            $validation = $this->validateRow($normalized);
+            $validation = $this->validateRow($normalized, $event->country);
 
             if ($validation['error'] !== null) {
                 $errors[] = [
@@ -56,6 +62,25 @@ class VolunteerPersonImportService
                     'email' => $normalized['email'],
                     'action' => 'error',
                     'message' => $validation['error'],
+                ];
+                continue;
+            }
+
+            $name = [$normalized['first_name'], $normalized['last_name'], $normalized['email']];
+            $duplicate = match (true) {
+                $existing->find(...$name) !== [] => 'Schon unter Personen vorhanden.',
+                $earlierRows->find(...$name) !== [] => 'Steht schon weiter oben in der Liste.',
+                default => null,
+            };
+            $earlierRows->add(...[...$name, $rowNumber]);
+
+            if ($duplicate !== null && ! ($rawRow['create_anyway'] ?? false)) {
+                $skipped++;
+                $results[] = [
+                    'row' => $rowNumber,
+                    'email' => $normalized['email'],
+                    'action' => 'duplicate',
+                    'message' => $duplicate,
                 ];
                 continue;
             }
@@ -85,7 +110,7 @@ class VolunteerPersonImportService
 
         return [
             'created' => $created,
-            'skipped' => 0,
+            'skipped' => $skipped,
             'errors' => $errors,
             'results' => $results,
         ];
@@ -123,7 +148,7 @@ class VolunteerPersonImportService
      * @param  array{first_name: string, last_name: string, email: ?string, mobile: ?string, organization: ?string}  $row
      * @return array{error: ?string, mobile: ?string}
      */
-    private function validateRow(array $row): array
+    private function validateRow(array $row, ?string $country): array
     {
         $validator = Validator::make($row, [
             'first_name' => 'required|string|max:100',
@@ -144,7 +169,7 @@ class VolunteerPersonImportService
             ];
         }
 
-        $mobileResult = GermanMobileNumber::validateAndNormalize($row['mobile']);
+        $mobileResult = GermanMobileNumber::validateAndNormalize($row['mobile'], $country);
         if (! $mobileResult['ok']) {
             return [
                 'error' => $mobileResult['error'],

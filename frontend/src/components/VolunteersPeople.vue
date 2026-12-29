@@ -15,7 +15,7 @@ import type {VolunteerTableColumn} from '@/volunteers/columns/types'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {flowFilename} from '@/utils/flowFilename'
-import {type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
@@ -33,6 +33,8 @@ type Inquiry = {
   created_at: string | null
   draht_id?: number | null
   has_account?: boolean
+  /** People who are probably the inquirer. The planner decides. */
+  matches?: Person[]
 }
 
 type PersonDraft = {
@@ -57,13 +59,15 @@ const route = useRoute()
 const eventId = computed(() => eventStore.selectedEvent?.id)
 
 const people = ref<Person[]>([])
+const eventCountry = ref<string | null>(null)
 const inquiries = ref<Inquiry[]>([])
 const tableColumns = ref<VolunteerTableColumn[]>([...PERSON_TABLE_COLUMNS])
 const assignedIds = ref<Set<number>>(new Set())
 const search = ref('')
 const notOnRosterOnly = ref(false)
 const sharedEmailOnly = ref(false)
-type SortKey = 'first_name' | 'last_name'
+const SORT_KEYS = ['first_name', 'last_name', 'organization', 'updated_at'] as const
+type SortKey = (typeof SORT_KEYS)[number]
 const sortKey = ref<SortKey>('last_name')
 const sortDir = ref<'asc' | 'desc'>('asc')
 const loading = ref(false)
@@ -72,6 +76,8 @@ const removeFromRosterTarget = ref<Person | null>(null)
 const deletePersonTarget = ref<Person | null>(null)
 const acceptInquiryTarget = ref<Inquiry | null>(null)
 const declineInquiryTarget = ref<Inquiry | null>(null)
+/** Answer to "same person?": a person id, or 'new'. */
+const acceptChoice = ref<number | 'new' | null>(null)
 const decidingInquiryId = ref<number | null>(null)
 const importOpen = ref(false)
 const exportBusy = ref(false)
@@ -102,7 +108,7 @@ function columnColClass(key: string) {
 }
 
 function isSortableColumn(key: string): key is SortKey {
-  return key === 'first_name' || key === 'last_name'
+  return (SORT_KEYS as readonly string[]).includes(key)
 }
 
 function toggleSort(key: SortKey) {
@@ -110,7 +116,8 @@ function toggleSort(key: SortKey) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
   } else {
     sortKey.value = key
-    sortDir.value = 'asc'
+    // Newest first is what people look for in a date column.
+    sortDir.value = key === 'updated_at' ? 'desc' : 'asc'
   }
 }
 
@@ -159,17 +166,11 @@ const filtered = computed(() => {
   const key = sortKey.value
   const dir = sortDir.value === 'asc' ? 1 : -1
   return [...list].sort((a, b) => {
-    const av = (a[key] ?? '').toLocaleLowerCase('de')
-    const bv = (b[key] ?? '').toLocaleLowerCase('de')
-    if (av < bv) return -1 * dir
-    if (av > bv) return 1 * dir
-    const aLast = (a.last_name ?? '').toLocaleLowerCase('de')
-    const bLast = (b.last_name ?? '').toLocaleLowerCase('de')
-    if (aLast !== bLast) return aLast < bLast ? -1 : 1
-    const aFirst = (a.first_name ?? '').toLocaleLowerCase('de')
-    const bFirst = (b.first_name ?? '').toLocaleLowerCase('de')
-    if (aFirst !== bFirst) return aFirst < bFirst ? -1 : 1
-    return a.id - b.id
+    const av = a[key] ?? ''
+    const bv = b[key] ?? ''
+    // Rows without a value stay at the end in both directions.
+    if (!av !== !bv) return av ? -1 : 1
+    return av.localeCompare(bv, 'de') * dir || compareVolunteersByName(a, b)
   })
 })
 
@@ -193,19 +194,34 @@ function inquiryName(inquiry: Inquiry) {
   return `${inquiry.first_name} ${inquiry.last_name}`.trim()
 }
 
+const acceptMatches = computed(() => acceptInquiryTarget.value?.matches ?? [])
+const acceptNeedsChoice = computed(() => acceptMatches.value.length > 0 && acceptChoice.value === null)
+
+function askAcceptInquiry(inquiry: Inquiry) {
+  acceptChoice.value = null
+  acceptInquiryTarget.value = inquiry
+}
+
+function personContactLine(person: Person) {
+  return [person.email, person.mobile, person.organization].filter(Boolean).join(' · ') || 'Keine Kontaktdaten'
+}
+
 const acceptInquiryMessage = computed(() => {
   const inquiry = acceptInquiryTarget.value
   if (!inquiry) return ''
+  if (acceptMatches.value.length) {
+    return `${inquiryName(inquiry)} gibt es schon unter Personen. Ist das dieselbe Person?`
+  }
   const linked = inquiry.has_account
-    ? ' Die Person ist mit einem Hands-On-Konto verknüpft.'
-    : ' Die Person bleibt ein lokaler Kontakt ohne Konto.'
+    ? ' Sie wird mit ihrem Hands-on-Konto verknüpft.'
+    : ''
   return `Bitte bestätige die Übernahme von ${inquiryName(inquiry)}. Die Person kommt zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
 })
 
 const declineInquiryMessage = computed(() => {
   const inquiry = declineInquiryTarget.value
   if (!inquiry) return ''
-  return `Bitte bestätige, dass du die Anfrage von ${inquiryName(inquiry)} ablehnst. Die Person erscheint nicht in der Kontaktliste.`
+  return `Bitte bestätige, dass du die Anfrage von ${inquiryName(inquiry)} ablehnst. Die Person wird nicht angelegt.`
 })
 
 async function load() {
@@ -218,6 +234,7 @@ async function load() {
       axios.get(`/events/${eventId.value}/volunteer-inquiries`),
     ])
     people.value = peopleRes.data.people ?? []
+    eventCountry.value = peopleRes.data.country ?? null
     tableColumns.value = peopleRes.data.columns ?? [...PERSON_TABLE_COLUMNS]
     assignedIds.value = new Set(
       (rosterRes.data.roster ?? [])
@@ -260,7 +277,7 @@ function mobileInputClass(error?: string) {
 }
 
 function resolveMobile(raw: string | null | undefined) {
-  const result = validateAndNormalizeMobile(raw)
+  const result = validateAndNormalizeMobile(raw, eventCountry.value)
   if (!result.ok) return {ok: false as const, error: result.error}
   return {ok: true as const, normalized: result.normalized}
 }
@@ -377,12 +394,18 @@ async function saveEdit() {
 }
 
 function deletePersonLabel(p: Person) {
-  if (p.on_roster) return 'Löschen nicht möglich — Person ist auf der Helfer:innenliste'
-  return 'Person löschen'
+  const others = p.other_rosters ?? []
+  if (!p.on_roster && !others.length) return 'Person löschen'
+  const lists = [...(p.on_roster ? ['dieser Veranstaltung'] : []), ...others]
+  return `Löschen nicht möglich: Steht auf der Helfer:innenliste von ${lists.join(', ')}`
+}
+
+function canDeletePerson(p: Person) {
+  return !p.on_roster && !p.other_rosters?.length
 }
 
 function requestDeletePerson(p: Person) {
-  if (p.on_roster) return
+  if (!canDeletePerson(p)) return
   deletePersonTarget.value = p
 }
 
@@ -457,10 +480,13 @@ function refreshNotices() {
 
 async function confirmAcceptInquiry() {
   const inquiry = acceptInquiryTarget.value
-  if (!eventId.value || !inquiry || decidingInquiryId.value) return
+  if (!eventId.value || !inquiry || decidingInquiryId.value || acceptNeedsChoice.value) return
   decidingInquiryId.value = inquiry.id
   try {
-    await axios.post(`/events/${eventId.value}/volunteer-inquiries/${inquiry.id}/accept`)
+    await axios.post(`/events/${eventId.value}/volunteer-inquiries/${inquiry.id}/accept`, {
+      person_id: typeof acceptChoice.value === 'number' ? acceptChoice.value : null,
+      create_new: acceptChoice.value === 'new',
+    })
     acceptInquiryTarget.value = null
     await load()
     refreshNotices()
@@ -489,10 +515,9 @@ async function confirmDeclineInquiry() {
   }
 }
 
-function onPeopleImported() {
-  importOpen.value = false
+function onPeopleImported(complete: boolean) {
+  if (complete) importOpen.value = false
   void load()
-  showGlassToast('Import abgeschlossen', 'success')
 }
 
 watch([search, notOnRosterOnly, sharedEmailOnly], () => {
@@ -524,7 +549,7 @@ watch(eventId, () => {
           <h1 class="vol-page__title">Personen</h1>
           <ScreenHelpButton/>
         </div>
-        <p class="vol-page__sub">Verwalten von Kontakten (saison-übergreifend). Neu anlegen bleibt ohne Konto möglich.</p>
+        <p class="vol-page__sub">Verwalten aller Personen des Regionalpartners (saison-übergreifend)</p>
       </div>
       <div class="vol-page__actions">
         <button
@@ -534,7 +559,7 @@ watch(eventId, () => {
             @click="importOpen = !importOpen"
         >
           <i class="bi bi-upload" aria-hidden="true"/>
-          Upload
+          Importieren
         </button>
         <button
             type="button"
@@ -546,7 +571,7 @@ watch(eventId, () => {
           <i class="bi bi-download" aria-hidden="true"/>
           {{ exportBusy ? 'Export…' : 'Download' }}
         </button>
-        <VolunteerEmailOutreach scope="pool" :people="filtered"/>
+        <VolunteerEmailOutreach scope="pool" :people="filtered" :total="people.length"/>
       </div>
     </header>
 
@@ -558,7 +583,7 @@ watch(eventId, () => {
         <span class="vol-inquiries__count">{{ inquiries.length }}</span>
       </div>
       <p class="vol-inquiries__lead">
-        Diese Personen haben sich gemeldet. Ein Konto-Hinweis bedeutet Hands-On-Anmeldung. Erst nach Übernahme erscheinen sie in der Kontaktliste.
+        Diese Personen haben sich gemeldet. „Konto“ heißt: Die Person war dabei mit ihrem Hands-on-Konto angemeldet. Erst nach dem Übernehmen erscheinen sie unter Personen.
       </p>
       <ul class="vol-inquiries__list">
         <li
@@ -592,7 +617,7 @@ watch(eventId, () => {
                 type="button"
                 class="glass-btn-accent"
                 :disabled="decidingInquiryId === inquiry.id"
-                @click="acceptInquiryTarget = inquiry"
+                @click="askAcceptInquiry(inquiry)"
             >
               Übernehmen
             </button>
@@ -687,6 +712,7 @@ watch(eventId, () => {
     <VolunteerPeopleImport
         v-if="importOpen"
         :event-id="eventId"
+        :country="eventCountry"
         @imported="onPeopleImported"
         @cancel="importOpen = false"
     />
@@ -711,8 +737,8 @@ watch(eventId, () => {
             v-model="search"
             type="search"
             class="glass-input glass-input--sm vol-staffing-filters__name vol-toolbar__name-filter"
-            placeholder="Name…"
-            aria-label="Nach Name filtern"
+            placeholder="Suchen…"
+            aria-label="Personen suchen"
             autocomplete="off"
         >
         <button
@@ -733,7 +759,7 @@ watch(eventId, () => {
         <Spinner size="sm"/>
         <span>Laden…</span>
       </p>
-      <p v-else-if="!people.length" class="vol-muted">Noch niemand auf der Kontaktliste.</p>
+      <p v-else-if="!people.length" class="vol-muted">Noch keine Personen.</p>
       <p v-else-if="!filtered.length" class="vol-muted">Keine Treffer für diesen Filter.</p>
 
       <div v-else class="vol-table-frame vol-table-frame--scroll">
@@ -843,8 +869,8 @@ watch(eventId, () => {
                   <button
                       type="button"
                       class="vol-icon-btn"
-                      aria-label="Sichern"
-                      title="Sichern"
+                      aria-label="Speichern"
+                      title="Speichern"
                       :disabled="saving"
                       @click="saveEdit"
                   >
@@ -887,11 +913,13 @@ watch(eventId, () => {
                   >
                     <i class="bi bi-pencil" aria-hidden="true"/>
                   </button>
-                  <IconDangerButton
-                      :label="deletePersonLabel(p)"
-                      :disabled="p.on_roster"
-                      @click="requestDeletePerson(p)"
-                  />
+                  <span :title="deletePersonLabel(p)">
+                    <IconDangerButton
+                        :label="deletePersonLabel(p)"
+                        :disabled="!canDeletePerson(p)"
+                        @click="requestDeletePerson(p)"
+                    />
+                  </span>
                 </td>
               </template>
             </tr>
@@ -929,10 +957,28 @@ watch(eventId, () => {
         :message="acceptInquiryMessage"
         confirm-text="Übernehmen"
         cancel-text="Abbrechen"
-        :disable-confirm-button="!!decidingInquiryId"
+        :disable-confirm-button="!!decidingInquiryId || acceptNeedsChoice"
         @confirm="confirmAcceptInquiry"
         @cancel="acceptInquiryTarget = null"
-    />
+    >
+      <fieldset v-if="acceptMatches.length" class="vol-accept-choice">
+        <legend class="sr-only">Vorhandene Person oder neu anlegen</legend>
+        <label v-for="person in acceptMatches" :key="person.id" class="vol-accept-choice__option">
+          <input v-model="acceptChoice" type="radio" name="accept-choice" :value="person.id">
+          <span>
+            <strong>Vorhandene Person nehmen</strong>
+            <span class="vol-accept-choice__contact">{{ personContactLine(person) }}</span>
+          </span>
+        </label>
+        <label class="vol-accept-choice__option">
+          <input v-model="acceptChoice" type="radio" name="accept-choice" value="new">
+          <span>
+            <strong>Neu anlegen</strong>
+            <span class="vol-accept-choice__contact">Es ist jemand anderes mit demselben Namen.</span>
+          </span>
+        </label>
+      </fieldset>
+    </ConfirmationModal>
 
     <ConfirmationModal
         :show="!!declineInquiryTarget"
@@ -949,6 +995,37 @@ watch(eventId, () => {
 </template>
 
 <style scoped>
+.vol-accept-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: none;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.vol-accept-choice__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.vol-accept-choice__option input {
+  margin-top: 0.2rem;
+}
+
+.vol-accept-choice__contact {
+  display: block;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .vol-input--invalid {
   border-color: color-mix(in srgb, var(--color-danger, #dc2626) 72%, var(--color-border-strong));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-danger, #dc2626) 35%, transparent);

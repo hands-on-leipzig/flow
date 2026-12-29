@@ -14,8 +14,8 @@ final class VolunteerPersonColumns
         ['key' => 'last_name', 'label' => 'Nachname', 'table' => true, 'export' => true, 'sortable' => true],
         ['key' => 'email', 'label' => 'E-Mail', 'table' => true, 'export' => true],
         ['key' => 'mobile', 'label' => 'Mobil', 'table' => true, 'export' => true],
-        ['key' => 'organization', 'label' => 'Organisation', 'table' => true, 'export' => true],
-        ['key' => 'updated_at', 'label' => 'Letzte Änderung', 'table' => true, 'export' => true, 'type' => 'datetime'],
+        ['key' => 'organization', 'label' => 'Organisation', 'table' => true, 'export' => true, 'sortable' => true],
+        ['key' => 'updated_at', 'label' => 'Letzte Änderung', 'table' => true, 'export' => true, 'sortable' => true, 'type' => 'datetime'],
     ];
 
     /**
