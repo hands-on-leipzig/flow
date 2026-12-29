@@ -17,6 +17,9 @@ use Illuminate\Support\Collection;
  */
 final class EventOrderSummary
 {
+    /** A team with fewer children than this is worth a look: probably not everybody is entered yet. */
+    private const FEW_CHILDREN = 3;
+
     /**
      * @return array{people: array<string, mixed>, meals: array<string, mixed>, shirts: array<string, mixed>}
      */
@@ -50,6 +53,7 @@ final class EventOrderSummary
         $coaches = 0;
         $children = 0;
         $withoutChildren = 0;
+        $fewChildren = 0;
         $unknown = 0;
         foreach ($teamIds as $teamId) {
             $breakdown = $breakdowns[$teamId] ?? null;
@@ -63,6 +67,9 @@ final class EventOrderSummary
             if ((int) $breakdown['players'] === 0) {
                 $withoutChildren++;
             }
+            if ((int) $breakdown['players'] < self::FEW_CHILDREN) {
+                $fewChildren++;
+            }
         }
 
         $assigned = StaffingAssignmentLabel::assignmentsByPerson($event->id);
@@ -73,6 +80,8 @@ final class EventOrderSummary
             'total' => ['teams' => $coaches + $children, 'helpers' => $roster->count()],
             'hints' => [
                 'teams_without_children' => $withoutChildren,
+                // Includes the teams without any.
+                'teams_with_few_children' => $fewChildren,
                 'teams_without_people_count' => $unknown,
                 'people_counted_repeatedly' => self::repeatedPeople($breakdowns, $roster),
                 'helpers_without_role' => $roster

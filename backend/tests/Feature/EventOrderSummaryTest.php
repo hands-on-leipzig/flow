@@ -43,6 +43,8 @@ class EventOrderSummaryTest extends TestCase
         $this->assertSame(['teams' => 9, 'helpers' => 4], $people['total']);
         $this->assertSame([
             'teams_without_children' => 1,
+            // Team 2 has two children, team 3 none; team 1 has exactly three.
+            'teams_with_few_children' => 2,
             'teams_without_people_count' => 1,
             // Cora coaches two teams, Hans coaches (without e-mail) and helps.
             'people_counted_repeatedly' => 2,
