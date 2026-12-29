@@ -7,22 +7,6 @@ use App\Models\Slide;
 
 class SlideGeneratorService
 {
-    private array $defaultBackgroundImage = [
-        'backgroundImage' => [
-            'type' => 'Image',
-            'version' => '6.7.1',
-            'left' => 0,
-            'top' => -3.4337,
-            'width' => 1660,
-            'height' => 948,
-            'scaleX' => 0.4819,
-            'scaleY' => 0.4819,
-            'originX' => 'left',
-            'originY' => 'top',
-            'src' => '/background.png',
-        ],
-    ];
-
     public function __construct(private readonly PublishController $publishController)
     {
     }
@@ -71,12 +55,10 @@ class SlideGeneratorService
         return $background;
     }
 
+    /** Own elements of the slide; the background image comes from the season (SlideFrameService). */
     public function generateDefaultBackground(): array
     {
-        return [
-            'version' => '6.7.1',
-            ...$this->defaultBackgroundImage
-        ];
+        return ['version' => '6.7.1', 'objects' => []];
     }
 
     public function generateQRCodeSlide($eventId, $slideshowId, $order)

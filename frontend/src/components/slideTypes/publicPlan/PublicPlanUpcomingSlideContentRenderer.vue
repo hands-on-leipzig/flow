@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue';
 import {PublicPlanUpcomingSlideContent} from '@/models/publicPlanUpcomingSlideContent';
-import FabricSlideContentRenderer from '@/components/slideTypes/FabricSlideContentRenderer.vue';
 import PublicPlanBoard from '@/components/slideTypes/publicPlan/PublicPlanBoard.vue';
 import {usePlanActionWithPolling} from './usePlanAction';
 
@@ -36,13 +35,7 @@ defineExpose({
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer
-        v-if="props.content.background"
-        class="absolute inset-0 z-0"
-        :content="props.content"
-        :preview="props.preview"
-    />
-    <div class="z-10 relative w-full h-full overflow-hidden" :class="{ preview: props.preview }">
+    <div class="z-10 relative w-full h-full overflow-hidden">
       <PublicPlanBoard
           ref="board"
           :result="result"
@@ -55,8 +48,3 @@ defineExpose({
   </div>
 </template>
 
-<style scoped>
-.preview {
-  zoom: 0.15;
-}
-</style>

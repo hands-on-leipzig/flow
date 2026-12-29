@@ -3,7 +3,6 @@ import {RobotGameSlideContent} from '../../../models/robotGameSlideContent.js';
 import {onMounted, onUnmounted, ref, computed, watch} from "vue";
 import {useScores, createTeams} from '@/services/useScores';
 import type {TeamResponse, RoundResponse} from "@/models/robotGameScores";
-import FabricSlideContentRenderer from "@/components/slideTypes/FabricSlideContentRenderer.vue";
 import RobotGameTable from "./RobotGameTable.vue";
 import {useMultiPageTable} from "@/composables/useMultiPageTable";
 
@@ -98,11 +97,7 @@ defineExpose({handleArrow});
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer v-if="props.content.background"
-                                class="absolute inset-0 z-0"
-                                :content="props.content" :preview="props.preview"></FabricSlideContentRenderer>
-
-    <div class="slide-container relative z-10" :class="{ 'preview': props.preview }">
+    <div class="slide-container relative z-10">
       <RobotGameTable :name="scores?.name?.toUpperCase()" :paginatedTeams="paginatedItems" :round="round"
                       :content="content"></RobotGameTable>
     </div>
@@ -110,7 +105,6 @@ defineExpose({handleArrow});
 </template>
 
 <style scoped>
-
 .slide-container {
   width: 100%;
   height: 100%;
@@ -124,7 +118,4 @@ defineExpose({handleArrow});
   color: v-bind('props.content.textColor');
 }
 
-.preview {
-  zoom: 0.15;
-}
 </style>

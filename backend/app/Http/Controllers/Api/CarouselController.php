@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Event;
 use App\Models\Slide;
 use App\Models\SlideShow;
+use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,6 +43,12 @@ class CarouselController extends Controller
             })
             ->firstOrFail();
         return response()->json($slide);
+    }
+
+    /** Public: background and logos that all slides of the event share. */
+    public function getFrame(Event $event, SlideFrameService $frame)
+    {
+        return response()->json($frame->forEvent($event));
     }
 
     private function hasEventAccess($eventId): bool

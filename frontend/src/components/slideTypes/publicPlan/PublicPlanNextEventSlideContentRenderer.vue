@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {usePlanActionWithPolling} from "./usePlanAction";
 import {PublicPlanNextEventSlideContent} from "../../../models/publicPlanNextEventSlideContent";
-import FabricSlideContentRenderer from "../FabricSlideContentRenderer.vue";
 import {computed} from "vue";
 import {formatTimeOnly} from "@/utils/dateTimeFormat";
 
@@ -49,15 +48,9 @@ const nextEvent = computed(() => {
 </script>
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer
-        v-if="props.content.background"
-        class="absolute inset-0 z-0"
-        :content="props.content"
-        :preview="props.preview"
-    />
-    <div class="relative z-10 w-full h-full flex flex-col items-center justify-center" :class="props.preview ? 'text-size-sm' : 'text-4xl md:text-6xl'">
+    <div class="relative z-10 w-full h-full flex flex-col items-center justify-center text-6xl">
       <div v-if="nextEvent" class="text-center">
-        <div class="font-bold mb-6 md:mb-10">
+        <div class="font-bold mb-10">
           Als nächstes folgt
         </div>
         <div class="font-semibold">
@@ -70,7 +63,6 @@ const nextEvent = computed(() => {
     </div>
   </div>
 </template>
-
 
 <style scoped>
 div {

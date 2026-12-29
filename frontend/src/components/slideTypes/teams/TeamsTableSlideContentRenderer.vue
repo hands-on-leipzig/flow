@@ -2,7 +2,6 @@
 import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {TeamsTableSlideContent} from "../../../models/teamsTableSlideContent";
 import {useMultiPageTable} from "@/composables/useMultiPageTable";
-import FabricSlideContentRenderer from "@/components/slideTypes/FabricSlideContentRenderer.vue";
 import ProgramOfficialName from "@/components/atoms/ProgramOfficialName.vue";
 import {useTableFontResize} from "@/composables/useTableFontResize";
 import {programLogoAlt, programLogoSrc} from "../../../utils/images";
@@ -112,19 +111,11 @@ watch(() => [paginatedItems.value], () => {
   nextTick(adjustFontSize);
 }, {deep: true});
 
-
 defineExpose({handleArrow});
 </script>
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer
-      v-if="props.content.background"
-      class="absolute inset-0 z-0"
-      :content="props.content"
-      :preview="props.preview"
-    />
-
     <div class="relative z-10 w-full h-full p-6">
       <div ref="wrapperRef" class="teams-shell">
         <div

@@ -2,7 +2,6 @@
 import {FutureGameSlideContent, type FutureGameRound, type FutureGameTeam} from '@/models/futureGameSlideContent';
 import {computed, onMounted, onUnmounted, ref} from "vue";
 import axios from 'axios';
-import FabricSlideContentRenderer from "@/components/slideTypes/FabricSlideContentRenderer.vue";
 import FutureGameTable from "./FutureGameTable.vue";
 import {useMultiPageTable} from "@/composables/useMultiPageTable";
 
@@ -92,11 +91,7 @@ defineExpose({handleArrow});
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <FabricSlideContentRenderer v-if="props.content.background"
-                                class="absolute inset-0 z-0"
-                                :content="props.content" :preview="props.preview"></FabricSlideContentRenderer>
-
-    <div class="slide-container relative z-10" :class="{ 'preview': props.preview }">
+    <div class="slide-container relative z-10">
       <FutureGameTable :name="name" :rounds="rounds" :teams="paginatedItems" :content="content"></FutureGameTable>
     </div>
   </div>
@@ -116,7 +111,4 @@ defineExpose({handleArrow});
   color: v-bind('props.content.textColor');
 }
 
-.preview {
-  zoom: 0.15;
-}
 </style>

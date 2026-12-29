@@ -310,9 +310,9 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
   </div>
 
   <div v-if="!!slide" class="glass-card liquid-surface-inner !p-0 flex flex-1 flex-col min-h-0">
-    <div v-if="slide.type !== 'FabricSlideContent'" class="shrink-0 px-5 py-2.5 text-sm text-[var(--color-text-muted)]">
+    <div v-if="!['FabricSlideContent', 'UrlSlideContent'].includes(slide.type)" class="shrink-0 px-5 py-2.5 text-sm text-[var(--color-text-muted)]">
       <i class="bi bi-info-circle"></i>
-      Hier gestaltest du den <strong>Hintergrund</strong>. Die Inhalte der Folie werden bei der Anzeige darüber gelegt.
+      Texte und Bilder, die du hier einfügst, liegen zusätzlich auf der Folie. Den Inhalt der Folie ergänzt FLOW bei der Anzeige.
     </div>
     <FabricEditor :slide="slide"
                   :default-panel="slide.type === 'FabricSlideContent' ? 'design' : 'settings'"

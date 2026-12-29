@@ -1,5 +1,5 @@
 import {SlideContent} from "./slideContent";
-import {readShowSeasonLogo, slideBackgroundOrDefault} from "./seasonLogo";
+import {readShowSeasonLogo} from "./seasonLogo";
 
 export class TeamsMapSlideContent extends SlideContent {
 
@@ -11,7 +11,6 @@ export class TeamsMapSlideContent extends SlideContent {
         Object.assign(this, data);
         this.programs = hasPrograms ? positiveProgramIds((data as {programs?: unknown}).programs) : null;
         this.showSeasonLogo = readShowSeasonLogo(data, 'TeamsMapSlideContent');
-        this.background = slideBackgroundOrDefault(this.background);
     }
 
     public toJSON(): object {

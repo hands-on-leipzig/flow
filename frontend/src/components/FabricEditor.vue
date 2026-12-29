@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ActiveSelection, Canvas, FabricImage, FabricObject, Gradient, Group, Point, Rect, Textbox, util} from 'fabric'
+import {ActiveSelection, Canvas, FabricImage, FabricObject, Group, Point, Rect, Textbox, util} from 'fabric'
 import {AligningGuidelines} from 'fabric-aligning-guidelines'
 import {computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useSlots} from 'vue';
 import {Popover, PopoverButton, PopoverPanel} from '@headlessui/vue';
@@ -8,9 +8,9 @@ import axios from "axios";
 import {Slide} from "@/models/slide";
 import {imageUrl} from '@/utils/images'
 import {rewriteImageSrcs} from '@/utils/sameOriginSrc'
-import {coverSlideBackground} from '@/utils/coverSlideBackground'
+import {slideElements} from '@/utils/slideElements'
+import SlideFrame from '@/components/slideTypes/SlideFrame.vue'
 import {programDisplayName} from '@/utils/eventPrograms'
-import {seasonLogoPlacement, type SeasonLogoPlacement, SEASON_LOGO_HEIGHT, SEASON_LOGO_WIDTH} from '@/models/seasonLogo'
 import {useEventStore} from "@/stores/event";
 import {showGlassToast} from '@/composables/useGlassToast';
 import EditorInspector from '@/components/slideEditor/EditorInspector.vue';
@@ -20,9 +20,6 @@ import {useHistory} from '@/components/slideEditor/useHistory';
 import {createShape, createText, SHAPES, TEXT_PRESETS, type ShapeId, type TextPresetId} from '@/components/slideEditor/objectFactory';
 import {
   ACCENT,
-  BACKGROUND_GRADIENTS,
-  createGradient,
-  matchGradient,
   SERIALIZED_PROPS,
   SLIDE_HEIGHT,
   SLIDE_WIDTH,
@@ -87,13 +84,13 @@ const {canUndo, canRedo} = history;
 const selection = reactive<SelectionState>(emptySelection());
 const activeIds = ref<number[]>([]);
 const layers = ref<LayerItem[]>([]);
-const slideBackground = reactive({color: '#ffffff', gradientId: null as string | null, hasImage: false});
-const coveredLogo = ref<SeasonLogoPlacement | null>(null);
 type PanelTab = 'design' | 'layers' | 'settings';
 const panelTab = ref<PanelTab>(
     props.defaultPanel === 'settings' && !hasSettings.value ? 'design' : props.defaultPanel,
 );
-const panelTabs = computed(() => [
+/** A website covers the whole slide, so there is nothing to place on it. */
+const isWebsite = computed(() => props.slide?.type === 'UrlSlideContent');
+const panelTabs = computed(() => isWebsite.value ? [] : [
   ...(hasSettings.value ? [{id: 'settings', label: 'Einstellungen', icon: 'bi-gear'}] : []),
   {id: 'design', label: 'Gestalten', icon: 'bi-sliders'},
   {id: 'layers', label: 'Ebenen', icon: 'bi-layers', count: layers.value.length},
@@ -224,6 +221,7 @@ async function uploadImage(file: File) {
 }
 
 function onStageDrop(e: DragEvent) {
+  if (isWebsite.value) return;
   const file = e.dataTransfer?.files?.[0];
   if (file) uploadImage(file);
 }
@@ -236,7 +234,6 @@ onMounted(async () => {
   canvas = new Canvas(canvasEl.value!, {
     width: SLIDE_WIDTH,
     height: SLIDE_HEIGHT,
-    backgroundColor: '#ffffff',
     preserveObjectStacking: true,
     selectionColor: 'rgba(255, 122, 0, 0.08)',
     selectionBorderColor: ACCENT,
@@ -274,21 +271,12 @@ async function loadFonts() {
   }
 }
 
-function parseBackground(background: unknown) {
-  if (typeof background !== 'string') return background;
-  try {
-    return JSON.parse(background);
-  } catch {
-    return background;
-  }
-}
-
 async function paintSlide() {
   const background = props.slide?.content?.background;
   if (background) {
     suspended = true;
     try {
-      await canvas.loadFromJSON(rewriteImageSrcs(parseBackground(background)));
+      await canvas.loadFromJSON(slideElements(background));
     } catch (e) {
       console.error('Folie konnte nicht geladen werden:', e);
     } finally {
@@ -303,8 +291,6 @@ async function paintSlide() {
 /** Editor-only setup after the canvas was (re)built from JSON. */
 function afterCanvasLoaded() {
   canvas.getObjects().forEach(prepareObject);
-  coveredLogo.value = coverSlideBackground(canvas, props.slide?.content);
-  syncBackground();
   refreshLayers();
   refreshSelection();
   canvas.requestRenderAll();
@@ -402,18 +388,6 @@ function toggleSnapping() {
 
 const zoomLabel = computed(() => `${Math.round(zoom.value * 100)} %`);
 
-const seasonLogoStyle = computed(() => {
-  if (!props.slide?.content?.showSeasonLogo) return null;
-  const place = coveredLogo.value ?? seasonLogoPlacement(props.slide.content.background);
-  const z = zoom.value;
-  return {
-    left: `${place.centerX * z}px`,
-    top: `${place.top * z}px`,
-    width: `${SEASON_LOGO_WIDTH * place.scaleX * z}px`,
-    height: `${SEASON_LOGO_HEIGHT * place.scaleY * z}px`,
-  };
-});
-
 function fitZoom() {
   const el = stageEl.value;
   if (!el) return 1;
@@ -503,17 +477,6 @@ function refreshLayers() {
     visible: obj.visible !== false,
     locked: !!(obj as any).locked,
   }));
-}
-
-function syncBackground() {
-  const bg = canvas.backgroundColor as unknown;
-  if (bg instanceof Gradient) {
-    slideBackground.gradientId = matchGradient(bg as Gradient<'linear'>) ?? 'custom';
-  } else {
-    slideBackground.gradientId = null;
-    slideBackground.color = typeof bg === 'string' && bg ? bg : '#ffffff';
-  }
-  slideBackground.hasImage = canvas.backgroundImage instanceof FabricImage;
 }
 
 function serialize() {
@@ -803,38 +766,6 @@ function toggleLock(obj: FabricObject | undefined = canvas.getActiveObject()) {
   afterEdit();
 }
 
-/** The canvas background image is shown full-screen on the displays (see FabricSlideContentRenderer). */
-function useAsBackground() {
-  const img = canvas.getActiveObject();
-  if (!(img instanceof FabricImage)) return;
-  canvas.discardActiveObject();
-  canvas.remove(img);
-  img.set({angle: 0, flipX: false, flipY: false, opacity: 1, shadow: null});
-  canvas.set('backgroundImage', img);
-  coveredLogo.value = coverSlideBackground(canvas, props.slide?.content);
-  syncBackground();
-  afterEdit();
-  showGlassToast('Bild ist jetzt der Folienhintergrund und füllt auf den Displays den ganzen Bildschirm.', 'info');
-}
-
-function removeBackgroundImage() {
-  canvas.set('backgroundImage', undefined);
-  coveredLogo.value = null;
-  syncBackground();
-  afterEdit();
-}
-
-function setBackground(value: { type: 'color', color: string } | { type: 'gradient', id: string }) {
-  if (value.type === 'color') {
-    canvas.set('backgroundColor', value.color);
-  } else {
-    const preset = BACKGROUND_GRADIENTS.find(g => g.id === value.id);
-    if (preset) canvas.set('backgroundColor', createGradient(preset));
-  }
-  syncBackground();
-  afterEdit(150);
-}
-
 function onInspectorUpdate(patch: Partial<SelectionState>) {
   const obj = canvas.getActiveObject();
   if (!obj) return;
@@ -864,10 +795,6 @@ function onInspectorAction(name: string) {
       return group();
     case 'ungroup':
       return ungroup();
-    case 'as-background':
-      return useAsBackground();
-    case 'remove-background-image':
-      return removeBackgroundImage();
   }
 }
 
@@ -918,7 +845,7 @@ function onLayerRename(id: number, name: string) {
 // ---------------------------------------------------------------------------
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!canvas || imagePicker.value) return;
+  if (!canvas || imagePicker.value || isWebsite.value) return;
 
   // Don't interfere with typing in form fields (includes fabric's hidden textarea while editing text)
   const target = e.target as HTMLElement | null;
@@ -986,7 +913,7 @@ function onStageMouseDown() {
 <template>
   <div class="slide-editor">
     <!-- Werkzeugleiste -->
-    <div class="se-toolbar">
+    <div v-if="!isWebsite" class="se-toolbar">
       <div class="se-toolbar__group">
         <Popover class="relative">
           <PopoverButton class="se-tool" title="Text einfügen">
@@ -1052,16 +979,21 @@ function onStageMouseDown() {
       <div ref="stageEl" class="se-stage" @wheel="onStageWheel" @dragover.prevent @drop.prevent="onStageDrop"
            @mousedown.self="onStageMouseDown">
         <div class="se-stage__slide">
+          <SlideFrame v-if="event" class="pointer-events-none" :content="props.slide.content" :type="props.slide.type"
+                      :event-id="event.id"/>
           <canvas ref="canvasEl"></canvas>
           <div v-if="props.slide?.type === 'TeamsMapSlideContent'" class="se-map-guide"
                title="Hier wird die Karte mit den Teams angezeigt"></div>
-          <img v-if="seasonLogoStyle" class="se-season-logo" src="/logo.png" alt="" :style="seasonLogoStyle"/>
+          <div v-if="isWebsite" class="se-website-guide">
+            <i class="bi bi-globe" aria-hidden="true"></i>
+            <span>{{ (props.slide.content as any).url || 'Hier erscheint die Website' }}</span>
+          </div>
         </div>
       </div>
 
       <!-- Seitenleiste -->
       <aside class="se-panel">
-        <div class="se-panel__tabs">
+        <div v-if="!isWebsite" class="se-panel__tabs">
           <PageTabs
               fill
               compact
@@ -1077,11 +1009,9 @@ function onStageMouseDown() {
           </div>
           <EditorInspector v-else-if="panelTab === 'design'"
                            :selection="selection"
-                           :background="slideBackground"
                            :snapping="snapping"
                            @update="onInspectorUpdate"
                            @action="onInspectorAction"
-                           @background="setBackground"
                            @toggle-snapping="toggleSnapping"/>
           <EditorLayers v-else
                         :layers="layers"
@@ -1184,12 +1114,24 @@ function onStageMouseDown() {
   pointer-events: none;
 }
 
-.se-season-logo {
+.se-website-guide {
   position: absolute;
-  z-index: 20;
-  max-width: none;
-  transform: translateX(-50%);
-  pointer-events: none;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: #64748b;
+}
+
+.se-website-guide .bi {
+  font-size: 2.5rem;
 }
 
 .se-stage__slide {
