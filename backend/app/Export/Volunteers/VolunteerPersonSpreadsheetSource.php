@@ -80,8 +80,10 @@ final class VolunteerPersonSpreadsheetSource implements SpreadsheetSource
         }
 
         $stem = $this->scope === 'roster' ? 'Helfer:innenliste' : 'Personen';
+        $title = $stem;
         if ($emailOnly) {
             $stem .= '_email';
+            $title .= ', E-Mails';
         }
 
         return new SpreadsheetDocument(
@@ -91,6 +93,7 @@ final class VolunteerPersonSpreadsheetSource implements SpreadsheetSource
                 new SpreadsheetSheet($stem, $columns, $rows),
             ],
             app(\App\Services\EventTitleService::class)->getEventTitleLong($this->event),
+            $title,
         );
     }
 }

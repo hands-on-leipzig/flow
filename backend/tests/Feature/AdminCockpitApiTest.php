@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
@@ -187,6 +188,10 @@ class AdminCockpitApiTest extends TestCase
             $sheet = IOFactory::load($filledTmp)->getSheet(0);
             $this->assertStringContainsString('München', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
+            // The day has no time, team counts are numbers, the generator run is a real date.
+            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4}$/', $sheet->getCell('B2')->getFormattedValue());
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('D2')->getDataType());
+            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $sheet->getCell('J2')->getFormattedValue());
         } finally {
             @unlink($filledTmp);
         }

@@ -3,7 +3,10 @@
  * Ausgabe → Drucksachen: PDF-Pläne und Aushänge zum Drucken.
  * Online-Plan / WLAN posters stay Local/Dev only.
  */
-import {computed} from 'vue'
+import {computed, onActivated, ref, watch} from 'vue'
+import axios from 'axios'
+import {useEventStore} from '@/stores/event'
+import OrderListPrint from '@/components/molecules/OrderListPrint.vue'
 import PdfPlansBox from '@/components/molecules/PdfPlansBox.vue'
 import RoleSheetsPrint from '@/components/molecules/RoleSheetsPrint.vue'
 import RoomSheetsPrint from '@/components/molecules/RoomSheetsPrint.vue'
@@ -21,6 +24,41 @@ defineOptions({name: 'PublishAnalog'})
 
 const {isLocal} = useAdminEnvironment()
 const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
+
+// Meals and T-shirts are lists only if the event asks for them.
+const eventStore = useEventStore()
+const asksMeals = ref(false)
+const asksShirts = ref(false)
+
+async function loadAsked() {
+  const id = eventStore.selectedEvent?.id
+  if (!id) return
+  try {
+    const {data} = await axios.get<{collect?: {meal: boolean; t_shirt: boolean}}>(`/events/${id}/volunteer-collect`)
+    if (id !== eventStore.selectedEvent?.id) return
+    asksMeals.value = !!data.collect?.meal
+    asksShirts.value = !!data.collect?.t_shirt
+  } catch {
+    // Without an answer the lists stay as they are: hidden at first.
+  }
+}
+
+watch(
+    () => eventStore.selectedEvent?.id,
+    () => {
+      asksMeals.value = false
+      asksShirts.value = false
+      void loadAsked()
+    },
+    {immediate: true},
+)
+
+// The page is kept alive: ask again on return, the switches may have changed in the meantime.
+let firstActivation = true
+onActivated(() => {
+  if (!firstActivation) void loadAsked()
+  firstActivation = false
+})
 </script>
 
 <template>
@@ -63,6 +101,8 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
             <GesamtplanPrint/>
             <TeamlistePrint/>
             <MatchPlanScorePrint/>
+            <OrderListPrint v-if="asksMeals" kind="meals"/>
+            <OrderListPrint v-if="asksShirts" kind="shirts"/>
           </div>
         </section>
       </div>

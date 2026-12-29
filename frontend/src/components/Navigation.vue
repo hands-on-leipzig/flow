@@ -332,10 +332,10 @@ function hasWarning(tabPath: string): boolean {
   const dots = noticeStore.dots
   const path = normalizePlanPath(tabPath)
 
-  // Teamdaten: registration changes to sync, or teams incomplete after the deadline.
+  // Teamdaten: registration changes to sync, teams incomplete after the deadline, or missing order answers.
   // Reihenfolge: planned ≠ registered counts. Coach overlaps stay on the page, without a dot.
   if (path === '/plan/teams/data') {
-    return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data
+    return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data || !!dots.orders_teams
   }
   if (path.startsWith('/plan/teams/')) {
     const compact = programCompact(path.replace(/^\/plan\/teams\//, ''))
@@ -349,8 +349,13 @@ function hasWarning(tabPath: string): boolean {
       return !!dots.rooms
     case '/plan/volunteers':
       return !!dots.volunteer_inquiries
+    case '/plan/volunteers/roster':
+      return !!dots.orders_helpers
     case '/plan/volunteers/staffing':
       return !!dots.volunteers_staffing
+    case '/plan/publish/analog':
+    case '/plan/publish/orders':
+      return !!dots.orders_teams || !!dots.orders_helpers
     case '/plan/live/cockpit':
       return !!dots.event_day
     default:

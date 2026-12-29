@@ -7,7 +7,10 @@ enum SpreadsheetColumnType: string
     case String = 'string';
     case Number = 'number';
     case Bool = 'bool';
+    /** Point in time, shown with the time in Europe/Berlin */
     case Date = 'date';
+    /** Calendar day without a time */
+    case Day = 'day';
 
     public static function fromDefinition(mixed $type): self
     {
@@ -19,6 +22,7 @@ enum SpreadsheetColumnType: string
             'number' => self::Number,
             'bool', 'boolean' => self::Bool,
             'date', 'datetime' => self::Date,
+            'day' => self::Day,
             default => self::String,
         };
     }

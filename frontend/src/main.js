@@ -31,6 +31,7 @@ import PublishWlan from "@/components/publish/PublishWlan.vue";
 import PublishDigital from "@/components/publish/PublishDigital.vue";
 import PublishAnalog from "@/components/publish/PublishAnalog.vue";
 import PublishNameTags from "@/components/publish/PublishNameTags.vue";
+import PublishOrders from "@/components/publish/PublishOrders.vue";
 import PublishPowerPoint from "@/components/publish/PublishPowerPoint.vue";
 import EventDayShell from "@/components/EventDayShell.vue";
 import EventDayCheckIn from "@/components/EventDayCheckIn.vue";
@@ -179,6 +180,7 @@ const flowRoutes = [
                     {path: 'digital', name: 'publish-digital', component: PublishDigital},
                     {path: 'analog', name: 'publish-analog', component: PublishAnalog},
                     {path: 'namensschilder', name: 'publish-namensschilder', component: PublishNameTags},
+                    {path: 'orders', name: 'publish-orders', component: PublishOrders},
                     {path: 'powerpoint', name: 'publish-powerpoint', component: PublishPowerPoint},
                     {path: 'logos', name: 'publish-logos', component: Logos},
                 ],

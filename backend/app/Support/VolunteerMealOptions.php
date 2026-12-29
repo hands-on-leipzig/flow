@@ -60,7 +60,7 @@ final class VolunteerMealOptions
 
     /**
      * @param  Collection<int, EventVolunteerMealOption>  $options
-     * @return list<array{id: int, value: string, label: string, sequence: int, usage_count?: int}>
+     * @return list<array{id: int, value: string, label: string, sequence: int, usage_count?: int, team_usage_count?: int}>
      */
     public static function serializeList(Collection $options, ?int $eventId = null): array
     {
@@ -73,6 +73,7 @@ final class VolunteerMealOptions
             ];
             if ($eventId !== null) {
                 $row['usage_count'] = self::usageCount($eventId, $option->value);
+                $row['team_usage_count'] = TeamMealCounts::sumForOption($eventId, $option->value);
             }
 
             return $row;
@@ -185,13 +186,18 @@ final class VolunteerMealOptions
     }
 
     /**
+     * Removes the answers of helpers and teams for deleted options.
+     *
      * @param  list<string>  $removedValues
+     * @return int helpers who lost their answer
      */
     public static function clearAssignmentsForRemovedValues(int $eventId, array $removedValues): int
     {
         if ($removedValues === []) {
             return 0;
         }
+
+        TeamMealCounts::clearForOptions($eventId, $removedValues);
 
         $rosterIds = DB::table('event_volunteer_roster')
             ->where('event', $eventId)

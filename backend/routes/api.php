@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\EventScreenController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
+use App\Http\Controllers\Api\EventOrderController;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Http\Controllers\Api\EventTeamFieldController;
 use App\Http\Controllers\Api\EventTeamNameController;
@@ -55,6 +56,7 @@ use App\Http\Controllers\Api\PrintQrSheetController;
 use App\Http\Controllers\Api\PrintRoleSheetController;
 use App\Http\Controllers\Api\PrintRoomSheetController;
 use App\Http\Controllers\Api\PrintTeamSignController;
+use App\Http\Controllers\Api\PrintOrderListController;
 use App\Http\Controllers\Api\PrintTeamlisteController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\PublicEventLinkController;
@@ -231,6 +233,8 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/print/{eventId}/room-sheets', [PrintRoomSheetController::class, 'download']);
     Route::post('/print/{eventId}/gesamtplan', [PrintGesamtplanController::class, 'download']);
     Route::post('/print/{eventId}/teamliste', [PrintTeamlisteController::class, 'download']);
+    Route::post('/print/{eventId}/orders-meals', [PrintOrderListController::class, 'meals']);
+    Route::post('/print/{eventId}/orders-shirts', [PrintOrderListController::class, 'shirts']);
     Route::post('/print/{eventId}/team-signs', [PrintTeamSignController::class, 'download']);
     Route::post('/print/{eventId}/match-plan-score', [PrintMatchPlanScoreController::class, 'download']);
     Route::post('/print/{eventId}/overview-sheet', [PrintOverviewSheetController::class, 'start']);
@@ -425,6 +429,11 @@ Route::middleware(['keycloak'])->group(function () {
     Route::middleware('volunteer.access')->group(function () {
         Route::put('/volunteers/{volunteer}', [VolunteerPersonController::class, 'update']);
         Route::delete('/volunteers/{volunteer}', [VolunteerPersonController::class, 'destroy']);
+    });
+    // Ausgabe → Bestellungen: numbers from teams and helpers
+    Route::middleware('event.access')->group(function () {
+        Route::get('/events/{event}/orders', [EventOrderController::class, 'show']);
+        Route::get('/events/{event}/orders/export', [EventOrderController::class, 'exportXlsx']);
     });
     Route::middleware('event.access')->group(function () {
         Route::get('/events/{event}/volunteers', [VolunteerPersonController::class, 'index']);

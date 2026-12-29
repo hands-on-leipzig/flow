@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Ausgabe shell: nested publish panes (Veröffentlichung, WLAN, Digital, Drucksachen, Namensschilder, Logos).
+ * Ausgabe shell: nested publish panes (Veröffentlichung, WLAN, Digital, Drucksachen, Namensschilder, Bestellungen, Logos).
  * Route-keyed keep-alive — same pattern as Schedule nested panes.
  */
 import {computed} from 'vue'
@@ -29,7 +29,7 @@ const isFillSplit = computed(() => {
     }"
   >
     <router-view v-slot="{ Component, route: paneRoute }">
-      <keep-alive include="PublishDistribution,PublishWlan,PublishDigital,PublishAnalog,PublishNameTags,Logos">
+      <keep-alive include="PublishDistribution,PublishWlan,PublishDigital,PublishAnalog,PublishNameTags,PublishOrders,Logos">
         <component
             :is="Component"
             v-if="Component"

@@ -109,7 +109,7 @@ final class TeamDataColumns
     }
 
     /**
-     * @return list<array{key: string, label: string, export: bool}>
+     * @return list<array{key: string, label: string, export: bool, type?: string}>
      */
     public static function exportDefinitionsForEvent(int $eventId): array
     {
@@ -119,7 +119,7 @@ final class TeamDataColumns
             ['key' => 'team_name', 'label' => 'Teamname', 'export' => true],
             ['key' => 'organization', 'label' => 'Organisation', 'export' => true],
             ['key' => 'location', 'label' => 'Ort', 'export' => true],
-            ['key' => 'people_count', 'label' => 'Personen', 'export' => true],
+            ['key' => 'people_count', 'label' => 'Personen', 'export' => true, 'type' => 'number'],
         ];
 
         foreach (['unknown' => '?', 'yes' => 'Ja', 'no' => 'Nein'] as $bucket => $label) {
@@ -127,6 +127,7 @@ final class TeamDataColumns
                 'key' => 'photo_consent:'.$bucket,
                 'label' => 'Fotoerlaubnis: '.$label,
                 'export' => true,
+                'type' => 'number',
             ];
         }
 
@@ -141,6 +142,7 @@ final class TeamDataColumns
                     'key' => 'meal:'.$option->value,
                     'label' => 'Essen: '.$option->label,
                     'export' => true,
+                    'type' => 'number',
                 ];
             }
         }
@@ -150,6 +152,8 @@ final class TeamDataColumns
                 'key' => 'custom:'.$field->field_key,
                 'label' => $field->label,
                 'export' => true,
+                // Booleans are written as Ja/Nein, so only numbers get their own type.
+                'type' => $field->type === 'number' ? 'number' : 'string',
             ];
         }
 

@@ -26,6 +26,7 @@ import {type RosterColumnMeta} from '@/volunteers/columns/rosterColumns'
 import {rosterEntryHasUnsetField} from '@/utils/volunteerRosterUnset'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
+import {useIncompleteFilterLink} from '@/composables/useIncompleteFilterLink'
 import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterAssignmentCaption, rosterEntrySearchHaystack} from '@/volunteers/staffingLabel'
 import {defaultRosterDetail, type RosterEntry, type RosterSortKey} from '@/volunteers/rosterTypes'
@@ -63,6 +64,7 @@ const activeAssignmentFilters = ref<Set<StaffingFilterKey>>(new Set())
 const seenAssignmentFilterKeys = ref<Set<StaffingFilterKey>>(new Set())
 const nameFilter = ref('')
 const showOnlyUnset = ref(false)
+useIncompleteFilterLink('volunteers-roster', showOnlyUnset)
 const showOnlyPhotoUnset = ref(false)
 const showOnlyCancelled = ref(false)
 const cancelTarget = ref<RosterEntry | null>(null)
