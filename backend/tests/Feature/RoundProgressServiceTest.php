@@ -207,6 +207,24 @@ class RoundProgressServiceTest extends TestCase
         $this->assertSame([true, true, false], $visible());
     }
 
+    public function test_public_challenge_scores_name_the_released_rounds(): void
+    {
+        $this->seedChallengeDay();
+        $this->playPreliminaryRounds();
+        foreach ([[31, 1], [31, 2], [32, 3], [32, 4]] as [$match, $team]) {
+            $this->hotSheet(2, $match, $team);
+        }
+        $this->hotSheet(3, 41, 1);
+        DB::connection('contao')->table('hot_assessment')->update(['points' => 50]);
+        app(ContaoController::class)->saveRoundsToShow(new Request(['vr2' => false]), 1);
+
+        $scores = app(ContaoController::class)->getScore(new Request(['event_id' => 1]))->getData(true);
+
+        $this->assertSame(['vr1', 'vr3', 'vf'], $scores['released']);
+        $this->assertSame(['VR', 'VF'], array_keys($scores['rounds']));
+        $this->assertSame([50, 0, 50], array_column($scores['rounds']['VR'][1]['scores'], 'points'));
+    }
+
     /** @param array<string, int> $rounds matches by group code */
     private function planFinals(array $rounds): void
     {
@@ -322,11 +340,11 @@ class RoundProgressServiceTest extends TestCase
             'scor_sheet' => ['event', 'kind', 'team', 'round', 'confirmed_referee', 'confirmed_team'],
         ];
         $hot = [
-            'hot_tournament' => ['region'],
+            'hot_tournament' => ['region', 'name'],
             'hot_round' => ['tournament', 'type', 'matches'],
             'hot_match' => ['round'],
-            'hot_assessment' => ['matchx', 'team', 'confirmed_team', 'confirmed_referee'],
-            'hot_teams' => ['team_id'],
+            'hot_assessment' => ['matchx', 'team', 'confirmed_team', 'confirmed_referee', 'points', 'crdate'],
+            'hot_teams' => ['team_id', 'team_name'],
         ];
         foreach ([null => $tables, 'contao' => $hot] as $connection => $set) {
             foreach ($set as $name => $columns) {
@@ -334,7 +352,7 @@ class RoundProgressServiceTest extends TestCase
                 Schema::connection($connection ?: null)->create($name, function (Blueprint $table) use ($columns) {
                     in_array('event_id', $columns, true) ? $table->unique('event_id') : $table->id();
                     foreach ($columns as $column) {
-                        in_array($column, ['name', 'kind', 'type', 'logo_stem', 'public_rounds', 'code'], true)
+                        in_array($column, ['name', 'team_name', 'kind', 'type', 'logo_stem', 'public_rounds', 'code'], true)
                             ? $table->string($column)->nullable()
                             : $table->integer($column)->nullable();
                     }

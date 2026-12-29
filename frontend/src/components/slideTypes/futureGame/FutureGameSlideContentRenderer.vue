@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {FutureGameSlideContent, type FutureGameRound, type FutureGameTeam} from '@/models/futureGameSlideContent';
 import {computed, onMounted, onUnmounted, ref} from "vue";
-import axios from 'axios';
-import FutureGameTable from "./FutureGameTable.vue";
-import {useMultiPageTable} from "@/composables/useMultiPageTable";
+import axios from "axios";
+import type {FutureGameSlideContent} from "@/models/futureGameSlideContent";
+import {FUTURE_GAME_EXAMPLE, futureGameTables, type FutureGameResponse} from "@/models/resultTable";
+import ResultSlide from "../results/ResultSlide.vue";
 
 const props = withDefaults(defineProps<{
   content: FutureGameSlideContent,
@@ -18,41 +18,15 @@ const emit = defineEmits<{ (e: 'next'): void }>();
 
 const REFRESH_MS = 60 * 1000;
 
-const DEMO_ROUNDS: FutureGameRound[] = [
-  {round: 1, label: 'Runde 1'},
-  {round: 2, label: 'Runde 2'},
-];
-const DEMO_TEAMS: FutureGameTeam[] = [
-  {id: 1, name: 'Bricktastics', points: [140, 165], average: 152.5, rank: 1},
-  {id: 2, name: 'Glühwürmchen', points: [125, 150], average: 137.5, rank: 2},
-  {id: 3, name: 'Robo Rangers', points: [110, 130], average: 120, rank: 3},
-  {id: 4, name: 'Die Tüftler', points: [95, 120], average: 107.5, rank: 4},
-];
-
-const name = ref<string | undefined>(undefined);
-const rounds = ref<FutureGameRound[]>(props.preview ? DEMO_ROUNDS : []);
-const teams = ref<FutureGameTeam[]>(props.preview ? DEMO_TEAMS : []);
-
-const isPaused = ref(false);
-const teamsPerPage = computed(() => props.content.teamsPerPage || 8);
-const secondsPerPage = computed(() => props.content.secondsPerPage || 15);
-const isActive = computed(() => !!props.visible && !props.preview);
-
-const {paginatedItems, handleArrow} = useMultiPageTable({
-  items: teams,
-  pageSize: teamsPerPage,
-  secondsPerPage,
-  isActive,
-  isPaused,
-  onAutoEnd: () => emit('next')
+const game = ref<FutureGameResponse | null>(null);
+const tables = computed(() => {
+  const results = futureGameTables(game.value);
+  return results.length || !props.preview ? results : futureGameTables(FUTURE_GAME_EXAMPLE);
 });
 
 async function loadGame() {
   try {
-    const {data} = await axios.get(`/scor/public/game/${props.eventId}`);
-    name.value = data?.event?.name ? String(data.event.name) : undefined;
-    rounds.value = Array.isArray(data?.rounds) ? data.rounds : [];
-    teams.value = Array.isArray(data?.teams) ? data.teams : [];
+    game.value = (await axios.get(`/scor/public/game/${props.eventId}`)).data;
   } catch (error: any) {
     // The last results stay; the next try follows with the refresh.
     console.error(error?.message || error);
@@ -60,35 +34,20 @@ async function loadGame() {
 }
 
 let refreshTimer: number | undefined;
-
-function handleKeyDown(event: KeyboardEvent) {
-  if (!props.visible) {
-    return;
-  }
-  if (event.key === 'Enter') {
-    isPaused.value = !isPaused.value;
-  }
-}
-
 onMounted(() => {
-  if (props.preview) {
-    return;
-  }
   loadGame();
-  refreshTimer = window.setInterval(loadGame, REFRESH_MS);
-  window.addEventListener('keydown', handleKeyDown);
+  if (!props.preview) refreshTimer = window.setInterval(loadGame, REFRESH_MS);
 });
+onUnmounted(() => clearInterval(refreshTimer));
 
-onUnmounted(() => {
-  if (refreshTimer !== undefined) {
-    clearInterval(refreshTimer);
-  }
-  window.removeEventListener('keydown', handleKeyDown);
+const slide = ref<InstanceType<typeof ResultSlide> | null>(null);
+defineExpose({
+  handleArrow: (direction: 'left' | 'right') => slide.value?.handleArrow(direction) ?? false,
+  subtitle: computed(() => slide.value?.subtitle),
 });
-
-defineExpose({handleArrow, subtitle: name});
 </script>
 
 <template>
-  <FutureGameTable :rounds="rounds" :teams="paginatedItems" :content="content"/>
+  <ResultSlide ref="slide" :tables="tables" :event-name="game?.event?.name" :content="props.content"
+               :preview="props.preview" :visible="props.visible" @next="emit('next')"/>
 </template>

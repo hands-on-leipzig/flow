@@ -1,22 +1,12 @@
 import {SlideContent} from "./slideContent";
 import {readResultTableColors} from "./resultTableColors";
 
-export type FutureGameRound = { round: number, label: string };
-
-export type FutureGameTeam = {
-    id: number,
-    number?: string | number | null,
-    name: string,
-    points: (number | null)[],
-    average: number,
-    rank: number,
-};
-
 export class FutureGameSlideContent extends SlideContent {
 
     public backgroundImageUrl: string;
     public teamsPerPage: number = 8;
     public secondsPerPage: number = 15;
+    public highlightColor: string = '#F78B1F';
     public textColor: string;
     public tableBackgroundColor: string;
     public tableBorderColor: string;
@@ -32,6 +22,7 @@ export class FutureGameSlideContent extends SlideContent {
             backgroundImageUrl: this.backgroundImageUrl,
             teamsPerPage: this.teamsPerPage,
             secondsPerPage: this.secondsPerPage,
+            highlightColor: this.highlightColor,
             textColor: this.textColor,
             tableBackgroundColor: this.tableBackgroundColor,
             tableBorderColor: this.tableBorderColor,

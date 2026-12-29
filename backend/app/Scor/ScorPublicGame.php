@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Schema;
  * Future Spiel results for the carousel, round by round.
  * Only rounds released in the Cockpit are shown, and only sheets confirmed by referee and team count.
  * With the automatic release on, finished rounds are released when they are read.
- * Average and rank follow the shown rounds; a missing sheet counts as 0.
+ * Every round but the last is listed, so the table keeps its columns; points come with the release.
+ * The last round is never shown. Average and rank follow the released rounds; a missing sheet counts as 0.
  */
 final class ScorPublicGame
 {
@@ -72,7 +73,7 @@ final class ScorPublicGame
     }
 
     /**
-     * @return array{event: array{id: int, name: mixed}, rounds: list<array{round: int, label: string}>, teams: list<array<string, mixed>>}
+     * @return array{event: array{id: int, name: mixed}, rounds: list<array{round: int, label: string, visible: bool}>, teams: list<array<string, mixed>>}
      */
     public function game(int $eventId): array
     {
@@ -81,10 +82,11 @@ final class ScorPublicGame
         $results = $this->sheets->results($user, $eventId, public: true);
 
         $visible = $this->visibleRounds($eventId);
-        $rounds = array_values(array_filter(
-            $results['rounds'],
-            fn (array $round) => in_array((int) $round['round'], $visible, true),
-        ));
+        $rounds = array_map(
+            fn (array $round) => $round + ['visible' => in_array((int) $round['round'], $visible, true)],
+            array_slice($results['rounds'], 0, -1),
+        );
+        $released = count(array_filter(array_column($rounds, 'visible')));
 
         $rows = [];
         foreach ($results['teams'] as $team) {
@@ -94,13 +96,13 @@ final class ScorPublicGame
                     $byRound[(int) $cell['round']] = (int) $cell['points'];
                 }
             }
-            $points = array_map(fn (array $round) => $byRound[(int) $round['round']] ?? null, $rounds);
+            $points = array_map(fn (array $round) => $round['visible'] ? $byRound[(int) $round['round']] ?? null : null, $rounds);
             $rows[] = [
                 'id' => (int) $team['id'],
                 'number' => $team['number'],
                 'name' => $team['name'],
                 'points' => $points,
-                'average' => $rounds === [] ? 0.0 : (float) array_sum(array_filter($points)) / count($rounds),
+                'average' => $released === 0 ? 0.0 : (float) array_sum(array_filter($points)) / $released,
             ];
         }
 
@@ -121,7 +123,7 @@ final class ScorPublicGame
         return [
             'event' => $results['event'],
             'rounds' => $rounds,
-            'teams' => $rounds === [] ? [] : $rows,
+            'teams' => $released === 0 ? [] : $rows,
         ];
     }
 

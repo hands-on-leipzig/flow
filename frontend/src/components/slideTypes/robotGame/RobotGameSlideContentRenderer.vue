@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import {RobotGameSlideContent} from '../../../models/robotGameSlideContent.js';
-import {onMounted, onUnmounted, ref, computed, watch} from "vue";
-import {useScores, createTeams, roundNames} from '@/services/useScores';
-import type {TeamResponse, RoundResponse} from "@/models/robotGameScores";
-import RobotGameTable from "./RobotGameTable.vue";
-import {useMultiPageTable} from "@/composables/useMultiPageTable";
+import {computed, onMounted, onUnmounted, ref} from "vue";
+import type {RobotGameSlideContent} from "@/models/robotGameSlideContent";
+import {ROBOT_GAME_EXAMPLE, robotGameTables} from "@/models/resultTable";
+import {useScores} from "@/services/useScores";
+import ResultSlide from "../results/ResultSlide.vue";
 
 const props = withDefaults(defineProps<{
   content: RobotGameSlideContent,
@@ -18,85 +17,25 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'next'): void }>();
 
 const {scores, loadScores, startAutoRefresh, stopAutoRefresh} = useScores(props.eventId);
-
-const isPaused = ref(false);
-const teamsPerPage = computed(() => props.content.teamsPerPage || 8);
-const secondsPerPage = computed(() => props.content.secondsPerPage || 15);
-const isActive = computed(() => !!props.visible && !props.preview);
-const round = ref<string | undefined>(undefined);
-const teams = ref([]);
-
-const {paginatedItems, handleArrow} = useMultiPageTable({
-  items: teams,
-  pageSize: teamsPerPage,
-  secondsPerPage,
-  isActive,
-  isPaused,
-  onAutoEnd: () => emit('next')
-});
-
-watch(() => scores.value, (newScores) => {
-  if (newScores) {
-    const category = getRoundToShow(newScores.rounds);
-    if (!category) {
-      round.value = undefined;
-    }
-    teams.value = createTeams(category, round.value) || [];
-  } else {
-    teams.value = [];
-    round.value = undefined;
-  }
-});
-onMounted(loadScores);
-onMounted(() => {
-  if (!props.preview) {
-    startAutoRefresh();
-  }
+const tables = computed(() => {
+  const results = robotGameTables(scores.value);
+  return results.length || !props.preview ? results : robotGameTables(ROBOT_GAME_EXAMPLE);
 });
 
 onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown);
+  loadScores();
+  if (!props.preview) startAutoRefresh();
 });
-
 onUnmounted(stopAutoRefresh);
 
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown);
+const slide = ref<InstanceType<typeof ResultSlide> | null>(null);
+defineExpose({
+  handleArrow: (direction: 'left' | 'right') => slide.value?.handleArrow(direction) ?? false,
+  subtitle: computed(() => slide.value?.subtitle),
 });
-
-function getRoundToShow(rounds: RoundResponse): TeamResponse {
-  if (!rounds) {
-    return undefined;
-  }
-  if (rounds.HF) {
-    round.value = 'HF';
-    return rounds.HF;
-  }
-  if (rounds.VF) {
-    round.value = 'VF';
-    return rounds.VF;
-  }
-  if (rounds.VR) {
-    round.value = 'VR';
-    return rounds.VR;
-  }
-  return undefined;
-}
-
-function handleKeyDown(event: KeyboardEvent) {
-  if (!props.visible) {
-    return;
-  }
-  if (event.key === 'Enter') {
-    isPaused.value = !isPaused.value;
-  }
-}
-
-const subtitle = computed(() => [roundNames[round.value], scores.value?.name].filter(Boolean).join(' · '));
-
-defineExpose({handleArrow, subtitle});
 </script>
 
 <template>
-  <RobotGameTable :paginatedTeams="paginatedItems" :round="round" :content="content"/>
+  <ResultSlide ref="slide" :tables="tables" :event-name="scores?.name" :content="props.content"
+               :preview="props.preview" :visible="props.visible" @next="emit('next')"/>
 </template>
