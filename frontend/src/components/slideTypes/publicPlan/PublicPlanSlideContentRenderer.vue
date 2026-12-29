@@ -15,15 +15,13 @@ const props = withDefaults(
 
 const {result, event} = usePlanActionWithPolling(
     {
-      planId: props.content.planId,
       joint: props.content.joint,
       programs: props.content.programs,
       legacyRole: props.content.legacyRole,
       room: props.content.room,
       eventId: props.eventId
     },
-    'now',
-    5 * 60 * 1000
+    'now'
 );
 </script>
 

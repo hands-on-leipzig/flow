@@ -17,7 +17,6 @@ const props = withDefaults(
 
 const {result, event} = usePlanActionWithPolling(
     {
-      planId: props.content.planId,
       joint: props.content.joint,
       programs: props.content.programs,
       legacyRole: props.content.legacyRole,
@@ -25,8 +24,7 @@ const {result, event} = usePlanActionWithPolling(
       interval: props.content.interval,
       eventId: props.eventId,
     },
-    'upcoming',
-    5 * 60 * 1000
+    'upcoming'
 );
 
 const board = ref<InstanceType<typeof PublicPlanBoard> | null>(null);

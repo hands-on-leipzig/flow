@@ -102,6 +102,7 @@ Route::get('/carousel/{event}/slideshows', [CarouselController::class, 'getPubli
 Route::get('/carousel/{event}/slide/{slide}', [CarouselController::class, 'getPublicSingleSlide']);
 Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
 Route::get('/carousel/{event}/screens/{number}/state', [EventScreenController::class, 'state'])->whereNumber('number');
+Route::get('/carousel/{event}/schedule/{window}', [PlanActivityController::class, 'forEvent'])->whereIn('window', ['now', 'next', 'upcoming']); // schedule slides; same options as below
 Route::get('/plans/action-now/{planId}', [PlanActivityController::class, 'actionNow']); // optional: ?room=24&point_in_time=YYYY-MM-DD HH:mm
 Route::get('/plans/action-next/{planId}', [PlanActivityController::class, 'actionNext']); // optional: ?room=24&interval=15&point_in_time=...
 Route::get('/plans/action-upcoming/{planId}', [PlanActivityController::class, 'actionUpcoming']); // now + next; optional: ?room=24&interval=15
