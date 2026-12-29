@@ -6,6 +6,7 @@
 import {computed, onActivated, ref, watch} from 'vue'
 import axios from 'axios'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import InfoPopover from '@/components/atoms/InfoPopover.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
@@ -41,6 +42,17 @@ type Summary = {
 
 const TEAMS_LINK = {path: '/plan/teams/data', query: INCOMPLETE_FILTER_QUERY}
 const ROSTER_LINK = {path: '/plan/volunteers/roster', query: INCOMPLETE_FILTER_QUERY}
+
+const MEALS_INFO = [
+  'Ob Essen abgefragt wird, stellst du über den Button „Spalten“ in Teamdaten oder in der Helfer:innenliste ein. Das gilt immer für beide.',
+  'Welche Essen zur Auswahl stehen, legst du dort über den Button „Essen“ fest.',
+  'Beim Abschalten werden die vorhandenen Angaben gelöscht.',
+].join('\n\n')
+const SHIRTS_INFO = [
+  'Ob T-Shirts abgefragt werden, stellst du in der Helfer:innenliste über den Button „Spalten“ ein. Teams werden nicht gefragt.',
+  'Die Größen sind fest vorgegeben.',
+  'Beim Abschalten werden die vorhandenen Angaben gelöscht.',
+].join('\n\n')
 
 const eventStore = useEventStore()
 const noticeStore = useNoticeStore()
@@ -131,10 +143,11 @@ const tables = computed(() => {
     {key: 'total', label: 'Gesamt', strong: true, cells: peopleCells(people.total)},
   ]
   return [
-    {key: 'people', title: 'Personen', enabled: true, offText: '', columns: PEOPLE_COLUMNS, rows},
+    {key: 'people', title: 'Personen', info: '', enabled: true, offText: '', columns: PEOPLE_COLUMNS, rows},
     {
       key: 'meals',
       title: 'Essen',
+      info: MEALS_INFO,
       enabled: meals.enabled,
       offText: 'Essen wird für diese Veranstaltung nicht abgefragt.',
       columns: PEOPLE_COLUMNS,
@@ -143,6 +156,7 @@ const tables = computed(() => {
     {
       key: 'shirts',
       title: 'T-Shirts (nur Helfer:innen)',
+      info: SHIRTS_INFO,
       enabled: shirts.enabled,
       offText: 'T-Shirts werden für diese Veranstaltung nicht abgefragt.',
       columns: [...shirts.cuts.map((cut) => cut.label), 'Gesamt'],
@@ -268,7 +282,10 @@ onActivated(() => {
             class="glass-card liquid-surface-inner vol-tile orders__tile"
             :class="{'orders__tile--off': !table.enabled}"
         >
-          <h2 class="orders__title">{{ table.title }}</h2>
+          <div class="orders__head">
+            <h2 class="orders__title">{{ table.title }}</h2>
+            <InfoPopover :text="table.info"/>
+          </div>
           <p v-if="!table.enabled" class="vol-muted">{{ table.offText }}</p>
           <table class="orders__table">
             <thead>
@@ -348,6 +365,12 @@ onActivated(() => {
   flex-direction: column;
   gap: 0.6rem;
   min-width: 0;
+}
+
+.orders__head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .orders__tile--off .orders__title,
