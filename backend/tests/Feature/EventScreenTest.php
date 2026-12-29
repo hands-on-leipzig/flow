@@ -132,6 +132,21 @@ class EventScreenTest extends TestCase
         $this->assertSame($withoutHidden, $this->version());
     }
 
+    public function test_an_empty_slideshow_gets_its_slides_from_the_caller(): void
+    {
+        $id = $this->postJson('/api/slideshow/1', ['empty' => true, 'name' => 'Alle Templates'])
+            ->assertOk()
+            ->assertJsonPath('slideshow.name', 'Alle Templates')
+            ->assertJsonPath('slideshow.slides', [])
+            ->json('slideshow.id');
+        $this->assertSame(0, DB::table('slide')->where('slideshow_id', $id)->count());
+
+        $this->putJson("/api/slideshow/$id/add", ['type' => 'UrlSlideContent', 'content' => '{}', 'order' => 0])->assertOk();
+        $this->assertSame(1, DB::table('slide')->where('slideshow_id', $id)->count());
+
+        $this->postJson('/api/slideshow/2', ['empty' => true])->assertForbidden();
+    }
+
     public function test_foreign_slides_are_closed(): void
     {
         $slide = DB::table('slide')->insertGetId(

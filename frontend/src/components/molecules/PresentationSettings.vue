@@ -7,6 +7,7 @@ import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
 import {pagesByItself, Slide} from "@/models/slide";
+import type {UrlSlideContent} from "@/models/urlSlideContent";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
 import SavingToast from "@/components/atoms/SavingToast.vue";
 import PresentationScreens from "@/components/molecules/PresentationScreens.vue";
@@ -19,6 +20,8 @@ import LoaderFlow from "@/components/atoms/LoaderFlow.vue";
 import Spinner from "@/components/atoms/Spinner.vue";
 import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import {showGlassToast} from "@/composables/useGlassToast";
+import {useAdminInlineVisibility} from "@/composables/useAdminInlineVisibility";
+import {createText} from "@/components/slideEditor/objectFactory";
 import IconChallenge from "@/components/icons/IconChallenge.vue";
 import IconFuture8 from "@/components/icons/IconFuture8.vue";
 
@@ -240,6 +243,54 @@ async function addSlideshow() {
   }
 }
 
+const {showAdminInline} = useAdminInlineVisibility();
+const isCreatingFromTemplates = ref(false);
+
+/** Every type that can be added by hand, so new templates are included without a change here. */
+function allSlideTypes(): string[] {
+  return slideTypes.flatMap((choice) => choice.subModal ?? [choice]).map((choice) => choice.slide);
+}
+
+/** Content for the types that are empty until somebody fills them in. */
+function fillWithSample(slide: Slide) {
+  if (slide.type === 'UrlSlideContent') {
+    (slide.content as UrlSlideContent).url = 'https://www.hands-on-technology.org';
+  } else if (slide.type === 'FabricSlideContent') {
+    const text = createText('heading');
+    text.set({text: 'Eigener Inhalt'});
+    slide.content.background = {version: '6.7.1', objects: [text.toObject()]};
+  }
+}
+
+/** Admins only: a slideshow with one slide of every type, for testing. */
+async function addSlideshowWithAllTemplates() {
+  if (!canAddSlideshow.value) return;
+  isCreating.value = true;
+  isCreatingFromTemplates.value = true;
+  try {
+    const now = new Date().toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+    const {data} = await axios.post(`/slideshow/${event.value?.id}`, {
+      empty: true,
+      name: `Alle Templates ${now.replace(',', '')}`,
+    });
+    const slides: Slide[] = [];
+    for (const type of allSlideTypes()) {
+      const slide = newSlide(type);
+      fillWithSample(slide);
+      slides.push(await storeSlide(data.slideshow.id, slide, slides.length));
+    }
+    slideshows.value.push({...data.slideshow, slides});
+    selectedSlideshowId.value = data.slideshow.id;
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Slideshow konnte nicht vollständig angelegt werden', 'error');
+    await loadSlideshows();
+  } finally {
+    isCreating.value = false;
+    isCreatingFromTemplates.value = false;
+  }
+}
+
 function askDeleteSlideshow(slideshow: Slideshow) {
   slideshowToDelete.value = slideshow;
 }
@@ -353,6 +404,24 @@ function changeSlideChoices(value) {
   addSliceChoices.value = value;
 }
 
+/** A slide with the defaults for this event, not stored yet. */
+function newSlide(type: string): Slide {
+  const slide = Slide.createNewSlide(type);
+  const programs = eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0);
+  if (publicPlanChoices.some((choice) => choice.slide === type)) {
+    Object.assign(slide.content, {planId: planId.value, joint: true, programs, legacyRole: null});
+  } else if (teamsChoices.some((choice) => choice.slide === type)) {
+    Object.assign(slide.content, {programs});
+  }
+  return slide;
+}
+
+async function storeSlide(slideshowId: number, slide: Slide, order: number): Promise<Slide> {
+  const content = JSON.stringify(slide.content.toJSON());
+  const response = await axios.put(`slideshow/${slideshowId}/add`, {...slide, content, order});
+  return response.data.slide;
+}
+
 async function addSlide(selectedType: string) {
   if (!currentSlideshow.value || !selectedType || creatingSlideType.value) return;
 
@@ -360,26 +429,8 @@ async function addSlide(selectedType: string) {
   const slideshow = currentSlideshow.value;
   slideType.value = selectedType;
 
-  let newSlide = Slide.createNewSlide(selectedType);
-
-  if (selectedType === 'PublicPlanSlideContent' || selectedType === 'PublicPlanNextSlideContent' || selectedType === 'PublicPlanUpcomingSlideContent' || selectedType === 'PublicPlanNextEventSlideContent') {
-    newSlide.content.planId = planId.value;
-    newSlide.content.joint = true;
-    newSlide.content.programs = eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0);
-    newSlide.content.legacyRole = null;
-  }
-
-  if (selectedType === 'TeamsTableSlideContent' || selectedType === 'TeamsMapSlideContent') {
-    newSlide.content.programs = eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0);
-  }
-
-  const content = JSON.stringify(newSlide.content.toJSON());
-  newSlide = {...newSlide, content, order: slideshow.slides.length + 1};
-
   try {
-    const response = await axios.put(`slideshow/${slideshow.id}/add`, newSlide);
-    console.log(response.data.slide);
-    slideshow.slides.push(response.data.slide);
+    slideshow.slides.push(await storeSlide(slideshow.id, newSlide(selectedType), slideshow.slides.length + 1));
     creatingSlideType.value = null;
     closeSlideTypeModal();
   } catch (e) {
@@ -418,6 +469,22 @@ async function addSlide(selectedType: string) {
                 empty-hint="Name eintragen. Es werden Standardfolien angelegt."
                 @commit="addSlideshow"
             />
+
+            <div v-if="showAdminInline" class="flex items-center gap-2">
+              <span class="text-[var(--color-text-muted)]" title="Admin" aria-hidden="true">
+                <i class="bi bi-shield-lock"/>
+              </span>
+              <button
+                  type="button"
+                  class="glass-btn-secondary inline-flex items-center gap-1.5 text-left"
+                  :disabled="!canAddSlideshow"
+                  @click="addSlideshowWithAllTemplates"
+              >
+                <Spinner v-if="isCreatingFromTemplates" size="sm"/>
+                <i v-else class="bi bi-collection" aria-hidden="true"/>
+                Neue Slideshow mit allen Templates
+              </button>
+            </div>
 
             <ItemCard
                 v-for="slideshow in slideshows"

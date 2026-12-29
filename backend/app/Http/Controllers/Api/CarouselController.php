@@ -247,6 +247,16 @@ class CarouselController extends Controller
 
         $this->hasEventAccessOrThrow($eventId);
 
+        // The caller adds the slides itself.
+        if ($request->boolean('empty')) {
+            $slideshow = SlideShow::create([
+                'event' => $eventId,
+                'name' => $this->slideshowNameFromRequest($request),
+                'transition_time' => 5,
+            ]);
+            return response()->json(['success' => true, 'slideshow' => $slideshow->setRelation('slides', collect())]);
+        }
+
         $planId = $request->input('planId');
         if (!$planId || !is_numeric($planId)) {
             return response()->json(['error' => 'plan id required'], 400);
