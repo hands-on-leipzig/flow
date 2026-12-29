@@ -3,7 +3,7 @@
  * Ausgabe → Drucksachen: PDF-Pläne und Aushänge zum Drucken.
  * Online-Plan / WLAN posters stay Local/Dev only.
  */
-import {computed, ref, watch} from 'vue'
+import {computed, onActivated, ref, watch} from 'vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import OrderListPrint from '@/components/molecules/OrderListPrint.vue'
@@ -29,23 +29,36 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
 const eventStore = useEventStore()
 const asksMeals = ref(false)
 const asksShirts = ref(false)
+
+async function loadAsked() {
+  const id = eventStore.selectedEvent?.id
+  if (!id) return
+  try {
+    const {data} = await axios.get<{collect?: {meal: boolean; t_shirt: boolean}}>(`/events/${id}/volunteer-collect`)
+    if (id !== eventStore.selectedEvent?.id) return
+    asksMeals.value = !!data.collect?.meal
+    asksShirts.value = !!data.collect?.t_shirt
+  } catch {
+    // Without an answer the lists stay as they are: hidden at first.
+  }
+}
+
 watch(
     () => eventStore.selectedEvent?.id,
-    async (id) => {
+    () => {
       asksMeals.value = false
       asksShirts.value = false
-      if (!id) return
-      try {
-        const {data} = await axios.get<{meals: {enabled: boolean}; shirts: {enabled: boolean}}>(`/events/${id}/orders`)
-        if (id !== eventStore.selectedEvent?.id) return
-        asksMeals.value = !!data.meals?.enabled
-        asksShirts.value = !!data.shirts?.enabled
-      } catch {
-        // Without an answer the lists stay hidden.
-      }
+      void loadAsked()
     },
     {immediate: true},
 )
+
+// The page is kept alive: ask again on return, the switches may have changed in the meantime.
+let firstActivation = true
+onActivated(() => {
+  if (!firstActivation) void loadAsked()
+  firstActivation = false
+})
 </script>
 
 <template>
