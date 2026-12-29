@@ -136236,7 +136236,7 @@
         },
         {
             "id": 27,
-            "name": "Jury-Veranwortliche:r",
+            "name": "Jury-Verantwortliche:r",
             "name_short": null,
             "sequence": 10,
             "first_program": 3,
@@ -136264,7 +136264,7 @@
         },
         {
             "id": 29,
-            "name": "Jury-Verantworliche:r",
+            "name": "Jury-Verantwortliche:r",
             "name_short": null,
             "sequence": 10,
             "first_program": 8,
@@ -143636,7 +143636,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-28T17:11:08.481685Z",
+        "exported_at": "2026-12-29T06:12:06.637912Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
