@@ -25,6 +25,8 @@ const props = defineProps<{
 }>();
 
 const plannerPreview = isPlannerPreview();
+// The small live preview in the slideshow settings has no room for it.
+const showTestClock = plannerPreview && window.self === window.top;
 const clockMode = ref<'current' | 'override'>('current');
 const previewTime = ref('');
 
@@ -191,7 +193,7 @@ onUnmounted(stopHeartbeat);
           :slide="slide" :preview="false" :eventId="+props.eventId" :visible="slide.id === currentId"
           :defaultTransitionTime="slideshow.transition_time" @next="nextSlide"/>
     </div>
-    <fieldset v-if="plannerPreview" class="test-clock">
+    <fieldset v-if="showTestClock" class="test-clock">
       <legend>Test-Uhrzeit</legend>
       <label>
         <input type="radio" name="test-clock" value="current" v-model="clockMode"/>

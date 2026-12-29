@@ -100,7 +100,8 @@ function withPreviewQuery(url: string) {
 function openSlideshowInNewWindow(slideshow: Slideshow) {
   const link = getSlideshowLink(slideshow);
   if (link) {
-    window.open(withPreviewQuery(link), '_blank', 'noopener,noreferrer');
+    // With a size the browser opens a window of its own instead of a tab.
+    window.open(withPreviewQuery(link), '_blank', 'noopener,noreferrer,popup,width=1280,height=720');
   }
 }
 
@@ -546,7 +547,7 @@ async function addSlide(selectedType: string) {
                     v-if="previewUrl && previewHasSlides"
                     type="button"
                     class="digital-workspace__live-stage"
-                    title="Slideshow öffnen"
+                    title="In neuem Fenster öffnen"
                     @click="openSlideshowInNewWindow(selectedSlideshow)"
                 >
                   <div class="digital-workspace__live-scaler">
@@ -562,6 +563,15 @@ async function addSlide(selectedType: string) {
                 <div v-else class="digital-workspace__live-empty">
                   Keine Folien
                 </div>
+                <button
+                    v-if="previewUrl && previewHasSlides"
+                    type="button"
+                    class="glass-btn-accent digital-workspace__live-open"
+                    @click="openSlideshowInNewWindow(selectedSlideshow)"
+                >
+                  <i class="bi bi-box-arrow-up-right" aria-hidden="true"/>
+                  In neuem Fenster öffnen
+                </button>
               </div>
             </div>
 
@@ -872,7 +882,7 @@ async function addSlide(selectedType: string) {
 }
 
 .digital-workspace__timing-box {
-  flex: 1 1 12rem;
+  flex: 1 1 16rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1046,8 +1056,8 @@ async function addSlide(selectedType: string) {
 .digital-workspace__live-tile {
   display: flex;
   flex-direction: column;
-  flex: 0 0 13.75rem;
-  width: 13.75rem;
+  flex: 0 0 22rem;
+  max-width: 100%;
   overflow: hidden;
   border-radius: 0.5rem;
   border: 1px solid color-mix(in srgb, var(--color-border-strong) 55%, transparent);
@@ -1114,14 +1124,13 @@ async function addSlide(selectedType: string) {
 }
 
 .digital-workspace__live-scaler {
-  --live-frame-w: 1280;
-  --live-frame-h: 720;
   position: absolute;
   top: 0;
   left: 0;
-  width: calc(var(--live-frame-w) * 1px);
-  height: calc(var(--live-frame-h) * 1px);
-  transform: scale(calc(100cqw / var(--live-frame-w)));
+  width: 1280px;
+  height: 720px;
+  /* tan(atan2()) turns the two lengths into the plain number that scale() needs. */
+  transform: scale(tan(atan2(100cqw, 1280px)));
   transform-origin: top left;
   pointer-events: none;
 }
@@ -1132,6 +1141,14 @@ async function addSlide(selectedType: string) {
   border: none;
   display: block;
   background: #000;
+}
+
+.digital-workspace__live-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin: 0.55rem;
 }
 
 .digital-workspace__live-empty {
