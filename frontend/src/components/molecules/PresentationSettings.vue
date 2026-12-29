@@ -275,6 +275,13 @@ async function updateTransitionTime(slideshow: Slideshow) {
   }
 }
 
+const DURATIONS = [5, 10, 15, 30, 60];
+/** Older slideshows may have another time; it stays on offer until a different one is chosen. */
+const durationChoices = computed(() => {
+  const current = selectedSlideshow.value?.transition_time;
+  return current && !DURATIONS.includes(current) ? [...DURATIONS, current].sort((a, b) => a - b) : DURATIONS;
+});
+
 const slidesWithOwnDuration = computed(() =>
     (selectedSlideshow.value?.slides ?? []).filter((slide) =>
         !['RobotGameSlideContent', 'FutureGameSlideContent'].includes(slide.type) && (slide.transition_time ?? 0) > 0)
@@ -472,47 +479,31 @@ async function addSlide(selectedType: string) {
 
             <div class="digital-workspace__editor-meta">
               <div class="digital-workspace__timing-box">
-                <label class="digital-workspace__timing-label" for="slideshow-transition-time">
-                  <i class="bi bi-clock" aria-hidden="true"/>
-                  Anzeigezeit pro Folie
-                </label>
                 <div class="digital-workspace__timing-row">
-                  <input
-                      id="slideshow-transition-time"
-                      type="number"
-                      :min="1"
-                      :max="60"
-                      v-model.number="selectedSlideshow.transition_time"
-                      @change="updateTransitionTime(selectedSlideshow)"
-                      @blur="updateTransitionTime(selectedSlideshow)"
-                      class="digital-workspace__timing-input"
-                      aria-label="Anzeigezeit in Sekunden"
-                  />
-                  <span class="digital-workspace__timing-unit">Sekunden</span>
+                  <h3 id="slideshow-duration" class="digital-workspace__timing-label">
+                    <i class="bi bi-clock" aria-hidden="true"/>
+                    Anzeigezeit pro Folie
+                  </h3>
+                  <div class="digital-workspace__timing-presets" role="group" aria-labelledby="slideshow-duration">
+                    <button
+                        v-for="seconds in durationChoices"
+                        :key="seconds"
+                        type="button"
+                        class="digital-workspace__timing-preset"
+                        :class="{'digital-workspace__timing-preset--active': selectedSlideshow.transition_time === seconds}"
+                        :aria-pressed="selectedSlideshow.transition_time === seconds"
+                        @click="selectedSlideshow.transition_time = seconds; updateTransitionTime(selectedSlideshow)"
+                    >
+                      {{ seconds }}s
+                    </button>
+                  </div>
                 </div>
-                <div class="digital-workspace__timing-presets">
-                  <button
-                      v-for="preset in [5, 10, 15, 30, 60]"
-                      :key="preset"
-                      type="button"
-                      class="digital-workspace__timing-preset"
-                      :class="{'digital-workspace__timing-preset--active': selectedSlideshow.transition_time === preset}"
-                      @click="selectedSlideshow.transition_time = preset; updateTransitionTime(selectedSlideshow)"
-                  >
-                    {{ preset }}s
-                  </button>
-                </div>
-                <p class="digital-workspace__timing-hint">
-                  Gilt für alle Folien ohne eigene Zeit. Um die Zeit einer einzelnen Folie zu ändern,
-                  ändere einfach die <i class="bi bi-clock"></i>-Zeit oben rechts an der Folie.
-                </p>
-                <div class="digital-workspace__timing-apply">
+                <div v-if="slidesWithOwnDuration.length" class="digital-workspace__timing-apply">
                   <span class="digital-workspace__timing-status">
                     <template v-if="slidesWithOwnDuration.length === 1">1 Folie hat eine eigene Zeit</template>
-                    <template v-else-if="slidesWithOwnDuration.length">{{ slidesWithOwnDuration.length }} Folien haben eine eigene Zeit</template>
-                    <template v-else>Alle Folien nutzen diese Zeit</template>
+                    <template v-else>{{ slidesWithOwnDuration.length }} Folien haben eine eigene Zeit</template>
                   </span>
-                  <div v-if="slidesWithOwnDuration.length" class="digital-workspace__timing-actions">
+                  <div class="digital-workspace__timing-actions">
                     <button type="button" class="digital-workspace__timing-action"
                             title="Eigene Zeiten aller Folien zurücksetzen"
                             @click="applySlideshowDuration(slidesWithOwnDuration)">
@@ -883,6 +874,7 @@ async function addSlide(selectedType: string) {
 
 .digital-workspace__timing-box {
   flex: 1 1 16rem;
+  align-self: flex-start;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -906,30 +898,9 @@ async function addSlide(selectedType: string) {
 
 .digital-workspace__timing-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-}
-
-.digital-workspace__timing-input {
-  width: 4.5rem;
-  padding: 0.4rem 0.55rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.375rem;
-  font-size: 0.875rem;
-  background: var(--color-bg);
-  color: var(--color-text);
-}
-
-.digital-workspace__timing-input:focus {
-  outline: none;
-  border-color: var(--color-accent, #2563eb);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent, #2563eb) 25%, transparent);
-}
-
-.digital-workspace__timing-unit {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--color-text-muted);
+  gap: 0.4rem 0.9rem;
 }
 
 .digital-workspace__timing-presets {
@@ -956,13 +927,6 @@ async function addSlide(selectedType: string) {
 .digital-workspace__timing-preset--active {
   background: var(--color-accent, #2563eb);
   color: var(--color-on-accent, #fff);
-}
-
-.digital-workspace__timing-hint {
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: var(--color-text-subtle);
 }
 
 .digital-workspace__timing-apply {
