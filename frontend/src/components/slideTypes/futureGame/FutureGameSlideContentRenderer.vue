@@ -55,9 +55,8 @@ async function loadGame() {
     rounds.value = Array.isArray(data?.rounds) ? data.rounds : [];
     teams.value = Array.isArray(data?.teams) ? data.teams : [];
   } catch (error: any) {
+    // The last results stay; the next try follows with the refresh.
     console.error(error?.message || error);
-    rounds.value = [];
-    teams.value = [];
   }
 }
 

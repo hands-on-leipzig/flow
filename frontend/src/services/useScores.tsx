@@ -513,10 +513,15 @@ export function getDemoData() {
     return createTeams(scores["rounds"]["VR"], "VR");
 }
 
+const REFRESH_MS = 5 * 60 * 1000;
+const RETRY_MS = 60 * 1000;
+
+/** After an error the last scores stay, and the next try follows sooner. */
 export function useScores(eventId: number) {
     const scores = ref<ScoresResponse | null>(null);
     const error = ref<string | null>(null);
-    let refreshInterval: number | undefined = undefined;
+    let autoRefresh = false;
+    let refreshTimer: number | undefined = undefined;
 
     async function loadScores() {
         try {
@@ -526,19 +531,26 @@ export function useScores(eventId: number) {
         } catch (err: any) {
             console.error(err?.message || err);
             error.value = err?.message || String(err);
+        } finally {
+            scheduleRefresh();
         }
     }
 
-    function startAutoRefresh(ms = 5 * 60 * 1000) {
-        stopAutoRefresh();
-        refreshInterval = window.setInterval(loadScores, ms);
+    function scheduleRefresh() {
+        clearTimeout(refreshTimer);
+        if (autoRefresh) {
+            refreshTimer = window.setTimeout(loadScores, error.value ? RETRY_MS : REFRESH_MS);
+        }
+    }
+
+    function startAutoRefresh() {
+        autoRefresh = true;
+        scheduleRefresh();
     }
 
     function stopAutoRefresh() {
-        if (refreshInterval !== undefined) {
-            clearInterval(refreshInterval);
-            refreshInterval = undefined;
-        }
+        autoRefresh = false;
+        clearTimeout(refreshTimer);
     }
 
     return {scores, error, loadScores, startAutoRefresh, stopAutoRefresh};
