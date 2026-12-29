@@ -213,13 +213,10 @@ class CarouselController extends Controller
         $type = $slide['type'];
         if ($type == 'PublicPlanSlideContent') {
             $slide['name'] = 'Zeitplan - Jetzt';
-            $providedContent['background'] = $this->slideGeneratorService->generatePublicPlanBackground(false);
         } else if ($type == "PublicPlanNextSlideContent") {
             $slide['name'] = "Zeitplan - Als nächstes";
-            $providedContent['background'] = $this->slideGeneratorService->generatePublicPlanBackground(false);
         } else if ($type == "PublicPlanUpcomingSlideContent") {
             $slide['name'] = "Zeitplan - Coming up";
-            $providedContent['background'] = $this->slideGeneratorService->generatePublicPlanBackground(false);
         } else if ($type == "PublicPlanNextEventSlideContent") {
             $slide['name'] = "Zeitplan - Nächstes Event";
         } else if ($type === 'RobotGameSlideContent') {

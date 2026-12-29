@@ -1,4 +1,5 @@
 import {SlideContent} from "./slideContent";
+import {readFrameSettings} from "./slideFrame";
 import {ImageSlideContent} from "./imageSlideContent";
 import {RobotGameSlideContent} from "./robotGameSlideContent";
 import {FutureGameSlideContent} from "./futureGameSlideContent";
@@ -36,8 +37,13 @@ export class Slide {
     }
 
     private static getContentFromType(data: any): SlideContent {
-        const content = JSON.parse(data.content);
-        switch (data.type) {
+        const stored = JSON.parse(data.content);
+        const content = this.createContent(data.type, stored);
+        return content && Object.assign(content, readFrameSettings(stored, data.type));
+    }
+
+    private static createContent(type: string, content: any): SlideContent {
+        switch (type) {
             case "ImageSlideContent":
                 return new ImageSlideContent(content);
             case "RobotGameSlideContent":
@@ -61,7 +67,7 @@ export class Slide {
             case "TeamsTableSlideContent":
                 return new TeamsTableSlideContent(content);
             default:
-                console.error("Unknown slide content type: " + data.type);
+                console.error("Unknown slide content type: " + type);
                 return null;
         }
     }

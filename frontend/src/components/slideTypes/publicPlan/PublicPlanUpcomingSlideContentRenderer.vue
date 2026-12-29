@@ -41,7 +41,6 @@ defineExpose({
           :result="result"
           :programs="event?.programs ?? []"
           :active="props.visible && !props.preview"
-          :reserve-top="props.content.showSeasonLogo"
           empty-text="Gerade und demnächst keine Programmpunkte"
       />
     </div>

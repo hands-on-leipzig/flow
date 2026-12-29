@@ -980,10 +980,10 @@ function onStageMouseDown() {
            @mousedown.self="onStageMouseDown">
         <div class="se-stage__slide">
           <SlideFrame v-if="event" class="pointer-events-none" :content="props.slide.content" :type="props.slide.type"
-                      :event-id="event.id"/>
+                      :event-id="event.id">
+            <div class="se-content-guide">Hier erscheint der Inhalt</div>
+          </SlideFrame>
           <canvas ref="canvasEl"></canvas>
-          <div v-if="props.slide?.type === 'TeamsMapSlideContent'" class="se-map-guide"
-               title="Hier wird die Karte mit den Teams angezeigt"></div>
           <div v-if="isWebsite" class="se-website-guide">
             <i class="bi bi-globe" aria-hidden="true"></i>
             <span>{{ (props.slide.content as any).url || 'Hier erscheint die Website' }}</span>
@@ -1101,17 +1101,16 @@ function onStageMouseDown() {
   background-size: 18px 18px;
 }
 
-.se-map-guide {
-  position: absolute;
-  z-index: 15;
-  left: 10%;
-  top: 10%;
-  width: 80%;
-  height: 80%;
-  box-sizing: border-box;
-  border: 8px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
+.se-content-guide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: 2px dashed rgba(51, 65, 85, 0.45);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.35);
+  font-size: 0.9rem;
+  color: #334155;
 }
 
 .se-website-guide {

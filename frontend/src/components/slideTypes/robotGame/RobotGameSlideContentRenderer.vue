@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {RobotGameSlideContent} from '../../../models/robotGameSlideContent.js';
 import {onMounted, onUnmounted, ref, computed, watch} from "vue";
-import {useScores, createTeams} from '@/services/useScores';
+import {useScores, createTeams, roundNames} from '@/services/useScores';
 import type {TeamResponse, RoundResponse} from "@/models/robotGameScores";
 import RobotGameTable from "./RobotGameTable.vue";
 import {useMultiPageTable} from "@/composables/useMultiPageTable";
@@ -92,14 +92,15 @@ function handleKeyDown(event: KeyboardEvent) {
   }
 }
 
-defineExpose({handleArrow});
+const subtitle = computed(() => [roundNames[round.value], scores.value?.name].filter(Boolean).join(' · '));
+
+defineExpose({handleArrow, subtitle});
 </script>
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
     <div class="slide-container relative z-10">
-      <RobotGameTable :name="scores?.name?.toUpperCase()" :paginatedTeams="paginatedItems" :round="round"
-                      :content="content"></RobotGameTable>
+      <RobotGameTable :paginatedTeams="paginatedItems" :round="round" :content="content"></RobotGameTable>
     </div>
   </div>
 </template>
@@ -112,9 +113,6 @@ defineExpose({handleArrow});
   position: relative;
   display: flex;
   align-items: stretch;
-  background-size: cover;
-  background-position: center;
-  padding: 2em;
   color: v-bind('props.content.textColor');
 }
 

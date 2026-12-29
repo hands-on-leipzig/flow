@@ -17,42 +17,11 @@ class SlideGeneratorService
         $name = $next ? 'Zeitplan - Als nächstes' : 'Zeitplan - Jetzt';
 
         $contentArray = [
-            'background' => $this->generatePublicPlanBackground($next),
+            'background' => $this->generateDefaultBackground(),
             'planId' => (int)$planId,
         ];
 
         return $this->createSlide($name, $slideshowId, $type, json_encode($contentArray), $order);
-    }
-
-    public function generatePublicPlanBackground(bool $next): array
-    {
-        $text = $next ? 'Als nächstes' : 'Aktuell läuft';
-        return $this->_generatePublicPlanBackground($text);
-
-    }
-
-    private function _generatePublicPlanBackground(string $textContent): array
-    {
-        $background = $this->generateDefaultBackground();
-
-        $background['objects'] = [
-            [
-                'type' => 'Textbox',
-                'version' => '6.7.1',
-                'left' => 150,
-                'top' => 15,
-                'width' => 500,
-                'height' => 40,
-                'fontSize' => 30,
-                'fontFamily' => 'Uniform',
-                'textAlign' => 'center',
-                'originX' => 'left',
-                'originY' => 'top',
-                'text' => $textContent,
-            ],
-        ];
-
-        return $background;
     }
 
     /** Own elements of the slide; the background image comes from the season (SlideFrameService). */

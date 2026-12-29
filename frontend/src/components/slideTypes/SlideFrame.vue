@@ -1,30 +1,56 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
+import {defaultHeading, hasFrame} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
 import {imageUrl} from '@/utils/images';
 
 /**
- * The frame around the content of a slide: background and logos.
+ * The frame around the content of a slide: background, heading, season logo and the footer with the logos.
+ * Free slides have only the parts that are switched on, and the content of a website covers everything.
  * All sizes are relative to the frame, so it looks the same on a display, in a thumbnail and in the editor.
  */
 const props = defineProps<{
   content: SlideContent
   type: string
   eventId: number
+  /** Changes with the content, for example the round of the results. */
+  subtitle?: string
 }>();
 
 const frame = useSlideFrame(props.eventId);
+const framed = computed(() => hasFrame(props.type));
 const isWebsite = computed(() => props.type === 'UrlSlideContent');
+const heading = computed(() => props.content?.heading || defaultHeading(props.type));
 const seasonLogo = computed(() => props.content?.showSeasonLogo ? frame.value.season_logo : null);
+const eventLogos = computed(() => props.content?.showEventLogos && !isWebsite.value ? frame.value.logos : []);
+const hasFooter = computed(() => framed.value || eventLogos.value.length > 0);
 </script>
 
 <template>
-  <div class="slide-frame">
+  <div class="slide-frame" :class="{ 'slide-frame--free': !framed }">
     <img v-if="!isWebsite && frame.background" :src="frame.background" alt="" class="slide-frame__background"/>
-    <slot/>
-    <img v-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
-    <img v-if="!isWebsite" :src="imageUrl('/flow/hot.png')" alt="" class="slide-frame__hot-logo"/>
+    <slot name="elements"/>
+
+    <header v-if="framed" class="slide-frame__header">
+      <div class="slide-frame__titles">
+        <h1 class="slide-frame__heading" :class="{ 'slide-frame__heading--single': props.subtitle }">{{ heading }}</h1>
+        <p v-if="props.subtitle" class="slide-frame__subtitle">{{ props.subtitle }}</p>
+      </div>
+      <img v-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
+    </header>
+    <img v-else-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
+
+    <main v-if="framed || isWebsite" class="slide-frame__content">
+      <slot/>
+    </main>
+
+    <footer v-if="!isWebsite" class="slide-frame__footer" :class="{ 'slide-frame__footer--strip': hasFooter }">
+      <div v-if="eventLogos.length" class="slide-frame__event-logos" :style="{ '--logo-count': eventLogos.length }">
+        <img v-for="logo in eventLogos" :key="logo" :src="logo" alt=""/>
+      </div>
+      <img :src="imageUrl('/flow/hot.png')" alt="" class="slide-frame__hot-logo"/>
+    </footer>
   </div>
 </template>
 
@@ -35,7 +61,10 @@ const seasonLogo = computed(() => props.content?.showSeasonLogo ? frame.value.se
   overflow: hidden;
   isolation: isolate;
   container-type: size;
+  display: flex;
+  flex-direction: column;
   background: #f1f5f9;
+  color: #0f172a;
   line-height: 1.5;
 }
 
@@ -48,26 +77,124 @@ const seasonLogo = computed(() => props.content?.showSeasonLogo ? frame.value.se
   object-fit: cover;
 }
 
-.slide-frame__season-logo,
-.slide-frame__hot-logo {
-  position: absolute;
-  z-index: 50;
-  max-width: none;
-  object-fit: contain;
-  pointer-events: none;
+.slide-frame__header {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 0 0 17cqh;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3cqw;
+  min-height: 0;
+  padding: 0 3cqw;
+}
+
+.slide-frame__titles {
+  min-width: 0;
+  text-shadow: 0 0 1.2cqh #fff, 0 0 2.4cqh #fff;
+}
+
+.slide-frame__heading {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 6cqh;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.slide-frame__heading--single {
+  -webkit-line-clamp: 1;
+}
+
+.slide-frame__subtitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: 3cqh;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #334155;
 }
 
 .slide-frame__season-logo {
+  flex-shrink: 0;
+  height: 15cqh;
+  max-width: 32cqw;
+  object-fit: contain;
+  object-position: right center;
+}
+
+.slide-frame--free > .slide-frame__season-logo {
+  position: absolute;
   top: 1cqh;
   left: 50%;
+  z-index: 50;
   height: 23cqh;
   max-width: 40cqw;
+  object-position: center;
   transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.slide-frame__content {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-height: 0;
+  padding: 0 3cqw 2cqh;
+}
+
+.slide-frame--free > .slide-frame__content {
+  padding: 0;
+}
+
+.slide-frame__footer {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex: 0 0 11cqh;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3cqw;
+  margin-top: auto;
+  padding: 0 3cqw;
+  pointer-events: none;
+}
+
+.slide-frame__footer--strip {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.slide-frame__footer:not(.slide-frame__footer--strip) {
+  margin-bottom: 4cqh;
+}
+
+/* One row of equal height; too many logos shrink together. */
+.slide-frame__event-logos {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: min(2.5cqw, 12cqw / var(--logo-count));
+  min-width: 0;
+}
+
+.slide-frame__event-logos img {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 22cqw;
+  height: 7.5cqh;
+  object-fit: contain;
 }
 
 .slide-frame__hot-logo {
-  right: 3cqw;
-  bottom: 5cqh;
+  flex-shrink: 0;
+  width: auto;
+  max-width: none;
   height: 10cqh;
 }
 </style>

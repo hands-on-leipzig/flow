@@ -149,11 +149,7 @@ onMounted(loadCoordinates)
 <style scoped>
 .map-slide {
   position: absolute;
-  z-index: 10;
-  left: 10%;
-  right: 10%;
-  top: 10%;
-  bottom: 10%;
+  inset: 0;
   box-sizing: border-box;
   border: 8px solid #fff;
   overflow: hidden;

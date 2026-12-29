@@ -5,10 +5,12 @@ import axios from 'axios';
 export type SlideFrameData = {
   background: string | null
   season_logo: string | null
+  /** Logos of the event, chosen by the organiser. */
+  logos: string[]
 };
 
 const REFRESH_MS = 60 * 1000;
-const EMPTY: SlideFrameData = {background: null, season_logo: null};
+const EMPTY: SlideFrameData = {background: null, season_logo: null, logos: []};
 
 type Entry = {data: Ref<SlideFrameData>, users: number, timer?: ReturnType<typeof setInterval>};
 const entries = new Map<number, Entry>();

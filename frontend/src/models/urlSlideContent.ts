@@ -1,5 +1,4 @@
 import {SlideContent} from "./slideContent";
-import {readShowSeasonLogo} from "./seasonLogo";
 
 export class UrlSlideContent extends SlideContent {
 
@@ -8,7 +7,6 @@ export class UrlSlideContent extends SlideContent {
     constructor(data: object)  {
         super();
         Object.assign(this, data);
-        this.showSeasonLogo = readShowSeasonLogo(data, 'UrlSlideContent');
     }
 
     public toJSON(): object {
@@ -16,7 +14,7 @@ export class UrlSlideContent extends SlideContent {
             type: "UrlSlideContent",
             background: this.background,
             url: this.url,
-            showSeasonLogo: this.showSeasonLogo,
+            ...this.frameFields(),
         };
     }
 }

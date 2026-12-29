@@ -11,13 +11,10 @@ const props = withDefaults(defineProps<{
   programs?: EventProgramRef[];
   /** Runs tabs and scrolling. Off in previews and while the slide is hidden. */
   active?: boolean;
-  /** Leaves room for the season logo at the top. */
-  reserveTop?: boolean;
   emptyText?: string;
 }>(), {
   programs: () => [],
   active: false,
-  reserveTop: false,
   emptyText: 'Gerade keine Programmpunkte',
 });
 
@@ -292,7 +289,7 @@ function countdownLabel(a: any): string {
 </script>
 
 <template>
-  <div class="board" :class="{ 'board--reserve-top': props.reserveTop }">
+  <div class="board">
     <div v-if="tabs.length" class="board-tabs" role="tablist">
       <div
           v-for="(tab, index) in tabs"
@@ -336,7 +333,7 @@ function countdownLabel(a: any): string {
             <div class="board-section" :class="`board-section--${section.kind}`">
               <span v-if="section.kind === 'now'" class="board-live-dot" aria-hidden="true"/>
               <i v-else class="bi bi-clock" aria-hidden="true"/>
-              {{ section.kind === 'now' ? 'Läuft gerade' : 'Als nächstes' }}
+              {{ section.kind === 'now' ? 'Läuft gerade' : 'Als Nächstes' }}
             </div>
             <section
                 v-for="g in section.groups"
@@ -389,20 +386,13 @@ function countdownLabel(a: any): string {
 
 <style scoped>
 .board {
-  --board-pad-x: 4vw;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.6em;
-  padding: 4vh var(--board-pad-x) 3vh;
-  box-sizing: border-box;
-  font-size: clamp(16px, 3.4vh, 64px);
+  font-size: 3.4cqh;
   color: #0f172a;
-}
-
-.board--reserve-top {
-  padding-top: 25vh;
 }
 
 .board-tabs {

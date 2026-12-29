@@ -1,0 +1,56 @@
+import {slideElements} from "@/utils/slideElements";
+
+export type FrameSettings = {
+    heading: string
+    showSeasonLogo: boolean
+    showEventLogos: boolean
+};
+
+/** Slides with content from FLOW, and the heading they have unless another one is entered. */
+const DEFAULT_HEADINGS: Record<string, string> = {
+    PublicPlanSlideContent: 'Aktuell läuft',
+    PublicPlanNextSlideContent: 'Als Nächstes',
+    PublicPlanUpcomingSlideContent: 'Jetzt und gleich',
+    PublicPlanNextEventSlideContent: 'Als Nächstes',
+    RobotGameSlideContent: 'Robot-Game-Ergebnisse',
+    FutureGameSlideContent: 'Spiel-Ergebnisse',
+    TeamsTableSlideContent: 'Unsere Teams',
+    TeamsMapSlideContent: 'Unsere Teams',
+};
+
+/** Not a free design and not a website that covers everything. */
+export function hasFrame(type: string): boolean {
+    return type in DEFAULT_HEADINGS;
+}
+
+export function defaultHeading(type: string): string {
+    return DEFAULT_HEADINGS[type] ?? '';
+}
+
+export function readFrameSettings(data: any, type: string): FrameSettings & {background?: object} {
+    const settings = {
+        heading: String(data.heading ?? '').trim(),
+        showSeasonLogo: flag(data.showSeasonLogo, hasFrame(type)),
+        showEventLogos: flag(data.showEventLogos, hasFrame(type)),
+    };
+    return hasFrame(type) && data.heading === undefined ? {...settings, ...headingFromElements(data.background)} : settings;
+}
+
+function flag(value: unknown, fallback: boolean): boolean {
+    return value === undefined ? fallback : value === true || value === 1 || value === '1';
+}
+
+/** Older slides have their heading as a text box at the top. The texts FLOW put there become the default heading. */
+function headingFromElements(background: unknown): {heading: string, background: object} {
+    const elements = slideElements(background);
+    const title = elements.objects.find((o) =>
+        o.type === 'Textbox' && o.top >= 0 && o.top < 60 && o.fontSize >= 24 && o.width >= 300);
+    if (!title) {
+        return {heading: '', background: elements};
+    }
+    const text = String(title.text ?? '').replace(/\s+/g, ' ').trim();
+    return {
+        heading: ['Aktuell läuft', 'Als nächstes'].includes(text) ? '' : text,
+        background: {...elements, objects: elements.objects.filter((o) => o !== title)},
+    };
+}

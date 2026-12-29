@@ -4,15 +4,12 @@ import {computed, nextTick, ref, watch} from "vue";
 import {useTableFontResize} from "@/composables/useTableFontResize";
 
 const props = defineProps<{
-  name?: string,
   rounds: FutureGameRound[],
   teams: FutureGameTeam[],
   content: FutureGameSlideContent,
 }>();
 
 const wrapperRef = ref<HTMLElement | null>(null);
-const titleRef = ref<HTMLElement | null>(null);
-const shortTitleRef = ref<HTMLElement | null>(null);
 const tableRef = ref<HTMLTableElement | null>(null);
 
 const hasResults = computed(() => props.rounds.length > 0 && props.teams.length > 0);
@@ -22,22 +19,6 @@ const {adjustFontSize} = useTableFontResize({
   tableRef,
   minFont: 8,
   maxFont: 40,
-  getAvailableSize: () => {
-    const wrapperRect = wrapperRef.value?.getBoundingClientRect();
-    if (!wrapperRect) {
-      return {width: 0, height: 0};
-    }
-
-    let titleRect = titleRef.value?.getBoundingClientRect();
-    if (!titleRect || titleRect.height === 0) {
-      titleRect = shortTitleRef.value?.getBoundingClientRect() ?? ({height: 0} as DOMRect);
-    }
-
-    return {
-      width: Math.max(0, wrapperRect.width),
-      height: Math.max(0, wrapperRect.height - titleRect.height - 12)
-    };
-  }
 });
 
 watch(() => [props.teams, props.rounds], () => {
@@ -54,13 +35,6 @@ function formatAverage(value: number) {
 <template>
   <div class="future-table-wrapper">
     <div class="table-container" ref="wrapperRef">
-      <h1 class="slide-title hidden md:block" ref="titleRef">
-        SPIEL-ERGEBNISSE{{ name ? `: ${name}` : '' }}
-      </h1>
-      <h1 class="slide-title md:hidden block" ref="shortTitleRef">
-        {{ name }}
-      </h1>
-
       <div v-if="!hasResults" class="scores flex items-center justify-center">
         <span>Keine Ergebnisse verfügbar.</span>
       </div>
@@ -98,13 +72,6 @@ function formatAverage(value: number) {
   justify-content: flex-start;
   padding: 0;
   box-sizing: border-box;
-}
-
-.slide-title {
-  font-size: 2.5rem;
-  font-weight: bold;
-  padding: 0 1rem 3rem 1rem;
-  text-align: center;
 }
 
 .table-container {

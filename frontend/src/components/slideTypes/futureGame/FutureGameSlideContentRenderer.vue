@@ -50,7 +50,7 @@ const {paginatedItems, handleArrow} = useMultiPageTable({
 async function loadGame() {
   try {
     const {data} = await axios.get(`/scor/public/game/${props.eventId}`);
-    name.value = data?.event?.name ? String(data.event.name).toUpperCase() : undefined;
+    name.value = data?.event?.name ? String(data.event.name) : undefined;
     rounds.value = Array.isArray(data?.rounds) ? data.rounds : [];
     teams.value = Array.isArray(data?.teams) ? data.teams : [];
   } catch (error: any) {
@@ -86,13 +86,13 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown);
 });
 
-defineExpose({handleArrow});
+defineExpose({handleArrow, subtitle: name});
 </script>
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
     <div class="slide-container relative z-10">
-      <FutureGameTable :name="name" :rounds="rounds" :teams="paginatedItems" :content="content"></FutureGameTable>
+      <FutureGameTable :rounds="rounds" :teams="paginatedItems" :content="content"></FutureGameTable>
     </div>
   </div>
 </template>
@@ -105,9 +105,6 @@ defineExpose({handleArrow});
   position: relative;
   display: flex;
   align-items: stretch;
-  background-size: cover;
-  background-position: center;
-  padding: 2em;
   color: v-bind('props.content.textColor');
 }
 

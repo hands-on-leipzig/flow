@@ -4,6 +4,7 @@ import {computed, onMounted, onBeforeUnmount, ref} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
 import {Slide} from "@/models/slide";
+import {defaultHeading, hasFrame} from "@/models/slideFrame";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
 import NumberField from "@/components/slideEditor/NumberField.vue";
@@ -320,10 +321,21 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
       <template #settings>
         <section class="se-section">
           <h3 class="se-section__title">Anzeige</h3>
+          <label v-if="hasFrame(slide.type)" class="flex flex-col gap-1">
+            <span class="se-label">Überschrift</span>
+            <input class="se-input" type="text" maxlength="60" :placeholder="defaultHeading(slide.type)"
+                   :value="slide.content.heading"
+                   @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
+          </label>
           <label class="flex items-center justify-between gap-2 cursor-pointer">
             <span class="se-label">Saison-Logo anzeigen</span>
             <input type="checkbox" class="se-switch" :checked="slide.content.showSeasonLogo"
                    @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
+          </label>
+          <label v-if="slide.type !== 'UrlSlideContent'" class="flex items-center justify-between gap-2 cursor-pointer">
+            <span class="se-label">Logos der Veranstaltung anzeigen</span>
+            <input type="checkbox" class="se-switch" :checked="slide.content.showEventLogos"
+                   @change="updateByName('showEventLogos', ($event.target as HTMLInputElement).checked)"/>
           </label>
         </section>
 

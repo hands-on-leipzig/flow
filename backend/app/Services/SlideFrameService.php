@@ -14,12 +14,14 @@ use App\Models\MSeason;
  */
 class SlideFrameService
 {
-    /** @return array{background: string|null, season_logo: string|null} */
+    /** @return array{background: string|null, season_logo: string|null, logos: list<string>} */
     public function forEvent(Event $event): array
     {
         return [
             'background' => $this->seasonImage($event->seasonRel, 'slide_background'),
             'season_logo' => $this->seasonImage($event->seasonRel, 'slide_logo') ?? $this->seasonImage($event->seasonRel, 'v'),
+            // The logos the organiser chose for the event, in the order of the online schedule and the prints.
+            'logos' => $event->logos()->orderBy('event_logo.sort_order')->get()->pluck('url')->all(),
         ];
     }
 

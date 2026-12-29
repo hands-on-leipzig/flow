@@ -156,14 +156,15 @@ onUnmounted(() => {
 <template>
   <div ref="root" class="relative w-full h-full overflow-hidden">
     <div class="absolute left-0 top-0 origin-top-left" :style="stageStyle">
-      <SlideFrame :content="props.slide.content" :type="props.slide.type" :event-id="props.eventId">
-        <SlideElements v-if="props.slide.type !== 'UrlSlideContent'" :elements="props.slide.content.background"
-                       :class="elementsOnTop ? 'z-20' : 'z-[1]'"/>
-        <div v-if="componentName" class="absolute inset-0 z-10">
-          <component ref="renderer" :is="componentName" :content="props.slide.content" :preview="props.preview"
-                     :eventId="props.eventId" :visible="props.visible"
-                     @next="emit('next')"></component>
-        </div>
+      <SlideFrame :content="props.slide.content" :type="props.slide.type" :event-id="props.eventId"
+                  :subtitle="renderer?.subtitle">
+        <template #elements>
+          <SlideElements v-if="props.slide.type !== 'UrlSlideContent'" :elements="props.slide.content.background"
+                         :class="elementsOnTop ? 'z-20' : 'z-[1]'"/>
+        </template>
+        <component v-if="componentName" ref="renderer" :is="componentName" :content="props.slide.content"
+                   :preview="props.preview" :eventId="props.eventId" :visible="props.visible"
+                   @next="emit('next')"></component>
       </SlideFrame>
     </div>
   </div>

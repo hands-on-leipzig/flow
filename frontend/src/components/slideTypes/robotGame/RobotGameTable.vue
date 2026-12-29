@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type {Team} from "@/models/robotGameScores";
-import {getDemoData, roundNames} from '@/services/useScores';
+import {getDemoData} from '@/services/useScores';
 import {RobotGameSlideContent} from "@/models/robotGameSlideContent";
 import {computed, nextTick, ref, watch} from "vue";
 import {useTableFontResize} from "@/composables/useTableFontResize";
 
 
 const props = defineProps<{
-  name?: string,
   round?: string,
   paginatedTeams?: Team[],
   content: RobotGameSlideContent,
@@ -15,8 +14,6 @@ const props = defineProps<{
 }>();
 
 const wrapperRef = ref<HTMLElement | null>(null);
-const titleRef = ref<HTMLElement | null>(null);
-const shortTitleRef = ref<HTMLElement | null>(null);
 const tableRef = ref<HTMLTableElement | null>(null);
 
 const teams = computed(() => {
@@ -33,22 +30,6 @@ const {adjustFontSize} = useTableFontResize({
   tableRef,
   minFont: 8,
   maxFont: 40,
-  getAvailableSize: () => {
-    const wrapperRect = wrapperRef.value?.getBoundingClientRect();
-    if (!wrapperRect) {
-      return {width: 0, height: 0};
-    }
-
-    let titleRect = titleRef.value?.getBoundingClientRect();
-    if (!titleRect || titleRect.height === 0) {
-      titleRect = shortTitleRef.value?.getBoundingClientRect() ?? ({height: 0} as DOMRect);
-    }
-
-    return {
-      width: Math.max(0, wrapperRect.width),
-      height: Math.max(0, wrapperRect.height - titleRect.height - 12)
-    };
-  }
 });
 
 watch(() => [props.paginatedTeams], () => {
@@ -61,14 +42,6 @@ watch(() => [props.paginatedTeams], () => {
 <template>
   <div class="robot-table-wrapper">
     <div class="table-container" ref="wrapperRef">
-      <h1 class="slide-title hidden md:block" ref="titleRef">
-        ERGEBNISSE {{ round ? roundNames[round].toUpperCase() : '' }}: {{ name }}
-      </h1>
-      <h1 class="slide-title md:hidden block" ref="shortTitleRef">
-        {{ name }}
-      </h1>
-
-
       <div v-if="!round" class="scores flex items-center justify-center">
         <span>Keine Ergebnisse verfügbar.</span>
       </div>
@@ -115,13 +88,6 @@ watch(() => [props.paginatedTeams], () => {
   box-sizing: border-box;
 }
 
-
-.slide-title {
-  font-size: 2.5rem;
-  font-weight: bold;
-  padding: 0 1rem 3rem 1rem;
-  text-align: center;
-}
 
 .table-container {
   flex: 1 1 auto;

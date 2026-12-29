@@ -50,9 +50,6 @@ const nextEvent = computed(() => {
   <div class="relative w-full h-full overflow-hidden">
     <div class="relative z-10 w-full h-full flex flex-col items-center justify-center text-6xl">
       <div v-if="nextEvent" class="text-center">
-        <div class="font-bold mb-10">
-          Als nächstes folgt
-        </div>
         <div class="font-semibold">
           {{ formatTimeOnly(nextEvent.startTime, true) }} {{ nextEvent.name }}
         </div>

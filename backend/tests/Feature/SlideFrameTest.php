@@ -43,6 +43,23 @@ class SlideFrameTest extends TestCase
         $this->frame(3)->assertJsonPath('background', null)->assertJsonPath('season_logo', null);
     }
 
+    public function test_logos_of_the_event_in_their_order(): void
+    {
+        DB::table('logo')->insert([
+            ['id' => 1, 'path' => 'logos/a.png'],
+            ['id' => 2, 'path' => 'logos/b.png'],
+            ['id' => 3, 'path' => 'logos/fremd.png'],
+        ]);
+        DB::table('event_logo')->insert([
+            ['event' => 1, 'logo' => 1, 'sort_order' => 2],
+            ['event' => 1, 'logo' => 2, 'sort_order' => 1],
+            ['event' => 2, 'logo' => 3, 'sort_order' => 1],
+        ]);
+
+        $this->frame(1)->assertJsonPath('logos', ['/storage/logos/b.png', '/storage/logos/a.png']);
+        $this->frame(3)->assertJsonPath('logos', []);
+    }
+
     public function test_unknown_event(): void
     {
         $this->getJson('/api/carousel/99/frame')->assertNotFound();

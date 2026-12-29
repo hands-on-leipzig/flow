@@ -1,12 +1,10 @@
 import {AbstractPublicPlanSlideContent} from "./abstractPublicPlanSlideContent";
-import {readShowSeasonLogo} from "./seasonLogo";
 
 export class PublicPlanUpcomingSlideContent extends AbstractPublicPlanSlideContent {
 
     constructor(data: object) {
         super(data);
         Object.assign(this, data);
-        this.showSeasonLogo = readShowSeasonLogo(data, 'PublicPlanUpcomingSlideContent');
     }
 
     public toJSON(): object {
@@ -17,7 +15,7 @@ export class PublicPlanUpcomingSlideContent extends AbstractPublicPlanSlideConte
             ...this.audienceFields(),
             room: this.room,
             background: this.background,
-            showSeasonLogo: this.showSeasonLogo,
+            ...this.frameFields(),
         };
     }
 }

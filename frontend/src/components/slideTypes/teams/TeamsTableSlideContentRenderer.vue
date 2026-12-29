@@ -91,18 +91,7 @@ const {adjustFontSize} = useTableFontResize({
   wrapperRef,
   tableRef: gridRef as any,
   minFont: 8,
-  maxFont: 40,
-  getAvailableSize: () => {
-    const wrapperRect = wrapperRef.value?.getBoundingClientRect();
-    if (!wrapperRect) {
-      return {width: 0, height: 0};
-    }
-
-    return {
-      width: Math.max(0, wrapperRect.width - 8),
-      height: Math.max(0, wrapperRect.height - 8)
-    };
-  }
+  maxFont: 40
 });
 
 onMounted(fetchTeams);
@@ -116,7 +105,7 @@ defineExpose({handleArrow});
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <div class="relative z-10 w-full h-full p-6">
+    <div class="relative w-full h-full">
       <div ref="wrapperRef" class="teams-shell">
         <div
           ref="gridRef"
@@ -157,7 +146,6 @@ defineExpose({handleArrow});
 .teams-shell {
   width: 100%;
   height: 100%;
-  padding: 1rem;
 }
 
 .teams-grid {

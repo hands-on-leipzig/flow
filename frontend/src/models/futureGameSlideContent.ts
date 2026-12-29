@@ -1,5 +1,4 @@
 import {SlideContent} from "./slideContent";
-import {readShowSeasonLogo} from "./seasonLogo";
 
 export type FutureGameRound = { round: number, label: string };
 
@@ -24,7 +23,6 @@ export class FutureGameSlideContent extends SlideContent {
     constructor(data: object) {
         super();
         Object.assign(this, data);
-        this.showSeasonLogo = readShowSeasonLogo(data, 'FutureGameSlideContent');
     }
 
     public toJSON(): object {
@@ -37,7 +35,7 @@ export class FutureGameSlideContent extends SlideContent {
             tableBackgroundColor: this.tableBackgroundColor,
             tableBorderColor: this.tableBorderColor,
             background: this.background,
-            showSeasonLogo: this.showSeasonLogo,
+            ...this.frameFields(),
         };
     }
 }
