@@ -92,3 +92,8 @@ export function advancesByItself(slide: Slide): boolean {
     return pagesByItself(slide) 
         || ['RobotGameSlideContent', 'FutureGameSlideContent', 'PublicPlanUpcomingSlideContent'].includes(slide.type);
 }
+
+/** A website slide without an address: there is nothing to show, so slideshows skip it. */
+export function lacksAddress(slide: Slide): boolean {
+    return slide.content instanceof UrlSlideContent && !slide.content.address;
+}

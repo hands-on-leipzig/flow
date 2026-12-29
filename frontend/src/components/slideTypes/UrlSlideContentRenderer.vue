@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
 
 <template>
   <div class="relative w-full h-full overflow-hidden">
-    <object :data="props.content.url" class="relative z-10"></object>
+    <object v-if="props.content.address" :data="props.content.address" class="relative z-10"></object>
   </div>
 </template>
 

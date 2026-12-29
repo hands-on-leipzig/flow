@@ -8,6 +8,7 @@ use App\Models\Slide;
 use App\Models\SlideShow;
 use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
+use App\Services\WebsiteEmbedService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Mockery\Exception;
@@ -88,6 +89,14 @@ class CarouselController extends Controller
         $this->hasEventAccessOrThrow($res->slideshow->event);
 
         return response()->json($res);
+    }
+
+    /** Whether a website can be shown on a slide; the browser itself does not say why it stays empty. */
+    public function checkWebsite(Request $request, WebsiteEmbedService $websites)
+    {
+        $url = $request->validate(['url' => 'required|string|max:2000'])['url'];
+
+        return response()->json(['status' => $websites->check($url)]);
     }
 
     public function updateSlide(Request $request, $slide)

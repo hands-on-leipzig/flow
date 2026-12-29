@@ -1,4 +1,5 @@
 import {SlideContent} from "./slideContent";
+import {websiteAddress} from "@/utils/website";
 
 export class UrlSlideContent extends SlideContent {
 
@@ -7,6 +8,11 @@ export class UrlSlideContent extends SlideContent {
     constructor(data: object)  {
         super();
         Object.assign(this, data);
+    }
+
+    /** What the slide shows; empty if there is no usable address. */
+    public get address(): string {
+        return websiteAddress(this.url);
     }
 
     public toJSON(): object {

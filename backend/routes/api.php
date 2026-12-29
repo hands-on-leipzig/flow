@@ -387,6 +387,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/table-field-labels', [EventController::class, 'tableFieldLabels']);
 
     // Carousel controller
+    Route::post('/website-check', [CarouselController::class, 'checkWebsite'])->middleware('throttle:60,1');
     Route::get('/slides/{slide}', [CarouselController::class, 'getSlide']);
     Route::put('/slides/{slide}', [CarouselController::class, 'updateSlide']);
     Route::delete('/slides/{slide}', [CarouselController::class, 'deleteSlide']);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 
-import {computed, onMounted, onBeforeUnmount, ref} from "vue";
+import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
 import {Slide} from "@/models/slide";
@@ -14,6 +14,7 @@ import SavingToast from "@/components/atoms/SavingToast.vue";
 import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
+import {publicPageUrl, websiteAddress} from "@/utils/website";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 
@@ -168,6 +169,56 @@ function updateByName(name: string, value: any) {
   slide.value.content[name] = value;
   scheduleSave();
   savingToast?.value?.show();
+}
+
+const WEBSITE_HINTS: Record<string, { text: string, warn?: boolean }> = {
+  empty: {text: 'Ohne Adresse wird die Folie in der Slideshow übersprungen.', warn: true},
+  invalid: {text: 'Das ist keine gültige Adresse. Die Folie wird übersprungen.', warn: true},
+  checking: {text: 'Adresse wird geprüft…'},
+  ok: {text: 'Die Website wird auf der ganzen Folie angezeigt.'},
+  blocked: {text: 'Diese Website erlaubt keine Anzeige in einer Slideshow. Die Folie bleibt leer.', warn: true},
+  insecure: {text: 'Adressen mit http:// kann FLOW nicht anzeigen. Bitte https:// verwenden.', warn: true},
+  unreachable: {text: 'FLOW konnte diese Website nicht öffnen. Bitte die Adresse prüfen.', warn: true},
+  private: {text: 'FLOW kann diese Adresse nicht prüfen. Bitte in der Vorschau nachsehen, ob sie erscheint.', warn: true},
+  unknown: {text: 'Die Adresse konnte gerade nicht geprüft werden.'},
+};
+const websiteStatus = ref('checking');
+const websiteUrl = computed(() => slide.value?.type === 'UrlSlideContent' ? String(slide.value.content.url ?? '') : null);
+
+watch(websiteUrl, (url, _previous, onCleanup) => {
+  if (url === null) return;
+  const address = websiteAddress(url);
+  if (!address) {
+    websiteStatus.value = url.trim() ? 'invalid' : 'empty';
+    return;
+  }
+  websiteStatus.value = 'checking';
+  let outdated = false;
+  // Wait until the typing pauses.
+  const timer = setTimeout(async () => {
+    const status = await axios.post('/website-check', {url: address})
+        .then(({data}) => data.status in WEBSITE_HINTS ? data.status : 'unknown', () => 'unknown');
+    if (!outdated) websiteStatus.value = status;
+  }, 700);
+  onCleanup(() => {
+    outdated = true;
+    clearTimeout(timer);
+  });
+}, {immediate: true});
+
+/** Shows the address the way it is opened, with https:// in front. */
+function completeWebsiteUrl() {
+  const address = websiteAddress(websiteUrl.value);
+  if (address && address !== websiteUrl.value) updateByName('url', address);
+}
+
+async function usePublicPage() {
+  try {
+    updateByName('url', await publicPageUrl(event.value));
+  } catch (error) {
+    console.error('Error fetching public link:', error);
+    showGlassToast('Die Adresse der öffentlichen Seite konnte nicht geladen werden.', 'error');
+  }
 }
 
 function setJoint(on: boolean) {
@@ -416,9 +467,15 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           <label class="flex flex-col gap-1">
             <span class="se-label">URL</span>
             <input class="se-input" type="url" placeholder="https://…" :value="slide.content.url"
-                   @input="updateByName('url', ($event.target as HTMLInputElement).value || '')"/>
+                   @input="updateByName('url', ($event.target as HTMLInputElement).value || '')"
+                   @change="completeWebsiteUrl"/>
           </label>
-          <p class="se-hint">Die Website wird auf der ganzen Folie angezeigt.</p>
+          <p class="se-hint" :class="{ 'se-hint--warn': WEBSITE_HINTS[websiteStatus].warn }" role="status">
+            {{ WEBSITE_HINTS[websiteStatus].text }}
+          </p>
+          <button type="button" class="se-btn" @click="usePublicPage">
+            Öffentliche Seite der Veranstaltung
+          </button>
         </section>
       </template>
     </FabricEditor>

@@ -981,7 +981,7 @@ function onStageMouseDown() {
         <div class="se-stage__slide">
           <SlideFrame v-if="event" class="pointer-events-none" :content="props.slide.content" :type="props.slide.type"
                       :event-id="event.id">
-            <div class="se-content-guide">Hier erscheint der Inhalt</div>
+            <div v-if="!isWebsite" class="se-content-guide">Hier erscheint der Inhalt</div>
           </SlideFrame>
           <canvas ref="canvasEl"></canvas>
           <div v-if="isWebsite" class="se-website-guide">

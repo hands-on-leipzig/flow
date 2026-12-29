@@ -8,6 +8,7 @@ import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
 import {pagesByItself, Slide} from "@/models/slide";
 import type {UrlSlideContent} from "@/models/urlSlideContent";
+import {publicPageUrl} from "@/utils/website";
 import {eventPrograms, programId} from "@/utils/eventPrograms";
 import SavingToast from "@/components/atoms/SavingToast.vue";
 import PresentationScreens from "@/components/molecules/PresentationScreens.vue";
@@ -249,16 +250,10 @@ function allSlideTypes(): string[] {
   return slideTypes.flatMap((choice) => choice.subModal ?? [choice]).map((choice) => choice.slide);
 }
 
-/** Public page of the event, on the host FLOW runs on right now. */
-async function publicPageUrl(): Promise<string> {
-  const link = event.value?.link || (await axios.get(`/publish/link/${event.value?.id}`)).data.link;
-  return window.location.origin + new URL(link, window.location.origin).pathname;
-}
-
 /** Content for the types that are empty until somebody fills them in. */
 async function fillWithSample(slide: Slide) {
   if (slide.type === 'UrlSlideContent') {
-    (slide.content as UrlSlideContent).url = await publicPageUrl();
+    (slide.content as UrlSlideContent).url = await publicPageUrl(event.value!);
   } else if (slide.type === 'FabricSlideContent') {
     const text = createText('heading');
     text.set({text: 'Eigener Inhalt'});
