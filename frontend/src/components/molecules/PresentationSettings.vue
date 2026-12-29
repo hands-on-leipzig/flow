@@ -132,12 +132,12 @@ const teamsChoices = [
 ];
 
 const slideTypes = [
-  {slide: 'RobotGameSlideContent', label: 'Robot-Game-Ergebnisse', iconComponent: markRaw(IconChallenge)},
+  {subModal: publicPlanChoices, label: 'Online-Zeitplan', icon: 'bi-calendar'},
+  {subModal: teamsChoices, label: 'Teams', icon: 'bi-people'},
   {slide: 'FutureGameSlideContent', label: 'Spiel-Ergebnisse', iconComponent: markRaw(IconFuture8)},
-  {subModal: publicPlanChoices, label: 'Öffentlicher Zeitplan', icon: 'bi-calendar'},
-  {slide: 'UrlSlideContent', label: 'Externer Inhalt (URL)', icon: 'bi-link-45deg'},
+  {slide: 'RobotGameSlideContent', label: 'Robot-Game-Ergebnisse', iconComponent: markRaw(IconChallenge)},
   {slide: 'FabricSlideContent', label: 'Eigener Inhalt', icon: 'bi-pencil-square'},
-  {subModal: teamsChoices, label: 'Inhalte zu den Teams', icon: 'bi-people'}
+  {slide: 'UrlSlideContent', label: 'Externer Inhalt', icon: 'bi-link-45deg'},
 ];
 
 const addSliceChoices = ref(null);
@@ -771,7 +771,7 @@ async function addSlide(selectedType: string) {
         <div class="grid grid-cols-2 gap-4">
           <template
               v-for="type of addSliceChoices"
-              :key="type.slide">
+              :key="type.label">
             <button
                 @click="type.slide ? addSlide(type.slide) : changeSlideChoices(type.subModal)"
                 :disabled="!!creatingSlideType"
