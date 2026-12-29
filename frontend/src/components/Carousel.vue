@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, shallowRef} from "vue";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
-import {lacksAddress, Slide} from "../models/slide.js";
+import {missingContent, Slide} from "../models/slide.js";
 import axios from "axios";
 import {useAutoHideCursor} from "../composables/useAutoHideCursor";
 import {beatDisplay, isPlannerPreview} from "@/utils/usageCapture";
@@ -108,7 +108,7 @@ async function fetchSlides() {
   if (no !== requestNo) return
   const before = show?.id === slideshow.value?.id ? entries.value : []
   const after = (show?.slides ?? []).map((raw) => toEntry(raw, before.find((entry) => entry.slide.id === raw.id)))
-    .filter((entry) => !lacksAddress(entry.slide))
+    .filter((entry) => !missingContent(entry.slide))
   currentId.value = slideToKeep(before, after)
   entries.value = after
   slideshow.value = show

@@ -20,6 +20,7 @@ const DEFAULT_HEADINGS: Record<string, string> = {
     FutureGameSlideContent: 'Spiel-Ergebnisse',
     TeamsTableSlideContent: 'Unsere Teams',
     TeamsMapSlideContent: 'Unsere Teams',
+    PhotosSlideContent: 'Eindrücke vom Tag',
 };
 
 /** Not a free design and not a website that covers everything. */

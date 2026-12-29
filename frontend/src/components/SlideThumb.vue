@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {lacksAddress, Slide} from "../models/slide.js";
+import {missingContent, Slide} from "../models/slide.js";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
 import axios from "axios";
@@ -96,10 +96,10 @@ const componentSlide = Slide.fromObject(props.slide);
         <SlideContentRenderer :slide="componentSlide" :preview="true" :eventId="event.id"></SlideContentRenderer>
       </div>
 
-      <div v-if="lacksAddress(componentSlide)" class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 text-sm font-medium text-[var(--color-warn)] bg-[var(--color-bg-muted)]"
-           title="Ohne Adresse wird die Folie in der Slideshow übersprungen">
+      <div v-if="missingContent(componentSlide)" class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 text-sm font-medium text-[var(--color-warn)] bg-[var(--color-bg-muted)]"
+           title="Die Folie wird in der Slideshow übersprungen">
         <i class="bi bi-exclamation-triangle text-xl" aria-hidden="true"></i>
-        Adresse fehlt
+        {{ missingContent(componentSlide) }}
       </div>
 
       <!-- Overlay with controls (shown on hover) -->

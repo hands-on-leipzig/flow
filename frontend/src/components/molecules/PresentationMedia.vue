@@ -8,6 +8,7 @@ import {useEventMedia, type EventMedium} from '@/composables/useEventMedia';
 const props = defineProps<{ eventId: number }>();
 
 const {media, loaded, uploading, load, upload, remove} = useEventMedia(() => props.eventId);
+const emit = defineEmits<{ change: [] }>();
 const toDelete = ref<EventMedium | null>(null);
 
 const deleteMessage = computed(() => {
@@ -23,10 +24,20 @@ function usage(medium: EventMedium) {
   return medium.slides.length === 1 ? 'auf 1 Folie' : `auf ${medium.slides.length} Folien`;
 }
 
-function confirmDelete() {
+async function onFiles(files: File[]) {
+  const added = await upload(files);
+  if (!added.length) return;
+  emit('change');
+  // Slides that show all photos have the new ones now, too.
+  await load();
+}
+
+async function confirmDelete() {
   const id = toDelete.value?.id;
   toDelete.value = null;
-  if (id) remove(id);
+  if (!id) return;
+  await remove(id);
+  emit('change');
 }
 
 onMounted(load);
@@ -34,7 +45,7 @@ onMounted(load);
 
 <template>
   <div>
-    <MediaUpload :uploading="uploading" @files="upload"/>
+    <MediaUpload :uploading="uploading" @files="onFiles"/>
 
     <p v-if="loaded && !media.length && !uploading" class="glass-settings-hint !mb-0">
       Noch keine Fotos. Du fügst sie im Folien-Editor über „Medien“ ein.

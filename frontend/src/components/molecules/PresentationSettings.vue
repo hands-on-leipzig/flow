@@ -149,6 +149,7 @@ const slideTypes = [
   {subModal: teamsChoices, label: 'Teams', icon: 'bi-people'},
   {slide: 'FutureGameSlideContent', label: 'Spiel-Ergebnisse', iconComponent: markRaw(IconFuture8)},
   {slide: 'RobotGameSlideContent', label: 'Robot-Game-Ergebnisse', iconComponent: markRaw(IconChallenge)},
+  {slide: 'PhotosSlideContent', label: 'Fotos', icon: 'bi-images'},
   {slide: 'FabricSlideContent', label: 'Eigener Inhalt', icon: 'bi-pencil-square'},
   {slide: 'UrlSlideContent', label: 'Externer Inhalt', icon: 'bi-link-45deg'},
 ];
@@ -194,6 +195,12 @@ async function loadSlideshows() {
     }
   }
   loading.value = false;
+}
+
+/** Slides for photos show what is uploaded, so their thumbnails are drawn anew. */
+async function reloadSlides() {
+  await loadSlideshows();
+  slidesKey.value++;
 }
 
 async function fetchPlanId() {
@@ -563,7 +570,7 @@ async function addSlide(selectedType: string) {
           </div>
 
           <div v-show="section === 'media'" class="digital-workspace__section">
-            <PresentationMedia v-if="section === 'media' && event?.id" :key="event.id" :event-id="event.id"/>
+            <PresentationMedia v-if="section === 'media' && event?.id" :key="event.id" :event-id="event.id" @change="reloadSlides"/>
           </div>
         </div>
       </section>

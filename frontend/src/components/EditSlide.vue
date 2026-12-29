@@ -15,6 +15,7 @@ import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
 import {websiteAddress} from "@/utils/website";
+import PhotoSettings from "@/components/slideEditor/PhotoSettings.vue";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 
@@ -431,6 +432,9 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
             <i class="bi bi-exclamation-triangle"></i> Nichts ausgewählt. Es werden keine Teams angezeigt.
           </p>
         </section>
+
+        <PhotoSettings v-if="slide.type === 'PhotosSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
+                       @update="updateByName"/>
 
         <section v-if="slide.type === 'QrWifiSlideContent'" class="se-section">
           <h3 class="se-section__title">WLAN</h3>

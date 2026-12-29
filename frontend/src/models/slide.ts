@@ -10,6 +10,7 @@ import {TeamsMapSlideContent} from "./teamsMapSlideContent";
 import {TeamsTableSlideContent} from "./teamsTableSlideContent";
 import {PublicPlanNextEventSlideContent} from "./publicPlanNextEventSlideContent";
 import {EventSlideContent} from "./eventSlideContent";
+import {PhotosSlideContent} from "./photosSlideContent";
 
 /** Templates that no longer exist: their slides become "Jetzt und gleich" with the part they showed. */
 const REPLACED_TYPES: Record<string, { window: string, heading: string }> = {
@@ -71,6 +72,8 @@ export class Slide {
                 return new TeamsMapSlideContent(content);
             case "TeamsTableSlideContent":
                 return new TeamsTableSlideContent(content);
+            case "PhotosSlideContent":
+                return new PhotosSlideContent(content);
             case "WelcomeSlideContent":
             case "TeamNumbersSlideContent":
             case "QrPlanSlideContent":
@@ -96,7 +99,7 @@ export class Slide {
 
 /** Says itself when the next slide follows: its display time only starts after everything was shown once. */
 export function advancesByItself(slide: Slide): boolean {
-    return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent']
+    return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent', 'PhotosSlideContent']
         .includes(slide.type);
 }
 
@@ -105,7 +108,9 @@ export function showsTeams(slide: Slide | null | undefined): boolean {
     return ['TeamsTableSlideContent', 'TeamsMapSlideContent', 'TeamNumbersSlideContent'].includes(slide?.type ?? '');
 }
 
-/** A website slide without an address: there is nothing to show, so slideshows skip it. */
-export function lacksAddress(slide: Slide): boolean {
-    return slide.content instanceof UrlSlideContent && !slide.content.address;
+/** What is missing if there is nothing to show; slideshows skip such a slide. */
+export function missingContent(slide: Slide): string | null {
+    if (slide.content instanceof UrlSlideContent && !slide.content.address) return 'Adresse fehlt';
+    if (slide.content instanceof PhotosSlideContent && !slide.content.photos.length) return 'Keine Fotos';
+    return null;
 }
