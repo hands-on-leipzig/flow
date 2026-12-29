@@ -14,6 +14,7 @@ import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import {showGlassToast} from '@/composables/useGlassToast'
 
 const router = useRouter();
 const props = defineProps<{
@@ -31,6 +32,8 @@ const hasUnsavedChanges = ref(false);
 const isSaving = ref(false);
 const saveTimeoutId = ref<NodeJS.Timeout | null>(null);
 const showIndicatorTimeoutId = ref<NodeJS.Timeout | null>(null);
+// Counts the edits, so that one made while a save is running is not taken as saved.
+let revision = 0;
 const SAVE_DELAY = 5000; // 5 seconds delay
 const SHOW_INDICATOR_DELAY = 1000; // Show "unsaved changes" after 1 second
 
@@ -92,12 +95,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   // Save any pending changes before leaving (the indicator only appears after a delay)
   const hasPendingSave = hasUnsavedChanges.value || !!saveTimeoutId.value;
-  if (saveTimeoutId.value) {
-    clearTimeout(saveTimeoutId.value);
-  }
-  if (showIndicatorTimeoutId.value) {
-    clearTimeout(showIndicatorTimeoutId.value);
-  }
+  clearSaveTimers();
   if (hasPendingSave) {
     saveSlide();
   }
@@ -117,13 +115,8 @@ async function loadRooms() {
 }
 
 function scheduleSave() {
-  // Clear existing timeouts
-  if (saveTimeoutId.value) {
-    clearTimeout(saveTimeoutId.value);
-  }
-  if (showIndicatorTimeoutId.value) {
-    clearTimeout(showIndicatorTimeoutId.value);
-  }
+  revision++;
+  clearSaveTimers();
 
   // Show unsaved changes indicator after a delay (so it doesn't flash on every click)
   showIndicatorTimeoutId.value = setTimeout(() => {
@@ -132,39 +125,41 @@ function scheduleSave() {
 
   // Schedule new save
   saveTimeoutId.value = setTimeout(() => {
+    saveTimeoutId.value = null;
     saveSlide();
   }, SAVE_DELAY);
 }
 
 async function saveSlide() {
+  // A running save picks up later edits itself, unless their own save is still scheduled.
   if (!slide.value || isSaving.value) return;
 
-  materializeAudienceSelection();
-
-  // Clear indicator timeout if save happens before it shows
-  if (showIndicatorTimeoutId.value) {
-    clearTimeout(showIndicatorTimeoutId.value);
-    showIndicatorTimeoutId.value = null;
-  }
-
   isSaving.value = true;
-  // The display time is edited in the slideshow overview, not here.
-  const {transition_time: _ignored, ...editable} = slide.value;
-  const s = {...editable, content: slide.value.content.toJSON()};
-
   try {
-    await axios.put(`slides/${slide.value.id}`, s);
-    console.log('Slide saved:', s);
-    hasUnsavedChanges.value = false;
-    if (saveTimeoutId.value) {
-      clearTimeout(saveTimeoutId.value);
-      saveTimeoutId.value = null;
-    }
+    let saved: number;
+    do {
+      saved = revision;
+      clearSaveTimers();
+      materializeAudienceSelection();
+      // The display time is edited in the slideshow overview, not here.
+      const {transition_time: _ignored, ...editable} = slide.value;
+      await axios.put(`slides/${slide.value.id}`, {...editable, content: slide.value.content.toJSON()});
+    } while (saved !== revision && !saveTimeoutId.value);
+    if (saved === revision) hasUnsavedChanges.value = false;
   } catch (error) {
     console.error('Error saving slide:', error);
+    hasUnsavedChanges.value = true;
+    showGlassToast('Die letzten Änderungen an der Folie konnten nicht gespeichert werden.', 'error');
   } finally {
     isSaving.value = false;
   }
+}
+
+function clearSaveTimers() {
+  clearTimeout(saveTimeoutId.value ?? undefined);
+  clearTimeout(showIndicatorTimeoutId.value ?? undefined);
+  saveTimeoutId.value = null;
+  showIndicatorTimeoutId.value = null;
 }
 
 function updateByName(name: string, value: any) {
@@ -212,14 +207,6 @@ function toggleTeamProgram(id: number, on: boolean) {
   const next = base.filter((program) => program !== id);
   if (on) next.push(id);
   updateByName('programs', next);
-}
-
-function handleManualSave() {
-  if (saveTimeoutId.value) {
-    clearTimeout(saveTimeoutId.value);
-    saveTimeoutId.value = null;
-  }
-  saveSlide();
 }
 
 const tableBgHex = computed<string | undefined>({
@@ -305,7 +292,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
     <span v-if="!!slide" class="font-bold">{{ slide.name }}</span>
 
     <button
-        @click="handleManualSave"
+        @click="saveSlide()"
         :disabled="isSaving || !hasUnsavedChanges"
         :class="[
           'flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors',
