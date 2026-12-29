@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\EventScreenController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
 use App\Http\Controllers\Api\EventStaffingController;
+use App\Http\Controllers\Api\EventOrderController;
 use App\Http\Controllers\Api\EventTeamDataController;
 use App\Http\Controllers\Api\EventTeamFieldController;
 use App\Http\Controllers\Api\EventTeamNameController;
@@ -425,6 +426,11 @@ Route::middleware(['keycloak'])->group(function () {
     Route::middleware('volunteer.access')->group(function () {
         Route::put('/volunteers/{volunteer}', [VolunteerPersonController::class, 'update']);
         Route::delete('/volunteers/{volunteer}', [VolunteerPersonController::class, 'destroy']);
+    });
+    // Ausgabe → Bestellungen: numbers from teams and helpers
+    Route::middleware('event.access')->group(function () {
+        Route::get('/events/{event}/orders', [EventOrderController::class, 'show']);
+        Route::get('/events/{event}/orders/export', [EventOrderController::class, 'exportXlsx']);
     });
     Route::middleware('event.access')->group(function () {
         Route::get('/events/{event}/volunteers', [VolunteerPersonController::class, 'index']);

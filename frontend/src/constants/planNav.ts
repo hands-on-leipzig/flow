@@ -88,6 +88,7 @@ export const PLAN_NAV: PlanNavEntry[] = [
       {name: 'PowerPoint', path: '/plan/publish/powerpoint', icon: 'bi-file-earmark-slides'},
       {name: 'Drucksachen', path: '/plan/publish/analog', icon: 'bi-printer'},
       {name: 'Namensschilder', path: '/plan/publish/namensschilder', icon: 'bi-person-badge'},
+      {name: 'Bestellungen', path: '/plan/publish/orders', icon: 'bi-cart'},
     ],
   },
   {

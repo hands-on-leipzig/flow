@@ -27,10 +27,18 @@ const deleteMessage = computed(() => {
   const target = deleteTarget.value
   if (!target) return ''
   const count = target.usage_count ?? 0
+  const teamCount = target.team_usage_count ?? 0
+  const losses: string[] = []
   if (count > 0) {
     const assignees = count === 1 ? '1 Helfer:in' : `${count} Helfer:innen`
     const verb = count === 1 ? 'verliert' : 'verlieren'
-    return `„${target.label}" wird gelöscht. ${assignees} ${verb} die gespeicherte Essenswahl.`
+    losses.push(`${assignees} ${verb} die gespeicherte Essenswahl.`)
+  }
+  if (teamCount > 0) {
+    losses.push(`Bei den Teams ${teamCount === 1 ? 'entfällt 1 gemeldetes Essen' : `entfallen ${teamCount} gemeldete Essen`}.`)
+  }
+  if (losses.length) {
+    return `„${target.label}" wird gelöscht. ${losses.join(' ')}`
   }
   return `„${target.label}" wird dauerhaft entfernt.`
 })

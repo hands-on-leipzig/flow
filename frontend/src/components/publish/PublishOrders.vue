@@ -1,0 +1,395 @@
+<script setup lang="ts">
+/**
+ * Ausgabe → Bestellungen: how many people come, and what to order for them.
+ * Only numbers; names stay in Teamdaten and Helfer:innenliste.
+ */
+import {computed, onActivated, ref, watch} from 'vue'
+import axios from 'axios'
+import NoticePane from '@/components/molecules/NoticePane.vue'
+import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import Spinner from '@/components/atoms/Spinner.vue'
+import {INCOMPLETE_FILTER_QUERY} from '@/composables/useIncompleteFilterLink'
+import {showGlassToast} from '@/composables/useGlassToast'
+import {useEventStore} from '@/stores/event'
+import {apiError} from '@/utils/apiError'
+import {flowFilename} from '@/utils/flowFilename'
+import '@/assets/volunteers.css'
+
+defineOptions({name: 'PublishOrders'})
+
+type Counts = {teams?: number; helpers: number | null}
+type Row = Counts & {key: string; label: string; strong?: boolean; missing?: boolean}
+type Block = {enabled: boolean; rows: Row[]; missing: Counts; total: Counts}
+type Summary = {
+  people: {
+    adults: Counts
+    children: Counts
+    total: Counts
+    hints: {
+      teams_without_children: number
+      teams_without_people_count: number
+      people_counted_repeatedly: number
+      helpers_without_role: number
+    }
+  }
+  meals: Block & {teams_missing: number; surplus: number}
+  shirts: Block
+}
+
+const TEAMS_LINK = {path: '/plan/teams/data', query: INCOMPLETE_FILTER_QUERY}
+const ROSTER_LINK = {path: '/plan/volunteers/roster', query: INCOMPLETE_FILTER_QUERY}
+
+const eventStore = useEventStore()
+const eventId = computed(() => eventStore.selectedEvent?.id)
+const summary = ref<Summary | null>(null)
+const loading = ref(false)
+const exportBusy = ref(false)
+
+async function load() {
+  const id = eventId.value
+  if (!id) {
+    summary.value = null
+    return
+  }
+  loading.value = true
+  try {
+    const {data} = await axios.get<Summary>(`/events/${id}/orders`)
+    if (id === eventId.value) summary.value = data
+  } catch (e: unknown) {
+    // Old numbers would look current, and somebody might order with them.
+    if (id === eventId.value) summary.value = null
+    showGlassToast(apiError(e, 'Laden fehlgeschlagen'), 'error')
+  } finally {
+    if (id === eventId.value) loading.value = false
+  }
+}
+
+async function downloadExcel() {
+  if (!eventId.value || exportBusy.value) return
+  exportBusy.value = true
+  try {
+    const response = await axios.get(`/events/${eventId.value}/orders/export`, {responseType: 'blob'})
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = response.headers['x-filename']
+      || flowFilename('Bestellungen', 'xlsx', eventStore.selectedEvent?.date)
+    link.click()
+    window.URL.revokeObjectURL(url)
+  } catch {
+    showGlassToast('Export fehlgeschlagen', 'error')
+  } finally {
+    exportBusy.value = false
+  }
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+function blockRows(block: Block): Row[] {
+  return [
+    ...block.rows,
+    {key: '_missing', label: 'Rückmeldung fehlt', missing: true, ...block.missing},
+    {key: '_total', label: 'Gesamt', strong: true, ...block.total},
+  ]
+}
+
+const tables = computed(() => {
+  const data = summary.value
+  if (!data) return []
+  return [
+    {
+      key: 'people',
+      title: 'Personen',
+      enabled: true,
+      offText: '',
+      withTeams: true,
+      rows: [
+        {key: 'adults', label: 'Erwachsene', ...data.people.adults},
+        {key: 'children', label: 'Kinder', ...data.people.children},
+        {key: 'total', label: 'Gesamt', strong: true, ...data.people.total},
+      ] as Row[],
+    },
+    {
+      key: 'meals',
+      title: 'Essen',
+      enabled: data.meals.enabled,
+      offText: 'Essen wird für diese Veranstaltung nicht abgefragt.',
+      withTeams: true,
+      rows: blockRows(data.meals),
+    },
+    {
+      key: 'shirts',
+      title: 'T-Shirts',
+      enabled: data.shirts.enabled,
+      offText: 'T-Shirts werden für diese Veranstaltung nicht abgefragt.',
+      withTeams: false,
+      rows: blockRows(data.shirts),
+    },
+  ]
+})
+
+const hints = computed(() => {
+  const h = summary.value?.people.hints
+  if (!h) return []
+  const list: Array<{text: string; to?: string}> = []
+  if (h.teams_without_people_count) {
+    list.push({
+      text: `Für ${plural(h.teams_without_people_count, 'Team', 'Teams')} ist keine Personenzahl verfügbar.`,
+      to: '/plan/teams/data',
+    })
+  }
+  if (h.teams_without_children) {
+    list.push({
+      text: `${plural(h.teams_without_children, 'Team hat', 'Teams haben')} noch keine Kinder eingetragen.`,
+      to: '/plan/teams/data',
+    })
+  }
+  if (h.helpers_without_role) {
+    list.push({
+      text: `${plural(h.helpers_without_role, 'Helfer:in hat', 'Helfer:innen haben')} noch keine Rolle.`,
+      to: '/plan/volunteers/staffing',
+    })
+  }
+  if (h.people_counted_repeatedly) {
+    list.push({
+      text: `${plural(h.people_counted_repeatedly, 'Person kommt', 'Personen kommen')} mehrfach vor, zum Beispiel als Coach und Helfer:in.`,
+    })
+  }
+  return list
+})
+
+const missingRows = computed(() => {
+  const data = summary.value
+  if (!data) return []
+  return [
+    {
+      key: 'meals-teams',
+      label: 'Essen, Teams',
+      enabled: data.meals.enabled,
+      count: data.meals.missing.teams ?? 0,
+      detail: data.meals.teams_missing ? `in ${plural(data.meals.teams_missing, 'Team', 'Teams')}` : '',
+      to: TEAMS_LINK,
+    },
+    {
+      key: 'meals-helpers',
+      label: 'Essen, Helfer:innen',
+      enabled: data.meals.enabled,
+      count: data.meals.missing.helpers ?? 0,
+      detail: '',
+      to: ROSTER_LINK,
+    },
+    {
+      key: 'shirts-helpers',
+      label: 'T-Shirts, Helfer:innen',
+      enabled: data.shirts.enabled,
+      count: data.shirts.missing.helpers ?? 0,
+      detail: '',
+      to: ROSTER_LINK,
+    },
+  ]
+})
+
+watch(eventId, () => {
+  summary.value = null
+  void load()
+})
+
+// keep-alive: runs on the first visit too, and answers may have changed on the other pages since
+onActivated(() => {
+  void load()
+})
+</script>
+
+<template>
+  <div class="vol-page">
+    <header class="vol-page__header">
+      <div>
+        <div class="vol-page__title-row">
+          <h1 class="vol-page__title">Bestellungen</h1>
+          <ScreenHelpButton/>
+        </div>
+        <p class="vol-page__sub">Zahlen für die Bestellung von Essen und T-Shirts</p>
+      </div>
+      <div class="vol-page__actions">
+        <button
+            type="button"
+            class="glass-btn-secondary vol-upload-trigger"
+            :class="{'vol-upload-trigger--active': exportBusy}"
+            :disabled="!summary || exportBusy"
+            @click="downloadExcel"
+        >
+          <i class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Export…' : 'Download' }}
+        </button>
+      </div>
+    </header>
+
+    <NoticePane/>
+
+    <p v-if="loading && !summary" class="vol-muted inline-flex items-center gap-2">
+      <Spinner size="sm"/>
+      <span>Laden…</span>
+    </p>
+    <p v-else-if="!summary" class="vol-muted">Keine Zahlen verfügbar.</p>
+
+    <div v-else class="orders">
+      <section
+          v-for="table in tables"
+          :key="table.key"
+          class="glass-card liquid-surface-inner vol-tile orders__tile"
+          :class="{'orders__tile--off': !table.enabled, 'orders__tile--tall': table.key === 'shirts'}"
+      >
+        <h2 class="orders__title">{{ table.title }}</h2>
+        <p v-if="!table.enabled" class="vol-muted">{{ table.offText }}</p>
+        <table class="orders__table">
+          <thead>
+            <tr>
+              <th scope="col"><span class="sr-only">{{ table.title }}</span></th>
+              <th v-if="table.withTeams" scope="col">Teams</th>
+              <th scope="col">Helfer:innen</th>
+              <th v-if="table.withTeams" scope="col">Gesamt</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+                v-for="row in table.rows"
+                :key="row.key"
+                :class="{'orders__row--total': row.strong, 'orders__row--missing': row.missing}"
+            >
+              <th scope="row">{{ row.label }}</th>
+              <td v-if="table.withTeams">{{ table.enabled ? row.teams : '–' }}</td>
+              <td>{{ table.enabled ? (row.helpers ?? '–') : '–' }}</td>
+              <td v-if="table.withTeams">{{ table.enabled ? (row.teams ?? 0) + (row.helpers ?? 0) : '–' }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ul v-if="table.key === 'people' && hints.length" class="orders__hints">
+          <li v-for="hint in hints" :key="hint.text">
+            {{ hint.text }}
+            <ScreenLink v-if="hint.to" :to="hint.to"/>
+          </li>
+        </ul>
+        <ul v-if="table.key === 'meals' && table.enabled && summary.meals.surplus" class="orders__hints">
+          <li>
+            Teams haben {{ summary.meals.surplus }} Essen mehr gemeldet, als sie Personen haben.
+            <ScreenLink :to="TEAMS_LINK"/>
+          </li>
+        </ul>
+      </section>
+
+      <section class="glass-card liquid-surface-inner vol-tile orders__tile">
+        <h2 class="orders__title">Fehlende Rückmeldungen</h2>
+        <table class="orders__table">
+          <tbody>
+            <tr v-for="row in missingRows" :key="row.key" :class="{'orders__row--off': !row.enabled}">
+              <th scope="row">
+                {{ row.label }}
+                <ScreenLink v-if="row.enabled && row.count" :to="row.to" class="orders__jump"/>
+              </th>
+              <td>
+                {{ row.enabled ? row.count : '–' }}
+                <span v-if="row.enabled && row.detail" class="orders__detail">{{ row.detail }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  grid-template-rows: auto 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.orders__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+/* Beside the long T-shirt list, the short tiles stack instead of leaving a gap. */
+.orders__tile--tall {
+  grid-row: span 2;
+}
+
+.orders__tile--off .orders__title,
+.orders__tile--off .orders__table,
+.orders__row--off {
+  opacity: 0.45;
+}
+
+.orders__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.orders__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.orders__table th,
+.orders__table td {
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders__table th:first-child {
+  text-align: left;
+}
+
+.orders__table thead th {
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--color-text-muted);
+}
+
+.orders__table tbody th {
+  font-weight: 400;
+}
+
+.orders__table tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+.orders__row--missing > * {
+  color: var(--color-text-muted);
+}
+
+.orders__table .orders__row--total > * {
+  font-weight: 650;
+}
+
+.orders__jump,
+.orders__detail {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.orders__detail {
+  color: var(--color-text-muted);
+}
+
+.orders__hints {
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+</style>

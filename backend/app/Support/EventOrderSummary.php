@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Event;
+use App\Models\EventTeamMealCount;
+use App\Models\EventVolunteerRoster;
+use App\Models\Team;
+use Illuminate\Support\Collection;
+
+/**
+ * Numbers for ordering food and T-shirts for one event, teams and helpers together.
+ *
+ * Only counts leave this class, never names: the result may go to a supplier.
+ * Helpers count unless they called off. Teams answer with a number per meal option, so what is
+ * missing is worked out per team against the number of its people.
+ */
+final class EventOrderSummary
+{
+    /**
+     * @return array{people: array<string, mixed>, meals: array<string, mixed>, shirts: array<string, mixed>}
+     */
+    public static function forEvent(Event $event): array
+    {
+        $teamIds = Team::query()->where('event', $event->id)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $breakdowns = $teamIds === [] ? [] : TeamPeopleCounts::breakdownsByTeamIdForEvent($event);
+        $roster = EventVolunteerRoster::query()
+            ->where('event', $event->id)
+            ->whereNull('cancelled_at')
+            ->with(['person', 'detail'])
+            ->get()
+            ->filter(fn (EventVolunteerRoster $row) => $row->person !== null)
+            ->values();
+
+        return [
+            'people' => self::people($event, $teamIds, $breakdowns, $roster),
+            'meals' => self::meals($event, $teamIds, $breakdowns, $roster),
+            'shirts' => self::shirts($event, $roster),
+        ];
+    }
+
+    /**
+     * @param  list<int>  $teamIds
+     * @param  array<int, array<string, mixed>|null>  $breakdowns
+     * @param  Collection<int, EventVolunteerRoster>  $roster
+     * @return array<string, mixed>
+     */
+    private static function people(Event $event, array $teamIds, array $breakdowns, Collection $roster): array
+    {
+        $coaches = 0;
+        $children = 0;
+        $withoutChildren = 0;
+        $unknown = 0;
+        foreach ($teamIds as $teamId) {
+            $breakdown = $breakdowns[$teamId] ?? null;
+            if ($breakdown === null) {
+                $unknown++;
+
+                continue;
+            }
+            $coaches += (int) $breakdown['coaches'];
+            $children += (int) $breakdown['players'];
+            if ((int) $breakdown['players'] === 0) {
+                $withoutChildren++;
+            }
+        }
+
+        $assigned = StaffingAssignmentLabel::assignmentsByPerson($event->id);
+
+        return [
+            'adults' => ['teams' => $coaches, 'helpers' => $roster->count()],
+            'children' => ['teams' => $children, 'helpers' => null],
+            'total' => ['teams' => $coaches + $children, 'helpers' => $roster->count()],
+            'hints' => [
+                'teams_without_children' => $withoutChildren,
+                'teams_without_people_count' => $unknown,
+                'people_counted_repeatedly' => self::repeatedPeople($breakdowns, $roster),
+                'helpers_without_role' => $roster
+                    ->filter(fn (EventVolunteerRoster $row) => empty($assigned[$row->person->id]))
+                    ->count(),
+            ],
+        ];
+    }
+
+    /**
+     * @param  list<int>  $teamIds
+     * @param  array<int, array<string, mixed>|null>  $breakdowns
+     * @param  Collection<int, EventVolunteerRoster>  $roster
+     * @return array<string, mixed>
+     */
+    private static function meals(Event $event, array $teamIds, array $breakdowns, Collection $roster): array
+    {
+        $enabled = VolunteerCollectOptions::collectsMeal($event);
+        // Reading must not create the default options, so an event without its own shows them unsaved.
+        $labels = VolunteerMealOptions::labelMap(VolunteerMealOptions::optionsForEvent($event->id))
+            ?: array_column(VolunteerMealOptions::defaults(), 'label', 'value');
+
+        $teamCounts = array_fill_keys(array_keys($labels), 0);
+        $answeredByTeam = array_fill_keys($teamIds, 0);
+        if ($enabled && $teamIds !== []) {
+            foreach (EventTeamMealCount::query()->whereIn('team', $teamIds)->get() as $row) {
+                // Counts of a deleted option are no longer an answer.
+                if (! isset($labels[$row->meal_value])) {
+                    continue;
+                }
+                $teamCounts[$row->meal_value] += (int) $row->count;
+                $answeredByTeam[(int) $row->team] += (int) $row->count;
+            }
+        }
+
+        $teamsMissing = 0;
+        $teamsAffected = 0;
+        $surplus = 0;
+        foreach ($enabled ? $teamIds : [] as $teamId) {
+            if (($breakdowns[$teamId] ?? null) === null) {
+                continue;
+            }
+            $open = (int) $breakdowns[$teamId]['total'] - $answeredByTeam[$teamId];
+            if ($open > 0) {
+                $teamsMissing += $open;
+                $teamsAffected++;
+            }
+            $surplus += max(0, -$open);
+        }
+
+        $helperMeals = $enabled ? $roster->countBy(fn (EventVolunteerRoster $row) => (string) $row->detail?->meal) : collect();
+        $rows = [];
+        $helpersAnswered = 0;
+        foreach ($labels as $value => $label) {
+            $helpers = (int) $helperMeals->get($value, 0);
+            $helpersAnswered += $helpers;
+            $rows[] = ['key' => (string) $value, 'label' => $label, 'teams' => $teamCounts[$value], 'helpers' => $helpers];
+        }
+        $helpersMissing = $enabled ? $roster->count() - $helpersAnswered : 0;
+
+        return [
+            'enabled' => $enabled,
+            'rows' => $rows,
+            'missing' => ['teams' => $teamsMissing, 'helpers' => $helpersMissing],
+            'total' => [
+                'teams' => array_sum($teamCounts) + $teamsMissing,
+                'helpers' => $helpersAnswered + $helpersMissing,
+            ],
+            'teams_missing' => $teamsAffected,
+            'surplus' => $surplus,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, EventVolunteerRoster>  $roster
+     * @return array<string, mixed>
+     */
+    private static function shirts(Event $event, Collection $roster): array
+    {
+        $enabled = VolunteerCollectOptions::collectsTShirt($event);
+        $counts = $enabled
+            ? $roster->countBy(fn (EventVolunteerRoster $row) => $row->detail?->t_shirt_cut.':'.$row->detail?->t_shirt_size)
+            : collect();
+
+        $rows = [];
+        $answered = 0;
+        foreach (VolunteerRosterDetailFields::T_SHIRT_CUTS as $cut) {
+            foreach (VolunteerRosterDetailFields::T_SHIRT_SIZES as $size) {
+                $helpers = (int) $counts->get($cut.':'.$size, 0);
+                $answered += $helpers;
+                $rows[] = [
+                    'key' => $cut.':'.$size,
+                    'label' => VolunteerRosterDetailFields::exportLabel($cut).' '.$size,
+                    'helpers' => $helpers,
+                ];
+            }
+        }
+        $missing = $enabled ? $roster->count() - $answered : 0;
+
+        return [
+            'enabled' => $enabled,
+            'rows' => $rows,
+            'missing' => ['helpers' => $missing],
+            'total' => ['helpers' => $answered + $missing],
+        ];
+    }
+
+    /**
+     * How many adults are counted more than once: coaches of several teams, or coach and helper.
+     * The same e-mail is the same person; without an e-mail the name decides.
+     *
+     * @param  array<int, array<string, mixed>|null>  $breakdowns
+     * @param  Collection<int, EventVolunteerRoster>  $roster
+     */
+    private static function repeatedPeople(array $breakdowns, Collection $roster): int
+    {
+        $entries = [];
+        foreach ($breakdowns as $breakdown) {
+            foreach ($breakdown['persons'] ?? [] as $person) {
+                if (($person['kind'] ?? '') === 'coach') {
+                    $entries[] = [self::norm($person['email']), self::norm($person['firstname'].' '.$person['name'])];
+                }
+            }
+        }
+        foreach ($roster as $row) {
+            $entries[] = [
+                self::norm($row->person->email),
+                self::norm($row->person->first_name.' '.$row->person->last_name),
+            ];
+        }
+
+        $emailByName = [];
+        foreach ($entries as [$email, $name]) {
+            if ($email !== '' && $name !== '') {
+                $emailByName[$name] ??= $email;
+            }
+        }
+
+        $seen = [];
+        foreach ($entries as [$email, $name]) {
+            $email = $email !== '' ? $email : ($emailByName[$name] ?? '');
+            $key = $email !== '' ? 'e:'.$email : 'n:'.$name;
+            if ($key !== 'n:') {
+                $seen[$key] = ($seen[$key] ?? 0) + 1;
+            }
+        }
+
+        return count(array_filter($seen, fn (int $count) => $count > 1));
+    }
+
+    private static function norm(?string $value): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', (string) $value)));
+    }
+}

@@ -31,6 +31,7 @@ import {
 import {flowFilename} from '@/utils/flowFilename'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
+import {useIncompleteFilterLink} from '@/composables/useIncompleteFilterLink'
 import '@/assets/volunteers.css'
 
 defineOptions({name: 'TeamsTeamData'})
@@ -229,6 +230,15 @@ function syncProgramFilters() {
     programFilters.value.map((program) => Number(program.first_program)).filter(Boolean),
   )
 }
+
+// The page stays mounted, so filters from an earlier visit must not hide rows behind the link.
+useIncompleteFilterLink('teams-data', showOnlyIncomplete, () => {
+  nameFilter.value = ''
+  showOnlyPhotoUnset.value = false
+  showOnlyParticipantListIncomplete.value = false
+  showOnlyUnconfirmed.value = false
+  syncProgramFilters()
+})
 
 function toggleProgramFilter(programId: number) {
   const next = new Set(activeProgramFilters.value)
