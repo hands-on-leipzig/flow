@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {computed, nextTick, onMounted, onUnmounted, watch, ref} from 'vue';
+import {computed, nextTick, onMounted, onUnmounted, provide, watch, ref} from 'vue';
 import ImageSlideContentRenderer from './ImageSlideContentRenderer.vue';
 import RobotGameSlideContentRenderer from './robotGame/RobotGameSlideContentRenderer.vue';
 import {ImageSlideContent} from "../../models/imageSlideContent.js";
-import {pagesByItself, Slide} from "../../models/slide.js";
+import {advancesByItself, Slide} from "../../models/slide.js";
 import {RobotGameSlideContent} from "../../models/robotGameSlideContent.js";
 import FutureGameSlideContentRenderer from './futureGame/FutureGameSlideContentRenderer.vue';
 import {FutureGameSlideContent} from "@/models/futureGameSlideContent";
@@ -25,6 +25,7 @@ import TeamsTableSlideContentRenderer from "./teams/TeamsTableSlideContentRender
 import {PublicPlanNextEventSlideContent} from "../../models/publicPlanNextEventSlideContent";
 import PublicPlanNextEventSlideContentRenderer from "./publicPlan/PublicPlanNextEventSlideContentRenderer.vue";
 import {slidesPaused} from "./slidePause";
+import {slideSecondsKey} from "./slideSeconds";
 import SlideFrame from "./SlideFrame.vue";
 import SlideElements from "./SlideElements.vue";
 
@@ -89,7 +90,10 @@ const componentName = computed(() => {
 // The map covers its whole area, so texts placed on it have to lie above.
 const elementsOnTop = computed(() => props.slide.type === 'TeamsMapSlideContent');
 
-const useDefaultAdvance = computed(() => !pagesByItself(props.slide));
+const useDefaultAdvance = computed(() => !advancesByItself(props.slide));
+
+const displaySeconds = computed(() => props.slide.transition_time || props.defaultTransitionTime || 15);
+provide(slideSecondsKey, displaySeconds);
 
 watch([() => props.visible, slidesPaused], ([vis]) => {
   if (vis && useDefaultAdvance.value) {
@@ -123,7 +127,6 @@ function startAdvanceTimeout() {
     return;
   }
 
-  const seconds = props.slide.transition_time || props.defaultTransitionTime || 15;
   advanceTimeout = setTimeout(async () => {
     advanceTimeout = null;
     emit('next');
@@ -132,7 +135,7 @@ function startAdvanceTimeout() {
     if (props.visible && !advanceTimeout && root.value) {
       startAdvanceTimeout();
     }
-  }, seconds * 1000);
+  }, displaySeconds.value * 1000);
 }
 
 onMounted(() => {

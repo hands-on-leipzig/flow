@@ -336,7 +336,8 @@ async function updateTransitionTime(slideshow: Slideshow) {
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
-  'Robot-Game- und Future-8+-Ergebnisse und die Team-Tabelle blättern mit eigenen Sekunden pro Seite.',
+  'Passen nicht alle Ergebnisse auf den Bildschirm, beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
+  'Die Team-Tabelle blättert mit eigenen Sekunden pro Seite.',
 ].join(' ')
 
 const slidesWithOwnDuration = computed(() =>

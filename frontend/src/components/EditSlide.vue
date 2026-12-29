@@ -395,16 +395,6 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
         <section v-if="slide.type === 'RobotGameSlideContent' || slide.type === 'FutureGameSlideContent'"
                  class="se-section">
           <h3 class="se-section__title">Tabelle</h3>
-          <div class="flex items-center justify-between gap-2">
-            <span class="se-label">Teams pro Seite</span>
-            <NumberField class="w-24" :min="1" :model-value="Number(slide.content.teamsPerPage)"
-                         @update:model-value="updateByName('teamsPerPage', $event)"/>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="se-label">Sekunden pro Seite</span>
-            <NumberField class="w-24" :min="1" suffix="s" :model-value="Number(slide.content.secondsPerPage)"
-                         @update:model-value="updateByName('secondsPerPage', $event)"/>
-          </div>
           <ColorField label="Textfarbe" :model-value="slide.content.textColor"
                       @update:model-value="updateByName('textColor', $event || '#0f172a')"/>
           <ColorField label="Hervorhebung" :model-value="slide.content.highlightColor"

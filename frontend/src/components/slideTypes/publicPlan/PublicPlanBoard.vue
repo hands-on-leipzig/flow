@@ -4,6 +4,7 @@ import {formatTimeOnly} from '@/utils/dateTimeFormat';
 import {programLogoAlt, programLogoSrc} from '@/utils/images';
 import {eventPrograms, programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms';
 import {defaultTableFieldLabel} from '@/utils/tableFieldLabels';
+import {HOLD_SECONDS, SCROLL_EM_PER_SECOND} from '../scrollPace';
 import {slidesPaused} from '../slidePause';
 
 const props = withDefaults(defineProps<{
@@ -19,8 +20,6 @@ const props = withDefaults(defineProps<{
 });
 
 const TAB_SECONDS = 10;
-const HOLD_SECONDS = 3;
-const SCROLL_EM_PER_SECOND = 1.2;
 const JOINT_KEY = 'joint';
 
 type BoardSection = {

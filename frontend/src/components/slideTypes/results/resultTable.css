@@ -7,14 +7,29 @@
 
 .result-table {
   width: 100%;
-  /* Few teams do not get letters larger than the heading. */
-  font-size: min(var(--table-font-size, 16px), 4.6cqh);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--table-font-size, 16px);
   line-height: 1.3;
   border-radius: 0.45em;
   overflow: hidden;
   background: var(--result-background);
   color: var(--result-text);
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+}
+
+.result-table__head {
+  flex-shrink: 0;
+}
+
+.result-table__viewport {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.result-table__track {
+  will-change: transform;
 }
 
 .result-table table {
@@ -47,14 +62,12 @@
 }
 
 .result-table .team {
-  width: auto;
   text-align: left;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .result-table .points {
-  width: 5.2em;
   padding-inline: 0;
   white-space: nowrap;
 }
@@ -65,7 +78,6 @@
 }
 
 .result-table .rank {
-  width: 4.2em;
   font-weight: 700;
 }
 

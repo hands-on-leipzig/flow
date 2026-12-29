@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref} from "vue";
-import {useMultiPageTable} from "@/composables/useMultiPageTable";
+import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import type {ResultTableData} from "@/models/resultTable";
 import type {RobotGameSlideContent} from "@/models/robotGameSlideContent";
 import type {FutureGameSlideContent} from "@/models/futureGameSlideContent";
+import {slidesPaused} from "../slidePause";
 import ResultTable from "./ResultTable.vue";
 
-/** The result slides of all programs: they page through their tables and then hand over to the next slide. */
+/** The result slides of all programs: they show their tables one after the other and then hand over to the next slide. */
 const props = defineProps<{
   tables: ResultTableData[],
   content: RobotGameSlideContent | FutureGameSlideContent,
@@ -16,27 +16,43 @@ const props = defineProps<{
 
 const emit = defineEmits<{ (e: 'next'): void }>();
 
-const pages = computed(() => props.tables.flatMap((table) => {
-  const size = table.onOnePage ? table.rows.length : Math.max(1, Math.floor(Number(props.content.teamsPerPage) || 8));
-  const count = Math.ceil(table.rows.length / size) || 0;
-  return Array.from({length: count}, (_, page) => ({...table, rows: table.rows.slice(page * size, (page + 1) * size)}));
-}));
+const active = computed(() => props.visible && !props.preview);
+const position = ref(0);
+/** Counts up to start a table from the top. */
+const run = ref(0);
+const index = computed(() => Math.min(position.value, Math.max(0, props.tables.length - 1)));
+const table = computed<ResultTableData | undefined>(() => props.tables[index.value]);
+const subtitle = computed(() => table.value?.title);
 
-const isPaused = ref(false);
-const {paginatedItems, handleArrow} = useMultiPageTable<ResultTableData>({
-  items: pages,
-  pageSize: ref(1),
-  secondsPerPage: computed(() => props.content.secondsPerPage || 15),
-  isActive: computed(() => props.visible && !props.preview),
-  isPaused,
-  onAutoEnd: () => emit('next'),
-});
-const page = computed(() => paginatedItems.value[0]);
-const subtitle = computed(() => page.value?.title);
+function show(target: number) {
+  position.value = target;
+  run.value++;
+}
+
+function onDone() {
+  if (index.value + 1 < props.tables.length) {
+    show(index.value + 1);
+    return;
+  }
+  emit('next');
+  // Still shown if it is the only slide.
+  show(0);
+}
+
+watch(active, () => show(0));
+
+function handleArrow(direction: 'left' | 'right'): boolean {
+  const target = index.value + (direction === 'right' ? 1 : -1);
+  if (target < 0 || target >= props.tables.length) return false;
+  show(target);
+  return true;
+}
+
+const heldByKey = ref(false);
 
 function handleKeyDown(event: KeyboardEvent) {
-  if (props.visible && !props.preview && event.key === 'Enter') {
-    isPaused.value = !isPaused.value;
+  if (active.value && event.key === 'Enter') {
+    heldByKey.value = !heldByKey.value;
   }
 }
 
@@ -47,5 +63,6 @@ defineExpose({handleArrow, subtitle});
 </script>
 
 <template>
-  <ResultTable :table="page" :colors="props.content"/>
+  <ResultTable :key="run" :table="table" :colors="props.content" :active="active"
+               :paused="heldByKey || slidesPaused" @done="onDone"/>
 </template>

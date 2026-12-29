@@ -4,8 +4,6 @@ import {readResultTableColors} from "./resultTableColors";
 export class RobotGameSlideContent extends SlideContent {
 
     public backgroundImageUrl: string;
-    public teamsPerPage: number = 8;
-    public secondsPerPage: number = 15;
     public highlightColor: string = '#F78B1F';
     public textColor: string;
     public tableBackgroundColor: string;
@@ -20,8 +18,6 @@ export class RobotGameSlideContent extends SlideContent {
         return {
             type: "RobotGameSlideContent",
             backgroundImageUrl: this.backgroundImageUrl,
-            teamsPerPage: this.teamsPerPage,
-            secondsPerPage: this.secondsPerPage,
             highlightColor: this.highlightColor,
             textColor: this.textColor,
             tableBackgroundColor: this.tableBackgroundColor,

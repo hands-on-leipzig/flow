@@ -78,7 +78,12 @@ export class Slide {
     }
 }
 
-/** Slides that page through their table at their own pace, so the display time does not apply to them. */
+/** Has its own seconds per page, so the display time does not apply to it. */
 export function pagesByItself(slide: Slide): boolean {
-    return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent'].includes(slide.type);
+    return slide.type === 'TeamsTableSlideContent';
+}
+
+/** Says itself when the next slide follows. Results wait until they have scrolled to the end. */
+export function advancesByItself(slide: Slide): boolean {
+    return pagesByItself(slide) || ['RobotGameSlideContent', 'FutureGameSlideContent'].includes(slide.type);
 }

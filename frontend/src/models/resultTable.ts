@@ -8,13 +8,12 @@ export type ResultCell = {
 
 export type ResultRow = { id: number, rank: number, name: string, cells: ResultCell[] };
 
-/** One table of a result slide. Long tables are spread over several pages. */
+/** One table of a result slide. */
 export type ResultTableData = {
     /** Second line of the heading, only for tables that need one. */
     title?: string,
     columns: string[],
     rows: ResultRow[],
-    onOnePage?: boolean,
 };
 
 export type FutureGameResponse = {
@@ -41,7 +40,6 @@ export function robotGameTables(scores: ScoresResponse | null): ResultTableData[
             title: 'Viertelfinale',
             columns: ['Punkte'],
             rows: rowsByBestScore(scores.rounds.VF, [true]),
-            onOnePage: true,
         });
     }
     return tables;
