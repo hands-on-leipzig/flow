@@ -180,6 +180,7 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
             SpreadsheetColumnType::Number => $cell->setValueExplicit((float) $value, DataType::TYPE_NUMERIC),
             SpreadsheetColumnType::Bool => $cell->setValueExplicit((bool) $value ? '1' : '0', DataType::TYPE_STRING),
             SpreadsheetColumnType::Date => $this->writeDateCell($worksheet, $columnIndex, $rowNumber, $value),
+            SpreadsheetColumnType::Day => $this->writeDateCell($worksheet, $columnIndex, $rowNumber, $value, dayOnly: true),
         };
     }
 
@@ -188,12 +189,21 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
         int $columnIndex,
         int $rowNumber,
         mixed $value,
+        bool $dayOnly = false,
     ): void {
         $cell = $worksheet->getCell([$columnIndex, $rowNumber]);
         $dateTime = $this->normalizeDateTime($value);
 
         if ($dateTime === null) {
             $cell->setValueExplicit($value === null || $value === '' ? '' : (string) $value, DataType::TYPE_STRING);
+
+            return;
+        }
+
+        if ($dayOnly) {
+            // No timezone conversion: midnight would move to 01:00 or 02:00
+            $cell->setValue(ExcelDate::PHPToExcel(Carbon::instance($dateTime)->startOfDay()));
+            $cell->getStyle()->getNumberFormat()->setFormatCode('DD.MM.YYYY');
 
             return;
         }

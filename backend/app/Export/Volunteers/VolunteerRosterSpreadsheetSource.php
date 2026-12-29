@@ -94,6 +94,8 @@ final class VolunteerRosterSpreadsheetSource implements SpreadsheetSource
                 new SpreadsheetSheet('Helfer:innenliste', $columns, $rows),
             ],
             app(\App\Services\EventTitleService::class)->getEventTitleLong($this->event),
+            // Sheet names must not contain a colon, the file title may.
+            'Helfer:innenliste',
         );
     }
 

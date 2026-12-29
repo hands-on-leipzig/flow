@@ -23,19 +23,19 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
     {
         $columns = [
             new SpreadsheetColumn('rp', 'RP'),
-            new SpreadsheetColumn('date', 'Datum', SpreadsheetColumnType::Date),
+            new SpreadsheetColumn('date', 'Datum', SpreadsheetColumnType::Day),
             new SpreadsheetColumn('event', 'Event'),
-            new SpreadsheetColumn('e', 'E'),
-            new SpreadsheetColumn('c', 'C'),
-            new SpreadsheetColumn('f8', 'F8'),
+            new SpreadsheetColumn('e', 'E', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('c', 'C', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('f8', 'F8', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('plan', 'Ablauf'),
             new SpreadsheetColumn('rooms', 'Räume'),
             new SpreadsheetColumn('staffing', 'Zuordnung'),
-            new SpreadsheetColumn('generator', 'Letzter Generatorlauf'),
+            new SpreadsheetColumn('generator', 'Letzter Generatorlauf', SpreadsheetColumnType::Date),
             new SpreadsheetColumn('params', 'Veränderte Parameter'),
             new SpreadsheetColumn('blocks', 'Extra-Blöcke'),
             new SpreadsheetColumn('helferliste', 'Helferliste', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('publish', 'Veröffentlichung'),
+            new SpreadsheetColumn('publish', 'Veröffentlichung', SpreadsheetColumnType::Number),
         ];
 
         $rows = [];
@@ -73,15 +73,12 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
     /**
      * @param  array<string, mixed>  $event
      */
-    private function teamCell(array $event, int $programId): string
+    private function teamCell(array $event, int $programId): ?int
     {
         $teams = $event['teams'] ?? [];
         $value = $teams[(string) $programId] ?? null;
-        if ($value === null) {
-            return '';
-        }
 
-        return (string) ((int) $value);
+        return $value === null ? null : (int) $value;
     }
 
     /**
