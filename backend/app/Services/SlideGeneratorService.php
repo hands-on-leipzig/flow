@@ -11,17 +11,14 @@ class SlideGeneratorService
     {
     }
 
-    public function generatePublicPlanSlide($planId, $slideshowId, $next = false, $order = 0)
+    public function generatePublicPlanSlide($planId, $slideshowId, $order)
     {
-        $type = $next ? 'PublicPlanNextSlideContent' : 'PublicPlanSlideContent';
-        $name = $next ? 'Zeitplan - Als nächstes' : 'Zeitplan - Jetzt';
-
         $contentArray = [
             'background' => $this->generateDefaultBackground(),
             'planId' => (int)$planId,
         ];
 
-        return $this->createSlide($name, $slideshowId, $type, json_encode($contentArray), $order);
+        return $this->createSlide('Zeitplan - Jetzt und gleich', $slideshowId, 'PublicPlanUpcomingSlideContent', json_encode($contentArray), $order);
     }
 
     /** Own elements of the slide; the background image comes from the season (SlideFrameService). */

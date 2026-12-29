@@ -29,7 +29,7 @@ const plannerPreview = isPlannerPreview();
 // The small live preview in the slideshow settings has no room for them.
 const showControls = plannerPreview && window.self === window.top;
 
-type SlideEntry = {key: string, source: string, slide: Slide}
+type SlideEntry = {key: string, type: string, source: string, slide: Slide}
 
 const slideshow = ref(null)
 const entries = shallowRef<SlideEntry[]>([])
@@ -87,11 +87,11 @@ async function loadShow() {
 /** A slide with unchanged content keeps its key and stays as it is; a changed one is built anew. */
 function toEntry(raw: any, previous?: SlideEntry): SlideEntry {
   const slide = Slide.fromObject(raw)
-  if (previous && previous.source === raw.content && previous.slide.type === raw.type) {
+  if (previous && previous.source === raw.content && previous.type === raw.type) {
     slide.content = previous.slide.content
     return {...previous, slide}
   }
-  return {key: `${raw.id}-${requestNo}`, source: raw.content, slide}
+  return {key: `${raw.id}-${requestNo}`, type: raw.type, source: raw.content, slide}
 }
 
 /** The slide to show after a reload: the same one, or if it is gone the next one that is left. */

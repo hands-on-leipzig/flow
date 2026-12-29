@@ -20,12 +20,11 @@ const props = withDefaults(defineProps<{
   emptyText: 'Gerade keine Programmpunkte',
 });
 
-/** Every tab was shown to its end, and after that the display time of the slide is over. */
+/** Every tab was shown to its end. */
 const emit = defineEmits<{ (e: 'done'): void }>();
 
 const slideSeconds = inject(slideSecondsKey, ref(15));
 
-const TAB_SECONDS = 10;
 const JOINT_KEY = 'joint';
 
 type BoardSection = {
@@ -147,7 +146,7 @@ function programTab(program: EventProgramRef, groups: any[]): BoardTab {
 const activeIndex = ref(0);
 const offsets = ref<number[]>([]);
 const scrollSeconds = ref<number[]>([]);
-const tabSeconds = ref(TAB_SECONDS);
+const tabSeconds = ref(slideSeconds.value);
 const rotates = computed(() => tabs.value.length > 1);
 const progressRun = ref(0);
 const viewportEls: (HTMLElement | null)[] = [];
@@ -180,54 +179,34 @@ function overflowOf(index: number): { px: number; emPx: number } {
   return {px: Math.max(0, track.scrollHeight - viewport.clientHeight), emPx};
 }
 
-/** After the last tab the board stays as it is for the display time of the slide. */
-let resting = false;
-
+/** Every tab has the display time of the slide, or longer if it takes longer to scroll through. */
 async function runTab(index: number) {
   clearTimers();
-  resting = false;
   activeIndex.value = index;
   setScroll(index, 0, 0);
   if (!props.active) return;
-  if (!tabs.value.length) {
-    rest();
-    return;
-  }
 
   await nextTick();
   if (slidesPaused.value) return;
   const {px, emPx} = overflowOf(index);
-  const scroll = px > 0 ? px / (emPx * SCROLL_EM_PER_SECOND) : 0;
+  const scroll = px / (emPx * SCROLL_EM_PER_SECOND);
   if (px > 0) {
     schedule(HOLD_SECONDS * 1000, () => setScroll(index, -px, scroll));
   }
-  if (rotates.value) {
-    tabSeconds.value = Math.max(TAB_SECONDS, px > 0 ? HOLD_SECONDS * 2 + scroll : 0);
-  } else {
-    // A single tab has no bar to run through.
-    tabSeconds.value = px > 0 ? HOLD_SECONDS + scroll : 0;
-  }
+  tabSeconds.value = Math.max(slideSeconds.value, px > 0 ? HOLD_SECONDS * 2 + scroll : 0);
   progressRun.value++;
   schedule(tabSeconds.value * 1000, advance);
 }
 
-function advance() {
+async function advance() {
   if (activeIndex.value + 1 < tabs.value.length) {
     runTab(activeIndex.value + 1);
-  } else {
-    rest();
+    return;
   }
-}
-
-function rest() {
-  resting = true;
-  if (slidesPaused.value) return;
-  schedule(slideSeconds.value * 1000, async () => {
-    emit('done');
-    // Still shown if it is the only slide.
-    await nextTick();
-    if (props.active) runTab(0);
-  });
+  emit('done');
+  // Still shown if it is the only slide.
+  await nextTick();
+  if (props.active) runTab(0);
 }
 
 function handleArrow(direction: 'left' | 'right'): boolean {
@@ -242,8 +221,7 @@ defineExpose({handleArrow});
 watch(slidesPaused, (paused) => {
   if (!props.active) return;
   if (!paused) {
-    if (resting) rest();
-    else runTab(activeIndex.value);
+    runTab(activeIndex.value);
     return;
   }
   clearTimers();

@@ -5,12 +5,16 @@ import {RobotGameSlideContent} from "./robotGameSlideContent";
 import {FutureGameSlideContent} from "./futureGameSlideContent";
 import {UrlSlideContent} from "./urlSlideContent";
 import {FabricSlideContent} from "./fabricSlideContent";
-import {PublicPlanSlideContent} from './publicPlanSlideContent';
-import {PublicPlanNextSlideContent} from './publicPlanNextSlideContent';
 import {PublicPlanUpcomingSlideContent} from './publicPlanUpcomingSlideContent';
 import {TeamsMapSlideContent} from "./teamsMapSlideContent";
 import {TeamsTableSlideContent} from "./teamsTableSlideContent";
 import {PublicPlanNextEventSlideContent} from "./publicPlanNextEventSlideContent";
+
+/** Templates that no longer exist: their slides become "Jetzt und gleich" with the part they showed. */
+const REPLACED_TYPES: Record<string, { window: string, heading: string }> = {
+    PublicPlanSlideContent: {window: 'now', heading: 'Aktuell läuft'},
+    PublicPlanNextSlideContent: {window: 'next', heading: 'Als Nächstes'},
+};
 
 export class Slide {
 
@@ -27,13 +31,17 @@ export class Slide {
     }
 
     public static fromObject(obj: any): Slide {
+        const replaced = REPLACED_TYPES[obj.type];
+        const data = replaced ? {...obj, type: 'PublicPlanUpcomingSlideContent'} : obj;
         let content: SlideContent;
 
-        // @ts-ignore
-        if (obj.content) {
-            content = this.getContentFromType(obj);
+        if (data.content) {
+            content = this.getContentFromType(data);
+            if (replaced) {
+                Object.assign(content, {window: replaced.window, heading: content.heading || replaced.heading});
+            }
         }
-        return new Slide(obj, content);
+        return new Slide(data, content);
     }
 
     private static getContentFromType(data: any): SlideContent {
@@ -54,10 +62,6 @@ export class Slide {
                 return new UrlSlideContent(content);
             case "FabricSlideContent":
                 return new FabricSlideContent(content);
-            case "PublicPlanSlideContent":
-                return new PublicPlanSlideContent(content);
-            case "PublicPlanNextSlideContent":
-                return new PublicPlanNextSlideContent(content);
             case "PublicPlanUpcomingSlideContent":
                 return new PublicPlanUpcomingSlideContent(content);
             case "PublicPlanNextEventSlideContent":

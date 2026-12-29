@@ -122,9 +122,7 @@ const creatingSlideType = ref<string | null>(null);
 const isDragging = ref(false);
 const draggedSlideId = ref<number | null>(null);
 const publicPlanChoices = [
-  {slide: 'PublicPlanSlideContent', label: 'Jetzt laufende Programmpunkte', icon: 'bi-clock'},
-  {slide: 'PublicPlanNextSlideContent', label: 'Kommende Programmpunkte', icon: 'bi-calendar-event'},
-  {slide: 'PublicPlanUpcomingSlideContent', label: 'Coming up (jetzt & gleich, nach Programm)', icon: 'bi-collection-play'},
+  {slide: 'PublicPlanUpcomingSlideContent', label: 'Jetzt und gleich, nach Programm', icon: 'bi-collection-play'},
   {slide: 'PublicPlanNextEventSlideContent', label: 'Nächster Programmpunkt (groß)', icon: 'bi-alphabet-uppercase'},
 ];
 const teamsChoices = [
@@ -336,7 +334,8 @@ async function updateTransitionTime(slideshow: Slideshow) {
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
-  'Bei den Ergebnissen und bei „Jetzt und gleich“ beginnt die Zeit erst, wenn alles einmal zu sehen war.',
+  'Bei „Jetzt und gleich“ gilt die Zeit für jedes Programm.',
+  'Bei den Ergebnissen beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
   'Die Team-Tabelle blättert mit eigenen Sekunden pro Seite.',
 ].join(' ')
 

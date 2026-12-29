@@ -10,11 +10,6 @@ import {FutureGameSlideContent} from "@/models/futureGameSlideContent";
 import {UrlSlideContent} from "../../models/urlSlideContent.js";
 import UrlSlideContentRenderer from "./UrlSlideContentRenderer.vue";
 import {FabricSlideContent} from "../../models/fabricSlideContent.js";
-import {PublicPlanSlideContent} from '@/models/publicPlanSlideContent';
-import {PublicPlanNextSlideContent} from '@/models/publicPlanNextSlideContent';
-import PublicPlanSlideContentRenderer from '@/components/slideTypes/publicPlan/PublicPlanSlideContentRenderer.vue';
-import PublicPlanNextSlideContentRenderer
-  from '@/components/slideTypes/publicPlan/PublicPlanNextSlideContentRenderer.vue';
 import {PublicPlanUpcomingSlideContent} from '@/models/publicPlanUpcomingSlideContent';
 import PublicPlanUpcomingSlideContentRenderer
   from '@/components/slideTypes/publicPlan/PublicPlanUpcomingSlideContentRenderer.vue';
@@ -70,10 +65,6 @@ const componentName = computed(() => {
     return UrlSlideContentRenderer;
   } else if (content instanceof FabricSlideContent) {
     return null; // only own elements
-  } else if (content instanceof PublicPlanSlideContent) {
-    return PublicPlanSlideContentRenderer;
-  } else if (content instanceof PublicPlanNextSlideContent) {
-    return PublicPlanNextSlideContentRenderer;
   } else if (content instanceof PublicPlanUpcomingSlideContent) {
     return PublicPlanUpcomingSlideContentRenderer;
   } else if (content instanceof PublicPlanNextEventSlideContent) {

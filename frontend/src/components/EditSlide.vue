@@ -48,9 +48,9 @@ const saveButtonText = computed(() => {
   return 'Alle Änderungen gespeichert';
 });
 
-const shouldLoadRooms = ['PublicPlanSlideContent', 'PublicPlanNextSlideContent', 'PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'];
+const shouldLoadRooms = ['PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'];
 const isPublicPlan = computed(() => shouldLoadRooms.includes(slide.value?.type ?? ''));
-const isPlanLookahead = computed(() => ['PublicPlanNextSlideContent', 'PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'].includes(slide.value?.type ?? ''));
+const isPlanLookahead = computed(() => isPublicPlan.value && slide.value?.content.window !== 'now');
 
 const roomOptions = computed(() => [
   {value: 0, label: 'Alle Räume', description: 'Alle Aktivitäten der Veranstaltung', icon: 'bi-grid-3x3-gap'},

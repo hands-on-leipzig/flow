@@ -25,8 +25,14 @@ const {result, event} = usePlanActionWithPolling(
       interval: props.content.interval,
       eventId: props.eventId,
     },
-    'upcoming'
+    props.content.window
 );
+
+const EMPTY_TEXTS = {
+  now: 'Gerade keine Programmpunkte',
+  next: 'Demnächst keine Programmpunkte',
+  upcoming: 'Gerade und demnächst keine Programmpunkte',
+};
 
 const board = ref<InstanceType<typeof PublicPlanBoard> | null>(null);
 
@@ -44,7 +50,7 @@ defineExpose({
           :programs="event?.programs ?? []"
           :active="props.visible && !props.preview"
           @done="emit('next')"
-          empty-text="Gerade und demnächst keine Programmpunkte"
+          :empty-text="EMPTY_TEXTS[props.content.window]"
       />
     </div>
   </div>

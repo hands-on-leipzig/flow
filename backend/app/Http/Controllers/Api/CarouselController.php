@@ -211,12 +211,8 @@ class CarouselController extends Controller
         }
 
         $type = $slide['type'];
-        if ($type == 'PublicPlanSlideContent') {
-            $slide['name'] = 'Zeitplan - Jetzt';
-        } else if ($type == "PublicPlanNextSlideContent") {
-            $slide['name'] = "Zeitplan - Als nächstes";
-        } else if ($type == "PublicPlanUpcomingSlideContent") {
-            $slide['name'] = "Zeitplan - Coming up";
+        if ($type == "PublicPlanUpcomingSlideContent") {
+            $slide['name'] = "Zeitplan - Jetzt und gleich";
         } else if ($type == "PublicPlanNextEventSlideContent") {
             $slide['name'] = "Zeitplan - Nächstes Event";
         } else if ($type === 'RobotGameSlideContent') {
@@ -270,10 +266,9 @@ class CarouselController extends Controller
             ]);
 
             $slides = [];
-            $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id);
-            $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id, true, 1);
-            $slides[] = $this->slideGeneratorService->generateQRCodeSlide($eventId, $slideshow->id, 2);
-            $slides[] = $this->slideGeneratorService->generateRobotGameResultsSlide($slideshow->id, 3);
+            $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id, 0);
+            $slides[] = $this->slideGeneratorService->generateQRCodeSlide($eventId, $slideshow->id, 1);
+            $slides[] = $this->slideGeneratorService->generateRobotGameResultsSlide($slideshow->id, 2);
 
             $slideshow->slides = $slides;
 

@@ -8,8 +8,6 @@ export type FrameSettings = {
 
 /** Slides with content from FLOW, and the heading they have unless another one is entered. */
 const DEFAULT_HEADINGS: Record<string, string> = {
-    PublicPlanSlideContent: 'Aktuell läuft',
-    PublicPlanNextSlideContent: 'Als Nächstes',
     PublicPlanUpcomingSlideContent: 'Jetzt und gleich',
     PublicPlanNextEventSlideContent: 'Als Nächstes',
     RobotGameSlideContent: 'Robot-Game-Ergebnisse',
