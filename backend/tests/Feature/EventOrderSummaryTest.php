@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Export\Orders\OrderSummarySpreadsheetSource;
+use App\Export\Spreadsheet\PhpSpreadsheetWriter;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EventVolunteerMealOptionController;
 use App\Models\Event;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\Support\TeamPhotoConsentSchema;
 use Tests\TestCase;
 
@@ -96,6 +98,16 @@ class EventOrderSummaryTest extends TestCase
         $this->assertSame(['cuts' => ['maenner' => 0, 'frauen' => 0], 'helpers' => 0], $summary['shirts']['total']);
 
         $this->assertSame(['Personen'], array_column($this->sheets(), 'title'));
+
+        // The file title does not depend on which sheets are left.
+        $document = (new OrderSummarySpreadsheetSource(Event::query()->findOrFail(1)))->document();
+        $tmp = tempnam(sys_get_temp_dir(), 'flow-xlsx-orders-');
+        try {
+            file_put_contents($tmp, (new PhpSpreadsheetWriter)->write($document));
+            $this->assertStringStartsWith('Bestellungen', IOFactory::load($tmp)->getProperties()->getTitle());
+        } finally {
+            @unlink($tmp);
+        }
     }
 
     public function test_reading_does_not_store_default_meal_options(): void

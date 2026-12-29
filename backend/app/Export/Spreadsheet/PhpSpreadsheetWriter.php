@@ -89,8 +89,8 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
 
     private function applyDocumentProperties(Spreadsheet $spreadsheet, SpreadsheetDocument $document): void
     {
-        // "Teams – <event>"; exports without an event keep the sheet name
-        $title = $spreadsheet->getActiveSheet()->getTitle();
+        // "Teams – <event>"; exports without an event only have the first part
+        $title = $document->title ?? $spreadsheet->getActiveSheet()->getTitle();
         if ($document->subject !== '') {
             $title .= ' – '.$document->subject;
         }
