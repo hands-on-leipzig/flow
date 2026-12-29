@@ -13,6 +13,7 @@ export const HELP_SCREEN_KEY_BY_PATH: Record<string, string> = {
   '/plan/publish/logos': 'publish-logos',
   '/plan/publish/analog': 'publish-analog',
   '/plan/publish/namensschilder': 'publish-namensschilder',
+  '/plan/publish/orders': 'publish-orders',
   '/plan/teams/data': 'teams-data',
   '/plan/rooms': 'rooms',
   '/plan/volunteers': 'volunteers-people',

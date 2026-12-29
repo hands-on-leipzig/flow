@@ -488,6 +488,74 @@ class NoticeApiTest extends TestCase
         $this->assertNotContains('team_data_no_deadline', $this->messageKeys());
     }
 
+    public function test_missing_order_answers_light_bestellungen_for_coaches_and_helpers(): void
+    {
+        $this->seedOrders();
+        $orders = function (): array {
+            $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+            $keys = collect($payload['messages'])->where('screen_key', 'publish-orders')->pluck('key')->values()->all();
+
+            return [$payload['dots']['orders_teams'], $payload['dots']['orders_helpers'], $keys];
+        };
+
+        $this->assertSame([true, true, ['orders_missing_teams', 'orders_missing_helpers']], $orders());
+
+        // Two people in the team, two meals: only the helper is left.
+        DB::table('event_team_meal_count')->insert(['team' => 1, 'meal_value' => 'vegan', 'count' => 2]);
+        $this->assertSame([false, true, ['orders_missing_helpers']], $orders());
+
+        // The meal alone is not enough while T-shirts are asked for, too.
+        DB::table('event_volunteer_roster_detail')->insert(['event_volunteer_roster' => 1, 'meal' => 'vegan']);
+        $this->assertSame([false, true, ['orders_missing_helpers']], $orders());
+
+        DB::table('event')->update(['volunteer_collect_t_shirt' => false]);
+        $this->assertSame([false, false, []], $orders());
+    }
+
+    public function test_switched_off_questions_and_cancelled_helpers_never_light_bestellungen(): void
+    {
+        $this->seedOrders();
+        $dots = function (): array {
+            $dots = $this->getJson('/api/events/1/notices')->assertOk()->json('dots');
+
+            return [$dots['orders_teams'], $dots['orders_helpers']];
+        };
+
+        // Teams are only asked for meals; helpers still owe the T-shirt.
+        DB::table('event')->update(['collect_meal' => false]);
+        $this->assertSame([false, true], $dots());
+
+        DB::table('event')->update(['volunteer_collect_t_shirt' => false]);
+        $this->assertSame([false, false], $dots());
+
+        DB::table('event')->update(['collect_meal' => true]);
+        DB::table('event_volunteer_roster')->update(['cancelled_at' => '2026-11-10']);
+        $this->assertSame([true, false], $dots());
+
+        // Without an answer from DRAHT nothing is claimed about the teams.
+        $this->mockDraht([]);
+        $this->assertSame([false, false], $dots());
+    }
+
+    private function seedOrders(): void
+    {
+        DB::table('m_help_screen')->insert(
+            ['id' => 30, 'key' => 'publish-orders', 'name' => 'Bestellungen', 'route_path' => '/plan/publish/orders', 'sort_order' => 30],
+        );
+        $this->addNotice('orders_missing_teams', 'red_dot', 'orders_missing_teams', 30, 'Es fehlen Rückmeldungen von Coaches.', 8);
+        $this->addNotice('orders_missing_helpers', 'red_dot', 'orders_missing_helpers', 30, 'Es fehlen Rückmeldungen von Helfer:innen.', 9);
+        $this->seedEvent(date: '2026-11-20');
+        DB::table('team')->insert(['id' => 1, 'name' => 'A', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 10]);
+        $this->mockDraht([], [101 => ['10' => [
+            'name' => 'A',
+            'coaches' => [['firstname' => 'C', 'name' => 'C']],
+            'players' => [['firstname' => 'K', 'name' => 'K']],
+        ]]]);
+        DB::table('event_volunteer_meal_option')->insert(['event' => 1, 'value' => 'vegan', 'label' => 'Vegan']);
+        DB::table('volunteer_person')->insert(['id' => 1, 'first_name' => 'H', 'last_name' => 'H']);
+        DB::table('event_volunteer_roster')->insert(['id' => 1, 'event' => 1, 'volunteer_person' => 1]);
+    }
+
     private function addTeamDataScreen(): void
     {
         DB::table('m_help_screen')->insert(
@@ -720,6 +788,44 @@ class NoticeApiTest extends TestCase
             $table->unsignedInteger('id')->primary();
             $table->string('name');
             $table->date('date')->nullable();
+            $table->boolean('collect_meal')->nullable();
+            $table->boolean('volunteer_collect_t_shirt')->nullable();
+        });
+
+        Schema::create('event_volunteer_meal_option', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('value');
+            $table->string('label');
+            $table->unsignedInteger('sequence')->default(0);
+        });
+
+        Schema::create('event_team_meal_count', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('team');
+            $table->string('meal_value');
+            $table->unsignedInteger('count');
+        });
+
+        Schema::create('volunteer_person', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->string('first_name');
+            $table->string('last_name');
+        });
+
+        Schema::create('event_volunteer_roster', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->unsignedInteger('event');
+            $table->unsignedInteger('volunteer_person');
+            $table->timestamp('cancelled_at')->nullable();
+        });
+
+        Schema::create('event_volunteer_roster_detail', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event_volunteer_roster');
+            $table->string('t_shirt_cut')->nullable();
+            $table->string('t_shirt_size')->nullable();
+            $table->string('meal')->nullable();
         });
 
         Schema::create('m_first_program', function (Blueprint $table) {

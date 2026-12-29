@@ -12,6 +12,7 @@ import Spinner from '@/components/atoms/Spinner.vue'
 import {INCOMPLETE_FILTER_QUERY} from '@/composables/useIncompleteFilterLink'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
+import {useNoticeStore} from '@/stores/notice'
 import {apiError} from '@/utils/apiError'
 import {flowFilename} from '@/utils/flowFilename'
 import '@/assets/volunteers.css'
@@ -21,7 +22,7 @@ defineOptions({name: 'PublishOrders'})
 type Counts = {teams: number; helpers: number | null}
 type ShirtCounts = {cuts?: Record<string, number>; helpers: number}
 type Block<T> = {enabled: boolean; rows: Array<T & {key: string; label: string}>; missing: T; total: T}
-type TableRow = {key: string; label: string; cells: Array<number | null>; strong?: boolean; missing?: boolean}
+type TableRow = {key: string; label: string; cells: Array<number | null>; strong?: boolean; missing?: boolean; open?: boolean}
 type Summary = {
   people: {
     adults: Counts
@@ -42,6 +43,7 @@ const TEAMS_LINK = {path: '/plan/teams/data', query: INCOMPLETE_FILTER_QUERY}
 const ROSTER_LINK = {path: '/plan/volunteers/roster', query: INCOMPLETE_FILTER_QUERY}
 
 const eventStore = useEventStore()
+const noticeStore = useNoticeStore()
 const eventId = computed(() => eventStore.selectedEvent?.id)
 const summary = ref<Summary | null>(null)
 const loading = ref(false)
@@ -56,13 +58,25 @@ async function load() {
   loading.value = true
   try {
     const {data} = await axios.get<Summary>(`/events/${id}/orders`)
-    if (id === eventId.value) summary.value = data
+    if (id === eventId.value) {
+      summary.value = data
+      syncNotices(id, data)
+    }
   } catch (e: unknown) {
     // Old numbers would look current, and somebody might order with them.
     if (id === eventId.value) summary.value = null
     showGlassToast(apiError(e, 'Laden fehlgeschlagen'), 'error')
   } finally {
     if (id === eventId.value) loading.value = false
+  }
+}
+
+/** Answers may have come in since the notices were loaded; reload them only if they no longer fit. */
+function syncNotices(id: number, data: Summary) {
+  const teams = data.meals.missing.teams > 0
+  const helpers = (data.meals.missing.helpers ?? 0) > 0 || data.shirts.missing.helpers > 0
+  if (noticeStore.dots.orders_teams !== teams || noticeStore.dots.orders_helpers !== helpers) {
+    void noticeStore.refresh(id)
   }
 }
 
@@ -95,10 +109,14 @@ function peopleCells(counts: Counts): Array<number | null> {
   return [counts.teams, counts.helpers, counts.teams + (counts.helpers ?? 0)]
 }
 
-function blockRows<T>(block: Block<T>, cells: (counts: T) => Array<number | null>): TableRow[] {
+function isOpen(counts: {teams?: number; helpers: number | null}): boolean {
+  return (counts.teams ?? 0) + (counts.helpers ?? 0) > 0
+}
+
+function blockRows<T extends Counts | ShirtCounts>(block: Block<T>, cells: (counts: T) => Array<number | null>): TableRow[] {
   return [
     ...block.rows.map((row) => ({key: row.key, label: row.label, cells: cells(row)})),
-    {key: '_missing', label: 'Rückmeldung fehlt', missing: true, cells: cells(block.missing)},
+    {key: '_missing', label: 'Rückmeldung fehlt', missing: true, open: block.enabled && isOpen(block.missing), cells: cells(block.missing)},
     {key: '_total', label: 'Gesamt', strong: true, cells: cells(block.total)},
   ]
 }
@@ -136,6 +154,8 @@ const tables = computed(() => {
     },
   ]
 })
+
+const anyMissing = computed(() => missingRows.value.some((row) => row.enabled && row.count > 0))
 
 const hints = computed(() => {
   const h = summary.value?.people.hints
@@ -261,7 +281,7 @@ onActivated(() => {
               <tr
                   v-for="row in table.rows"
                   :key="row.key"
-                  :class="{'orders__row--total': row.strong, 'orders__row--missing': row.missing}"
+                  :class="{'orders__row--total': row.strong, 'orders__row--missing': row.missing, 'orders__row--open': row.open}"
               >
                 <th scope="row">{{ row.label }}</th>
                 <td v-for="(cell, index) in row.cells" :key="index">{{ table.enabled ? (cell ?? '–') : '–' }}</td>
@@ -283,7 +303,11 @@ onActivated(() => {
           </ul>
         </section>
 
-        <section v-if="table.key === 'people'" class="glass-card liquid-surface-inner vol-tile orders__tile">
+        <section
+            v-if="table.key === 'people'"
+            class="glass-card liquid-surface-inner vol-tile orders__tile"
+            :class="{'orders__tile--open': anyMissing}"
+        >
           <h2 class="orders__title">Fehlende Rückmeldungen</h2>
           <table class="orders__table">
             <tbody>
@@ -372,6 +396,20 @@ onActivated(() => {
 
 .orders__row--missing > * {
   color: var(--color-text-muted);
+}
+
+/* Same yellow as the notices (NoticePane) */
+.orders__tile--open,
+.orders__table .orders__row--open > * {
+  background: color-mix(in srgb, var(--color-warning, #f59e0b) 18%, transparent);
+}
+
+.orders__tile--open {
+  border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 40%, transparent);
+}
+
+.orders__table .orders__row--open > * {
+  color: var(--color-text);
 }
 
 .orders__table .orders__row--total > * {

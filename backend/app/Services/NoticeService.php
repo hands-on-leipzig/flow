@@ -8,7 +8,9 @@ use App\Models\Event;
 use App\Models\EventNoticeHidden;
 use App\Models\MNotice;
 use App\Models\VolunteerInquiry;
+use App\Support\EventOrderSummary;
 use App\Support\ProgramCatalog;
+use App\Support\TeamPlayers;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -119,7 +121,8 @@ class NoticeService
      *     schedule_counts_detail: array<string, array{planned: int, registered: int}>,
      *     team_data_incomplete: int,
      *     team_data_no_deadline: bool,
-     *     volunteer_inquiries_pending: bool
+     *     volunteer_inquiries_pending: bool,
+     *     orders_missing: array{teams: bool, helpers: bool}
      * }
      */
     private function evaluateConditions(Event $event, Carbon $today): array
@@ -159,6 +162,7 @@ class NoticeService
             'staffing_below_min' => $this->staffingBelowMinScopes($event),
             'staffing_surplus' => $this->hasStaffingSurplus((int) $event->id),
             'volunteer_inquiries_pending' => $this->hasPendingVolunteerInquiries((int) $event->id),
+            'orders_missing' => EventOrderSummary::openAnswers($event, $this->peopleCountByTeam($event, $people)),
             'event_day' => $this->eventDate($event)?->equalTo($today) ?? false,
         ];
     }
@@ -183,6 +187,12 @@ class NoticeService
                 : [],
             'staffing_below_min' => $this->staffingBelowMinMessages($row, $conditions),
             'staffing_surplus' => ($conditions['staffing_surplus'] ?? false)
+                ? [$this->singletonMessage($row, hideable: false)]
+                : [],
+            'orders_missing_teams' => ($conditions['orders_missing']['teams'] ?? false)
+                ? [$this->singletonMessage($row, hideable: false)]
+                : [],
+            'orders_missing_helpers' => ($conditions['orders_missing']['helpers'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
                 : [],
             'event_day' => ($conditions['event_day'] ?? false)
@@ -365,6 +375,8 @@ class NoticeService
             'schedule_counts_by_program' => $countsByProgram,
             'team_data' => (int) ($conditions['team_data_incomplete'] ?? 0) > 0,
             'volunteer_inquiries' => (bool) ($conditions['volunteer_inquiries_pending'] ?? false),
+            'orders_teams' => (bool) ($conditions['orders_missing']['teams'] ?? false),
+            'orders_helpers' => (bool) ($conditions['orders_missing']['helpers'] ?? false),
             'event_day' => (bool) ($conditions['event_day'] ?? false),
         ];
     }
@@ -463,6 +475,34 @@ class NoticeService
         }
 
         return $teams;
+    }
+
+    /**
+     * Coaches and team members per team; teams DRAHT does not know are left out.
+     *
+     * @param  array<string, array{first_program: int, data: array<string, mixed>|null}>  $people
+     * @return array<int, int> team.id => number of people
+     */
+    private function peopleCountByTeam(Event $event, array $people): array
+    {
+        $teams = DB::table('team')->where('event', $event->id)->get(['id', 'first_program', 'team_number_hot']);
+        $counts = [];
+        foreach ($people as $entry) {
+            if (! is_array($entry['data'])) {
+                continue;
+            }
+            $peopleTeams = $this->peopleTeams($entry['data']);
+            foreach ($teams->where('first_program', $entry['first_program']) as $team) {
+                $teamData = $peopleTeams[(int) $team->team_number_hot] ?? null;
+                if ($teamData === null) {
+                    continue;
+                }
+                $coaches = is_array($teamData['coaches'] ?? null) ? count($teamData['coaches']) : 0;
+                $counts[(int) $team->id] = $coaches + count(TeamPlayers::serializeList($teamData['players'] ?? null));
+            }
+        }
+
+        return $counts;
     }
 
     /**

@@ -27,6 +27,9 @@ export type NoticeDots = {
   team_data: boolean
   /** HERO inquiries for an open role that are neither accepted nor declined. */
   volunteer_inquiries: boolean
+  /** Bestellungen: meals or T-shirts are asked for and answers are missing. */
+  orders_teams: boolean
+  orders_helpers: boolean
   /** Today is the event day: Cockpit is worth a look. */
   event_day: boolean
 }
@@ -43,6 +46,8 @@ const emptyDots = (): NoticeDots => ({
   schedule_counts_by_program: {},
   team_data: false,
   volunteer_inquiries: false,
+  orders_teams: false,
+  orders_helpers: false,
   event_day: false,
 })
 

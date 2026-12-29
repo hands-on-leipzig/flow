@@ -27,19 +27,49 @@ final class EventOrderSummary
     {
         $teamIds = Team::query()->where('event', $event->id)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $breakdowns = $teamIds === [] ? [] : TeamPeopleCounts::breakdownsByTeamIdForEvent($event);
-        $roster = EventVolunteerRoster::query()
-            ->where('event', $event->id)
-            ->whereNull('cancelled_at')
-            ->with(['person', 'detail'])
-            ->get()
-            ->filter(fn (EventVolunteerRoster $row) => $row->person !== null)
-            ->values();
+        $roster = self::roster($event);
 
         return [
             'people' => self::people($event, $teamIds, $breakdowns, $roster),
             'meals' => self::meals($event, $teamIds, $breakdowns, $roster),
             'shirts' => self::shirts($event, $roster),
         ];
+    }
+
+    /**
+     * Who still owes an answer, by the same rules as the screen. A switched off question is never open.
+     *
+     * @param  array<int, int>  $peopleByTeam  team.id => number of people; teams without a known number are left out
+     * @return array{teams: bool, helpers: bool}
+     */
+    public static function openAnswers(Event $event, array $peopleByTeam): array
+    {
+        if (! VolunteerCollectOptions::collectsMeal($event) && ! VolunteerCollectOptions::collectsTShirt($event)) {
+            return ['teams' => false, 'helpers' => false];
+        }
+
+        $roster = self::roster($event);
+        $breakdowns = array_map(fn (int $total) => ['total' => $total], $peopleByTeam);
+        $meals = self::meals($event, array_keys($peopleByTeam), $breakdowns, $roster);
+
+        return [
+            'teams' => $meals['missing']['teams'] > 0,
+            'helpers' => $meals['missing']['helpers'] > 0 || self::shirts($event, $roster)['missing']['helpers'] > 0,
+        ];
+    }
+
+    /**
+     * @return Collection<int, EventVolunteerRoster>
+     */
+    private static function roster(Event $event): Collection
+    {
+        return EventVolunteerRoster::query()
+            ->where('event', $event->id)
+            ->whereNull('cancelled_at')
+            ->with(['person', 'detail'])
+            ->get()
+            ->filter(fn (EventVolunteerRoster $row) => $row->person !== null)
+            ->values();
     }
 
     /**
