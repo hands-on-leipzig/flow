@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Ausgabe shell: nested publish panes (Veröffentlichung, WLAN, Digital, Drucksachen, Namensschilder, Bestellungen, Logos).
+ * Ausgabe shell: nested publish panes (Veröffentlichung, WLAN, Slideshow, Drucksachen, Namensschilder, Bestellungen, Logos).
  * Route-keyed keep-alive — same pattern as Schedule nested panes.
  */
 import {computed} from 'vue'
@@ -10,7 +10,7 @@ defineOptions({name: 'PublishControl'})
 
 const route = useRoute()
 
-/** Veröffentlichung + Logos + Digital + Drucksachen: viewport-height split; other Ausgabe pages stay natural height. */
+/** Veröffentlichung + Logos + Slideshow + Drucksachen: viewport-height split; other Ausgabe pages stay natural height. */
 const isFillSplit = computed(() => {
   const path = route.path.replace(/\/$/, '')
   return path === '/plan/publish'

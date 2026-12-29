@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Cockpit → Slide-Show: choose the slideshow of each screen. */
+/** Cockpit → Slideshow: choose the slideshow of each screen. */
 import {onMounted, onUnmounted, ref} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
@@ -88,8 +88,8 @@ onUnmounted(() => clearInterval(timer))
               target="_blank"
               rel="noopener noreferrer"
               class="cp-screens__open"
-              :aria-label="`${screen.name}: Slide-Show in neuem Tab öffnen`"
-              title="Slide-Show in neuem Tab öffnen"
+              :aria-label="`${screen.name}: Slideshow in neuem Tab öffnen`"
+              title="Slideshow in neuem Tab öffnen"
           >
             <i class="bi bi-box-arrow-up-right" aria-hidden="true"/>
           </a>
@@ -106,7 +106,7 @@ onUnmounted(() => clearInterval(timer))
       </div>
       <p class="cp-screens__hint">Der Bildschirm wechselt nach etwa 15 Sekunden.</p>
     </template>
-    <p v-else-if="!error" class="cp-screens__hint">Es gibt noch keine Slide-Show.</p>
+    <p v-else-if="!error" class="cp-screens__hint">Es gibt noch keine Slideshow.</p>
     <ScreenLink v-if="compact && !loading" to="/plan/publish/digital" icon class="cp-screens__link"/>
   </div>
 </template>
