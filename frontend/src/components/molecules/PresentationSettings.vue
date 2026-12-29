@@ -480,48 +480,47 @@ async function addSlide(selectedType: string) {
           </div>
 
           <template v-else-if="selectedSlideshow">
-            <div class="digital-workspace__editor-bar">
-              <h2 class="digital-workspace__editor-title">{{ selectedSlideshow.name }}</h2>
-            </div>
-
             <div class="digital-workspace__editor-meta">
-              <div class="digital-workspace__timing-box">
-                <div class="digital-workspace__timing-row">
-                  <div class="flex items-center gap-1">
-                    <h3 id="slideshow-duration" class="digital-workspace__timing-label">
-                      <i class="bi bi-clock" aria-hidden="true"/>
-                      Anzeigezeit pro Folie
-                    </h3>
-                    <InfoPopover :text="DURATION_INFO"/>
+              <div class="digital-workspace__editor-main">
+                <h2 class="digital-workspace__editor-title">{{ selectedSlideshow.name }}</h2>
+                <div class="digital-workspace__timing-box">
+                  <div class="digital-workspace__timing-row">
+                    <div class="flex items-center gap-1">
+                      <h3 id="slideshow-duration" class="digital-workspace__timing-label">
+                        <i class="bi bi-clock" aria-hidden="true"/>
+                        Anzeigezeit pro Folie
+                      </h3>
+                      <InfoPopover :text="DURATION_INFO"/>
+                    </div>
+                    <div class="digital-workspace__timing-presets" role="group" aria-labelledby="slideshow-duration">
+                      <button
+                          v-for="seconds in durationChoices"
+                          :key="seconds"
+                          type="button"
+                          class="digital-workspace__timing-preset"
+                          :class="{'digital-workspace__timing-preset--active': selectedSlideshow.transition_time === seconds}"
+                          :aria-pressed="selectedSlideshow.transition_time === seconds"
+                          @click="selectedSlideshow.transition_time = seconds; updateTransitionTime(selectedSlideshow)"
+                      >
+                        {{ seconds }}s
+                      </button>
+                    </div>
                   </div>
-                  <div class="digital-workspace__timing-presets" role="group" aria-labelledby="slideshow-duration">
-                    <button
-                        v-for="seconds in durationChoices"
-                        :key="seconds"
-                        type="button"
-                        class="digital-workspace__timing-preset"
-                        :class="{'digital-workspace__timing-preset--active': selectedSlideshow.transition_time === seconds}"
-                        :aria-pressed="selectedSlideshow.transition_time === seconds"
-                        @click="selectedSlideshow.transition_time = seconds; updateTransitionTime(selectedSlideshow)"
-                    >
-                      {{ seconds }}s
-                    </button>
-                  </div>
-                </div>
-                <div v-if="slidesWithOwnDuration.length" class="digital-workspace__timing-apply">
-                  <span class="digital-workspace__timing-status">
-                    <template v-if="slidesWithOwnDuration.length === 1">1 Folie hat eine eigene Zeit</template>
-                    <template v-else>{{ slidesWithOwnDuration.length }} Folien haben eine eigene Zeit</template>
-                  </span>
-                  <div class="digital-workspace__timing-actions">
-                    <button type="button" class="digital-workspace__timing-action"
-                            title="Eigene Zeiten aller Folien zurücksetzen"
-                            @click="applySlideshowDuration(slidesWithOwnDuration)">
-                      Für alle übernehmen
-                    </button>
-                    <button type="button" class="digital-workspace__timing-action" @click="openDurationPicker">
-                      Für Auswahl übernehmen…
-                    </button>
+                  <div v-if="slidesWithOwnDuration.length" class="digital-workspace__timing-apply">
+                    <span class="digital-workspace__timing-status">
+                      <template v-if="slidesWithOwnDuration.length === 1">1 Folie hat eine eigene Zeit</template>
+                      <template v-else>{{ slidesWithOwnDuration.length }} Folien haben eine eigene Zeit</template>
+                    </span>
+                    <div class="digital-workspace__timing-actions">
+                      <button type="button" class="digital-workspace__timing-action"
+                              title="Eigene Zeiten aller Folien zurücksetzen"
+                              @click="applySlideshowDuration(slidesWithOwnDuration)">
+                        Für alle übernehmen
+                      </button>
+                      <button type="button" class="digital-workspace__timing-action" @click="openDurationPicker">
+                        Für Auswahl übernehmen…
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -854,13 +853,12 @@ async function addSlide(selectedType: string) {
   overflow: hidden;
 }
 
-.digital-workspace__editor-bar {
+.digital-workspace__editor-main {
+  flex: 1 1 16rem;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 0.45rem;
-  flex-shrink: 0;
-  margin-bottom: 0.65rem;
+  gap: 0.65rem;
 }
 
 .digital-workspace__editor-title {
@@ -883,9 +881,6 @@ async function addSlide(selectedType: string) {
 }
 
 .digital-workspace__timing-box {
-  flex: 1 1 16rem;
-  align-self: flex-start;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
