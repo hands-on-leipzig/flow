@@ -13,14 +13,44 @@ class SlideGeneratorService
     {
     }
 
-    public function generatePublicPlanSlide($planId, $slideshowId, $order)
+    /**
+     * The slides every slideshow starts with. The programs of the event decide about some of them.
+     *
+     * @return list<Slide>
+     */
+    public function generateStandardSlides(int $eventId, int $slideshowId): array
     {
-        $contentArray = [
-            'background' => $this->generateDefaultBackground(),
-            'planId' => (int)$planId,
+        $this->ensureQrCode($eventId);
+        $programs = ProgramPresence::attachedProgramIds($eventId);
+        $future8 = in_array(FirstProgram::FUTURE_8->value, $programs, true);
+        $challenge = in_array(FirstProgram::CHALLENGE->value, $programs, true);
+
+        // Without a WLAN the slide shows the code of the schedule only, so it fits every event.
+        $codes = ['QR-Codes für WLAN und Online-Zeitplan', SlideWifiService::SLIDE_TYPE];
+        $slides = [
+            ['Herzlich willkommen', 'WelcomeSlideContent'],
+            $codes,
+            ['Teams in Zahlen', 'TeamNumbersSlideContent'],
+            ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
+            ['Alle Teams', 'TeamsTableSlideContent'],
+            ...($future8 ? [['Umfrage für Teams', 'SurveyTeamsSlideContent']] : []),
+            $codes,
+            ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
+            ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),
+            ...($challenge ? [['Robot-Game-Ergebnisse', 'RobotGameSlideContent']] : []),
         ];
 
-        return $this->createSlide('Zeitplan - Jetzt und gleich', $slideshowId, 'PublicPlanUpcomingSlideContent', json_encode($contentArray), $order);
+        // Without a selection the slides show all programs of the event.
+        $content = json_encode(['background' => $this->generateDefaultBackground()]);
+
+        return array_map(fn (array $slide, int $order) => Slide::create([
+            'name' => $slide[0],
+            'slideshow_id' => $slideshowId,
+            'type' => $slide[1],
+            'content' => $content,
+            'order' => $order,
+            'active' => 1,
+        ]), $slides, array_keys($slides));
     }
 
     /** Own elements of the slide; the background image comes from the season (SlideFrameService). */
@@ -29,56 +59,9 @@ class SlideGeneratorService
         return ['version' => '6.7.1', 'objects' => []];
     }
 
-    public function generateWelcomeSlide($slideshowId, $order)
-    {
-        $contentArray = ['background' => $this->generateDefaultBackground()];
-
-        return $this->createSlide('Herzlich willkommen', $slideshowId, 'WelcomeSlideContent', json_encode($contentArray), $order);
-    }
-
     /** The slides show the stored code of the event; this makes sure there is one. */
     public function ensureQrCode($eventId): void
     {
         $this->publishController->linkAndQRcode((int) $eventId);
-    }
-
-    public function generateQRCodeSlide($eventId, $slideshowId, $order)
-    {
-        $this->ensureQrCode($eventId);
-        $contentArray = ['background' => $this->generateDefaultBackground()];
-
-        return $this->createSlide('QR-Code zum Online-Zeitplan', $slideshowId, 'QrPlanSlideContent', json_encode($contentArray), $order);
-    }
-
-    public function generateRobotGameResultsSlide($slideshowId, $order)
-    {
-        $contentArray = ['background' => $this->generateDefaultBackground()];
-        return $this->createSlide("Robot-Game Ergebnisse", $slideshowId, 'RobotGameSlideContent', json_encode($contentArray), $order);
-    }
-
-    /** The surveys are for Future 8+; other events get no slides. */
-    public function generateSurveySlides($eventId, $slideshowId, $order): array
-    {
-        if (!in_array(FirstProgram::FUTURE_8->value, ProgramPresence::attachedProgramIds((int) $eventId), true)) {
-            return [];
-        }
-        $content = json_encode(['background' => $this->generateDefaultBackground()]);
-
-        return [
-            $this->createSlide('Umfrage für Teams', $slideshowId, 'SurveyTeamsSlideContent', $content, $order),
-            $this->createSlide('Umfrage für Coaches', $slideshowId, 'SurveyCoachesSlideContent', $content, $order + 1),
-        ];
-    }
-
-    private function createSlide($name, $slideshowId, $type, $contentJson, $order)
-    {
-        return Slide::create([
-            'name' => $name,
-            'slideshow_id' => $slideshowId,
-            'type' => $type,
-            'content' => $contentJson,
-            'order' => $order,
-            'active' => 1,
-        ]);
     }
 }

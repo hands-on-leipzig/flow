@@ -249,6 +249,8 @@ class CockpitAppTest extends TestCase
             $table->string('name');
             $table->unsignedInteger('event');
             $table->integer('transition_time')->default(15);
+            $table->boolean('standard')->nullable();
+            $table->unique(['event', 'standard']);
         });
         Schema::create('slide', function (Blueprint $table) {
             $table->increments('id');

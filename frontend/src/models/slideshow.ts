@@ -5,6 +5,7 @@ export class Slideshow {
     name: string;
     slides: Slide[] | null;
     transition_time: number; // in seconds
+    standard?: boolean | null; // created by FLOW, one per event
 
     constructor(data: any) {
         Object.assign(this, data)

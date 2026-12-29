@@ -52,6 +52,19 @@ class EventScreenTest extends TestCase
         $this->assertSame(0, DB::table('event_screen')->count());
     }
 
+    public function test_the_standard_slideshow_comes_first_unless_another_one_is_chosen(): void
+    {
+        DB::table('slideshow')->insert(['id' => 12, 'name' => 'Veranstaltungstag', 'event' => 1, 'standard' => true]);
+
+        $this->assertSame(12, $this->shownOn(1));
+        $this->getJson('/api/events/1/screens')->assertOk()
+            ->assertJsonPath('screens.0.slideshow_id', 12)
+            ->assertJsonPath('slideshows.*.id', [12, 10, 11]);
+
+        $this->putJson('/api/events/1/screens/1', ['slideshow' => 10])->assertOk();
+        $this->assertSame(10, $this->shownOn(1));
+    }
+
     public function test_screens_switch_independently(): void
     {
         $this->postJson('/api/events/1/screens')
@@ -208,6 +221,8 @@ class EventScreenTest extends TestCase
             $table->string('name');
             $table->unsignedInteger('event');
             $table->integer('transition_time')->default(15);
+            $table->boolean('standard')->nullable();
+            $table->unique(['event', 'standard']);
         });
         Schema::create('slide', function (Blueprint $table) {
             $table->increments('id');

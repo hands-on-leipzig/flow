@@ -10,9 +10,10 @@ use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
 use App\Services\SlideWifiService;
 use App\Services\WebsiteEmbedService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Mockery\Exception;
+use Illuminate\Support\Facades\DB;
 
 
 class CarouselController extends Controller
@@ -82,6 +83,8 @@ class CarouselController extends Controller
         $this->hasEventAccessOrThrow($event->id);
 
         $slideshows = SlideShow::where('event', $event->id)
+            ->orderByDesc('standard')
+            ->orderBy('id')
             ->with('slides')
             ->get();
 
@@ -290,26 +293,42 @@ class CarouselController extends Controller
             return response()->json(['error' => 'plan id required'], 400);
         }
 
-        try {
-            $slideshow = SlideShow::create([
-                'event' => $eventId,
-                'name' => $this->slideshowNameFromRequest($request),
-                'transition_time' => 10,
-            ]);
+        $slideshow = $this->createWithStandardSlides($eventId, ['name' => $this->slideshowNameFromRequest($request)]);
 
-            $slides = [];
-            $slides[] = $this->slideGeneratorService->generateWelcomeSlide($slideshow->id, 0);
-            $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id, 1);
-            $slides[] = $this->slideGeneratorService->generateQRCodeSlide($eventId, $slideshow->id, 2);
-            $slides[] = $this->slideGeneratorService->generateRobotGameResultsSlide($slideshow->id, 3);
-            array_push($slides, ...$this->slideGeneratorService->generateSurveySlides($eventId, $slideshow->id, 4));
+        return response()->json(['success' => true, 'slideshow' => $slideshow]);
+    }
 
-            $slideshow->slides = $slides;
+    /**
+     * The slideshow for the day of the event. Created if there is none, for example after it was deleted;
+     * one that exists stays as the organiser changed it.
+     */
+    public function ensureStandardSlideshow(Event $event)
+    {
+        $this->hasEventAccessOrThrow($event->id);
 
-            return response()->json(['success' => true, 'slideshow' => $slideshow]);
-        } catch (Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 500);
+        $existing = fn () => SlideShow::where('event', $event->id)->where('standard', true)->with('slides')->first();
+        if ($slideshow = $existing()) {
+            return response()->json(['created' => false, 'slideshow' => $slideshow]);
         }
+
+        try {
+            $slideshow = $this->createWithStandardSlides($event->id, ['name' => 'Veranstaltungstag', 'standard' => true]);
+        } catch (UniqueConstraintViolationException) {
+            // Opened twice at the same moment: the other request created it.
+            return response()->json(['created' => false, 'slideshow' => $existing()]);
+        }
+
+        return response()->json(['created' => true, 'slideshow' => $slideshow]);
+    }
+
+    private function createWithStandardSlides(int $eventId, array $attributes): SlideShow
+    {
+        return DB::transaction(function () use ($eventId, $attributes) {
+            $slideshow = SlideShow::create(['event' => $eventId, 'transition_time' => 10, ...$attributes]);
+            $slides = $this->slideGeneratorService->generateStandardSlides($eventId, $slideshow->id);
+
+            return $slideshow->setRelation('slides', collect($slides));
+        });
     }
 
     private function slideshowNameFromRequest(Request $request): string

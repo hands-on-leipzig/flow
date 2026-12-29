@@ -3,13 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\FirstProgram;
-use App\Http\Controllers\Api\CarouselController;
 use App\Http\Controllers\Api\PublishController;
-use App\Models\Event;
+use App\Http\Middleware\KeycloakJwtMiddleware;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -73,41 +70,74 @@ class EventSlidesTest extends TestCase
         $this->getJson('/api/carousel/99/wifi')->assertNotFound();
     }
 
-    public function test_a_new_slideshow_starts_with_the_welcome_slide(): void
+    public function test_the_programs_decide_about_the_standard_slides(): void
     {
+        $this->actAsOrganiserOf(3);
+        $start = ['WelcomeSlideContent', 'QrWifiSlideContent', 'TeamNumbersSlideContent', 'PublicPlanUpcomingSlideContent', 'TeamsTableSlideContent'];
+
+        $this->assertSame([...$start, 'QrWifiSlideContent'], $this->typesOfNewSlideshow());
+
+        DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::CHALLENGE->value]);
+        $this->assertSame([...$start, 'QrWifiSlideContent', 'RobotGameSlideContent'], $this->typesOfNewSlideshow());
+
+        DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::FUTURE_8->value]);
         $this->assertSame(
-            ['WelcomeSlideContent', 'PublicPlanUpcomingSlideContent', 'QrPlanSlideContent', 'RobotGameSlideContent'],
+            [...$start, 'SurveyTeamsSlideContent', 'QrWifiSlideContent', 'SurveyCoachesSlideContent', 'FutureGameSlideContent', 'RobotGameSlideContent'],
             $this->typesOfNewSlideshow(),
         );
     }
 
-    public function test_a_new_slideshow_with_future_8_ends_with_the_surveys(): void
+    public function test_the_standard_slideshow_is_created_once_and_again_after_deleting(): void
     {
-        DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::FUTURE_8->value]);
+        $this->actAsOrganiserOf(3);
 
-        $this->assertSame(
-            ['WelcomeSlideContent', 'PublicPlanUpcomingSlideContent', 'QrPlanSlideContent', 'RobotGameSlideContent', 'SurveyTeamsSlideContent', 'SurveyCoachesSlideContent'],
-            $this->typesOfNewSlideshow(),
-        );
+        $created = $this->postJson('/api/slideshow/3/standard')->assertOk()
+            ->assertJsonPath('created', true)
+            ->assertJsonPath('slideshow.name', 'Veranstaltungstag')
+            ->assertJsonPath('slideshow.standard', true)
+            ->assertJsonCount(6, 'slideshow.slides');
+        $id = $created->json('slideshow.id');
+
+        // Renamed and with fewer slides it is still the same one.
+        $this->putJson("/api/slideshow/$id", ['name' => 'Foyer'])->assertOk();
+        $this->deleteJson('/api/slides/'.$created->json('slideshow.slides.0.id'))->assertOk();
+        $this->postJson('/api/slideshow/3/standard')->assertOk()
+            ->assertJsonPath('created', false)
+            ->assertJsonPath('slideshow.id', $id)
+            ->assertJsonPath('slideshow.name', 'Foyer')
+            ->assertJsonCount(5, 'slideshow.slides');
+        $this->getJson('/api/slideshow/3')->assertOk()->assertJsonPath('*.id', [$id, 30]);
+
+        $this->deleteJson("/api/slideshow/$id")->assertOk();
+        $this->postJson('/api/slideshow/3/standard')->assertOk()->assertJsonPath('created', true);
+    }
+
+    public function test_the_standard_slideshow_needs_access_to_the_event(): void
+    {
+        $this->actAsOrganiserOf(3);
+
+        $this->postJson('/api/slideshow/1/standard')->assertForbidden();
+        $this->assertSame(0, DB::table('slideshow')->where('standard', true)->count());
+    }
+
+    private function actAsOrganiserOf(int $event): void
+    {
+        $publish = Mockery::mock(PublishController::class);
+        $publish->shouldReceive('linkAndQRcode')->with($event)->andReturn(response()->json([]));
+        $this->app->instance(PublishController::class, $publish);
+        $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn(false);
+        $user->shouldReceive('hasEventAccess')->andReturnUsing(fn (int $id) => $id === $event);
+        $this->actingAs($user);
     }
 
     /** @return list<string> */
     private function typesOfNewSlideshow(): array
     {
-        $publish = Mockery::mock(PublishController::class);
-        $publish->shouldReceive('linkAndQRcode')->once()->with(3)->andReturn(response()->json([]));
-        $this->app->instance(PublishController::class, $publish);
-        $user = Mockery::mock(User::class)->makePartial();
-        $user->shouldReceive('hasEventAccess')->with(3)->andReturn(true);
-        Auth::shouldReceive('user')->andReturn($user);
+        $id = $this->postJson('/api/slideshow/3', ['planId' => 5, 'name' => 'Neu'])->assertOk()->json('slideshow.id');
 
-        $response = $this->app->make(CarouselController::class)
-            ->generateSlideshow(Request::create('/', 'POST', ['planId' => 5, 'name' => 'Neu']), Event::findOrFail(3));
-
-        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
-        $slideshow = $response->getData()->slideshow->id;
-
-        return DB::table('slide')->where('slideshow_id', $slideshow)->orderBy('order')->pluck('type')->all();
+        return DB::table('slide')->where('slideshow_id', $id)->orderBy('order')->pluck('type')->all();
     }
 
     private function addSlide(int $slideshow, string $type): void
@@ -133,6 +163,8 @@ class EventSlidesTest extends TestCase
             $table->unsignedInteger('event');
             $table->string('name')->nullable();
             $table->integer('transition_time')->nullable();
+            $table->boolean('standard')->nullable();
+            $table->unique(['event', 'standard']);
         });
         Schema::create('slide', function (Blueprint $table) {
             $table->increments('id');

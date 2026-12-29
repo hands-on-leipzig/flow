@@ -62,7 +62,10 @@ const canAddSlideshow = computed(() =>
 const deleteSlideshowMessage = computed(() => {
   if (!slideshowToDelete.value) return '';
   const name = (slideshowToDelete.value.name || '').trim() || 'Unbenannt';
-  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`;
+  const message = `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`;
+  return slideshowToDelete.value.standard
+      ? `${message} Beim nächsten Öffnen dieser Seite legt FLOW sie mit den Standardfolien neu an.`
+      : message;
 });
 
 function selectSlideshow(slideshow: Slideshow) {
@@ -151,8 +154,28 @@ const slideTypes = [
 
 const addSliceChoices = ref(null);
 
-onMounted(loadSlideshows);
+onMounted(async () => {
+  await ensureStandardSlideshow();
+  await loadSlideshows();
+});
 onMounted(fetchPlanId);
+
+/** Name of the slideshow FLOW has just created, to tell the organiser about it. */
+const createdStandardName = ref('');
+
+/** Every event has a slideshow for its day. One that was changed or renamed stays as it is. */
+async function ensureStandardSlideshow() {
+  if (!event.value?.id) return;
+  try {
+    const {data} = await axios.post(`/slideshow/${event.value.id}/standard`);
+    if (data.created) {
+      createdStandardName.value = data.slideshow.name;
+      selectedSlideshowId.value = data.slideshow.id;
+    }
+  } catch (e) {
+    console.error('Standard slideshow could not be created:', e);
+  }
+}
 
 async function loadSlideshows() {
   if (!event.value?.id) return;
@@ -497,6 +520,16 @@ async function addSlide(selectedType: string) {
               </button>
             </div>
 
+            <div v-if="createdStandardName" class="digital-workspace__notice" role="status">
+              <i class="bi bi-info-circle" aria-hidden="true"/>
+              <p>
+                Wir haben dir die Slideshow „{{ createdStandardName }}“ angelegt. Du kannst sie frei anpassen.
+              </p>
+              <button type="button" aria-label="Hinweis schließen" title="Hinweis schließen" @click="createdStandardName = ''">
+                <i class="bi bi-x-lg" aria-hidden="true"/>
+              </button>
+            </div>
+
             <ItemCard
                 v-for="slideshow in slideshows"
                 :key="slideshow.id"
@@ -833,6 +866,27 @@ async function addSlide(selectedType: string) {
 </template>
 
 <style scoped>
+.digital-workspace__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 12px;
+  background: var(--color-bg-elevated);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.digital-workspace__notice p {
+  flex: 1;
+  margin: 0;
+}
+
+.digital-workspace__notice > .bi {
+  color: var(--color-accent);
+}
+
 .digital-workspace {
   display: flex;
   flex-direction: column;

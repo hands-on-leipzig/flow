@@ -13,7 +13,8 @@ use Illuminate\Validation\Rules\Exists;
  * Which slideshow runs on which screen.
  *
  * Screen 1 always exists and has the link /carousel/{event}. A screen without a choice, or one that
- * was deleted while a display still shows it, falls back to the first slideshow of the event.
+ * was deleted while a display still shows it, falls back to the standard slideshow
+ * of the event, or to the oldest one if there is none.
  */
 class EventScreenService
 {
@@ -24,7 +25,7 @@ class EventScreenService
     {
         return [
             'screens' => $this->screens($event),
-            'slideshows' => SlideShow::query()->where('event', $event->id)->orderBy('id')->get(['id', 'name']),
+            'slideshows' => SlideShow::query()->where('event', $event->id)->orderByDesc('standard')->orderBy('id')->get(['id', 'name']),
         ];
     }
 
@@ -104,7 +105,7 @@ class EventScreenService
 
     private function defaultSlideshowId(Event $event): ?int
     {
-        $id = SlideShow::query()->where('event', $event->id)->min('id');
+        $id = SlideShow::query()->where('event', $event->id)->orderByDesc('standard')->orderBy('id')->value('id');
 
         return $id !== null ? (int) $id : null;
     }

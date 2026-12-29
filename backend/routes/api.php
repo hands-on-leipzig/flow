@@ -398,6 +398,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::delete('/slideshow/{slideshow}', [CarouselController::class, 'deleteSlideshow']);
     Route::put('/slideshow/{slideshow}/add', [CarouselController::class, 'addSlide']);
     Route::post('/slideshow/{event}', [CarouselController::class, 'generateSlideshow']);
+    Route::post('/slideshow/{event}/standard', [CarouselController::class, 'ensureStandardSlideshow']);
 
     // Update public rounds (only authenticated access)
     Route::get('/contao/rounds/{eventId}', [ContaoController::class, 'getRoundsToShowEndpoint']);

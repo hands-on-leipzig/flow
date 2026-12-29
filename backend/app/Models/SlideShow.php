@@ -15,6 +15,11 @@ class SlideShow extends Model
         'name',
         'event',
         'transition_time',
+        'standard',
+    ];
+
+    protected $casts = [
+        'standard' => 'boolean',
     ];
 
     public function event()
