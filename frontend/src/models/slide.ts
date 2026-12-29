@@ -83,7 +83,8 @@ export function pagesByItself(slide: Slide): boolean {
     return slide.type === 'TeamsTableSlideContent';
 }
 
-/** Says itself when the next slide follows. Results wait until they have scrolled to the end. */
+/** Says itself when the next slide follows: its display time only starts after everything was shown once. */
 export function advancesByItself(slide: Slide): boolean {
-    return pagesByItself(slide) || ['RobotGameSlideContent', 'FutureGameSlideContent'].includes(slide.type);
+    return pagesByItself(slide) 
+        || ['RobotGameSlideContent', 'FutureGameSlideContent', 'PublicPlanUpcomingSlideContent'].includes(slide.type);
 }

@@ -336,7 +336,7 @@ async function updateTransitionTime(slideshow: Slideshow) {
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
-  'Passen nicht alle Ergebnisse auf den Bildschirm, beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
+  'Bei den Ergebnissen und bei „Jetzt und gleich“ beginnt die Zeit erst, wenn alles einmal zu sehen war.',
   'Die Team-Tabelle blättert mit eigenen Sekunden pro Seite.',
 ].join(' ')
 

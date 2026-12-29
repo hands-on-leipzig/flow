@@ -14,6 +14,8 @@ const props = withDefaults(
     {preview: false, visible: false}
 );
 
+const emit = defineEmits<{ (e: 'next'): void }>();
+
 const {result, event} = usePlanActionWithPolling(
     {
       joint: props.content.joint,
@@ -41,6 +43,7 @@ defineExpose({
           :result="result"
           :programs="event?.programs ?? []"
           :active="props.visible && !props.preview"
+          @done="emit('next')"
           empty-text="Gerade und demnächst keine Programmpunkte"
       />
     </div>

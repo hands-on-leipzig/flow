@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import {computed, nextTick, onUnmounted, ref, watch} from 'vue';
+import {computed, inject, nextTick, onUnmounted, ref, watch} from 'vue';
 import {formatTimeOnly} from '@/utils/dateTimeFormat';
 import {programLogoAlt, programLogoSrc} from '@/utils/images';
 import {eventPrograms, programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms';
 import {defaultTableFieldLabel} from '@/utils/tableFieldLabels';
 import {HOLD_SECONDS, SCROLL_EM_PER_SECOND} from '../scrollPace';
 import {slidesPaused} from '../slidePause';
+import {slideSecondsKey} from '../slideSeconds';
 
 const props = withDefaults(defineProps<{
   result: any;
@@ -18,6 +19,11 @@ const props = withDefaults(defineProps<{
   active: false,
   emptyText: 'Gerade keine Programmpunkte',
 });
+
+/** Every tab was shown to its end, and after that the display time of the slide is over. */
+const emit = defineEmits<{ (e: 'done'): void }>();
+
+const slideSeconds = inject(slideSecondsKey, ref(15));
 
 const TAB_SECONDS = 10;
 const JOINT_KEY = 'joint';
@@ -174,11 +180,19 @@ function overflowOf(index: number): { px: number; emPx: number } {
   return {px: Math.max(0, track.scrollHeight - viewport.clientHeight), emPx};
 }
 
+/** After the last tab the board stays as it is for the display time of the slide. */
+let resting = false;
+
 async function runTab(index: number) {
   clearTimers();
+  resting = false;
   activeIndex.value = index;
   setScroll(index, 0, 0);
-  if (!props.active || !tabs.value.length) return;
+  if (!props.active) return;
+  if (!tabs.value.length) {
+    rest();
+    return;
+  }
 
   await nextTick();
   if (slidesPaused.value) return;
@@ -187,16 +201,33 @@ async function runTab(index: number) {
   if (px > 0) {
     schedule(HOLD_SECONDS * 1000, () => setScroll(index, -px, scroll));
   }
-  if (!rotates.value && px === 0) return;
-
-  const needed = px > 0 ? HOLD_SECONDS * 2 + scroll : 0;
-  tabSeconds.value = rotates.value ? Math.max(TAB_SECONDS, needed) : needed;
+  if (rotates.value) {
+    tabSeconds.value = Math.max(TAB_SECONDS, px > 0 ? HOLD_SECONDS * 2 + scroll : 0);
+  } else {
+    // A single tab has no bar to run through.
+    tabSeconds.value = px > 0 ? HOLD_SECONDS + scroll : 0;
+  }
   progressRun.value++;
   schedule(tabSeconds.value * 1000, advance);
 }
 
 function advance() {
-  runTab((activeIndex.value + 1) % tabs.value.length);
+  if (activeIndex.value + 1 < tabs.value.length) {
+    runTab(activeIndex.value + 1);
+  } else {
+    rest();
+  }
+}
+
+function rest() {
+  resting = true;
+  if (slidesPaused.value) return;
+  schedule(slideSeconds.value * 1000, async () => {
+    emit('done');
+    // Still shown if it is the only slide.
+    await nextTick();
+    if (props.active) runTab(0);
+  });
 }
 
 function handleArrow(direction: 'left' | 'right'): boolean {
@@ -211,7 +242,8 @@ defineExpose({handleArrow});
 watch(slidesPaused, (paused) => {
   if (!props.active) return;
   if (!paused) {
-    runTab(activeIndex.value);
+    if (resting) rest();
+    else runTab(activeIndex.value);
     return;
   }
   clearTimers();
