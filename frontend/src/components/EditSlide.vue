@@ -406,12 +406,12 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
                          @update:model-value="updateByName('secondsPerPage', $event)"/>
           </div>
           <ColorField label="Textfarbe" :model-value="slide.content.textColor"
-                      @update:model-value="updateByName('textColor', $event || '#222222')"/>
+                      @update:model-value="updateByName('textColor', $event || '#0f172a')"/>
           <ColorField v-if="slide.type === 'RobotGameSlideContent'" label="Hervorhebung"
                       :model-value="slide.content.highlightColor"
-                      @update:model-value="updateByName('highlightColor', $event || '#FFD700')"/>
+                      @update:model-value="updateByName('highlightColor', $event || '#F78B1F')"/>
           <ColorField label="Rahmenfarbe" :model-value="slide.content.tableBorderColor"
-                      @update:model-value="updateByName('tableBorderColor', $event || '#000000')"/>
+                      @update:model-value="updateByName('tableBorderColor', $event || '#e2e8f0')"/>
           <ColorField label="Hintergrund" :model-value="tableBgHex ?? '#ffffff'"
                       @update:model-value="setTableBackgroundFromHexAndOpacity($event || '#ffffff', tableBgOpacity ?? 100)"/>
           <label class="se-range">

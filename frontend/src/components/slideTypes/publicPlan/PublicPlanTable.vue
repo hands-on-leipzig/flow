@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { formatTimeOnly } from '@/utils/dateTimeFormat';
 import { programLogoAlt, programLogoSrc } from '@/utils/images';
 import type { EventProgramRef } from '@/utils/eventPrograms';
-import { useScaleToFit } from '@/composables/useScaleToFit';
 import { defaultTableFieldLabel } from '@/utils/tableFieldLabels';
 
 const props = withDefaults(defineProps<{
   result: any;
   programs?: EventProgramRef[];
   showDemoData?: boolean;
+  /** Everything shown is running right now. */
+  current?: boolean;
 }>(), {
   programs: () => [],
   showDemoData: false,
+  current: false,
 });
 
 function programByName(name: string): EventProgramRef | undefined {
@@ -41,12 +43,48 @@ function groupLogoRef(meta: {
   };
 }
 
+/** Colour of the program; what is for everyone gets a neutral one. */
+function groupColor(meta: { first_program_id?: number | string | null; first_program_name?: string | null } | null | undefined): string {
+  const hex = isJointGroup(meta) ? null : programByName(String(meta?.first_program_name ?? ''))?.color_hex;
+  return hex ? `#${String(hex).replace(/^#/, '')}` : '#475569';
+}
+
 const containerRef = ref<HTMLElement | null>(null);
 const contentRef = ref<HTMLElement | null>(null);
-const { scaleFactor, updateScale } = useScaleToFit(containerRef, contentRef, {
-  safetyMargin: 0.02,
-  observe: 'both',
+
+/** The cards stand in as many columns as let them be shown largest. */
+const CARD_WIDTH = 400;
+const CARD_GAP = 20;
+const MAX_COLUMNS = 5;
+const layout = ref({ columns: 1, scale: 1 });
+let resizeObserver: ResizeObserver | null = null;
+
+function arrange() {
+  const container = containerRef.value;
+  const content = contentRef.value;
+  if (!container?.clientHeight || !content) return;
+  let best = { columns: 1, scale: 0 };
+  for (let columns = 1; columns <= Math.min(MAX_COLUMNS, groups.value.length); columns++) {
+    const width = columns * CARD_WIDTH + (columns - 1) * CARD_GAP;
+    content.style.width = `${width}px`;
+    content.style.columnCount = String(columns);
+    const scale = Math.min(container.clientWidth / width, container.clientHeight / content.scrollHeight);
+    if (scale > best.scale) best = { columns, scale };
+  }
+  // A single card does not fill the whole slide.
+  best.scale = Math.min(best.scale, container.clientHeight / 340);
+  content.style.width = `${best.columns * CARD_WIDTH + (best.columns - 1) * CARD_GAP}px`;
+  content.style.columnCount = String(best.columns);
+  layout.value = best;
+}
+
+onMounted(() => {
+  // Also fires when a hidden slide is shown.
+  resizeObserver = new ResizeObserver(arrange);
+  resizeObserver.observe(containerRef.value!);
+  document.fonts.ready.then(arrange);
 });
+onUnmounted(() => resizeObserver?.disconnect());
 
 // This should be used in the future as a scaling preview, currently unused.
 function getDemoData() {
@@ -323,7 +361,7 @@ function description(a: any, group: any): string {
 
 watch(
   () => props.result,
-  () => nextTick(updateScale),
+  () => nextTick(arrange),
   { deep: true }
 );
 </script>
@@ -334,12 +372,14 @@ watch(
         v-if="groups.length"
         ref="contentRef"
         class="plan-audience-content"
-        :style="{ transform: `scale(${scaleFactor})` }"
+        :style="{ transform: `scale(${layout.scale})` }"
     >
       <div
           v-for="g in groups"
           :key="g.activity_group_id"
           class="audience-group"
+          :class="{ 'audience-group--current': props.current }"
+          :style="{ '--program-color': groupColor(g.group_meta) }"
       >
         <div class="audience-group-header">
           <template v-if="isJointGroup(g.group_meta)">
@@ -378,7 +418,7 @@ watch(
                 {{ formatTimeOnly(a.start_time, true) }}<template
                   v-if="g.activities.length === 1 && !hasTables(a)">–{{ formatTimeOnly(a.end_time, true) }}</template>
               </span>
-              <span class="audience-room">{{ roomLabel(a) }}</span>
+              <span v-if="roomLabel(a)" class="audience-room"><i class="bi bi-geo" aria-hidden="true"/> {{ roomLabel(a) }}</span>
             </div>
             <!-- RG: Tische mit Teams -->
             <div v-if="hasTables(a)" class="audience-tables-block">
@@ -412,68 +452,65 @@ watch(
 
 <style scoped>
 .plan-audience-container {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .plan-audience-content {
-  transform-origin: center center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 1.5rem 2rem;
-  align-content: center;
-  justify-content: center;
-  padding: 1rem;
-  box-sizing: border-box;
+  flex-shrink: 0;
+  column-gap: 20px;
 }
 
+/* Like the entries of the online schedule: light card, stripe in the colour of the program. */
 .audience-group {
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 0.5rem;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  display: inline-block;
+  width: 100%;
+  margin: 5px 0;
+  break-inside: avoid;
+  border: 1px solid #e2e8f0;
+  border-left: 6px solid var(--program-color);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
   overflow: hidden;
-  min-width: 260px;
-  max-width: 420px;
+  color: #111827;
 }
 
 .audience-group-header {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  gap: 10px;
+  padding: 8px 14px;
   background: #f8fafc;
-  border-bottom: 2px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.audience-group--current .audience-group-header {
+  background: #ffedd5;
+  border-bottom-color: #fdba74;
 }
 
 .audience-program-icon {
-  width: 2rem;
-  height: 2rem;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   object-fit: contain;
 }
 
 .audience-group-title {
-  font-size: clamp(1.25rem, 3.2vw, 1.75rem);
+  font-size: 22px;
   font-weight: 700;
-  color: #1e293b;
   line-height: 1.2;
 }
 
-.audience-activity-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 .audience-activity-item {
-  padding: 0.5rem 1rem 0.75rem;
-  font-size: clamp(0.95rem, 2.2vw, 1.35rem);
+  padding: 7px 14px 8px;
+  font-size: 18px;
+  line-height: 1.35;
   border-bottom: 1px solid #e2e8f0;
 }
 
@@ -485,66 +522,55 @@ watch(
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.audience-row-extra {
-  margin-top: 0.35rem;
-}
-
-.audience-tables-block {
-  margin-top: 0.35rem;
-}
-
-.audience-tables-align {
-  border: none;
-  border-collapse: collapse;
-  width: 100%;
-  max-width: 100%;
-}
-
-.audience-tables-align td {
-  border: none;
-  padding: 0.1rem 0.5rem 0 0;
-  vertical-align: top;
-  color: #334155;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.audience-tables-align tr:first-child td {
-  color: #475569;
-  font-weight: 500;
+  gap: 12px;
 }
 
 .audience-time {
   font-weight: 700;
-  color: #0f172a;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.audience-group--current .audience-time {
+  color: #9a3412;
+}
+
 .audience-room {
-  color: #475569;
-  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  color: #6b7280;
+}
+
+.audience-tables-align {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.audience-tables-align td {
+  padding: 0;
+  vertical-align: top;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.audience-tables-align tr:first-child td {
+  font-size: 15px;
+  font-weight: 400;
+  color: #6b7280;
 }
 
 .audience-team {
-  color: #334155;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .audience-description {
-  margin: 0.5rem 0 0;
-  font-size: clamp(0.85rem, 2vw, 1rem);
-  color: #64748b;
-  line-height: 1.4;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.35;
+  color: #4b5563;
 }
 </style>

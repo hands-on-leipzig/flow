@@ -320,6 +320,7 @@ function countdownLabel(a: any): string {
             :ref="(el) => { viewportEls[index] = el as HTMLElement | null }"
             class="board-viewport"
             :aria-hidden="index !== activeIndex"
+            :style="{ '--tab-color': tab.color }"
         >
           <div
               :ref="(el) => { trackEls[index] = el as HTMLElement | null }"
@@ -477,7 +478,7 @@ function countdownLabel(a: any): string {
   display: flex;
   flex-direction: column;
   gap: 0.5em;
-  padding: 0.6em 0 1.2em;
+  padding: 0.6em 0.15em 1.2em;
   transition-property: transform;
   transition-timing-function: linear;
   will-change: transform;
@@ -487,15 +488,15 @@ function countdownLabel(a: any): string {
   width: 0.5em;
   height: 0.5em;
   border-radius: 50%;
-  background: #16a34a;
+  background: #ea580c;
   flex-shrink: 0;
   animation: board-live 1.6s ease-out infinite;
 }
 
 @keyframes board-live {
-  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
-  70% { box-shadow: 0 0 0 0.45em rgba(22, 163, 74, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.6); }
+  70% { box-shadow: 0 0 0 0.45em rgba(234, 88, 12, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
 }
 
 .board-section {
@@ -517,7 +518,7 @@ function countdownLabel(a: any): string {
 }
 
 .board-section--now {
-  background: #16a34a;
+  background: #ea580c;
   color: #fff;
 }
 
@@ -535,23 +536,24 @@ function countdownLabel(a: any): string {
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   column-gap: 1em;
   background: rgba(255, 255, 255, 0.92);
-  border-radius: 0.4em;
+  border-left: 0.3em solid var(--tab-color);
+  border-radius: 0.45em;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   overflow: hidden;
 }
 
 .board-group--now {
   background: #fff;
-  box-shadow: inset 0.3em 0 0 #16a34a, 0 4px 18px rgba(22, 163, 74, 0.25);
+  box-shadow: 0 0 0 0.1em rgba(249, 115, 22, 0.55), 0 4px 18px rgba(15, 23, 42, 0.15);
 }
 
 .board-group--now .board-group-title {
-  background: #f0fdf4;
-  border-bottom-color: #bbf7d0;
+  background: #ffedd5;
+  border-bottom-color: #fdba74;
 }
 
 .board-group--next {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .board-group--next .board-group-title {
@@ -591,12 +593,8 @@ function countdownLabel(a: any): string {
   white-space: nowrap;
 }
 
-.board-group--now .board-time {
-  padding-left: 0.9em !important;
-}
-
 .board-time--now {
-  color: #15803d;
+  color: #9a3412;
 }
 
 .board-countdown {
@@ -647,7 +645,7 @@ function countdownLabel(a: any): string {
 }
 
 .board-team {
-  font-weight: 600;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

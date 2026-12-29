@@ -2,6 +2,7 @@
 import {usePlanActionWithPolling} from "./usePlanAction";
 import {PublicPlanNextEventSlideContent} from "../../../models/publicPlanNextEventSlideContent";
 import {computed} from "vue";
+import {eventPrograms, programId} from "@/utils/eventPrograms";
 import {formatTimeOnly} from "@/utils/dateTimeFormat";
 
 const props = withDefaults(
@@ -13,7 +14,7 @@ const props = withDefaults(
     {preview: false}
 );
 
-const {result} = usePlanActionWithPolling(
+const {result, event} = usePlanActionWithPolling(
     {
       joint: props.content.joint,
       programs: props.content.programs,
@@ -24,6 +25,11 @@ const {result} = usePlanActionWithPolling(
     },
     'next'
 );
+
+function programColor(id: unknown): string {
+  const program = eventPrograms(event.value).find((row) => programId(row) === Number(id));
+  return program?.color_hex ? `#${String(program.color_hex).replace(/^#/, '')}` : '#475569';
+}
 
 const nextEvent = computed(() => {
   if (!result.value?.groups?.[0]) {
@@ -41,29 +47,59 @@ const nextEvent = computed(() => {
 
   return {
     startTime: activity.start_time,
-    name: firstGroup.group_meta.name || activity.activity_name || 'Unbekannt'
+    name: firstGroup.group_meta.name || activity.activity_name || 'Unbekannt',
+    room: activity.room?.room_name || activity.room?.room_type_name || '',
+    color: programColor(firstGroup.group_meta.first_program_id),
   };
 });
 
 </script>
+
 <template>
-  <div class="relative w-full h-full overflow-hidden">
-    <div class="relative z-10 w-full h-full flex flex-col items-center justify-center text-6xl">
-      <div v-if="nextEvent" class="text-center">
-        <div class="font-semibold">
-          {{ formatTimeOnly(nextEvent.startTime, true) }} {{ nextEvent.name }}
-        </div>
-      </div>
-      <div v-else class="text-center opacity-70">
-        Keine weiteren Programmpunkte verfügbar
-      </div>
-    </div>
+  <div class="next-event">
+    <article v-if="nextEvent" class="next-event__card" :style="{ '--program-color': nextEvent.color }">
+      <div class="next-event__time">{{ formatTimeOnly(nextEvent.startTime, true) }}</div>
+      <div class="next-event__name">{{ nextEvent.name }}</div>
+      <div v-if="nextEvent.room" class="next-event__room"><i class="bi bi-geo" aria-hidden="true"/> {{ nextEvent.room }}</div>
+    </article>
+    <div v-else class="next-event__card">Keine weiteren Programmpunkte</div>
   </div>
 </template>
 
 <style scoped>
-div {
-  box-sizing: border-box;
+.next-event {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
 }
 
+.next-event__card {
+  max-width: 85cqw;
+  padding: 5cqh 5cqw;
+  border-left: 1.4cqh solid var(--program-color, #94a3b8);
+  border-radius: 2cqh;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+  font-size: 5cqh;
+  line-height: 1.25;
+}
+
+.next-event__time {
+  font-size: 9cqh;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #9a3412;
+}
+
+.next-event__name {
+  font-size: 8.5cqh;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.next-event__room {
+  margin-top: 1cqh;
+  color: #6b7280;
+}
 </style>

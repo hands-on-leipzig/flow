@@ -151,7 +151,9 @@ onMounted(loadCoordinates)
   position: absolute;
   inset: 0;
   box-sizing: border-box;
-  border: 8px solid #fff;
+  border: 0.8cqh solid #fff;
+  border-radius: 1.6cqh;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
   overflow: hidden;
   background: #fff;
 }

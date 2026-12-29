@@ -18,7 +18,7 @@ const {adjustFontSize} = useTableFontResize({
   wrapperRef,
   tableRef,
   minFont: 8,
-  maxFont: 40,
+  maxFont: 120,
 });
 
 watch(() => [props.teams, props.rounds], () => {
@@ -30,115 +30,38 @@ function formatAverage(value: number) {
   if (Number.isInteger(value)) return String(value);
   return value.toLocaleString('de-DE', {minimumFractionDigits: 1, maximumFractionDigits: 1});
 }
+
+const colors = computed(() => ({
+  '--result-text': props.content.textColor,
+  '--result-background': props.content.tableBackgroundColor,
+  '--result-border': props.content.tableBorderColor,
+}));
 </script>
 
 <template>
-  <div class="future-table-wrapper">
-    <div class="table-container" ref="wrapperRef">
-      <div v-if="!hasResults" class="scores flex items-center justify-center">
-        <span>Keine Ergebnisse verfügbar.</span>
-      </div>
-      <div v-else class="table-inner" ref="tableRef">
-        <table class="scores table-fixed">
-          <thead>
-          <tr>
-            <th class="text-left w-auto">Team</th>
-            <th v-for="round in rounds" :key="round.round" class="cell scoreCell">{{ round.label }}</th>
-            <th class="cell scoreCell">Ø</th>
-            <th class="cell rankCell">Platz</th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr v-for="team in teams" :key="team.id">
-            <td class="teamName w-auto">{{ team.name }}</td>
-            <td v-for="(points, index) in team.points" :key="index" class="cell scoreCell">
-              {{ points ?? '–' }}
-            </td>
-            <td class="cell scoreCell average">{{ formatAverage(team.average) }}</td>
-            <td class="cell rankCell">{{ team.rank }}</td>
-          </tr>
-          </tbody>
-        </table>
-      </div>
+  <div ref="wrapperRef" class="result-table-wrapper" :style="colors">
+    <div v-if="!hasResults" class="result-empty">Noch keine Ergebnisse</div>
+    <div v-else ref="tableRef" class="result-table">
+      <table>
+        <thead>
+        <tr>
+          <th class="team">Team</th>
+          <th v-for="round in rounds" :key="round.round" class="points">{{ round.label }}</th>
+          <th class="points">Ø</th>
+          <th class="rank">Platz</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="team in teams" :key="team.id">
+          <td class="team">{{ team.name }}</td>
+          <td v-for="(points, index) in team.points" :key="index" class="points">{{ points ?? '–' }}</td>
+          <td class="points font-bold">{{ formatAverage(team.average) }}</td>
+          <td class="rank">{{ team.rank }}</td>
+        </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
 
-<style scoped>
-.future-table-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-.table-container {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-}
-
-.table-inner {
-  width: 100%;
-  display: block;
-}
-
-.scores {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: var(--table-font-size, 16px);
-  background-color: v-bind('props.content.tableBackgroundColor');
-  color: v-bind('props.content.textColor');
-}
-
-th, td {
-  padding: 0.5rem 1rem 0.5rem 1rem;
-}
-
-.teamName {
-  border-right: 1px solid v-bind('props.content.tableBorderColor');
-  border-top: 1px solid v-bind('props.content.tableBorderColor');
-  width: auto;
-  white-space: normal;
-  word-break: break-word;
-}
-
-.cell {
-  text-align: center;
-}
-
-.scoreCell {
-  width: 130px;
-  min-width: 130px;
-}
-
-.rankCell {
-  width: 120px;
-  min-width: 120px;
-  font-weight: 600;
-}
-
-.average {
-  font-weight: 600;
-}
-
-td {
-  border-top: 1px solid v-bind('props.content.tableBorderColor');
-}
-
-tr > td:not(:last-child),
-tr > th:not(:last-child) {
-  border-right: 1px solid v-bind('props.content.tableBorderColor');
-}
-
-@media (max-width: 480px), (max-height: 400px) {
-  .scores {
-    font-size: calc(var(--table-font-size) * 0.9);
-  }
-}
-</style>
+<style scoped src="../resultTable.css"></style>

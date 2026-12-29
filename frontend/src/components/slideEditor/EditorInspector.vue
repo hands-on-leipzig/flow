@@ -2,7 +2,6 @@
 import {computed, ref} from 'vue';
 import ColorField from './ColorField.vue';
 import NumberField from './NumberField.vue';
-import {FONT_FAMILIES} from './constants';
 import type {SelectionState, StrokeDash} from './selection';
 
 const props = defineProps<{
@@ -156,12 +155,6 @@ const SHORTCUTS = [
       <!-- Text -->
       <section v-if="isText" class="se-section">
         <h3 class="se-section__title">Text</h3>
-        <select class="se-select" :value="selection.fontFamily"
-                @change="update({ fontFamily: ($event.target as HTMLSelectElement).value })">
-          <option v-for="f in FONT_FAMILIES" :key="f.value" :value="f.value" :style="{ fontFamily: f.value }">
-            {{ f.label }}
-          </option>
-        </select>
         <div class="flex items-center gap-1.5">
           <button type="button" class="se-icon-btn" title="Kleiner" @click="stepFontSize(-2)">
             <i class="bi bi-dash-lg"></i>

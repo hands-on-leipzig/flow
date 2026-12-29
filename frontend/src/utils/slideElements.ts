@@ -3,6 +3,7 @@ import {rewriteImageSrcs} from '@/utils/sameOriginSrc';
 /**
  * The own elements of a slide as fabric JSON.
  * Older slides also store a background image or colour; the background comes from the season, so both are left out.
+ * All texts have the font of the online schedule.
  */
 export function slideElements(stored: unknown): {objects: any[], [key: string]: unknown} {
   let value: any = stored;
@@ -18,5 +19,6 @@ export function slideElements(stored: unknown): {objects: any[], [key: string]: 
 }
 
 function copyOf(value: unknown): any {
-  return value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : {};
+  if (!value || typeof value !== 'object') return {};
+  return JSON.parse(JSON.stringify(value), (key, entry) => key === 'fontFamily' ? 'Uniform' : entry);
 }

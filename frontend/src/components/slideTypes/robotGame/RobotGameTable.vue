@@ -5,7 +5,6 @@ import {RobotGameSlideContent} from "@/models/robotGameSlideContent";
 import {computed, nextTick, ref, watch} from "vue";
 import {useTableFontResize} from "@/composables/useTableFontResize";
 
-
 const props = defineProps<{
   round?: string,
   paginatedTeams?: Team[],
@@ -29,138 +28,50 @@ const {adjustFontSize} = useTableFontResize({
   wrapperRef,
   tableRef,
   minFont: 8,
-  maxFont: 40,
+  maxFont: 120,
 });
 
 watch(() => [props.paginatedTeams], () => {
   nextTick(adjustFontSize);
 }, {deep: true});
 
-
+const colors = computed(() => ({
+  '--result-text': props.content.textColor,
+  '--result-background': props.content.tableBackgroundColor,
+  '--result-border': props.content.tableBorderColor,
+  '--result-highlight': props.content.highlightColor,
+}));
 </script>
 
 <template>
-  <div class="robot-table-wrapper">
-    <div class="table-container" ref="wrapperRef">
-      <div v-if="!round" class="scores flex items-center justify-center">
-        <span>Keine Ergebnisse verfügbar.</span>
-      </div>
-      <div v-if="round" class="table-inner" ref="tableRef">
-        <table class="scores table-fixed">
-          <thead>
-          <tr>
-            <th class="text-left w-auto">Team</th>
-            <template v-if="round === 'VR'">
-              <th class="cell scoreCell">R I</th>
-              <th class="cell scoreCell">R II</th>
-              <th class="cell scoreCell">R III</th>
-            </template>
-            <template v-else>
-              <th class="cell scoreCellLarge">Score</th>
-            </template>
-            <th class="cell rankCell">Rank</th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr v-for="team in teams" :key="team.id">
-            <td class="teamName w-auto">{{ team.name }}</td>
-            <template v-for="(score, index) in team.scores" :key="index">
-              <td class="cell scoreCellLarge" :class="{ highlight: score.highlight }">
-                {{ score.points }}
-              </td>
-            </template>
-            <td class="cell rankCell">{{ team.rank }}</td>
-          </tr>
-          </tbody>
-        </table>
-      </div>
+  <div ref="wrapperRef" class="result-table-wrapper" :style="colors">
+    <div v-if="!round" class="result-empty">Noch keine Ergebnisse</div>
+    <div v-else ref="tableRef" class="result-table">
+      <table>
+        <thead>
+        <tr>
+          <th class="team">Team</th>
+          <template v-if="round === 'VR'">
+            <th class="points">R I</th>
+            <th class="points">R II</th>
+            <th class="points">R III</th>
+          </template>
+          <th v-else class="points">Punkte</th>
+          <th class="rank">Platz</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="team in teams" :key="team.id">
+          <td class="team">{{ team.name }}</td>
+          <td v-for="(score, index) in team.scores" :key="index" class="points" :class="{ best: score.highlight }">
+            <span>{{ score.points }}</span>
+          </td>
+          <td class="rank">{{ team.rank }}</td>
+        </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
 
-<style scoped>
-.robot-table-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-
-.table-container {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-}
-
-/* Tabelle passt sich: Zeilen umbrechen, responsive Schrift */
-.table-inner {
-  width: 100%;
-  display: block;
-}
-
-.scores {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: var(--table-font-size, 16px);
-  background-color: v-bind('props.content.tableBackgroundColor');
-  color: v-bind('props.content.textColor');
-}
-
-th, td {
-  padding: 0.5rem 1rem 0.5rem 1rem;
-}
-
-.teamName {
-  border-right: 1px solid v-bind('props.content.tableBorderColor');
-  border-top: 1px solid v-bind('props.content.tableBorderColor');
-  width: auto;
-  white-space: normal;
-  word-break: break-word;
-}
-
-.cell {
-  text-align: center;
-}
-
-.scoreCell {
-  width: 120px;
-  min-width: 120px;
-}
-
-.scoreCellLarge {
-  width: 130px;
-  min-width: 130px;
-}
-
-.rankCell {
-  width: 120px;
-  min-width: 120px;
-  font-weight: 600;
-}
-
-td {
-  border-top: 1px solid v-bind('props.content.tableBorderColor');
-}
-
-tr > td:not(:last-child),
-tr > th:not(:last-child) {
-  border-right: 1px solid v-bind('props.content.tableBorderColor');
-}
-
-.highlight {
-  background-color: v-bind('props.content.highlightColor');
-}
-
-@media (max-width: 480px), (max-height: 400px) {
-  .scores {
-    font-size: calc(var(--table-font-size) * 0.9);
-  }
-}
-
-</style>
+<style scoped src="../resultTable.css"></style>

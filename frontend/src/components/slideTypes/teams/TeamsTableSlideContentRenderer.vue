@@ -91,7 +91,7 @@ const {adjustFontSize} = useTableFontResize({
   wrapperRef,
   tableRef: gridRef as any,
   minFont: 8,
-  maxFont: 40
+  maxFont: 80
 });
 
 onMounted(fetchTeams);
@@ -153,7 +153,8 @@ defineExpose({handleArrow});
   grid-template-columns: repeat(var(--lane-count, 1), minmax(0, 1fr));
   gap: 1.25em;
   align-items: start;
-  font-size: var(--table-font-size, 16px);
+  /* Few teams do not get letters larger than the heading. */
+  font-size: min(var(--table-font-size, 16px), 3.8cqh);
   color: #0f172a;
 }
 
@@ -162,13 +163,11 @@ defineExpose({handleArrow});
   flex-direction: column;
   gap: 0.75em;
   padding: 0.85em 1em;
-  border-radius: 0.9em;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-left: 0.2em solid var(--lane-color);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.09),
-  0 4px 12px rgba(15, 23, 42, 0.045),
-  inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+  border-radius: 0.45em;
+  border: 1px solid #e2e8f0;
+  border-left: 0.3em solid var(--lane-color);
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
   overflow: hidden;
 }
 
@@ -219,7 +218,7 @@ defineExpose({handleArrow});
 }
 
 .teams-lane__name {
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }

@@ -90,22 +90,5 @@ defineExpose({handleArrow, subtitle: name});
 </script>
 
 <template>
-  <div class="relative w-full h-full overflow-hidden">
-    <div class="slide-container relative z-10">
-      <FutureGameTable :rounds="rounds" :teams="paginatedItems" :content="content"></FutureGameTable>
-    </div>
-  </div>
+  <FutureGameTable :rounds="rounds" :teams="paginatedItems" :content="content"/>
 </template>
-
-<style scoped>
-.slide-container {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  color: v-bind('props.content.textColor');
-}
-
-</style>

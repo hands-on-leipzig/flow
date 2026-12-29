@@ -1,4 +1,5 @@
 import {SlideContent} from "./slideContent";
+import {readResultTableColors} from "./resultTableColors";
 
 export type FutureGameRound = { round: number, label: string };
 
@@ -16,13 +17,13 @@ export class FutureGameSlideContent extends SlideContent {
     public backgroundImageUrl: string;
     public teamsPerPage: number = 8;
     public secondsPerPage: number = 15;
-    public textColor: string = '#222222';
-    public tableBackgroundColor: string = 'rgba(255, 255, 255, 0.4)';
-    public tableBorderColor: string = '#000000';
+    public textColor: string;
+    public tableBackgroundColor: string;
+    public tableBorderColor: string;
 
     constructor(data: object) {
         super();
-        Object.assign(this, data);
+        Object.assign(this, data, readResultTableColors(data));
     }
 
     public toJSON(): object {

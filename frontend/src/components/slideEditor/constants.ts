@@ -13,16 +13,6 @@ export const COLOR_PALETTE = [
   '#0066B3', '#662D91',
 ];
 
-export const FONT_FAMILIES = [
-  {value: 'Uniform', label: 'Uniform (HoT)'},
-  {value: 'Arial', label: 'Arial'},
-  {value: 'Verdana', label: 'Verdana'},
-  {value: 'Georgia', label: 'Georgia'},
-  {value: 'Times New Roman', label: 'Times New Roman'},
-  {value: 'Courier New', label: 'Courier New'},
-  {value: 'Impact', label: 'Impact'},
-];
-
 /** Normalizes any CSS color fabric may hold into #rrggbb for <input type="color">. */
 export function toHexColor(value: string | null | undefined, fallback = '#000000'): string {
   if (!value) return fallback;
