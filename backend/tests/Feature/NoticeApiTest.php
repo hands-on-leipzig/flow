@@ -539,11 +539,9 @@ class NoticeApiTest extends TestCase
 
     private function seedOrders(): void
     {
-        DB::table('m_help_screen')->insert(
-            ['id' => 30, 'key' => 'publish-orders', 'name' => 'Bestellungen', 'route_path' => '/plan/publish/orders', 'sort_order' => 30],
-        );
-        $this->addNotice('orders_missing_teams', 'red_dot', 'orders_missing_teams', 30, 'Es fehlen Rückmeldungen von Coaches.', 8);
-        $this->addNotice('orders_missing_helpers', 'red_dot', 'orders_missing_helpers', 30, 'Es fehlen Rückmeldungen von Helfer:innen.', 9);
+        // Attached to any article: the notices belong to Bestellungen even without one of its own.
+        $this->addNotice('orders_missing_teams', 'red_dot', 'orders_missing_teams', 1, 'Es fehlen Rückmeldungen von Coaches.', 8);
+        $this->addNotice('orders_missing_helpers', 'red_dot', 'orders_missing_helpers', 1, 'Es fehlen Rückmeldungen von Helfer:innen.', 9);
         $this->seedEvent(date: '2026-11-20');
         DB::table('team')->insert(['id' => 1, 'name' => 'A', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 10]);
         $this->mockDraht([], [101 => ['10' => [

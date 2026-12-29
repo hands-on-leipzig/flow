@@ -190,10 +190,10 @@ class NoticeService
                 ? [$this->singletonMessage($row, hideable: false)]
                 : [],
             'orders_missing_teams' => ($conditions['orders_missing']['teams'] ?? false)
-                ? [$this->singletonMessage($row, hideable: false)]
+                ? [$this->ordersMessage($row)]
                 : [],
             'orders_missing_helpers' => ($conditions['orders_missing']['helpers'] ?? false)
-                ? [$this->singletonMessage($row, hideable: false)]
+                ? [$this->ordersMessage($row)]
                 : [],
             'event_day' => ($conditions['event_day'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
@@ -310,6 +310,20 @@ class NoticeService
             'program' => null,
             'scope' => null,
         ])];
+    }
+
+    /**
+     * Bestellungen may not have a help article yet, so its notices name their screen themselves
+     * instead of taking it from the article they are attached to.
+     *
+     * @return array<string, mixed>
+     */
+    private function ordersMessage(MNotice $row): array
+    {
+        return array_replace($this->singletonMessage($row, hideable: false), [
+            'screen_key' => 'publish-orders',
+            'jump_path' => '/plan/publish/orders',
+        ]);
     }
 
     private function singletonMessage(MNotice $row, bool $hideable): array
