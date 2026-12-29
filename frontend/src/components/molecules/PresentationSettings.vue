@@ -277,13 +277,13 @@ async function updateTransitionTime(slideshow: Slideshow) {
 }
 
 const DURATIONS = [5, 10, 15, 30, 60];
-/** Older slideshows may have another time; it stays on offer until a different one is chosen. */
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
   'Robot-Game- und Future-8+-Ergebnisse und die Team-Tabelle blättern mit eigenen Sekunden pro Seite.',
 ].join(' ')
 
+/** Older slideshows may have another time; it stays on offer until a different one is chosen. */
 const durationChoices = computed(() => {
   const current = selectedSlideshow.value?.transition_time;
   return current && !DURATIONS.includes(current) ? [...DURATIONS, current].sort((a, b) => a - b) : DURATIONS;
@@ -487,7 +487,7 @@ async function addSlide(selectedType: string) {
             <div class="digital-workspace__editor-meta">
               <div class="digital-workspace__timing-box">
                 <div class="digital-workspace__timing-row">
-                  <div class="d-flex align-items-center gap-1">
+                  <div class="flex items-center gap-1">
                     <h3 id="slideshow-duration" class="digital-workspace__timing-label">
                       <i class="bi bi-clock" aria-hidden="true"/>
                       Anzeigezeit pro Folie
