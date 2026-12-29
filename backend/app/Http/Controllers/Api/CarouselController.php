@@ -8,7 +8,7 @@ use App\Models\Slide;
 use App\Models\SlideShow;
 use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
-use App\Services\SlideQrCodeService;
+use App\Services\SlideLiveContentService;
 use App\Services\SlideWifiService;
 use App\Services\WebsiteEmbedService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,7 +22,7 @@ class CarouselController extends Controller
 
     public function __construct(
         private readonly SlideGeneratorService $slideGeneratorService,
-        private readonly SlideQrCodeService $qrCodes,
+        private readonly SlideLiveContentService $liveContent,
     )
     {
     }
@@ -37,7 +37,7 @@ class CarouselController extends Controller
                 $query->where('active', true);
             }])
             ->get();
-        $this->qrCodes->refresh($event, $slideshows->flatMap->slides);
+        $this->liveContent->refresh($event, $slideshows->flatMap->slides);
 
         return response()->json($slideshows);
     }
@@ -50,7 +50,7 @@ class CarouselController extends Controller
                 $query->where('event', $event->id);
             })
             ->firstOrFail();
-        $this->qrCodes->refresh($event, [$slide]);
+        $this->liveContent->refresh($event, [$slide]);
 
         return response()->json($slide);
     }
@@ -94,7 +94,7 @@ class CarouselController extends Controller
             ->orderBy('id')
             ->with('slides')
             ->get();
-        $this->qrCodes->refresh($event, $slideshows->flatMap->slides);
+        $this->liveContent->refresh($event, $slideshows->flatMap->slides);
 
         return response()->json($slideshows);
     }
@@ -105,7 +105,7 @@ class CarouselController extends Controller
             ->findOrFail($slide);
 
         $this->hasEventAccessOrThrow($res->slideshow->event);
-        $this->qrCodes->refresh(Event::findOrFail($res->slideshow->event), [$res]);
+        $this->liveContent->refresh(Event::findOrFail($res->slideshow->event), [$res]);
 
         return response()->json($res);
     }
@@ -212,6 +212,7 @@ class CarouselController extends Controller
         }
 
         $slide = Slide::create($data);
+        $this->liveContent->refresh(Event::findOrFail($slideshow->event), [$slide]);
 
         return response()->json(['success' => true, 'slide' => $slide]);
     }
@@ -271,6 +272,8 @@ class CarouselController extends Controller
             $slide['name'] = 'Umfrage für Teams';
         } else if ($type === 'SurveyCoachesSlideContent') {
             $slide['name'] = 'Umfrage für Coaches';
+        } else if ($type === SlideLiveContentService::PHOTOS_TYPE) {
+            $slide['name'] = 'Fotos';
         }
 
         if (!array_key_exists('background', $providedContent)) {
@@ -317,7 +320,7 @@ class CarouselController extends Controller
 
         $existing = fn () => SlideShow::where('event', $event->id)->where('standard', true)->with('slides')->first();
         if ($slideshow = $existing()) {
-            $this->qrCodes->refresh($event, $slideshow->slides);
+            $this->liveContent->refresh($event, $slideshow->slides);
 
             return response()->json(['created' => false, 'slideshow' => $slideshow]);
         }
@@ -337,6 +340,7 @@ class CarouselController extends Controller
         return DB::transaction(function () use ($eventId, $attributes) {
             $slideshow = SlideShow::create(['event' => $eventId, 'transition_time' => 10, ...$attributes]);
             $slides = $this->slideGeneratorService->generateStandardSlides($eventId, $slideshow->id);
+            $this->liveContent->refresh(Event::findOrFail($eventId), $slides);
 
             return $slideshow->setRelation('slides', collect($slides));
         });

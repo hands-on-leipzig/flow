@@ -33,6 +33,8 @@ class SlideGeneratorService
             ['Teams in Zahlen', 'TeamNumbersSlideContent'],
             ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
             ['Alle Teams', 'TeamsTableSlideContent'],
+            // Displays skip it until there are photos.
+            ['Fotos', SlideLiveContentService::PHOTOS_TYPE],
             $codes,
             ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
             ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),

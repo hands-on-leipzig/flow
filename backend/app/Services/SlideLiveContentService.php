@@ -3,14 +3,20 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\EventMedia;
 use App\Models\Slide;
 
 /**
- * QR codes placed on slides in the editor. The editor marks them with "flowQr"; whenever slides are
- * read, they get the current code of the event, so a new link or WLAN needs no work on the slides.
+ * What slides show changes without anybody editing them. Whenever slides are read, they get:
+ * - the current QR codes of the event, where the editor placed one and marked it with "flowQr"
+ * - the photos of the event, on slides for photos
+ *
+ * It is part of the content, so displays notice a change by the version of their slideshow.
  */
-class SlideQrCodeService
+class SlideLiveContentService
 {
+    public const PHOTOS_TYPE = 'PhotosSlideContent';
+
     private const MARK = 'flowQr';
 
     /** @param iterable<Slide> $slides slides of this event; changed in memory only */
@@ -19,6 +25,9 @@ class SlideQrCodeService
         $codes = ['plan' => $event->qrcode, 'wifi' => $event->wifi_qrcode];
 
         foreach ($slides as $slide) {
+            if ($slide->type === self::PHOTOS_TYPE) {
+                $this->setPhotos($event, $slide);
+            }
             if (! str_contains((string) $slide->content, self::MARK)) {
                 continue;
             }
@@ -35,6 +44,24 @@ class SlideQrCodeService
             $content->background = $asText ? json_encode($elements) : $elements;
             $slide->content = json_encode($content);
         }
+    }
+
+    /** Whether a slide for photos shows this one: without a selection it shows all of the event. */
+    public static function showsPhoto(Slide $slide, int $id): bool
+    {
+        $chosen = json_decode((string) $slide->content)->photoIds ?? null;
+
+        return $slide->type === self::PHOTOS_TYPE && (! is_array($chosen) || in_array($id, $chosen, true));
+    }
+
+    private function setPhotos(Event $event, Slide $slide): void
+    {
+        $content = json_decode((string) $slide->content) ?? (object) [];
+        $content->photos = EventMedia::query()->where('event', $event->id)->orderByDesc('id')->get()
+            ->filter(fn (EventMedia $media) => self::showsPhoto($slide, $media->id))
+            ->map(fn (EventMedia $media) => ['id' => $media->id, 'url' => $media->url])
+            ->values();
+        $slide->content = json_encode($content);
     }
 
     /** @param list<object> $objects */

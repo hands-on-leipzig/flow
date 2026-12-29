@@ -105,6 +105,28 @@ class SlideMediaTest extends TestCase
         $this->assertStringContainsString('alt', DB::table('slide')->value('content'));
     }
 
+    public function test_photo_slides_show_all_photos_or_the_chosen_ones(): void
+    {
+        $photo = fn (string $name) => $this->postJson('/api/events/1/media', ['file' => UploadedFile::fake()->image($name)])->json('id');
+        $all = $this->putJson('/api/slideshow/10/add', ['type' => 'PhotosSlideContent', 'content' => '{}'])->assertOk()
+            ->assertJsonPath('slide.name', 'Fotos')->json('slide.id');
+        $shown = fn (int $slide) => array_column(json_decode($this->getJson("/api/carousel/1/slide/$slide")->json('content'), true)['photos'], 'id');
+        $version = fn () => $this->getJson('/api/carousel/1/screens/1/state')->json('version');
+        $this->assertSame([], $shown($all));
+
+        $before = $version();
+        [$first, $second] = [$photo('a.jpg'), $photo('b.jpg')];
+        DB::table('event_media')->insert(['id' => 99, 'event' => 2, 'title' => 'Fremd', 'path' => 'media/2/x.jpg']);
+        $this->assertSame([$second, $first], $shown($all));
+        $this->assertNotSame($before, $version());
+
+        $chosen = DB::table('slide')->insertGetId(['slideshow_id' => 10, 'type' => 'PhotosSlideContent', 'name' => 'Auswahl', 'content' => json_encode(['photoIds' => [$first, 99]])]);
+        $this->assertSame([$first], $shown($chosen));
+        $this->getJson('/api/events/1/media')
+            ->assertJsonPath('0.slides', ['Fotos'])
+            ->assertJsonPath('1.slides', ['Fotos', 'Auswahl']);
+    }
+
     public function test_logos_can_only_be_changed_with_access_to_the_partner(): void
     {
         DB::table('logo')->insert([['id' => 1, 'path' => 'logos/a.png', 'regional_partner' => 5], ['id' => 2, 'path' => 'logos/b.png', 'regional_partner' => 6]]);

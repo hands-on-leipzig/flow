@@ -21,13 +21,14 @@ class EventMediaService
         $slides = Slide::query()
             ->whereHas('slideshow', fn ($query) => $query->where('event', $event->id))
             ->orderBy('order')
-            ->get(['id', 'name', 'content']);
+            ->get(['id', 'name', 'type', 'content']);
 
         return EventMedia::query()->where('event', $event->id)->orderByDesc('id')->get()
             ->map(fn (EventMedia $media) => [
                 ...$media->toArray(),
                 // File names are random, so finding the name in the slide is enough.
-                'slides' => $slides->filter(fn (Slide $slide) => str_contains((string) $slide->content, basename($media->path)))
+                'slides' => $slides->filter(fn (Slide $slide) => str_contains((string) $slide->content, basename($media->path))
+                    || SlideLiveContentService::showsPhoto($slide, $media->id))
                     ->pluck('name')->values()->all(),
             ]);
     }

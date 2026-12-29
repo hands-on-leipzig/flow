@@ -73,7 +73,7 @@ class EventSlidesTest extends TestCase
     public function test_the_programs_decide_about_the_standard_slides(): void
     {
         $this->actAsOrganiserOf(3);
-        $start = ['WelcomeSlideContent', 'QrWifiSlideContent', 'TeamNumbersSlideContent', 'PublicPlanUpcomingSlideContent', 'TeamsTableSlideContent'];
+        $start = ['WelcomeSlideContent', 'QrWifiSlideContent', 'TeamNumbersSlideContent', 'PublicPlanUpcomingSlideContent', 'TeamsTableSlideContent', 'PhotosSlideContent'];
 
         $this->assertSame([...$start, 'QrWifiSlideContent'], $this->typesOfNewSlideshow());
 
@@ -95,7 +95,7 @@ class EventSlidesTest extends TestCase
             ->assertJsonPath('created', true)
             ->assertJsonPath('slideshow.name', 'Veranstaltungstag')
             ->assertJsonPath('slideshow.standard', true)
-            ->assertJsonCount(6, 'slideshow.slides');
+            ->assertJsonCount(7, 'slideshow.slides');
         $id = $created->json('slideshow.id');
 
         // Renamed and with fewer slides it is still the same one.
@@ -105,7 +105,7 @@ class EventSlidesTest extends TestCase
             ->assertJsonPath('created', false)
             ->assertJsonPath('slideshow.id', $id)
             ->assertJsonPath('slideshow.name', 'Foyer')
-            ->assertJsonCount(5, 'slideshow.slides');
+            ->assertJsonCount(6, 'slideshow.slides');
         $this->getJson('/api/slideshow/3')->assertOk()->assertJsonPath('*.id', [$id, 30]);
 
         $this->deleteJson("/api/slideshow/$id")->assertOk();
@@ -147,7 +147,7 @@ class EventSlidesTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['slide', 'slideshow', 'event_program', 'm_first_program', 'event'] as $table) {
+        foreach (['event_media', 'slide', 'slideshow', 'event_program', 'm_first_program', 'event'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('event', function (Blueprint $table) {
@@ -180,6 +180,7 @@ class EventSlidesTest extends TestCase
             $table->unsignedInteger('event');
             $table->unsignedInteger('first_program')->nullable();
         });
+        (require database_path('migrations/2026_12_29_180000_create_event_media_table.php'))->up();
         Schema::create('m_first_program', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->integer('sequence')->default(0);
