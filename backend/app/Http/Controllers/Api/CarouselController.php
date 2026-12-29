@@ -255,6 +255,10 @@ class CarouselController extends Controller
             $slide['name'] = 'QR-Code zum Online-Zeitplan';
         } else if ($type === SlideWifiService::SLIDE_TYPE) {
             $slide['name'] = 'QR-Codes für WLAN und Online-Zeitplan';
+        } else if ($type === 'SurveyTeamsSlideContent') {
+            $slide['name'] = 'Umfrage für Teams';
+        } else if ($type === 'SurveyCoachesSlideContent') {
+            $slide['name'] = 'Umfrage für Coaches';
         }
 
         if (!array_key_exists('background', $providedContent)) {
@@ -298,6 +302,7 @@ class CarouselController extends Controller
             $slides[] = $this->slideGeneratorService->generatePublicPlanSlide($planId, $slideshow->id, 1);
             $slides[] = $this->slideGeneratorService->generateQRCodeSlide($eventId, $slideshow->id, 2);
             $slides[] = $this->slideGeneratorService->generateRobotGameResultsSlide($slideshow->id, 3);
+            array_push($slides, ...$this->slideGeneratorService->generateSurveySlides($eventId, $slideshow->id, 4));
 
             $slideshow->slides = $slides;
 

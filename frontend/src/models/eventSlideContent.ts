@@ -1,6 +1,6 @@
 import {SlideContent} from "./slideContent";
 
-/** Slides that show data of the event as it is: welcome, numbers of teams and the QR codes. */
+/** Slides that show data of the event as it is: welcome, numbers of teams, QR codes and surveys. */
 export class EventSlideContent extends SlideContent {
 
     /** Only for the numbers of teams; null means all programs. */

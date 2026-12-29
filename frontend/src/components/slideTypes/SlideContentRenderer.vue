@@ -22,6 +22,7 @@ import PublicPlanNextEventSlideContentRenderer from "./publicPlan/PublicPlanNext
 import WelcomeSlideContentRenderer from "./event/WelcomeSlideContentRenderer.vue";
 import TeamNumbersSlideContentRenderer from "./event/TeamNumbersSlideContentRenderer.vue";
 import QrSlideContentRenderer from "./event/QrSlideContentRenderer.vue";
+import SurveySlideContentRenderer from "./event/SurveySlideContentRenderer.vue";
 import {slidesPaused} from "./slidePause";
 import {slideSecondsKey} from "./slideSeconds";
 import SlideFrame from "./SlideFrame.vue";
@@ -61,6 +62,8 @@ const EVENT_RENDERERS = {
   TeamNumbersSlideContent: TeamNumbersSlideContentRenderer,
   QrPlanSlideContent: QrSlideContentRenderer,
   QrWifiSlideContent: QrSlideContentRenderer,
+  SurveyTeamsSlideContent: SurveySlideContentRenderer,
+  SurveyCoachesSlideContent: SurveySlideContentRenderer,
 };
 
 const componentName = computed(() => {

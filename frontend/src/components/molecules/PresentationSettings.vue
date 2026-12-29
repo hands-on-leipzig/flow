@@ -125,6 +125,8 @@ const draggedSlideId = ref<number | null>(null);
 const eventChoices = [
   {slide: 'WelcomeSlideContent', label: 'Herzlich willkommen', icon: 'bi-emoji-smile'},
   {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
+  {slide: 'SurveyTeamsSlideContent', label: 'Umfrage für Teams (Future 8+)', icon: 'bi-chat-heart'},
+  {slide: 'SurveyCoachesSlideContent', label: 'Umfrage für Coaches (Future 8+)', icon: 'bi-chat-square-text'},
 ];
 const publicPlanChoices = [
   {slide: 'PublicPlanUpcomingSlideContent', label: 'Jetzt und gleich, nach Programm', icon: 'bi-collection-play'},

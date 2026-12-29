@@ -75,6 +75,8 @@ export class Slide {
             case "TeamNumbersSlideContent":
             case "QrPlanSlideContent":
             case "QrWifiSlideContent":
+            case "SurveyTeamsSlideContent":
+            case "SurveyCoachesSlideContent":
                 return new EventSlideContent(type, content);
             default:
                 console.error("Unknown slide content type: " + type);

@@ -12,6 +12,8 @@ const DEFAULT_HEADINGS: Record<string, string> = {
     TeamNumbersSlideContent: 'Teams in Zahlen',
     QrPlanSlideContent: 'Online-Zeitplan',
     QrWifiSlideContent: 'WLAN und Online-Zeitplan',
+    SurveyTeamsSlideContent: 'Wie war’s für euch?',
+    SurveyCoachesSlideContent: 'Wie war’s mit eurem Team?',
     PublicPlanUpcomingSlideContent: 'Jetzt und gleich',
     PublicPlanNextEventSlideContent: 'Als Nächstes',
     RobotGameSlideContent: 'Robot-Game-Ergebnisse',
@@ -66,6 +68,8 @@ function headingFromElements(background: unknown): {heading: string, background:
 const PROGRAM_LOGO_STEMS: Record<string, string> = {
     RobotGameSlideContent: 'fll_challenge',
     FutureGameSlideContent: 'fll_future8',
+    SurveyTeamsSlideContent: 'fll_future8',
+    SurveyCoachesSlideContent: 'fll_future8',
 };
 
 export function programLogoStem(type: string): string | null {

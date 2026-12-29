@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\CarouselController;
 use App\Http\Controllers\Api\PublishController;
 use App\Models\Event;
@@ -74,6 +75,25 @@ class EventSlidesTest extends TestCase
 
     public function test_a_new_slideshow_starts_with_the_welcome_slide(): void
     {
+        $this->assertSame(
+            ['WelcomeSlideContent', 'PublicPlanUpcomingSlideContent', 'QrPlanSlideContent', 'RobotGameSlideContent'],
+            $this->typesOfNewSlideshow(),
+        );
+    }
+
+    public function test_a_new_slideshow_with_future_8_ends_with_the_surveys(): void
+    {
+        DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::FUTURE_8->value]);
+
+        $this->assertSame(
+            ['WelcomeSlideContent', 'PublicPlanUpcomingSlideContent', 'QrPlanSlideContent', 'RobotGameSlideContent', 'SurveyTeamsSlideContent', 'SurveyCoachesSlideContent'],
+            $this->typesOfNewSlideshow(),
+        );
+    }
+
+    /** @return list<string> */
+    private function typesOfNewSlideshow(): array
+    {
         $publish = Mockery::mock(PublishController::class);
         $publish->shouldReceive('linkAndQRcode')->once()->with(3)->andReturn(response()->json([]));
         $this->app->instance(PublishController::class, $publish);
@@ -86,10 +106,8 @@ class EventSlidesTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode(), $response->getContent());
         $slideshow = $response->getData()->slideshow->id;
-        $this->assertSame(
-            ['WelcomeSlideContent', 'PublicPlanUpcomingSlideContent', 'QrPlanSlideContent', 'RobotGameSlideContent'],
-            DB::table('slide')->where('slideshow_id', $slideshow)->orderBy('order')->pluck('type')->all(),
-        );
+
+        return DB::table('slide')->where('slideshow_id', $slideshow)->orderBy('order')->pluck('type')->all();
     }
 
     private function addSlide(int $slideshow, string $type): void
