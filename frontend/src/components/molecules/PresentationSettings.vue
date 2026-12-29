@@ -532,7 +532,7 @@ async function addSlide(selectedType: string) {
               >
                 <div class="digital-workspace__live-tile-bar">
                   <span class="digital-workspace__live-dot" aria-hidden="true"/>
-                  <span class="digital-workspace__live-label">Live</span>
+                  <span class="digital-workspace__live-label">Live-Vorschau</span>
                   <button
                       v-if="previewUrl && previewHasSlides"
                       type="button"
@@ -1086,8 +1086,6 @@ async function addSlide(selectedType: string) {
 .digital-workspace__live-label {
   font-size: 0.6875rem;
   font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: rgba(255, 255, 255, 0.82);
 }
 
