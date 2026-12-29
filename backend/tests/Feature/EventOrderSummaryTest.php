@@ -7,6 +7,8 @@ use App\Export\Spreadsheet\PhpSpreadsheetWriter;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\EventVolunteerMealOptionController;
 use App\Models\Event;
+use App\Print\OrderListAssembler;
+use App\Print\OrderListTcpdfRenderer;
 use App\Support\EventOrderSummary;
 use App\Support\TeamMealCounts;
 use Illuminate\Database\Schema\Blueprint;
@@ -169,6 +171,57 @@ class EventOrderSummaryTest extends TestCase
         foreach ($routes as $route) {
             $this->assertContains('event.access', $route->gatherMiddleware());
         }
+    }
+
+    public function test_meal_list_adds_teams_and_helpers_like_the_screen(): void
+    {
+        TeamMealCounts::replaceForTeam(1, 1, ['standard' => 2, 'vegan' => 1]);
+
+        $document = app(OrderListAssembler::class)->meals(Event::query()->findOrFail(1));
+
+        $this->assertSame([
+            ['label' => 'Standard', 'count' => 3],
+            ['label' => 'Vegan', 'count' => 2],
+        ], $document['rows']);
+        foreach ($this->summary()['meals']['rows'] as $i => $row) {
+            $this->assertSame($row['teams'] + $row['helpers'], $document['rows'][$i]['count']);
+        }
+        $this->assertStringContainsString('Essen', self::pdfText((new OrderListTcpdfRenderer)->render($document, 'Essen')));
+    }
+
+    public function test_shirt_list_names_helpers_without_answer_and_leaves_out_cancelled(): void
+    {
+        $document = app(OrderListAssembler::class)->shirts(Event::query()->findOrFail(1));
+
+        $this->assertSame([
+            ['label' => 'Hans Muster', 'text' => 'Frauen M'],
+            ['label' => 'Hedi Muster', 'text' => ''],
+            ['label' => 'Hilda Muster', 'text' => ''],
+            ['label' => 'Holger Muster', 'text' => ''],
+        ], $document['rows']);
+        $text = self::pdfText((new OrderListTcpdfRenderer)->render($document, 'T-Shirts'));
+        $this->assertStringNotContainsString('Heiner', $text);
+    }
+
+    public function test_order_list_routes_exist_for_both_lists(): void
+    {
+        $uris = collect(Route::getRoutes()->getRoutes())->map(fn ($route) => $route->uri());
+
+        $this->assertTrue($uris->contains('api/print/{eventId}/orders-meals') || $uris->contains('print/{eventId}/orders-meals'));
+        $this->assertTrue($uris->contains('api/print/{eventId}/orders-shirts') || $uris->contains('print/{eventId}/orders-shirts'));
+    }
+
+    private static function pdfText(string $pdf): string
+    {
+        $chunks = [];
+        if (preg_match_all('/stream\r?\n(.*)\r?\nendstream/sU', $pdf, $matches)) {
+            foreach ($matches[1] as $chunk) {
+                $decoded = str_starts_with($chunk, "\x78") ? @gzuncompress($chunk) : false;
+                $chunks[] = is_string($decoded) ? $decoded : $chunk;
+            }
+        }
+
+        return implode("\n", $chunks);
     }
 
     /** @return array<string, mixed> */

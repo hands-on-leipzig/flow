@@ -3,7 +3,10 @@
  * Ausgabe → Drucksachen: PDF-Pläne und Aushänge zum Drucken.
  * Online-Plan / WLAN posters stay Local/Dev only.
  */
-import {computed} from 'vue'
+import {computed, ref, watch} from 'vue'
+import axios from 'axios'
+import {useEventStore} from '@/stores/event'
+import OrderListPrint from '@/components/molecules/OrderListPrint.vue'
 import PdfPlansBox from '@/components/molecules/PdfPlansBox.vue'
 import RoleSheetsPrint from '@/components/molecules/RoleSheetsPrint.vue'
 import RoomSheetsPrint from '@/components/molecules/RoomSheetsPrint.vue'
@@ -21,6 +24,28 @@ defineOptions({name: 'PublishAnalog'})
 
 const {isLocal} = useAdminEnvironment()
 const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
+
+// Meals and T-shirts are lists only if the event asks for them.
+const eventStore = useEventStore()
+const asksMeals = ref(false)
+const asksShirts = ref(false)
+watch(
+    () => eventStore.selectedEvent?.id,
+    async (id) => {
+      asksMeals.value = false
+      asksShirts.value = false
+      if (!id) return
+      try {
+        const {data} = await axios.get<{meals: {enabled: boolean}; shirts: {enabled: boolean}}>(`/events/${id}/orders`)
+        if (id !== eventStore.selectedEvent?.id) return
+        asksMeals.value = !!data.meals?.enabled
+        asksShirts.value = !!data.shirts?.enabled
+      } catch {
+        // Without an answer the lists stay hidden.
+      }
+    },
+    {immediate: true},
+)
 </script>
 
 <template>
@@ -63,6 +88,8 @@ const showOnlinePlanPane = computed(() => isEntwicklungEnvironment(isLocal))
             <GesamtplanPrint/>
             <TeamlistePrint/>
             <MatchPlanScorePrint/>
+            <OrderListPrint v-if="asksMeals" kind="meals"/>
+            <OrderListPrint v-if="asksShirts" kind="shirts"/>
           </div>
         </section>
       </div>

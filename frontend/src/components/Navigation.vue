@@ -351,6 +351,7 @@ function hasWarning(tabPath: string): boolean {
       return !!dots.volunteer_inquiries
     case '/plan/volunteers/staffing':
       return !!dots.volunteers_staffing
+    case '/plan/publish/analog':
     case '/plan/publish/orders':
       return !!dots.orders_teams || !!dots.orders_helpers
     case '/plan/live/cockpit':
