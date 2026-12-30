@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\FirstProgram;
+use App\Models\Event;
 use App\Models\Publication;
 use App\Support\EventDayClock;
 use App\Support\PlanParameter;
@@ -50,6 +51,7 @@ class PublicPlanService
         private RoleFetcherService $roleFetcher,
         private EventTitleService $eventTitles,
         private VolunteerTeams $volunteers = new VolunteerTeams,
+        private PracticeTables $practiceTables = new PracticeTables,
     ) {}
 
     /**
@@ -71,6 +73,9 @@ class PublicPlanService
                 'event.qrcode',
                 'event.wifi_ssid',
                 'event.wifi_qrcode',
+                'event.wifi_password',
+                'event.wifi_instruction',
+                'event.link',
             )
             ->first();
 
@@ -114,8 +119,16 @@ class PublicPlanService
             'cockpit_enabled' => (bool) $plan->cockpit_enabled,
             'programs' => $this->eventPrograms((int) $plan->event_id),
             'roles' => $roles,
+            'practice_rooms' => $this->practiceRooms($planId),
             'qrcode' => self::storedPng($plan->qrcode ?? null),
             'wifi_qrcode' => self::wifiQrPng($plan),
+            'public_link' => trim((string) ($plan->link ?? '')) !== '' ? trim((string) $plan->link) : null,
+            'wifi' => (new Event)->forceFill([
+                'wifi_ssid' => $plan->wifi_ssid,
+                'wifi_password' => $plan->wifi_password,
+                'wifi_instruction' => $plan->wifi_instruction,
+                'wifi_qrcode' => $plan->wifi_qrcode,
+            ])->guestWifi(),
             ...$titles,
         ];
     }
@@ -315,6 +328,31 @@ class PublicPlanService
             'expired' => $includeExpired ? 'yes' : 'no',
             'groups' => $this->audience->present($rows),
         ];
+    }
+
+    /**
+     * Where the practice tables / mats are, per program. A program is left out as soon as one has no room yet.
+     *
+     * @return array<int, array{label:string,rooms:list<array{name:string,navigation:?string,accessible:bool}>}>
+     */
+    private function practiceRooms(int $planId): array
+    {
+        $result = [];
+        foreach ($this->practiceTables->roomsByProgram($planId) as $programId => $entry) {
+            if (in_array(null, $entry['rooms'], true)) {
+                continue;
+            }
+            $result[$programId] = [
+                'label' => $entry['label'],
+                'rooms' => array_map(fn (object $room): array => [
+                    'name' => (string) $room->name,
+                    'navigation' => trim((string) ($room->navigation ?? '')) !== '' ? trim((string) $room->navigation) : null,
+                    'accessible' => $room->accessible === null ? true : (bool) $room->accessible,
+                ], $entry['rooms']),
+            ];
+        }
+
+        return $result;
     }
 
     /**

@@ -4,7 +4,7 @@ import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
-import {canShowEventLogos, defaultHeading, hasHeading} from "@/models/slideFrame";
+import {canShowEventLogos, canShowSeasonLogo, defaultHeading, hasHeading} from "@/models/slideFrame";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
 import NumberField from "@/components/slideEditor/NumberField.vue";
@@ -15,6 +15,7 @@ import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
 import {websiteAddress} from "@/utils/website";
+import HostSettings from "@/components/slideEditor/HostSettings.vue";
 import PhotoSettings from "@/components/slideEditor/PhotoSettings.vue";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -365,11 +366,11 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
           <h3 class="se-section__title">Anzeige</h3>
           <label v-if="hasHeading(slide.type)" class="flex flex-col gap-1">
             <span class="se-label">Überschrift</span>
-            <input class="se-input" type="text" maxlength="60" :placeholder="defaultHeading(slide.type) || 'Keine Überschrift'"
+            <input class="se-input" type="text" maxlength="60" :placeholder="defaultHeading(slide.type, slide.content) || 'Keine Überschrift'"
                    :value="slide.content.heading"
                    @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
           </label>
-          <label class="flex items-center gap-2 cursor-pointer">
+          <label v-if="canShowSeasonLogo(slide.type)" class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" class="se-switch" :checked="slide.content.showSeasonLogo"
                    @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
             <span class="se-label">Saison-Logo anzeigen</span>
@@ -435,6 +436,9 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
 
         <PhotoSettings v-if="slide.type === 'PhotosSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
                        @update="updateByName"/>
+
+        <HostSettings v-if="slide.type === 'HostSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
+                      @update="updateByName"/>
 
         <section v-if="slide.type === 'PartnersSlideContent'" class="se-section">
           <h3 class="se-section__title">Logos</h3>

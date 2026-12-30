@@ -8,6 +8,7 @@ import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useSimulatedEventDay} from '@/composables/useSimulatedEventDay'
 import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
+import {usePlanNavConditions} from '@/composables/usePlanNavConditions'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
@@ -27,6 +28,7 @@ import {publicationLevelName} from '@/constants/publicationLevels'
 defineOptions({name: 'EventDayCockpitDesktop'})
 
 const eventStore = useEventStore()
+const {conditions} = usePlanNavConditions()
 const eventId = computed(() => eventStore.selectedEvent?.id ?? null)
 const basePath = computed(() => `/events/${eventId.value}/cockpit`)
 
@@ -209,6 +211,8 @@ watch(eventId, () => {
             :base-path="basePath"
             :http="axios"
         />
+        <!-- The number of presentations is set there. -->
+        <ScreenLink v-if="conditions.afternoon" to="/plan/schedule/afternoon" icon class="cp-desk__box-link"/>
       </section>
     </div>
   </div>
@@ -308,6 +312,10 @@ watch(eventId, () => {
 .cp-desk__box {
   padding: 1rem;
   min-width: 0;
+}
+
+.cp-desk__box-link {
+  margin-top: 0.75rem;
 }
 
 .cp-desk__muted {

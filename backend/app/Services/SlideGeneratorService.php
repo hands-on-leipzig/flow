@@ -4,12 +4,13 @@ namespace App\Services;
 
 use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\PublishController;
+use App\Models\Event;
 use App\Models\Slide;
 use App\Support\ProgramPresence;
 
 class SlideGeneratorService
 {
-    public function __construct(private readonly PublishController $publishController)
+    public function __construct(private readonly PublishController $publishController, private readonly SlideHostService $host)
     {
     }
 
@@ -29,13 +30,15 @@ class SlideGeneratorService
         $codes = ['QR-Codes für WLAN und Online-Zeitplan', SlideWifiService::SLIDE_TYPE];
         $slides = [
             ['Herzlich willkommen', 'WelcomeSlideContent'],
-            $codes,
+            // Displays skip it if there is no text about the season yet.
+            ['Die Saison', SlideLiveContentService::SEASON_TYPE],
+            ['Euer Gastgeber', SlideHostService::SLIDE_TYPE, ['name' => $this->host->suggestedName(Event::findOrFail($eventId))]],
+            ['Über HANDS on TECHNOLOGY', 'AboutHotSlideContent'],
             ['Teams in Zahlen', 'TeamNumbersSlideContent'],
             ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
             ['Alle Teams', 'TeamsTableSlideContent'],
             // Displays skip it until there are photos.
             ['Fotos', SlideLiveContentService::PHOTOS_TYPE],
-            $codes,
             ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
             ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),
             ...($challenge ? [['Robot-Game-Ergebnisse', 'RobotGameSlideContent']] : []),
@@ -43,14 +46,20 @@ class SlideGeneratorService
             ['Unsere Partner', SlideLiveContentService::PARTNERS_TYPE],
         ];
 
+        // The codes come again after every four other slides, so that nobody waits long for them.
+        $slides = array_merge(...array_map(
+            fn (array $four) => count($four) === 4 ? [...$four, $codes] : $four,
+            array_chunk($slides, 4),
+        ));
+
         // Without a selection the slides show all programs of the event.
-        $content = json_encode(['background' => $this->generateDefaultBackground()]);
+        $content = ['background' => $this->generateDefaultBackground()];
 
         return array_map(fn (array $slide, int $order) => Slide::create([
             'name' => $slide[0],
             'slideshow_id' => $slideshowId,
             'type' => $slide[1],
-            'content' => $content,
+            'content' => json_encode([...$content, ...($slide[2] ?? [])]),
             'order' => $order,
             'active' => 1,
         ]), $slides, array_keys($slides));

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import {computed} from 'vue';
+import {computed, inject, ref} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
-import {canShowEventLogos, defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
+import {canShowEventLogos, canShowSeasonLogo, defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
 import {imageUrl, programLogoSrc} from '@/utils/images';
+import {livestreamKey} from './livestream';
 
 /**
  * The frame around the content of a slide: background, heading, season logo and the footer with the logos.
@@ -20,27 +21,31 @@ const props = defineProps<{
   defaultHeading?: string
   /** Instead of the saved logos of the event. */
   logos?: string[]
+  /** Just the logo of HANDS on TECHNOLOGY, to lay it over the elements in the editor. */
+  onlyLogo?: boolean
 }>();
 
 const frame = useSlideFrame(props.eventId);
+const livestream = inject(livestreamKey, ref(false));
+const transparent = computed(() => livestream.value || props.onlyLogo);
 const framed = computed(() => hasFrame(props.type));
 const isWebsite = computed(() => props.type === 'UrlSlideContent');
 /** The welcome slide has its heading as large text in the middle. */
-const heading = computed(() => props.type === 'WelcomeSlideContent' ? '' : props.content?.heading || props.defaultHeading || defaultHeading(props.type));
+const heading = computed(() => props.type === 'WelcomeSlideContent' ? '' : props.content?.heading || props.defaultHeading || defaultHeading(props.type, props.content));
 const programLogo = computed(() => {
   const stem = programLogoStem(props.type);
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
-const seasonLogo = computed(() => props.content?.showSeasonLogo && !isWebsite.value ? frame.value.season_logo : null);
-const eventLogos = computed(() => props.content?.showEventLogos && canShowEventLogos(props.type) ? props.logos ?? frame.value.logos : []);
+const seasonLogo = computed(() => props.content?.showSeasonLogo && canShowSeasonLogo(props.type) ? frame.value.season_logo : null);
+const eventLogos = computed(() => props.content?.showEventLogos && !transparent.value && canShowEventLogos(props.type) ? props.logos ?? frame.value.logos : []);
 </script>
 
 <template>
-  <div class="slide-frame" :class="{ 'slide-frame--free': !framed }">
-    <img v-if="!isWebsite && frame.background" :src="frame.background" alt="" class="slide-frame__background"/>
+  <div class="slide-frame" :class="{ 'slide-frame--free': !framed, 'slide-frame--transparent': transparent && !isWebsite }">
+    <img v-if="!isWebsite && !transparent && frame.background" :src="frame.background" alt="" class="slide-frame__background"/>
     <slot name="elements"/>
 
-    <header v-if="!isWebsite" class="slide-frame__header">
+    <header v-if="!isWebsite && !onlyLogo" class="slide-frame__header">
       <img v-if="programLogo" :src="programLogo" alt="" class="slide-frame__program-logo"/>
       <div class="slide-frame__titles">
         <h1 v-if="heading" class="slide-frame__heading" :class="{ 'slide-frame__heading--single': props.subtitle }">{{ heading }}</h1>
@@ -49,7 +54,7 @@ const eventLogos = computed(() => props.content?.showEventLogos && canShowEventL
       <img v-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
     </header>
 
-    <main v-if="framed || isWebsite" class="slide-frame__content">
+    <main v-if="(framed || isWebsite) && !onlyLogo" class="slide-frame__content">
       <slot/>
     </main>
 
@@ -74,6 +79,10 @@ const eventLogos = computed(() => props.content?.showEventLogos && canShowEventL
   background: #f1f5f9;
   color: #0f172a;
   line-height: 1.5;
+}
+
+.slide-frame--transparent {
+  background: none;
 }
 
 .slide-frame__background {
@@ -117,7 +126,7 @@ const eventLogos = computed(() => props.content?.showEventLogos && canShowEventL
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 6cqh;
+  font-size: min(6cqh, 7cqw);
   font-weight: 700;
   line-height: 1.15;
 }
@@ -176,14 +185,26 @@ const eventLogos = computed(() => props.content?.showEventLogos && canShowEventL
 
 /*
  * Without other logos the logo has a white box of its own but stays exactly where it is.
+ * So it does on a free slide, where the elements may cover the strip, but never this logo.
  * The image has a transparent margin, so the box may end inside it and leave some background below.
  */
-.slide-frame__footer:not(.slide-frame__footer--strip) .slide-frame__hot-logo {
+.slide-frame__footer:not(.slide-frame__footer--strip) .slide-frame__hot-logo,
+.slide-frame--free .slide-frame__hot-logo {
   box-sizing: content-box;
   margin-right: -0.4cqh;
   padding: 0.5cqh 0.4cqh;
   background: #fff;
   clip-path: inset(0.8cqh 0 round 1.2cqh);
+}
+
+/* The elements of a free slide have 40. */
+.slide-frame--free > .slide-frame__footer {
+  z-index: auto;
+}
+
+.slide-frame--free .slide-frame__hot-logo {
+  position: relative;
+  z-index: 50;
 }
 
 /* One row of equal height; too many logos shrink together. */

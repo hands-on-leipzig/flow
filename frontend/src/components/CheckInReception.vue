@@ -2,7 +2,6 @@
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
-import QRCode from 'qrcode'
 import {imageUrl, programLogoSrc} from '@/utils/images'
 import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
 import {isPlannerPreview, logSurfaceAccess} from '@/utils/usageCapture'
@@ -14,6 +13,7 @@ import {
   type AttendanceFilter,
 } from '@/utils/attendanceStatus'
 import CheckInDetail, {type CheckInHit} from '@/components/molecules/CheckInDetail.vue'
+import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 import PersonListHit from '@/components/molecules/PersonListHit.vue'
 
 defineOptions({name: 'CheckInReception'})
@@ -89,8 +89,6 @@ const rosterFilter = ref<AttendanceFilter>('absent')
 const rosterLoading = ref(false)
 const rosterError = ref('')
 const organizer = ref<{name: string; mobile: string | null} | null>(null)
-const qrDataUrl = ref('')
-const toolsError = ref('')
 
 const storageKey = computed(() => `flow:check-in-token:${slug.value}`)
 
@@ -259,20 +257,8 @@ async function loadRoster(silent = false) {
   }
 }
 
-async function openQr() {
+function openQr() {
   view.value = 'qr'
-  qrDataUrl.value = ''
-  const link = bootstrap.value?.public_link
-  if (!link) {
-    toolsError.value = 'Kein Link zur öffentlichen Seite.'
-    return
-  }
-  toolsError.value = ''
-  try {
-    qrDataUrl.value = await QRCode.toDataURL(link, {width: 280, margin: 1})
-  } catch {
-    toolsError.value = 'QR-Code konnte nicht erzeugt werden.'
-  }
 }
 
 async function loadOrganizer() {
@@ -439,7 +425,7 @@ onMounted(async () => {
         />
       </div>
       <div v-if="unlocked" class="ci-app__tools">
-        <button type="button" class="ci-tool" title="QR öffentliche Seite" @click="openQr">
+        <button type="button" class="ci-tool" title="QR-Codes" @click="openQr">
           <i class="bi bi-qr-code" aria-hidden="true"/>
         </button>
         <a
@@ -608,8 +594,6 @@ onMounted(async () => {
               </ul>
             </button>
           </div>
-
-          <p v-if="toolsError" class="glass-alert-error !mb-0" role="alert">{{ toolsError }}</p>
         </div>
       </template>
 
@@ -664,15 +648,13 @@ onMounted(async () => {
         </div>
       </template>
 
-      <template v-else-if="unlocked && view === 'qr'">
-        <div class="ci-panel ci-panel--center glass-card liquid-surface-inner">
-          <button type="button" class="ci-link" @click="view = 'home'">← Zurück</button>
-          <h1 class="ci-panel__h">Öffentliche Seite</h1>
-          <img v-if="qrDataUrl" :src="qrDataUrl" alt="QR-Code öffentliche Seite" class="ci-qr"/>
-          <p v-if="toolsError" class="glass-alert-error !mb-0">{{ toolsError }}</p>
-          <p v-if="bootstrap?.public_link" class="ci-muted ci-break">{{ bootstrap.public_link }}</p>
-        </div>
-      </template>
+      <DayAppQrPanel
+          v-else-if="unlocked && view === 'qr'"
+          :base-path="`/check-in/${slug}`"
+          :http="api"
+          :public-link="bootstrap?.public_link"
+          @back="view = 'home'"
+      />
 
       <CheckInDetail
           v-if="view === 'detail' && subject && bootstrap?.enabled"
@@ -800,12 +782,6 @@ onMounted(async () => {
   font-size: 1.2rem;
   line-height: 1.25;
   color: var(--color-text);
-}
-
-.ci-panel--center {
-  align-items: stretch;
-  text-align: center;
-  padding: 1rem;
 }
 
 .ci-panel__h {
@@ -968,20 +944,6 @@ onMounted(async () => {
 
 .ci-link:hover {
   text-decoration: underline;
-}
-
-.ci-qr {
-  width: min(280px, 80vw);
-  height: auto;
-  margin: 0 auto;
-  border-radius: var(--radius);
-  background: #fff;
-  padding: 0.5rem;
-  border: 1px solid var(--liquid-border-soft);
-}
-
-.ci-break {
-  word-break: break-all;
 }
 
 .ci-roster__filter .glass-segment__btn {

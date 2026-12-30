@@ -303,6 +303,38 @@ class VolunteerRosterApiTest extends TestCase
         $store(0, 0);
     }
 
+    public function test_column_question_is_optional_and_kept_apart_from_the_label(): void
+    {
+        $event = Event::query()->findOrFail(1);
+        $controller = app(EventVolunteerFieldController::class);
+
+        $created = $controller->store(
+            Request::create('/', 'POST', ['label' => 'Vorabend', 'question' => ' Kommt ihr am Vorabend? ', 'type' => 'boolean']),
+            $event,
+        );
+        $this->assertSame(201, $created->getStatusCode());
+        $this->assertSame('Kommt ihr am Vorabend?', $created->getData(true)['field']['question']);
+        $id = $created->getData(true)['field']['id'];
+        $patch = fn (array $data) => $controller->update(
+            Request::create('/', 'PATCH', $data),
+            $event,
+            EventVolunteerField::query()->findOrFail($id),
+        );
+
+        $renamed = $patch(['label' => 'Anreise'])->getData(true)['field'];
+        $this->assertSame(['Anreise', 'Kommt ihr am Vorabend?'], [$renamed['label'], $renamed['question']]);
+
+        $this->assertContains('Anreise', array_column(VolunteerRosterColumns::tablePayloadForEvent(1), 'label'));
+        $this->assertContains('Anreise', array_column(VolunteerRosterColumns::exportDefinitionsForEvent(1), 'label'));
+
+        $this->assertSame(422, $patch(['question' => str_repeat('x', 256)])->getStatusCode());
+        $this->assertSame('Neu?', $patch(['question' => 'Neu?'])->getData(true)['field']['question']);
+        $this->assertNull($patch(['question' => ''])->getData(true)['field']['question']);
+
+        $plain = $controller->store(Request::create('/', 'POST', ['label' => 'Ohne', 'type' => 'text']), $event);
+        $this->assertNull($plain->getData(true)['field']['question']);
+    }
+
     public function test_field_public_form_checklist_and_type_immutable(): void
     {
         $event = Event::query()->findOrFail(1);
@@ -506,6 +538,7 @@ class VolunteerRosterApiTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->string('field_key', 64);
                 $table->string('label', 120);
+                $table->string('question')->nullable();
                 $table->string('type', 20);
                 $table->json('options')->nullable();
                 $table->unsignedSmallInteger('sequence')->default(0);

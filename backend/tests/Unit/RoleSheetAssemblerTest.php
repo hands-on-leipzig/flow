@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Print\RoleSheetAssembler;
+use App\Services\PracticeTables;
 use App\Services\PublicPlanService;
 use Mockery;
 use Tests\TestCase;
@@ -69,7 +70,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5, 4, 14]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5, 4, 14]);
 
         $this->assertSame('Challenge Event Test', $document['title_short']);
         $this->assertSame('Challenge Event Test', $document['title_long']);
@@ -119,7 +120,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [2]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [2]);
 
         $this->assertSame('F78B1F', $document['sections'][0]['color_hex']);
         $this->assertSame('Moderation', $document['sections'][0]['subject']);
@@ -146,7 +147,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [4]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [4]);
 
         $this->assertSame([], $document['sections']);
     }
@@ -172,7 +173,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [2]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [2]);
 
         $this->assertCount(1, $document['sections']);
         $this->assertSame('Moderator:in: Moderator:in', $document['sections'][0]['subject']);
@@ -199,7 +200,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [3]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [3]);
 
         $this->assertSame('Tisch 1', $document['sections'][0]['subject']);
     }
@@ -225,7 +226,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [11]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [11]);
 
         $this->assertSame('Robot-Check für Tisch 1', $document['sections'][0]['subject']);
     }
@@ -253,7 +254,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertCount(2, $document['sections'][0]['ablauf']);
         $this->assertSame('09:00', $document['sections'][0]['ablauf'][0]['start']);
@@ -285,7 +286,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertCount(1, $document['sections'][0]['ablauf']);
         $this->assertSame('09:00', $document['sections'][0]['ablauf'][0]['start']);
@@ -315,7 +316,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [4]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [4]);
 
         $this->assertSame([
             ['room' => 'Bühne', 'hint' => 'Hauptgebäude', 'inaccessible' => false],
@@ -345,7 +346,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertSame([
             ['room' => 'Hof', 'hint' => 'Hinterhof links', 'inaccessible' => false],
@@ -375,7 +376,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertCount(1, $document['sections'][0]['ablauf']);
         $this->assertArrayNotHasKey('hinweise', $document['sections'][0]);
@@ -408,12 +409,45 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertSame('Hof', $document['sections'][0]['vorbereitungsbereich']);
         $this->assertSame([
             ['room' => 'Hof', 'hint' => 'Hinterhof links', 'inaccessible' => false],
         ], $document['sections'][0]['hinweise']);
+    }
+
+    public function test_team_sheet_names_the_practice_rooms_of_its_own_program(): void
+    {
+        $team = [['value' => 1, 'label' => 'Alpha', 'parameter' => 'team', 'noshow' => false]];
+        $publicPlan = Mockery::mock(PublicPlanService::class);
+        $publicPlan->shouldReceive('getRoles')->once()->andReturn([
+            'title_short' => 'Event',
+            'roles' => [
+                $this->role(4, 'Juror:in', 3, [
+                    ['value' => 1, 'label' => 'Jury-Gruppe 1', 'parameter' => 'lane', 'noshow' => false],
+                ], 'Jury-Gruppe'),
+                $this->role(5, 'Team', 3, $team),
+                $this->role(23, 'Team', 8, $team),
+            ],
+        ]);
+        $publicPlan->shouldReceive('getSchedule')->andReturn([
+            'groups' => [['activities' => [$this->activity('09:00:00', '09:10:00', 'punctual', 'r_match', 'Halle', table1Team: 1, table2Team: 2)]]],
+        ]);
+        $room = fn (string $name, ?string $navigation) => (object) ['id' => 1, 'name' => $name, 'navigation' => $navigation, 'accessible' => 1];
+        $practice = $this->practice([
+            3 => ['label' => 'Übungstische', 'rooms' => [null, $room('A1.12', 'EG links'), $room('Aula', null)]],
+            8 => ['label' => 'Übungsmatten', 'rooms' => [null]],
+        ]);
+
+        $sections = (new RoleSheetAssembler($publicPlan, $practice))->assemble(1, [4, 5, 23])['sections'];
+
+        $bySubject = array_column($sections, null, 'subject');
+        $this->assertArrayNotHasKey('uebungstische', $bySubject['Jury-Gruppe 1']);
+        $challenge = array_values(array_filter($sections, fn (array $section) => isset($section['uebungstische'])));
+        $this->assertCount(1, $challenge);
+        $this->assertSame(['label' => 'Übungstische', 'rooms' => 'A1.12, Aula'], $challenge[0]['uebungstische']);
+        $this->assertSame([['room' => 'A1.12', 'hint' => 'EG links', 'inaccessible' => false]], $challenge[0]['hinweise']);
     }
 
     public function test_inaccessible_team_prep_room_without_navigation_is_in_hints(): void
@@ -443,7 +477,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertSame('Aula', $document['sections'][0]['vorbereitungsbereich']);
         $this->assertSame([
@@ -472,7 +506,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [4]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [4]);
 
         $this->assertSame([
             ['room' => 'Raum A', 'hint' => '', 'inaccessible' => true],
@@ -500,7 +534,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [4]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [4]);
 
         $this->assertSame([
             ['room' => 'Raum A', 'hint' => '2. Etage', 'inaccessible' => true],
@@ -530,7 +564,7 @@ class RoleSheetAssemblerTest extends TestCase
             ],
         ]);
 
-        $document = (new RoleSheetAssembler($publicPlan))->assemble(1, [5]);
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [5]);
 
         $this->assertCount(1, $document['sections'][0]['ablauf']);
         $this->assertArrayNotHasKey('hinweise', $document['sections'][0]);
@@ -586,5 +620,14 @@ class RoleSheetAssemblerTest extends TestCase
             'table_1_team_name' => $table1Team ? 'Alpha' : null,
             'table_2_team_name' => $table2Team ? 'Beta' : null,
         ];
+    }
+
+    /** @param array<int, array{label: string, rooms: list<object|null>}> $rooms */
+    private function practice(array $rooms = []): PracticeTables
+    {
+        $practice = Mockery::mock(PracticeTables::class);
+        $practice->shouldReceive('roomsByProgram')->andReturn($rooms);
+
+        return $practice;
     }
 }

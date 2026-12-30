@@ -5,6 +5,7 @@ import axios from 'axios'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
+import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {screenLink, type EventScreen} from '@/models/eventScreen'
 
@@ -53,6 +54,11 @@ function rename(screen: EventScreen, input: HTMLInputElement) {
     return
   }
   void save(() => axios.put(`${baseUrl}/${screen.number}`, {name}))
+}
+
+function setLivestream(screen: EventScreen, livestream: boolean) {
+  screen.livestream = livestream
+  void save(() => axios.put(`${baseUrl}/${screen.number}`, {livestream}))
 }
 
 async function confirmDelete() {
@@ -117,6 +123,18 @@ onMounted(load)
         >
           <i class="bi bi-clipboard" aria-hidden="true"/>
         </button>
+      </div>
+      <div class="screens__row">
+        <ToggleSwitch
+            :model-value="screen.livestream"
+            :disabled="busy"
+            :aria-label="`${screen.name} für Livestream`"
+            @update:model-value="setLivestream(screen, $event)"
+        />
+        <div class="screens__option">
+          Für Livestream
+          <span>Durchsichtiger Hintergrund (für OBS), ohne Logos der Veranstaltung</span>
+        </div>
       </div>
     </div>
 
@@ -184,6 +202,16 @@ onMounted(load)
 
 .screens__link:hover {
   text-decoration: underline;
+}
+
+.screens__option {
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+
+.screens__option span {
+  display: block;
+  color: var(--color-text-muted);
 }
 
 .screens__add {

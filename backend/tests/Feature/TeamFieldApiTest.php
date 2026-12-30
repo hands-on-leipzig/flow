@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Api\EventTeamFieldController;
 use App\Models\Event;
 use App\Models\EventTeamField;
+use App\Support\TeamDataColumns;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -94,6 +95,39 @@ class TeamFieldApiTest extends TestCase
         $this->assertSame(200, $destroy->getStatusCode());
         $this->assertFalse(DB::table('event_team_field')->where('id', $fieldId)->exists());
         $this->assertFalse(DB::table('event_team_field_value')->where('event_team_field', $fieldId)->exists());
+    }
+
+    public function test_column_question_is_optional_and_kept_apart_from_the_label(): void
+    {
+        $event = Event::query()->findOrFail(1);
+        $controller = app(EventTeamFieldController::class);
+
+        $created = $controller->store(
+            Request::create('/', 'POST', ['label' => 'Vorabend', 'question' => ' Kommt ihr am Vorabend? ', 'type' => 'boolean']),
+            $event,
+        );
+        $this->assertSame(201, $created->getStatusCode());
+        $this->assertSame('Kommt ihr am Vorabend?', $created->getData(true)['field']['question']);
+        $id = $created->getData(true)['field']['id'];
+        $patch = fn (array $data) => $controller->update(
+            Request::create('/', 'PATCH', $data),
+            $event,
+            EventTeamField::query()->findOrFail($id),
+        );
+
+        $renamed = $patch(['label' => 'Anreise'])->getData(true)['field'];
+        $this->assertSame(['Anreise', 'Kommt ihr am Vorabend?'], [$renamed['label'], $renamed['question']]);
+
+        DB::table('event')->where('id', 1)->update(['collect_meal' => false]);
+        $this->assertContains('Anreise', array_column(TeamDataColumns::tablePayloadForEvent(1), 'label'));
+        $this->assertContains('Anreise', array_column(TeamDataColumns::exportDefinitionsForEvent(1), 'label'));
+
+        $this->assertSame(422, $patch(['question' => str_repeat('x', 256)])->getStatusCode());
+        $this->assertSame('Neu?', $patch(['question' => 'Neu?'])->getData(true)['field']['question']);
+        $this->assertNull($patch(['question' => ''])->getData(true)['field']['question']);
+
+        $plain = $controller->store(Request::create('/', 'POST', ['label' => 'Ohne', 'type' => 'text']), $event);
+        $this->assertNull($plain->getData(true)['field']['question']);
     }
 
     public function test_replace_public_form_flags(): void
@@ -215,6 +249,7 @@ class TeamFieldApiTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->string('field_key', 64);
                 $table->string('label', 120);
+                $table->string('question')->nullable();
                 $table->string('type', 20);
                 $table->json('options')->nullable();
                 $table->unsignedSmallInteger('sequence')->default(0);

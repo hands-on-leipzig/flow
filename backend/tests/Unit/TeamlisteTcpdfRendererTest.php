@@ -44,6 +44,24 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $this->assertStringContainsString('LEGO League Challenge', self::pdfText($pdf));
     }
 
+    public function test_footer_teaser_for_the_check_in_app_only_with_a_link(): void
+    {
+        $document = [
+            'title_long' => 'Challenge Event Test',
+            'created_at' => '18.09.2026 16:20',
+            'sections' => [[
+                'display_name' => 'Challenge', 'official_name' => 'Challenge', 'logo_stem' => null,
+                'group_header' => 'Jury-Gruppe', 'rows' => [],
+            ]],
+        ];
+
+        $without = self::pdfText((new TeamlisteTcpdfRenderer)->render($document));
+        $with = self::pdfText((new TeamlisteTcpdfRenderer)->render($document + ['check_in_url' => 'https://flow.test/mein-event/check-in']));
+
+        $this->assertStringNotContainsString('Check-In App', $without);
+        $this->assertStringContainsString('Check-In App', $with);
+    }
+
     public function test_institution_and_place_stand_under_the_team_name(): void
     {
         $section = [

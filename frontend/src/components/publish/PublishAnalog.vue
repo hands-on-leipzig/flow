@@ -12,9 +12,11 @@ import RoleSheetsPrint from '@/components/molecules/RoleSheetsPrint.vue'
 import RoomSheetsPrint from '@/components/molecules/RoomSheetsPrint.vue'
 import OverviewSheetsPrint from '@/components/molecules/OverviewSheetsPrint.vue'
 import GesamtplanPrint from '@/components/molecules/GesamtplanPrint.vue'
+import RoomOverviewPrint from '@/components/molecules/RoomOverviewPrint.vue'
 import TeamlistePrint from '@/components/molecules/TeamlistePrint.vue'
 import TeamSignsPrint from '@/components/molecules/TeamSignsPrint.vue'
 import MatchPlanScorePrint from '@/components/molecules/MatchPlanScorePrint.vue'
+import StaffingListPrint from '@/components/molecules/StaffingListPrint.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import {useAdminEnvironment} from '@/composables/useAdminEnvironment'
@@ -99,8 +101,10 @@ onActivated(() => {
           </p>
           <div class="druck-page__grid">
             <GesamtplanPrint/>
-            <TeamlistePrint/>
             <MatchPlanScorePrint/>
+            <TeamlistePrint/>
+            <RoomOverviewPrint/>
+            <StaffingListPrint/>
             <OrderListPrint v-if="asksMeals" kind="meals"/>
             <OrderListPrint v-if="asksShirts" kind="shirts"/>
           </div>

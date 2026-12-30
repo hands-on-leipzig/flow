@@ -138,11 +138,11 @@ class CockpitAppTest extends TestCase
         $this->signIn();
         $this->getJson($path)
             ->assertOk()
-            ->assertJsonPath('screens', [['number' => 1, 'name' => 'Bildschirm 1', 'slideshow_id' => 10]])
+            ->assertJsonPath('screens', [['number' => 1, 'name' => 'Bildschirm 1', 'slideshow_id' => 10, 'livestream' => false]])
             ->assertJsonPath('slideshows.*.id', [10, 11]);
         $this->putJson("$path/1", ['slideshow' => 11, 'name' => 'Umbenannt'])
             ->assertOk()
-            ->assertJsonPath('screens', [['number' => 1, 'name' => 'Bildschirm 1', 'slideshow_id' => 11]]);
+            ->assertJsonPath('screens', [['number' => 1, 'name' => 'Bildschirm 1', 'slideshow_id' => 11, 'livestream' => false]]);
         $this->getJson('/api/carousel/1/screens/1/state')->assertOk()->assertJsonPath('slideshow_id', 11);
 
         $this->putJson("$path/1", ['slideshow' => 20])->assertUnprocessable();
@@ -260,5 +260,6 @@ class CockpitAppTest extends TestCase
         });
         Schema::enableForeignKeyConstraints();
         (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();
+        (require database_path('migrations/2026_12_30_120000_add_livestream_to_event_screen.php'))->up();
     }
 }

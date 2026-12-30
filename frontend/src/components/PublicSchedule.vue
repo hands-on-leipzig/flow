@@ -9,6 +9,7 @@ import {
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
 import {sameOriginSrc} from '@/utils/sameOriginSrc'
 import EventMap from '@/components/molecules/EventMap.vue'
+import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 
@@ -252,6 +253,10 @@ const unpublished = computed(() => {
 })
 const roles = ref<Role[]>([])
 const programs = ref<VisitorProgram[]>([])
+const publicLink = ref<string | null>(null)
+const guestWifi = ref<{ssid: string; password: string; instruction: string; qrcode: string} | null>(null)
+const qrOpen = ref(false)
+const practiceRooms = ref<Record<string, {label: string; rooms: RoomHint[]}>>({})
 const eventLogos = ref<EventLogo[]>([])
 const printQrcode = ref<string | null>(null)
 const printWifiQrcode = ref<string | null>(null)
@@ -1436,6 +1441,12 @@ const entityInfoRoom = computed((): RoomHint | null => {
   return null
 })
 
+const entityInfoPracticeRooms = computed(() => {
+  if (!entityInfo.value || entityInfo.value.kind !== 'team' || entityInfo.value.firstProgram == null) return null
+  const entry = practiceRooms.value[String(entityInfo.value.firstProgram)]
+  return entry && entry.rooms.length > 0 ? entry : null
+})
+
 function resetPickerToTop() {
   roleFilter.value = ''
   pickerRole.value = null
@@ -1748,6 +1759,9 @@ async function loadRoles() {
     const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/roles`)
     roles.value = data.roles || []
     programs.value = data.programs || []
+    publicLink.value = typeof data.public_link === 'string' && data.public_link !== '' ? data.public_link : null
+    guestWifi.value = data.wifi && typeof data.wifi === 'object' ? data.wifi : null
+    practiceRooms.value = data.practice_rooms && !Array.isArray(data.practice_rooms) ? data.practice_rooms : {}
     eventName.value = data.event_name || ''
     eventId.value = Number(data.event_id) || null
     eventSlug.value = typeof data.slug === 'string' && data.slug !== '' ? data.slug : null
@@ -2309,6 +2323,15 @@ watch(
               >
                 <i class="bi bi-speedometer2" aria-hidden="true"/>
               </button>
+              <button
+                  type="button"
+                  class="public-schedule__app-btn"
+                  aria-label="QR-Codes"
+                  title="QR-Codes"
+                  @click="qrOpen = true"
+              >
+                <i class="bi bi-qr-code" aria-hidden="true"/>
+              </button>
             </div>
 
             <div v-if="hasRoleSelection && !entityInfo" ref="filterRootEl" class="public-schedule__filter">
@@ -2399,6 +2422,28 @@ watch(
               <p v-if="entityInfoRoom.navigation" class="public-schedule__room-nav">
                 {{ entityInfoRoom.navigation }}
               </p>
+            </div>
+            <div v-if="entityInfoPracticeRooms" class="public-schedule__room-hint">
+              <p class="public-schedule__entity-row">
+                <i class="bi bi-geo" aria-hidden="true"/>
+                <span>
+                  {{ entityInfoPracticeRooms.label }}:
+                  <template v-for="(room, roomIndex) in entityInfoPracticeRooms.rooms" :key="room.name">
+                    <template v-if="roomIndex > 0">, </template>{{ room.name }}<img
+                        v-if="room.accessible === false"
+                        :src="notAccessibleIcon"
+                        alt="Nicht barrierefrei"
+                        title="Nicht barrierefrei"
+                        class="public-schedule__room-access"
+                    />
+                  </template>
+                </span>
+              </p>
+              <template v-for="room in entityInfoPracticeRooms.rooms" :key="`nav-${room.name}`">
+                <p v-if="room.navigation" class="public-schedule__room-nav">
+                  {{ room.name }}: {{ room.navigation }}
+                </p>
+              </template>
             </div>
             <template v-if="entityInfo.kind === 'lane' || entityInfo.kind === 'table'">
               <p
@@ -3070,7 +3115,16 @@ watch(
         </section>
       </div>
     </Teleport>
+    <div v-if="qrOpen" class="public-schedule__qr-overlay" role="dialog" aria-modal="true" aria-label="QR-Codes">
+    <button type="button" class="public-schedule__sheet-backdrop" aria-label="Schließen" @click="qrOpen = false"/>
+    <DayAppQrPanel
+        class="public-schedule__qr-panel"
+        :wifi="guestWifi"
+        :public-link="publicLink"
+        @back="qrOpen = false"
+    />
   </div>
+</div>
 </template>
 
 <style scoped>
@@ -4330,6 +4384,39 @@ watch(
   pointer-events: none;
   width: 100vw;
   max-width: 100vw;
+}
+
+.public-schedule__qr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.public-schedule__qr-panel {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 26rem);
+  max-height: 100%;
+  overflow: auto;
+  background: #fff;
+  border-radius: 0.75rem;
+  /* The online plan is always light, also when FLOW is set to dark. */
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-bg-elevated: #fff;
+}
+
+.public-schedule__qr-panel :deep(.glass-segment) {
+  background: #eef2f7;
+}
+
+.public-schedule__qr-panel :deep(.glass-segment__btn--active) {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.2);
 }
 
 .public-schedule__sheet-backdrop {

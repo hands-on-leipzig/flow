@@ -261,8 +261,9 @@ onActivated(() => {
             :disabled="!summary || exportBusy"
             @click="downloadExcel"
         >
-          <i class="bi bi-download" aria-hidden="true"/>
-          {{ exportBusy ? 'Export…' : 'Download' }}
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
         </button>
       </div>
     </header>

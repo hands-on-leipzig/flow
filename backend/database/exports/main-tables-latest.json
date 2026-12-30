@@ -2155,8 +2155,8 @@
             "id": 42,
             "help_topic": 7,
             "title": "Wie ordne ich Aktivit\u00e4ten und Teams den R\u00e4umen zu?",
-            "sort_order": 39,
-            "body": "Drag-and-Drop von rechts nach links."
+            "sort_order": 24,
+            "body": "Ziehe sie von rechts in den Raum. Auf dem Handy tippst du sie an und w\u00e4hlst den Raum."
         },
         {
             "id": 44,
@@ -2184,7 +2184,7 @@
             "help_topic": 4,
             "title": "Was bedeutet der rote Punkt in der Navigationsleiste?",
             "sort_order": 44,
-            "body": "Der rote Punkt bedeutet, dass ein Thema Aufmerksamkeit ben\u00f6tigt.\n\nAblauf: Die Anzahl der Teams im Ablauf passt nicht zur Anzahl angemeldeter Teams.\n\nTeams: Es gibt \u00c4nderungen in den Daten der angemeldeten Teams.\n\nVor Ort: Nicht alle Aktivit\u00e4ten und Teams wurden R\u00e4umen zugeordnet.\n\nHelfer:innen: Nicht alle Rollen, die zur Durchf\u00fchrung der Veranstaltung n\u00f6tig sind, wurden besetzt."
+            "body": "Der rote Punkt bedeutet, dass ein Thema Aufmerksamkeit ben\u00f6tigt.\n\nAblauf: Die Anzahl der Teams im Ablauf passt nicht zur Anzahl angemeldeter Teams.\n\nTeams: Es gibt \u00c4nderungen in den Daten der angemeldeten Teams.\n\nVor Ort: Nicht alle Aktivit\u00e4ten, Teams, \u00dcbungstische und \u00dcbungsmatten wurden R\u00e4umen zugeordnet.\n\nHelfer:innen: Nicht alle Rollen, die zur Durchf\u00fchrung der Veranstaltung n\u00f6tig sind, wurden besetzt."
         },
         {
             "id": 48,
@@ -2366,7 +2366,7 @@
             "help_topic": 2,
             "title": "Was und wann sollte ich drucken?",
             "sort_order": 74,
-            "body": "Drucken lohnt sich erst, wenn der Plan final ist, am besten ein bis zwei Tage vorher. Jede sp\u00e4tere \u00c4nderung an Zeiten, Teams oder R\u00e4umen hei\u00dft neu drucken. Sagen danach Teams ab, markiere sie als \u201eNo-Show\u201c und \u00e4ndere den Plan nicht mehr: Alle haben sich die Zeiten schon gemerkt.\n\nAushang: der \u00dcbersichtsplan an zentralen Stellen, sein QR-Code f\u00fchrt zum Online-Zeitplan.\nZum Verteilen: jedem Team und jeder Jury- bzw. Gutachter:innen-Gruppe den eigenen Plan, besonders bei j\u00fcngeren Kindern ohne Smartphone.\nAn der T\u00fcr: der Plan pro Raum, damit man sieht, ob man zur richtigen Zeit am richtigen Ort ist."
+            "body": "Drucken lohnt sich erst, wenn der Plan final ist, am besten ein bis zwei Tage vorher. Jede sp\u00e4tere \u00c4nderung an Zeiten, Teams oder R\u00e4umen hei\u00dft neu drucken. Sagen danach Teams ab, markiere sie als \u201eNo-Show\u201c und \u00e4ndere den Plan nicht mehr: Alle haben sich die Zeiten schon gemerkt.\n\nAushang: der \u00dcbersichtsplan an zentralen Stellen, sein QR-Code f\u00fchrt zum Online-Zeitplan.\nZum Verteilen: jedem Team und jeder Jury- bzw. Gutachter:innen-Gruppe den eigenen Plan, besonders bei j\u00fcngeren Kindern ohne Smartphone.\nAn der T\u00fcr: der Plan pro Raum, damit man sieht, ob man zur richtigen Zeit am richtigen Ort ist.\nNur f\u00fcr dich: die Raum\u00fcbersicht. Sie zeigt, was in welchem Raum stattfindet."
         },
         {
             "id": 79,
@@ -2421,7 +2421,7 @@
             "id": 86,
             "help_topic": 7,
             "title": "Was trage ich ein, wenn das WLAN eine Anmeldeseite im Browser hat?",
-            "sort_order": 83,
+            "sort_order": 88,
             "body": "Das Passwort leer lassen und die Schritte unter \u201eHinweise\u201c beschreiben."
         },
         {
@@ -2456,8 +2456,8 @@
             "id": 91,
             "help_topic": 7,
             "title": "Wo gebe ich die WLAN-Daten ein?",
-            "sort_order": 88,
-            "body": "Unter Vor Ort \u2192 WLAN. Aus Netzwerkname und Passwort entsteht ein QR-Code, der auf den PDFs erscheint. Schon erzeugte PDFs danach neu herunterladen."
+            "sort_order": 93,
+            "body": "Unter Vor Ort \u2192 WLAN. Aus Netzwerkname und Passwort entsteht ein QR-Code. Er erscheint auf den PDFs, in beiden Apps und im \u00f6ffentlichen Plan. Schon erzeugte PDFs danach neu herunterladen."
         },
         {
             "id": 92,
@@ -2576,14 +2576,14 @@
             "help_topic": 5,
             "title": "Wie steuere ich die Slideshow der Bildschirme?",
             "sort_order": 80,
-            "body": "W\u00e4hle f\u00fcr jeden Bildschirm eine Slideshow. Nach der Auswahl dauert es etwa 15 Sekunden, bis der Bildschirm die neue Slideshow zeigt."
+            "body": "W\u00e4hle f\u00fcr jeden Bildschirm eine Slideshow. Nach der Auswahl dauert es etwa 15 Sekunden, bis der Bildschirm die neue Slideshow zeigt.\n\nMit dem Symbol \u201eLink kopieren\u201c neben dem Bildschirm kopierst du seinen festen Link. Es ist derselbe wie unter Ausgabe \u2192 Slideshow."
         },
         {
             "id": 109,
             "help_topic": 5,
             "title": "Wie w\u00e4hle ich Teams f\u00fcr die B\u00fchne?",
             "sort_order": 81,
-            "body": "Unter \u201eAuf der B\u00fchne\u201c w\u00e4hlst du Teams f\u00fcr \u201eForschung\/Projekte auf der B\u00fchne\u201c. Gesperrte Teams stehen \u00f6ffentlich im Online-Zeitplan. Entsperren nimmt sie wieder heraus. No-Show-Teams kannst du nicht w\u00e4hlen."
+            "body": "Unter \u201eAuf der B\u00fchne\u201c w\u00e4hlst du Teams f\u00fcr \u201eForschung\/Projekte auf der B\u00fchne\u201c. Gesperrte Teams stehen \u00f6ffentlich im Online-Zeitplan. Entsperren nimmt sie wieder heraus. No-Show-Teams kannst du nicht w\u00e4hlen.\n\nWie viele Pr\u00e4sentationen es gibt, stellst du unter Ablauf \u2192 Nachmittag ein. Im Cockpit in FLOW f\u00fchrt ein Link unten in der Box dorthin."
         },
         {
             "id": 110,
@@ -2611,7 +2611,7 @@
             "help_topic": 5,
             "title": "Wie \u00f6ffne ich die Check-In-App am Empfang?",
             "sort_order": 85,
-            "body": "Du \u00f6ffnest sie \u00fcber die \u00f6ffentliche Seite und gibst die PIN ein. Wann der Link dort steht, erkl\u00e4rt die Frage zu den App-Schaltern. Nach 24 Stunden fragt die App erneut nach der PIN, du machst dann an derselben Stelle weiter. Mehrere Ger\u00e4te gleichzeitig sind m\u00f6glich. Oben findest du den Link zum Online-Zeitplan, den QR-Code der \u00f6ffentlichen Seite und den Anruf bei der Organisator:in."
+            "body": "Du \u00f6ffnest sie \u00fcber die \u00f6ffentliche Seite und gibst die PIN ein. Wann der Link dort steht, erkl\u00e4rt die Frage zu den App-Schaltern. Nach 24 Stunden fragt die App erneut nach der PIN, du machst dann an derselben Stelle weiter. Mehrere Ger\u00e4te gleichzeitig sind m\u00f6glich. Oben findest du den Link zum Online-Zeitplan, die QR-Codes und den Anruf bei der Organisator:in."
         },
         {
             "id": 114,
@@ -2786,14 +2786,14 @@
             "help_topic": 2,
             "title": "Kann ich das Aussehen \u00e4ndern?",
             "sort_order": 89,
-            "body": "Hintergrund und Schrift sind einheitlich und kommen aus der Saison.\n\nPro Folie kannst du die \u00dcberschrift \u00e4ndern und das Saison-Logo sowie die Logos der Veranstaltung in der Fu\u00dfzeile ein- oder ausschalten. Das Logo von Hands on Technology bleibt."
+            "body": "Hintergrund und Schrift sind einheitlich und kommen aus der Saison.\n\nPro Folie kannst du die \u00dcberschrift \u00e4ndern und das Saison-Logo sowie die Logos der Veranstaltung in der Fu\u00dfzeile ein- oder ausschalten. Das Logo von Hands on Technology bleibt.\n\nEinen eigenen Hintergrund gibt es nicht. Bei \u201eEigener Inhalt\u201c liegt das Logo von Hands on Technology unten rechts immer vorn. Lass den Platz frei."
         },
         {
             "id": 139,
             "help_topic": 2,
             "title": "Warum wird eine Folie \u00fcbersprungen oder zeigt keine Ergebnisse?",
             "sort_order": 90,
-            "body": "\u00dcbersprungen werden: Fotos ohne Fotos, Unsere Partner ohne Logos und Externer Inhalt ohne Adresse. Nicht jede Website l\u00e4sst sich einbinden, FLOW pr\u00fcft die Adresse.\n\nErgebnis-Folien zeigen nur Runden, die im Cockpit sichtbar gemacht wurden. Wie das geht, steht in der Frage \u201eWie mache ich Ergebnisse sichtbar?\u201c."
+            "body": "\u00dcbersprungen werden: Fotos ohne Fotos, Unsere Partner ohne Logos, Externer Inhalt ohne Adresse, Die Saison ohne Text f\u00fcr die Saison und Euer Gastgeber ohne Name und Logo. Nicht jede Website l\u00e4sst sich einbinden, FLOW pr\u00fcft die Adresse.\n\nErgebnis-Folien zeigen nur Runden, die im Cockpit sichtbar gemacht wurden. Wie das geht, steht in der Frage \u201eWie mache ich Ergebnisse sichtbar?\u201c."
         },
         {
             "id": 140,
@@ -2801,6 +2801,69 @@
             "title": "Wie zeige ich die WLAN-Angaben auf dem Bildschirm?",
             "sort_order": 91,
             "body": "F\u00fcge die Folie \u201eQR-Codes f\u00fcr WLAN und Online-Zeitplan\u201c hinzu. Netzwerk, Passwort und Hinweis kommen von der Seite WLAN. Sie sind dann f\u00fcr alle sichtbar, die den Bildschirm sehen."
+        },
+        {
+            "id": 141,
+            "help_topic": 7,
+            "title": "Was sind \u00dcbungstische und \u00dcbungsmatten, und wie ordne ich sie zu?",
+            "sort_order": 26,
+            "body": "Challenge hat \u00dcbungstische, Future 8+ hat \u00dcbungsmatten (2 pro Tisch). Explore hat nichts davon.\n\nJeder Tisch und jede Matte steht einzeln bei den Aktivit\u00e4ten (\u201e\u00dcbungstisch 1\u201c, \u201e\u00dcbungsmatte 1\u201c). Ziehe sie in einen Raum, auch in verschiedene R\u00e4ume. Sie gelten den ganzen Tag, am Ablauf \u00e4ndert sich nichts.\n\nZu sehen sind sie auf den Teambl\u00e4ttern (nur das eigene Programm), im Excel, in der Raum\u00fcbersicht und in den Raumpl\u00e4nen. Dort steht nur, wo sie sind, nicht wie viele."
+        },
+        {
+            "id": 142,
+            "help_topic": 7,
+            "title": "Wie viele \u00dcbungstische und \u00dcbungsmatten gibt es?",
+            "sort_order": 27,
+            "body": "Das stellst du in den Expertenparametern ein: \u201eAnzahl \u00dcbungstische\u201c (2 bis 8) und \u201eAnzahl \u00dcbungsmatten\u201c (2 bis 8, in 2er-Schritten).\n\nStandard ist jeweils 2, weniger geht nicht."
+        },
+        {
+            "id": 143,
+            "help_topic": 7,
+            "title": "Was bewirkt \u201eAlle Teams zusammen\u201c?",
+            "sort_order": 28,
+            "body": "Alle Teams des Programms kommen in einen Raum. Das gilt sofort.\n\nHatten Teams schon einen eigenen Raum, fragt FLOW vorher nach, weil diese Zuordnung entfernt wird."
+        },
+        {
+            "id": 144,
+            "help_topic": 7,
+            "title": "Was bedeutet die Zahl an einem Raum?",
+            "sort_order": 29,
+            "body": "Das sind die Menschen, die dort zusammen sind: Kinder und Coaches aller Teams im Raum. Fehlt bei einem Team die Zahl, steht \u201emind.\u201c davor. Jury und Publikum z\u00e4hlen nicht mit.\n\nDie Zahl steht nur in der Desktop-Ansicht."
+        },
+        {
+            "id": 145,
+            "help_topic": 7,
+            "title": "Wie bekomme ich eine Liste, was in welchem Raum stattfindet?",
+            "sort_order": 30,
+            "body": "Excel: Der Knopf \u201eDownload\u201c auf der Seite R\u00e4ume liefert Tag, Raum, Beginn, Ende, Dauer, Programm und Aktivit\u00e4t, nach Raumnamen sortiert. Teamr\u00e4ume, \u00dcbungstische und \u00dcbungsmatten stehen mit \u201eganzer Tag\u201c drin. Was noch keinen Raum hat, steht unter \u201eohne Raum\u201c.\n\nPDF: Unter Drucksachen gibt es die \u201eRaum\u00fcbersicht\u201c, nur f\u00fcr dich als Veranstalter. Sie zeigt je Raum Zeit, Programm und Aktivit\u00e4t, ohne leere R\u00e4ume, ohne Personenzahlen und ohne \u201eohne Raum\u201c."
+        },
+        {
+            "id": 146,
+            "help_topic": 2,
+            "title": "Wie richte ich die Folie \u201eEuer Gastgeber\u201c ein?",
+            "sort_order": 114,
+            "body": "Die Folie zeigt, wer die Veranstaltung ausrichtet. Du kannst Name, Text, Website, Logo und Foto eintragen. Die Website wird zum QR-Code. Ohne eigenen Text steht ein Dankessatz da.\n\nDas Logo kommt aus \u201eLogos\u201c. Das Foto kommt aus \u201eMedien\u201c, oder du l\u00e4dst es dort direkt hoch.\n\nDer Name ist aus der ersten Zeile der Veranstaltungsadresse vorbelegt. Pr\u00fcfe ihn, denn der Ort ist nicht immer der Gastgeber. \u00c4ndert sich die Adresse sp\u00e4ter, bleibt die Folie, wie sie ist."
+        },
+        {
+            "id": 147,
+            "help_topic": 2,
+            "title": "Was sind \u201eDie Saison\u201c und \u201e\u00dcber HANDS on TECHNOLOGY\u201c?",
+            "sort_order": 115,
+            "body": "Beide Folien haben festen Text, du musst nichts einstellen.\n\nDie Saison zeigt Text und Saison-Logo. \u00dcber HANDS on TECHNOLOGY zeigt Zahlen der Saison, ruft zum Mitmachen auf und hat einen QR-Code zur Seite \u00fcber Engagement."
+        },
+        {
+            "id": 148,
+            "help_topic": 2,
+            "title": "Wie zeige ich die Slideshow im Livestream?",
+            "sort_order": 116,
+            "body": "Schalte beim Bildschirm \u201eF\u00fcr Livestream\u201c ein. Dann ist der Hintergrund durchsichtig, zum Beispiel f\u00fcr OBS, und die Logos der Veranstaltung in der Fu\u00dfzeile fehlen. \u00dcberschrift, Inhalt, Saison-Logo und HANDS-on-Logo bleiben.\n\nDer Link bleibt gleich. Ein offener Bildschirm \u00fcbernimmt die \u00c4nderung nach etwa 10 Sekunden. Im normalen Browser sieht der Hintergrund wei\u00df aus.\n\nTipp: Lege f\u00fcr den Stream einen eigenen Bildschirm an, dann l\u00e4uft in der Halle alles normal weiter. F\u00fcr eine einzelne Folie legst du eine Slideshow nur mit dieser Folie an und w\u00e4hlst sie im Cockpit."
+        },
+        {
+            "id": 149,
+            "help_topic": 5,
+            "title": "Wie zeige ich den WLAN-Code in den Apps?",
+            "sort_order": 115,
+            "body": "Tippe oben in der App auf das QR-Symbol. Ist unter Vor Ort \u2192 WLAN ein WLAN eingetragen, siehst du zuerst den WLAN-Code mit Name, Passwort und Hinweis. Oben wechselst du zwischen \u201eWLAN\u201c und \u201e\u00d6ffentliche Seite\u201c. Wer die PIN hat, sieht auch das Passwort. \u00c4nderungen am WLAN gelten beim n\u00e4chsten \u00d6ffnen des QR-Symbols."
         }
     ],
     "m_help_action_screen": [
@@ -3058,6 +3121,11 @@
             "id": 53,
             "help_action": 41,
             "help_screen": 9
+        },
+        {
+            "id": 190,
+            "help_action": 42,
+            "help_screen": 7
         },
         {
             "id": 57,
@@ -3405,6 +3473,11 @@
             "help_screen": 28
         },
         {
+            "id": 202,
+            "help_action": 108,
+            "help_screen": 11
+        },
+        {
             "id": 188,
             "help_action": 108,
             "help_screen": 25
@@ -3413,6 +3486,11 @@
             "id": 134,
             "help_action": 108,
             "help_screen": 28
+        },
+        {
+            "id": 201,
+            "help_action": 109,
+            "help_screen": 11
         },
         {
             "id": 135,
@@ -3623,6 +3701,66 @@
             "id": 186,
             "help_action": 140,
             "help_screen": 25
+        },
+        {
+            "id": 191,
+            "help_action": 141,
+            "help_screen": 7
+        },
+        {
+            "id": 192,
+            "help_action": 142,
+            "help_screen": 7
+        },
+        {
+            "id": 193,
+            "help_action": 142,
+            "help_screen": 16
+        },
+        {
+            "id": 194,
+            "help_action": 143,
+            "help_screen": 7
+        },
+        {
+            "id": 195,
+            "help_action": 144,
+            "help_screen": 7
+        },
+        {
+            "id": 196,
+            "help_action": 145,
+            "help_screen": 7
+        },
+        {
+            "id": 197,
+            "help_action": 145,
+            "help_screen": 21
+        },
+        {
+            "id": 198,
+            "help_action": 146,
+            "help_screen": 25
+        },
+        {
+            "id": 199,
+            "help_action": 147,
+            "help_screen": 25
+        },
+        {
+            "id": 200,
+            "help_action": 148,
+            "help_screen": 25
+        },
+        {
+            "id": 203,
+            "help_action": 149,
+            "help_screen": 10
+        },
+        {
+            "id": 204,
+            "help_action": 149,
+            "help_screen": 11
         }
     ],
     "m_help_screen": [
@@ -3671,9 +3809,9 @@
             "key": "rooms",
             "name": "R\u00e4ume",
             "route_path": "\/plan\/rooms",
-            "description": "Hier werden die Aktivit\u00e4ten und Teams den R\u00e4umen im Veranstaltungsort zugeordnet.",
-            "must_do": "Wenn man nichts tut, werden im Zeitplan Standard-Platzhalter statt echter Raumnamen angezeigt. Die helfen aber Teams, Helfer:innen und Publikum nur wenig, um die richtigen R\u00e4ume zu finden.\n\nDaher sollte man R\u00e4ume anlegen.",
-            "can_do": "R\u00e4ume anlegen und sortieren.\n\nPro Raum Navigationshinweise hinzuf\u00fcgen und eine Kennzeichnung f\u00fcr \u201enicht barrierefrei\u201c vergeben.\n\nAktivit\u00e4ten und Teams den R\u00e4umen zuordnen.",
+            "description": "Hier ordnest du die Aktivit\u00e4ten, Teams, \u00dcbungstische und \u00dcbungsmatten den R\u00e4umen im Veranstaltungsort zu.",
+            "must_do": "Wenn man nichts tut, werden im Zeitplan Standard-Platzhalter statt echter Raumnamen angezeigt. Die helfen aber Teams, Helfer:innen und Publikum nur wenig, um die richtigen R\u00e4ume zu finden.\n\nDaher sollte man R\u00e4ume anlegen.\n\nHat deine Veranstaltung Challenge oder Future 8+, braucht auch jeder \u00dcbungstisch bzw. jede \u00dcbungsmatte einen Raum. Sonst bleibt der rote Punkt.",
+            "can_do": "R\u00e4ume anlegen und sortieren.\n\nPro Raum Navigationshinweise hinzuf\u00fcgen und eine Kennzeichnung f\u00fcr \u201enicht barrierefrei\u201c vergeben.\n\nAktivit\u00e4ten und Teams den R\u00e4umen zuordnen.\n\nSehen, wie viele Menschen in einem Raum sind.\n\nDie Raumnutzung als Excel-Datei herunterladen.",
             "sort_order": 4
         },
         {
@@ -3853,7 +3991,7 @@
             "route_path": "\/plan\/publish\/digital",
             "description": "Hier gestaltest du die Slideshows f\u00fcr die Bildschirme am Veranstaltungstag und legst fest, welche Bildschirme es gibt.",
             "must_do": "Nichts. Die Slideshow ist ein Angebot.",
-            "can_do": "Slideshows anlegen und Folien hinzuf\u00fcgen, bearbeiten, sortieren, ein- und ausschalten und l\u00f6schen.\nBildschirme anlegen und ihren Link \u00f6ffnen.\nFotos der Veranstaltung hochladen.\nDie Anzeigezeit festlegen.",
+            "can_do": "Slideshows anlegen und Folien hinzuf\u00fcgen, bearbeiten, sortieren, ein- und ausschalten und l\u00f6schen.\nBildschirme anlegen und ihren Link \u00f6ffnen.\nFotos der Veranstaltung hochladen.\nDie Anzeigezeit festlegen.\nPro Bildschirm \u201eF\u00fcr Livestream\u201c einschalten.",
             "sort_order": 20
         },
         {
@@ -136193,6 +136331,36 @@
             "sequence": 7,
             "ui_label": "Dauer Transfer, freiwilliges Match",
             "ui_description": "Zeit, die ein Team mindestens zwischen einem freiwilligen Match ohne Wertung und einem eigenen Match hat."
+        },
+        {
+            "id": 220,
+            "name": "c_practice_tables",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "2",
+            "min": "2",
+            "max": "8",
+            "step": "1",
+            "first_program": 3,
+            "sequence": 200,
+            "ui_label": "Anzahl \u00dcbungstische",
+            "ui_description": "Anzahl der Tische, an denen die Teams au\u00dferhalb der Matches \u00fcben k\u00f6nnen. Jeder \u00dcbungstisch wird auf der Seite \u201eR\u00e4ume\u201c einem Raum zugeordnet. Der Ablauf \u00e4ndert sich dadurch nicht."
+        },
+        {
+            "id": 221,
+            "name": "f8_practice_mats",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "2",
+            "min": "2",
+            "max": "8",
+            "step": "2",
+            "first_program": 8,
+            "sequence": 200,
+            "ui_label": "Anzahl \u00dcbungsmatten",
+            "ui_description": "Anzahl der Matten (2 pro Tisch), auf denen die Teams au\u00dferhalb der Matches \u00fcben k\u00f6nnen. Jede \u00dcbungsmatte wird auf der Seite \u201eR\u00e4ume\u201c einem Raum zugeordnet. Der Ablauf \u00e4ndert sich dadurch nicht."
         }
     ],
     "m_parameter_condition": [],
@@ -136734,7 +136902,7 @@
         {
             "id": 17,
             "code": "c_briefing",
-            "name": "Challenge Coaches-Briefing",
+            "name": "Coaches-Briefing",
             "sequence": 409,
             "room_type_group": 1,
             "level": 1,
@@ -136743,7 +136911,7 @@
         {
             "id": 18,
             "code": "e_briefing_coach",
-            "name": "Explore Coaches-Briefing",
+            "name": "Coaches-Briefing",
             "sequence": 290,
             "room_type_group": 1,
             "level": 1,
@@ -136896,7 +137064,7 @@
         {
             "id": 45,
             "code": "c_opening",
-            "name": "Er\u00f6ffnung Challenge",
+            "name": "Er\u00f6ffnung",
             "sequence": 140,
             "room_type_group": 5,
             "level": 1,
@@ -136905,7 +137073,7 @@
         {
             "id": 46,
             "code": "e_opening",
-            "name": "Er\u00f6ffnung Explore",
+            "name": "Explore",
             "sequence": 130,
             "room_type_group": 5,
             "level": 1,
@@ -136914,7 +137082,7 @@
         {
             "id": 47,
             "code": "e_awards",
-            "name": "Preisverleihung Explore",
+            "name": "Preisverleihung",
             "sequence": 530,
             "room_type_group": 5,
             "level": 1,
@@ -136923,7 +137091,7 @@
         {
             "id": 48,
             "code": "c_awards",
-            "name": "Preisverleihung Challenge",
+            "name": "Preisverleihung",
             "sequence": 540,
             "room_type_group": 5,
             "level": 1,
@@ -136995,7 +137163,7 @@
         {
             "id": 56,
             "code": "e1_opening",
-            "name": "Er\u00f6ffnung Explore (Vormittag)",
+            "name": "Er\u00f6ffnung(Vormittag)",
             "sequence": 131,
             "room_type_group": 5,
             "level": 1,
@@ -137013,7 +137181,7 @@
         {
             "id": 58,
             "code": "e1_briefing_coach",
-            "name": "Explore Coaches-Briefing (Vormittag)",
+            "name": "Coaches-Briefing (Vormittag)",
             "sequence": 291,
             "room_type_group": 1,
             "level": 1,
@@ -137040,7 +137208,7 @@
         {
             "id": 61,
             "code": "e1_awards",
-            "name": "Preisverleihung Explore  (Vormittag)",
+            "name": "Preisverleihung Vormittag)",
             "sequence": 531,
             "room_type_group": 5,
             "level": 1,
@@ -137049,7 +137217,7 @@
         {
             "id": 62,
             "code": "e2_opening",
-            "name": "Er\u00f6ffnung Explore (Nachmittag)",
+            "name": "Er\u00f6ffnung (Nachmittag)",
             "sequence": 132,
             "room_type_group": 5,
             "level": 1,
@@ -137067,7 +137235,7 @@
         {
             "id": 64,
             "code": "e2_briefing_coach",
-            "name": "Explore Coaches-Briefing (Nachmittag)",
+            "name": "Coaches-Briefing (Nachmittag)",
             "sequence": 292,
             "room_type_group": 1,
             "level": 1,
@@ -137094,7 +137262,7 @@
         {
             "id": 67,
             "code": "e2_awards",
-            "name": "Preisverleihung Explore  (Nachmittag)",
+            "name": "Preisverleihung (Nachmittag)",
             "sequence": 532,
             "room_type_group": 5,
             "level": 1,
@@ -137166,7 +137334,7 @@
         {
             "id": 75,
             "code": "f8_briefing",
-            "name": "Future 8+ Coaches-Briefing",
+            "name": "Coaches-Briefing",
             "sequence": 409,
             "room_type_group": 1,
             "level": 1,
@@ -137202,7 +137370,7 @@
         {
             "id": 79,
             "code": "f8_opening",
-            "name": "Er\u00f6ffnung Future 8+",
+            "name": "Er\u00f6ffnung",
             "sequence": 140,
             "room_type_group": 5,
             "level": 1,
@@ -137211,7 +137379,7 @@
         {
             "id": 80,
             "code": "f8_awards",
-            "name": "Preisverleihung Future 8+",
+            "name": "Preisverleihung",
             "sequence": 540,
             "room_type_group": 5,
             "level": 1,
@@ -137323,6 +137491,150 @@
             "sequence": 441,
             "room_type_group": 1,
             "level": 3,
+            "first_program": 8
+        },
+        {
+            "id": 93,
+            "code": "c_practice_table_1",
+            "name": "\u00dcbungstisch 1",
+            "sequence": 461,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 94,
+            "code": "c_practice_table_2",
+            "name": "\u00dcbungstisch 2",
+            "sequence": 462,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 95,
+            "code": "c_practice_table_3",
+            "name": "\u00dcbungstisch 3",
+            "sequence": 463,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 96,
+            "code": "c_practice_table_4",
+            "name": "\u00dcbungstisch 4",
+            "sequence": 464,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 97,
+            "code": "c_practice_table_5",
+            "name": "\u00dcbungstisch 5",
+            "sequence": 465,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 98,
+            "code": "c_practice_table_6",
+            "name": "\u00dcbungstisch 6",
+            "sequence": 466,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 99,
+            "code": "c_practice_table_7",
+            "name": "\u00dcbungstisch 7",
+            "sequence": 467,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 100,
+            "code": "c_practice_table_8",
+            "name": "\u00dcbungstisch 8",
+            "sequence": 468,
+            "room_type_group": 3,
+            "level": 1,
+            "first_program": 3
+        },
+        {
+            "id": 101,
+            "code": "f8_practice_mat_1",
+            "name": "\u00dcbungsmatte 1",
+            "sequence": 461,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 102,
+            "code": "f8_practice_mat_2",
+            "name": "\u00dcbungsmatte 2",
+            "sequence": 462,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 103,
+            "code": "f8_practice_mat_3",
+            "name": "\u00dcbungsmatte 3",
+            "sequence": 463,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 104,
+            "code": "f8_practice_mat_4",
+            "name": "\u00dcbungsmatte 4",
+            "sequence": 464,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 105,
+            "code": "f8_practice_mat_5",
+            "name": "\u00dcbungsmatte 5",
+            "sequence": 465,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 106,
+            "code": "f8_practice_mat_6",
+            "name": "\u00dcbungsmatte 6",
+            "sequence": 466,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 107,
+            "code": "f8_practice_mat_7",
+            "name": "\u00dcbungsmatte 7",
+            "sequence": 467,
+            "room_type_group": 11,
+            "level": 1,
+            "first_program": 8
+        },
+        {
+            "id": 108,
+            "code": "f8_practice_mat_8",
+            "name": "\u00dcbungsmatte 8",
+            "sequence": 468,
+            "room_type_group": 11,
+            "level": 1,
             "first_program": 8
         }
     ],
@@ -143851,7 +144163,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2026-12-29T13:02:57.084784Z",
+        "exported_at": "2026-12-30T14:10:36.198684Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",

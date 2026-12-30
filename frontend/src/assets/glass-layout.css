@@ -10,6 +10,13 @@
   color: var(--color-text);
 }
 
+/* A slideshow for a live stream: nothing behind the slides (see Carousel.vue) */
+html.livestream,
+html.livestream body,
+html.livestream .pe-page {
+  background: transparent;
+}
+
 /* Fotoerlaubnis status: pending=yellow, granted=green, denied=pale red */
 .photo-consent--pending {
   background: color-mix(in srgb, #ca8a04 28%, var(--color-bg-muted, #f8fafc)) !important;

@@ -60,6 +60,11 @@ final class EventPrintPdf extends TCPDF
 
     public ?string $wifiQrPng = null;
 
+    /** Teaser in the footer: a short text and a QR code to the Check-In app. Only set where a list wants it. */
+    public ?string $footerHint = null;
+
+    public ?string $footerHintQrPng = null;
+
     public string $sectionSubject = '';
 
     /** Off for sheets that show large QR codes in the body. */
@@ -210,6 +215,28 @@ final class EventPrintPdf extends TCPDF
         $this->SetTextColor(0, 0, 0);
         $this->Cell(0, 8, $this->createdAt, 0, 0, 'L');
         $this->Cell(0, 8, (string) $this->getPage(), 0, 0, 'R');
+        $this->footerHint();
+    }
+
+    /**
+     * Text with a small QR code, centred between the date and the page number.
+     */
+    private function footerHint(): void
+    {
+        if ($this->footerHint === null || $this->footerHint === '') {
+            return;
+        }
+        $qr = 11.0;
+        $textW = 100.0;
+        $x = ($this->getPageWidth() - ($textW + 2.0 + $qr)) / 2;
+        $top = $this->getPageHeight() - self::FOOTER_MARGIN - 1.5;
+        $this->SetFont($this->regularFont, '', 7.5);
+        $this->SetTextColor(0, 0, 0);
+        $this->SetXY($x, $top);
+        $this->MultiCell($textW, 3.6, $this->footerHint, 0, 'R', false, 0, $x, $top, true, 0, false, true, $qr, 'M');
+        if ($this->footerHintQrPng !== null) {
+            $this->Image('@'.$this->footerHintQrPng, $x + $textW + 2.0, $top, $qr, $qr, 'PNG');
+        }
     }
 
     /**
@@ -277,6 +304,11 @@ final class EventPrintPdf extends TCPDF
             $url .= '?source=qr';
         }
 
+        return self::qrPngFromUrl($url);
+    }
+
+    public static function qrPngFromUrl(string $url): ?string
+    {
         try {
             $qr = new QrCode(
                 $url,

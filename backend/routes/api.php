@@ -55,9 +55,11 @@ use App\Http\Controllers\Api\PrintMatchPlanScoreController;
 use App\Http\Controllers\Api\PrintOverviewSheetController;
 use App\Http\Controllers\Api\PrintQrSheetController;
 use App\Http\Controllers\Api\PrintRoleSheetController;
+use App\Http\Controllers\Api\PrintStaffingListController;
 use App\Http\Controllers\Api\PrintRoomSheetController;
 use App\Http\Controllers\Api\PrintTeamSignController;
 use App\Http\Controllers\Api\PrintOrderListController;
+use App\Http\Controllers\Api\PrintRoomOverviewController;
 use App\Http\Controllers\Api\PrintTeamlisteController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\PublicEventLinkController;
@@ -151,6 +153,7 @@ Route::prefix('check-in/{slug}')->group(function () {
     Route::get('/overview', [CheckInController::class, 'overview']);
     Route::get('/roster', [CheckInController::class, 'roster']);
     Route::get('/organizer', [CheckInController::class, 'organizerContact']);
+    Route::get('/wifi', [CheckInController::class, 'wifi']);
     Route::get('/{subjectType}/{subjectId}', [CheckInController::class, 'show'])
         ->where('subjectType', 'team|volunteer');
     Route::get('/{subjectType}/{subjectId}/status', [CheckInController::class, 'status'])
@@ -189,6 +192,7 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::put('/game-round', [CockpitController::class, 'saveGameRound']);
     Route::put('/auto-release', [CockpitController::class, 'saveAutoRelease']);
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
+    Route::get('/wifi', [CockpitController::class, 'wifi']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
     Route::get('/attendance-totals', [CockpitController::class, 'attendanceTotals']);
@@ -234,9 +238,11 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/print/{eventId}/role-sheets/catalog', [PrintRoleSheetController::class, 'catalog']);
     Route::get('/print/{eventId}/qr-sheet/logo-layout', [PrintQrSheetController::class, 'logoLayout']);
     Route::post('/print/{eventId}/role-sheets', [PrintRoleSheetController::class, 'download']);
+    Route::post('/print/{eventId}/staffing-list', [PrintStaffingListController::class, 'download']);
     Route::post('/print/{eventId}/room-sheets', [PrintRoomSheetController::class, 'download']);
     Route::post('/print/{eventId}/gesamtplan', [PrintGesamtplanController::class, 'download']);
     Route::post('/print/{eventId}/teamliste', [PrintTeamlisteController::class, 'download']);
+    Route::post('/print/{eventId}/room-overview', [PrintRoomOverviewController::class, 'download']);
     Route::post('/print/{eventId}/orders-meals', [PrintOrderListController::class, 'meals']);
     Route::post('/print/{eventId}/orders-shirts', [PrintOrderListController::class, 'shirts']);
     Route::post('/print/{eventId}/team-signs', [PrintTeamSignController::class, 'download']);
@@ -487,6 +493,7 @@ Route::middleware(['keycloak'])->group(function () {
     });
 
     Route::get('/events/{event}/rooms', [RoomController::class, 'index']);
+    Route::get('/events/{event}/rooms/export', [RoomController::class, 'exportXlsx']);
     Route::get('/sharepoint/status', [SharepointController::class, 'status']);
     Route::get('/sharepoint/documents', [SharepointController::class, 'listDocuments']);
     Route::get('/sharepoint/documents-file-link', [SharepointController::class, 'getFileLink']);

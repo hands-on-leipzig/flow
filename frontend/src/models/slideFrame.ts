@@ -9,6 +9,9 @@ export type FrameSettings = {
 /** Slides with content from FLOW, and the heading they have unless another one is entered. */
 const DEFAULT_HEADINGS: Record<string, string> = {
     WelcomeSlideContent: 'Herzlich willkommen',
+    SeasonSlideContent: 'Die Saison',
+    HostSlideContent: 'Euer Gastgeber',
+    AboutHotSlideContent: 'Über HANDS on TECHNOLOGY',
     TeamNumbersSlideContent: 'Teams in Zahlen',
     QrPlanSlideContent: 'Online-Zeitplan',
     QrWifiSlideContent: 'WLAN und Online-Zeitplan',
@@ -39,8 +42,14 @@ export function canShowEventLogos(type: string): boolean {
     return !['UrlSlideContent', 'PartnersSlideContent'].includes(type);
 }
 
-export function defaultHeading(type: string): string {
-    return DEFAULT_HEADINGS[type] ?? '';
+/** The logo of the season can be at the top, unless the slide shows it in large. */
+export function canShowSeasonLogo(type: string): boolean {
+    return !['UrlSlideContent', 'SeasonSlideContent'].includes(type);
+}
+
+export function defaultHeading(type: string, content?: object | null): string {
+    const season = type === 'SeasonSlideContent' && content && 'season' in content ? content.season : '';
+    return season ? `Die Saison ${season}` : DEFAULT_HEADINGS[type] ?? '';
 }
 
 export function readFrameSettings(data: any, type: string): FrameSettings & {background?: object} {

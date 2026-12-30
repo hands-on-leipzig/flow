@@ -51,7 +51,6 @@ import VolunteersStaffing from "@/components/VolunteersStaffing.vue";
 import Preview from "@/components/molecules/Preview.vue";
 import PlanPopout from "@/components/PlanPopout.vue";
 import Carousel from "@/components/Carousel.vue";
-import EditSlide from "@/components/EditSlide.vue";
 import PlanLayout from "@/components/PlanLayout.vue";
 import PublicEvent from "@/components/PublicEvent.vue";
 import PublicSchedule from "@/components/PublicSchedule.vue";
@@ -204,7 +203,7 @@ const flowRoutes = [
             {path: 'admin/:section', component: () => import('@/components/Admin.vue')},
             {path: 'presentation', redirect: '/plan/publish/digital'},
             {path: 'preview/:planId', component: Preview, props: true},
-            {path: 'editSlide/:slideId', component: EditSlide, props: true},
+            {path: 'editSlide/:slideId', component: () => import("@/components/EditSlide.vue"), props: true},
         ]
     },
     // Redirect old routes to new plan/ prefixed routes

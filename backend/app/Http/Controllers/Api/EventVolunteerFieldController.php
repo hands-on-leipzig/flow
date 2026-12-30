@@ -64,6 +64,7 @@ class EventVolunteerFieldController extends Controller
             'event' => $event->id,
             'field_key' => VolunteerRosterCustomFields::slugFromLabel($validation['data']['label'], $event->id),
             'label' => $validation['data']['label'],
+            'question' => $validation['data']['question'],
             'type' => $validation['data']['type'],
             'options' => $validation['data']['options'],
             'sequence' => $sequence,
@@ -95,6 +96,7 @@ class EventVolunteerFieldController extends Controller
 
         $field->fill([
             'label' => $validation['data']['label'],
+            'question' => $validation['data']['question'],
             'type' => $validation['data']['type'],
             'options' => $validation['data']['options'],
         ]);

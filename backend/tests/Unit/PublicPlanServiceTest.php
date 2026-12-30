@@ -66,6 +66,35 @@ class PublicPlanServiceTest extends TestCase
         $this->assertSame(['Jury-Gruppe 1', 'Jury-Gruppe 2', 'Jury-Gruppe 3'], $labels);
     }
 
+    public function test_get_roles_lists_practice_rooms_and_leaves_out_programs_with_a_table_without_room(): void
+    {
+        $this->bindRoles([$this->roleRow(4, publicPlan: 1, name: 'Juror:in')]);
+        $room = fn (string $name, ?string $nav, ?int $accessible): object => (object) [
+            'id' => 1, 'name' => $name, 'navigation' => $nav, 'accessible' => $accessible,
+        ];
+        $this->app->instance(\App\Services\PracticeTables::class, new class($room) extends \App\Services\PracticeTables
+        {
+            public function __construct(private \Closure $room) {}
+
+            public function roomsByProgram(int $planId): array
+            {
+                return [
+                    3 => ['label' => 'Übungstische', 'rooms' => [($this->room)('A1.12', ' Links ', 0), ($this->room)('Aula', '', null)]],
+                    2 => ['label' => 'Übungsmatten', 'rooms' => [($this->room)('Flur', null, 1), null]],
+                ];
+            }
+        });
+
+        $payload = app(PublicPlanService::class)->getRoles(1);
+
+        $this->assertSame([3], array_keys($payload['practice_rooms']));
+        $this->assertSame('Übungstische', $payload['practice_rooms'][3]['label']);
+        $this->assertSame([
+            ['name' => 'A1.12', 'navigation' => 'Links', 'accessible' => false],
+            ['name' => 'Aula', 'navigation' => null, 'accessible' => true],
+        ], $payload['practice_rooms'][3]['rooms']);
+    }
+
     public function test_get_roles_includes_programs_and_catalog_identity(): void
     {
         $this->bindRoles([
@@ -124,6 +153,32 @@ class PublicPlanServiceTest extends TestCase
         $payload = app(PublicPlanService::class)->getRoles(1);
 
         $this->assertSame(4, $payload['publication_level']);
+    }
+
+    public function test_get_roles_has_the_wifi_for_guests_and_the_public_link(): void
+    {
+        $this->bindRoles([$this->roleRow(14, publicPlan: 1, name: 'Publikum', differentiationParameter: null)]);
+
+        $payload = app(PublicPlanService::class)->getRoles(1);
+        $this->assertNull($payload['wifi']);
+        $this->assertNull($payload['public_link']);
+
+        DB::table('event')->where('id', 1)->update([
+            'wifi_ssid' => 'FLL',
+            'wifi_password' => 'geheim',
+            'wifi_instruction' => 'Bitte bestätigen',
+            'wifi_qrcode' => 'd2lmaWltYWdl',
+            'link' => 'https://example.test/finale',
+        ]);
+
+        $payload = app(PublicPlanService::class)->getRoles(1);
+        $this->assertSame([
+            'ssid' => 'FLL',
+            'password' => 'geheim',
+            'instruction' => 'Bitte bestätigen',
+            'qrcode' => 'data:image/png;base64,d2lmaWltYWdl',
+        ], $payload['wifi']);
+        $this->assertSame('https://example.test/finale', $payload['public_link']);
     }
 
     public function test_get_roles_omits_wifi_qr_without_ssid(): void
@@ -754,6 +809,9 @@ class PublicPlanServiceTest extends TestCase
             $table->text('qrcode')->nullable();
             $table->string('wifi_ssid')->nullable();
             $table->text('wifi_qrcode')->nullable();
+            $table->text('wifi_password')->nullable();
+            $table->text('wifi_instruction')->nullable();
+            $table->string('link')->nullable();
         });
 
         Schema::create('m_first_program', function (Blueprint $table) {

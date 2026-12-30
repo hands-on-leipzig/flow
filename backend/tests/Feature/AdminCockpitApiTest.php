@@ -111,6 +111,16 @@ class AdminCockpitApiTest extends TestCase
         $this->assertFalse($row['dots']['staffing']);
     }
 
+    public function test_a_practice_table_without_a_room_lights_the_rooms_dot(): void
+    {
+        DB::table('m_parameter')->insert(['id' => 90, 'name' => 'c_practice_tables', 'context' => 'expert', 'value' => '1', 'first_program' => 3]);
+        DB::table('m_room_type')->insert(['id' => 90, 'code' => 'c_practice_table_1', 'name' => 'Übungstisch 1', 'first_program' => 3]);
+        $this->assertTrue($this->eventRow(1)['dots']['rooms']);
+
+        DB::table('room_type_room')->insert(['event' => 1, 'room_type' => 90]);
+        $this->assertFalse($this->eventRow(1)['dots']['rooms']);
+    }
+
     public function test_xlsx_upcoming_keeps_null_dates_drops_past_and_program_or(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-20', config('app.timezone')));
@@ -378,6 +388,7 @@ class AdminCockpitApiTest extends TestCase
             $table->string('name');
             $table->string('context')->nullable();
             $table->string('value')->nullable();
+            $table->unsignedInteger('first_program')->nullable();
         });
         $this->table('plan_param_value', function (Blueprint $table) {
             $table->unsignedInteger('plan');
@@ -433,6 +444,7 @@ class AdminCockpitApiTest extends TestCase
         });
         $this->table('m_room_type', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
+            $table->string('code')->nullable();
             $table->string('name')->nullable();
             $table->unsignedInteger('sequence')->nullable();
             $table->unsignedInteger('room_type_group')->nullable();

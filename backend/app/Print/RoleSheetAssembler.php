@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Print;
 
+use App\Services\PracticeTables;
 use App\Services\PublicPlanService;
 use App\Support\StagePresentationBlock;
 
 final class RoleSheetAssembler
 {
-    public function __construct(private PublicPlanService $publicPlan) {}
+    public function __construct(
+        private PublicPlanService $publicPlan,
+        private PracticeTables $practiceTables,
+    ) {}
 
     /**
      * @param  list<int>  $roleIds
@@ -24,7 +28,8 @@ final class RoleSheetAssembler
      *         ablauf: list<array{start:string,end:string,room:string,action:string,strike:list<string>,italic:list<string>}>,
      *         zusaetzlich?: list<array{start:string,end:string,room:string,action:string,strike:list<string>,italic:list<string>}>,
      *         hinweise?: list<array{room:string,hint:string,inaccessible:bool}>,
-     *         vorbereitungsbereich?: string
+     *         vorbereitungsbereich?: string,
+     *         uebungstische?: array{label:string,rooms:string}
      *     }>
      * }
      */
@@ -36,6 +41,7 @@ final class RoleSheetAssembler
             $wanted[(int) $id] = true;
         }
 
+        $practice = $this->practiceTables->roomsByProgram($planId);
         $sections = [];
         foreach (RoleSheetCatalog::filterRoles($payload['roles'] ?? []) as $role) {
             $roleId = (int) ($role['id'] ?? 0);
@@ -43,7 +49,7 @@ final class RoleSheetAssembler
                 continue;
             }
             foreach ($role['options'] ?? [] as $option) {
-                $section = $this->sectionForOption($planId, $role, $option);
+                $section = $this->sectionForOption($planId, $role, $option, $practice);
                 if ($section !== null) {
                     $sections[] = $section;
                 }
@@ -63,9 +69,10 @@ final class RoleSheetAssembler
     /**
      * @param  array<string, mixed>  $role
      * @param  array<string, mixed>  $option
+     * @param  array<int, array{label:string,rooms:list<object|null>}>  $practice
      * @return array<string, mixed>|null
      */
-    private function sectionForOption(int $planId, array $role, array $option): ?array
+    private function sectionForOption(int $planId, array $role, array $option, array $practice): ?array
     {
         $parameter = $option['parameter'] ?? $role['differentiation_parameter'] ?? null;
         $parameter = $parameter !== null && $parameter !== '' ? (string) $parameter : '';
@@ -126,6 +133,16 @@ final class RoleSheetAssembler
             if ($prep !== null) {
                 self::rememberRoom($hints, $prep['name'], $prep['navigation'] ?? null, $prep['accessible'] ?? true);
                 $section['vorbereitungsbereich'] = $prep['name'];
+            }
+            $practiceRooms = array_filter($practice[$programId ?? 0]['rooms'] ?? []);
+            foreach ($practiceRooms as $room) {
+                self::rememberRoom($hints, (string) $room->name, $room->navigation, (bool) ($room->accessible ?? true));
+            }
+            if ($practiceRooms !== []) {
+                $section['uebungstische'] = [
+                    'label' => $practice[$programId]['label'],
+                    'rooms' => implode(', ', array_column($practiceRooms, 'name')),
+                ];
             }
         }
         if ($extra !== []) {

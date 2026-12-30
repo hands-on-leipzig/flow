@@ -175,6 +175,13 @@ final class PhpSpreadsheetWriter implements SpreadsheetWriter
             return;
         }
 
+        // A number column may hold a word, e.g. "ganzer Tag"; the cast would turn it into 0.
+        if ($column->type === SpreadsheetColumnType::Number && is_string($value) && ! is_numeric($value)) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return;
+        }
+
         match ($column->type) {
             SpreadsheetColumnType::String => $cell->setValueExplicit((string) $value, DataType::TYPE_STRING),
             SpreadsheetColumnType::Number => $cell->setValueExplicit((float) $value, DataType::TYPE_NUMERIC),

@@ -5,6 +5,7 @@
  * gefüllt für die Veranstaltung herunterladen.
  */
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useAuth} from '@/composables/useAuth'
@@ -166,12 +167,15 @@ function fillTemplate(name: string) {
 }
 
 async function downloadTemplate(name: string) {
+  busy.value = `download:${name}`
   templateError.value = ''
   try {
     const {data} = await axios.get(`/powerpoint/templates/${encodeURIComponent(name)}`, {responseType: 'blob'})
     saveBlob(data, name)
   } catch {
     templateError.value = 'Die Vorlage konnte nicht heruntergeladen werden.'
+  } finally {
+    busy.value = ''
   }
 }
 
@@ -273,13 +277,19 @@ function saveBlob(blob: Blob, filename: string) {
               class="glass-btn-accent glass-btn--sm"
               :disabled="!!busy || !eventId"
               @click="fillTemplate(template.name)"
-            >{{ busy === template.name ? 'Wird gefüllt …' : 'Füllen' }}</button>
+            >
+              <Spinner v-if="busy === template.name" size="sm" inherit/>
+              {{ busy === template.name ? 'Fülle…' : 'Füllen' }}
+            </button>
             <button
               type="button"
               class="glass-btn-secondary glass-btn--sm"
               :disabled="!!busy"
               @click="downloadTemplate(template.name)"
-            >Herunterladen</button>
+            >
+              <Spinner v-if="busy === `download:${template.name}`" size="sm"/>
+              {{ busy === `download:${template.name}` ? 'Lade…' : 'Herunterladen' }}
+            </button>
             <button
               v-if="showAdminInline"
               type="button"
@@ -320,6 +330,7 @@ function saveBlob(blob: Blob, filename: string) {
       </p>
       <div class="pptx-page__actions">
         <button type="button" class="glass-btn-accent" :disabled="!!busy || !eventId" @click="pick">
+          <Spinner v-if="busy === 'upload'" size="sm" inherit/>
           {{ busy === 'upload' ? 'Wird gefüllt …' : 'Datei hochladen und füllen' }}
         </button>
         <input ref="fileInput" type="file" accept=".pptx" class="hidden" @change="onFile">
