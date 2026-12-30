@@ -4404,6 +4404,19 @@ watch(
   overflow: auto;
   background: #fff;
   border-radius: 0.75rem;
+  /* The online plan is always light, also when FLOW is set to dark. */
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-bg-elevated: #fff;
+}
+
+.public-schedule__qr-panel :deep(.glass-segment) {
+  background: #eef2f7;
+}
+
+.public-schedule__qr-panel :deep(.glass-segment__btn--active) {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.2);
 }
 
 .public-schedule__sheet-backdrop {
