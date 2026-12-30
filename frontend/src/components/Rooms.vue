@@ -816,6 +816,25 @@ const getItemsInRoom = (roomId) => {
   return all
 }
 
+/** People of all teams in the room; null without any known number. */
+const roomPeople = (roomId) => {
+  const teams = getItemsInRoom(roomId).flatMap(item => {
+    if (item.type === 'team-proxy') return findTeamGroup(item.program)?.items || []
+    return item.type === 'team' ? [item] : []
+  })
+  const known = teams.map(getPeopleCount).filter(count => count !== null)
+  if (!known.length) return null
+  return {
+    total: known.reduce((sum, count) => sum + count, 0),
+    incomplete: known.length < teams.length,
+  }
+}
+
+const roomPeopleLabel = (roomId) => {
+  const people = roomPeople(roomId)
+  return people ? `${people.incomplete ? 'mind. ' : ''}${people.total}` : ''
+}
+
 // --- Data Readiness: direkt aus Store ---
 
 // Reaktive Referenz auf den Store-Status
@@ -997,6 +1016,14 @@ const hasWarning = (tab) => {
                   />
                 </template>
                 <template #trailing>
+                  <span
+                      v-if="roomPeopleLabel(room.id)"
+                      class="shrink-0 whitespace-nowrap text-xs text-[var(--color-text-muted)]"
+                      title="Menschen im Raum: Kinder und Coaches aller Teams"
+                  >
+                    {{ roomPeopleLabel(room.id) }}
+                    <i class="bi bi-person-fill"></i>
+                  </span>
                   <IconDangerButton label="Raum löschen" @click.stop="askDeleteRoom(room)"/>
                 </template>
 
