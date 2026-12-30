@@ -1,32 +1,40 @@
 <script setup lang="ts">
 import {imageUrl} from "@/utils/images";
 
-/** Who HANDS on TECHNOLOGY is. The same for all events; the code leads to https://www.hands-on-technology.org */
+/**
+ * What HANDS on TECHNOLOGY does and whom it is looking for. The same for all events.
+ * The code leads to https://www.hands-on-technology.org/de/engagement
+ *
+ * To be updated every season:
+ * - children: hands-on-technology.org/de/wirkung, all programs of the last complete season (2025/26: 13,008)
+ * - events: first-lego-league.org, "Austragungsorte" (2026/27: 110 regional ones, and the qualifications and the final)
+ * - partners: regional partners with an event in FLOW (2026/27: 65)
+ */
 const FACTS = [
-  {number: 'Seit 2002', label: 'Leidenschaft für MINT'},
-  {number: '70+', label: 'Regionalpartner:innen'},
-  {number: '185.000+', label: 'Kinder und Jugendliche'},
+  {number: '13.000', label: 'Kinder und Jugendliche pro Jahr'},
+  {number: '110+', label: 'Veranstaltungen in dieser Saison'},
+  {number: '65', label: 'regionale Partner'},
 ];
 </script>
 
 <template>
   <div class="about">
-    <div class="about__main">
-      <img :src="imageUrl('/flow/hot.png')" alt="HANDS on TECHNOLOGY" class="about__logo"/>
-      <p class="about__text">
-        Der gemeinnützige Verein organisiert die <i>FIRST</i> LEGO League in Deutschland, Österreich und der Schweiz.
-      </p>
-      <div class="about__facts">
-        <div v-for="fact in FACTS" :key="fact.number" class="about__fact">
-          <strong>{{ fact.number }}</strong>
-          <span>{{ fact.label }}</span>
-        </div>
+    <p class="about__lead">Zusammen mit unseren regionalen Partnern begeistern wir Kinder und Jugendliche für MINT.</p>
+    <div class="about__facts">
+      <div v-for="fact in FACTS" :key="fact.number" class="about__fact">
+        <strong>{{ fact.number }}</strong>
+        <span>{{ fact.label }}</span>
       </div>
     </div>
-    <div class="about__scan">
-      <img :src="imageUrl('/flow/hot_website_qr.png')" alt="" class="about__code"/>
-      <p class="about__hint">Mehr erfahren</p>
-      <p class="about__address">hands-on-technology.org</p>
+    <div class="about__join">
+      <div class="about__call">
+        <strong>Mach mit!</strong>
+        <p>Wir suchen freiwillige Helfer:innen, Sponsor:innen und alle, die MINT für Kinder voranbringen wollen.</p>
+      </div>
+      <div class="about__scan">
+        <img :src="imageUrl('/flow/hot_engagement_qr.png')" alt="" class="about__code"/>
+        <p>So kannst du mitmachen</p>
+      </div>
     </div>
   </div>
 </template>
@@ -34,12 +42,12 @@ const FACTS = [
 <style scoped>
 .about {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4cqw;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2cqh;
   box-sizing: border-box;
   height: 100%;
-  padding: 3cqh 4cqw;
+  padding: 3cqh 3cqw;
   border-radius: 1.6cqh;
   background: rgba(255, 255, 255, 0.95);
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
@@ -49,24 +57,10 @@ const FACTS = [
   margin: 0;
 }
 
-.about__main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3cqh;
-  min-width: 0;
-}
-
-/* The image has a white margin of its own. */
-.about__logo {
-  align-self: flex-start;
-  height: 17cqh;
-  margin-left: -0.7cqh;
-}
-
-.about__text {
-  font-size: min(4.6cqh, 2.6cqw);
-  line-height: 1.35;
+.about__lead {
+  font-size: min(4.2cqh, 2.4cqw);
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .about__facts {
@@ -79,77 +73,84 @@ const FACTS = [
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: 1.8cqh 1.4cqw;
+  padding: 1.2cqh 1.4cqw;
   border-radius: 1.2cqh;
   background: #f1f5f9;
-  font-size: min(2.7cqh, 1.5cqw);
+  font-size: min(2.9cqh, 1.65cqw);
   line-height: 1.3;
 }
 
 .about__fact strong {
-  font-size: min(6cqh, 3.4cqw);
-  line-height: 1.2;
+  font-size: min(7.5cqh, 4.3cqw);
+  line-height: 1.15;
   color: #ea5b0c;
 }
 
+.about__join {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4cqw;
+}
+
+.about__call {
+  min-width: 0;
+  font-size: min(4.2cqh, 2.4cqw);
+  line-height: 1.35;
+}
+
+.about__call strong {
+  font-size: min(6cqh, 3.4cqw);
+  line-height: 1.3;
+}
+
 .about__scan {
-  --code: min(42cqh, 25cqw);
+  --code: min(27cqh, 17cqw);
   flex: none;
-  width: var(--code);
   text-align: center;
+  font-size: min(2.6cqh, 1.5cqw);
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .about__code {
   display: block;
   width: var(--code);
   height: var(--code);
-}
-
-.about__hint {
-  font-size: calc(var(--code) * 0.09);
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.about__address {
-  font-size: calc(var(--code) * 0.07);
-  line-height: 1.4;
-  color: #334155;
+  margin: 0 auto;
 }
 
 @container (max-aspect-ratio: 1/1) {
   .about {
-    flex-direction: column;
-    gap: 3cqh;
-  }
-
-  .about__main {
-    flex: none;
-    width: 100%;
+    padding: 3cqh 4cqw;
     text-align: center;
   }
 
-  .about__logo {
-    align-self: center;
-    height: auto;
-    width: min(56cqw, 32cqh);
-    margin-left: 0;
-  }
-
-  .about__text {
-    font-size: min(2.8cqh, 4.2cqw);
+  .about__lead,
+  .about__call {
+    font-size: min(2.7cqh, 4.4cqw);
   }
 
   .about__fact {
-    font-size: min(1.8cqh, 2.5cqw);
+    font-size: min(1.8cqh, 2.6cqw);
   }
 
   .about__fact strong {
-    font-size: min(3.8cqh, 5cqw);
+    font-size: min(4.2cqh, 6.4cqw);
+  }
+
+  .about__join {
+    flex-direction: column;
+    gap: 2cqh;
+  }
+
+  .about__call strong {
+    font-size: min(4cqh, 6.4cqw);
   }
 
   .about__scan {
     --code: min(21cqh, 50cqw);
+    font-size: min(2cqh, 3.2cqw);
   }
 }
 </style>
