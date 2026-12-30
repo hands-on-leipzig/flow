@@ -29,7 +29,7 @@ final class TeamlisteTcpdfRenderer
         $checkIn = trim((string) ($document['check_in_url'] ?? ''));
         if ($checkIn !== '') {
             // A teaser, so that everyone notices the app; the PIN is not printed
-            $pdf->footerHint = 'Kennst du schon die Check-In-App? Die kann viel mehr als dieses PDF! Den PIN kann man in FLOW setzen.';
+            $pdf->footerHint = "Kennst du schon die Check-In-App? Die kann viel mehr als dieses PDF!\nDen PIN kann man in FLOW setzen.";
             $pdf->footerHintQrPng = EventPrintPdf::qrPngFromUrl($checkIn);
         }
 

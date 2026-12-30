@@ -227,7 +227,7 @@ final class EventPrintPdf extends TCPDF
             return;
         }
         $qr = 11.0;
-        $textW = 82.0;
+        $textW = 100.0;
         $x = ($this->getPageWidth() - ($textW + 2.0 + $qr)) / 2;
         $top = $this->getPageHeight() - self::FOOTER_MARGIN - 1.5;
         $this->SetFont($this->regularFont, '', 7.5);
