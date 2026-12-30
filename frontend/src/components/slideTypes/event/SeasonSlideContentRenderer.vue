@@ -36,7 +36,7 @@ const paragraphs = computed(() => seasonText(props.content.season));
 
 .season__logo {
   flex: none;
-  width: 38cqw;
+  width: 33cqw;
   max-height: 100%;
   object-fit: contain;
 }
@@ -44,9 +44,9 @@ const paragraphs = computed(() => seasonText(props.content.season));
 .season__text {
   display: flex;
   flex-direction: column;
-  gap: 3cqh;
+  gap: 2.5cqh;
   min-width: 0;
-  font-size: min(5cqh, 2.8cqw);
+  font-size: min(4.3cqh, 2.4cqw);
   line-height: 1.35;
 }
 

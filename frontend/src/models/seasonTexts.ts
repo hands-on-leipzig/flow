@@ -2,7 +2,8 @@
 const SEASON_TEXTS: Record<string, string[]> = {
     BIOGLOW: [
         'In dieser Saison dreht sich alles um die Ökosysteme unserer Welt.',
-        'Die Teams entdecken, wie Natur und Technik zusammenspielen. Sie forschen, bauen und programmieren eigene Lösungen.',
+        'Die Teams entdecken, wie Natur und Technik zusammenspielen.',
+        'Dafür erforschen sie ein eigenes Thema, bauen Modelle und Roboter aus LEGO, programmieren sie und stellen heute ihre Ergebnisse vor.',
     ],
 };
 
