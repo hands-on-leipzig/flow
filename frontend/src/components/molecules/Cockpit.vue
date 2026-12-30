@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
 import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
@@ -377,8 +378,9 @@ onMounted(async () => {
           :disabled="exportBusy"
           @click="downloadExcel"
       >
-        <i class="bi bi-file-earmark-excel" aria-hidden="true"/>
-        Excel
+        <Spinner v-if="exportBusy" size="sm"/>
+        <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
+        {{ exportBusy ? 'Erzeuge…' : 'Excel' }}
       </button>
     </div>
 

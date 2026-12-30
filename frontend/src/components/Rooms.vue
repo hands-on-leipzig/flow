@@ -1,5 +1,6 @@
 <script setup>
 import {ref, onMounted, onUnmounted, computed, nextTick, watch} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {usePlanCacheStore} from '@/stores/planCache'
@@ -924,8 +925,9 @@ const hasWarning = (tab) => {
             :disabled="!eventId || exportBusy || !rooms.length"
             @click="downloadExcel"
         >
-          <i class="bi bi-download" aria-hidden="true"/>
-          {{ exportBusy ? 'Export…' : 'Download' }}
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
         </button>
       </div>
     </header>

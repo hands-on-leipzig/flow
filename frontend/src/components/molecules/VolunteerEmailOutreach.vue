@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useEscapeToClose} from '@/composables/useEscapeToClose'
@@ -34,6 +35,7 @@ const eventId = computed(() => eventStore.selectedEvent?.id)
 const eventDate = computed(() => eventStore.selectedEvent?.date)
 const open = ref(false)
 const busy = ref(false)
+const excelBusy = ref(false)
 const pendingAction = ref<OutreachAction | null>(null)
 const missingEmailCount = ref(0)
 const loadedPeople = ref<VolunteerOutreachPerson[]>([])
@@ -97,6 +99,7 @@ async function loadPeople(): Promise<VolunteerOutreachPerson[]> {
 async function startAction(action: OutreachAction) {
   if (!eventId.value || busy.value) return
   busy.value = true
+  excelBusy.value = action === 'excel'
   try {
     const people = await loadPeople()
     loadedPeople.value = people
@@ -111,6 +114,7 @@ async function startAction(action: OutreachAction) {
     showGlassToast('Laden fehlgeschlagen', 'error')
   } finally {
     busy.value = false
+    excelBusy.value = false
   }
 }
 
@@ -120,10 +124,12 @@ async function confirmMissing() {
   pendingAction.value = null
   if (!action) return
   busy.value = true
+  excelBusy.value = action === 'excel'
   try {
     await runAction(action, people)
   } finally {
     busy.value = false
+    excelBusy.value = false
   }
 }
 
@@ -249,8 +255,9 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
               :disabled="busy"
               @click="startAction('excel')"
           >
-            <i class="bi bi-file-earmark-excel" aria-hidden="true"/>
-            Als Excel herunterladen
+            <Spinner v-if="excelBusy" size="sm"/>
+            <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
+            {{ excelBusy ? 'Erzeuge…' : 'Als Excel herunterladen' }}
           </button>
         </div>
         <footer class="vol-email-dialog__footer">
