@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** What happens when in which room: one row per activity group and room, plus the team rooms. */
+/** What the page "Räume" shows, with times: one row per activity, group and room, plus the team rooms. */
 final class RoomUsageSpreadsheetSource implements SpreadsheetSource
 {
     private const WITHOUT_ROOM = 'ohne Raum';
@@ -66,10 +66,15 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         $rooms[0] = self::WITHOUT_ROOM;
 
         $rows = [];
-        foreach ($this->days() as $day) {
+        $eventDays = $this->days();
+        // Own blocks may lie outside the event, e.g. setting up the day before.
+        $days = array_unique([...$eventDays, ...array_keys($activityRows)]);
+        sort($days);
+        foreach ($days as $day) {
+            $isEventDay = in_array($day, $eventDays, true);
             foreach ($rooms as $roomId => $roomName) {
-                $used = [...($teamRows[$roomId] ?? []), ...($activityRows[$day][$roomId] ?? [])];
-                if ($used === [] && $roomId !== 0) {
+                $used = [...($isEventDay ? $teamRows[$roomId] ?? [] : []), ...($activityRows[$day][$roomId] ?? [])];
+                if ($used === [] && $isEventDay && $roomId !== 0) {
                     $used = [[null, null, null, null, null]];
                 }
                 // By start, end, program and activity; team rooms have no start and come first.
@@ -102,19 +107,31 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
      */
     private function activityRows(int $planId, array $programs): array
     {
-        $groups = app(ActivityFetcherService::class)
-            ->fetchActivities($planId, includeRooms: true, includeGroupMeta: true)
+        $activities = app(ActivityFetcherService::class)
+            ->fetchActivities($planId, includeRooms: true, includeGroupMeta: true, include_past: true)
             // Like on the page: only a room type or an own block can get a room, "Ende der Veranstaltung" cannot.
-            ->filter(fn (object $row) => $row->room_type_id || $row->extra_block_id)
+            ->filter(fn (object $row) => $row->room_type_id || $row->extra_block_id);
+
+        // The names on the page. One that covers several groups, e.g. all rounds, also says which one.
+        $itemKey = fn (object $row) => $row->extra_block_id ? 'eb'.$row->extra_block_id : 'rt'.$row->room_type_id;
+        $groupNames = $activities->groupBy($itemKey)
+            ->map(fn (Collection $rows) => $rows->pluck('group_atd_name')->unique()->count());
+
+        $groups = $activities
             ->groupBy(fn (object $row) => implode('|', [
                 substr((string) $row->start_time, 0, 10),
                 (int) $row->room_id,
                 $row->activity_group_id,
+                $itemKey($row),
             ]));
 
         $rows = [];
         foreach ($groups as $group) {
             $first = $group->first();
+            $name = $first->extra_block_id ? $first->group_atd_name : $first->room_type_name;
+            if ($groupNames[$itemKey($first)] > 1) {
+                $name .= ' ('.$first->group_atd_name.')';
+            }
             $start = Carbon::parse($group->min('start_time'));
             $end = Carbon::parse($group->max('end_time'));
             $rows[$start->toDateString()][(int) $first->room_id][] = [
@@ -122,7 +139,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
                 $end->format('H:i'),
                 (int) $start->diffInMinutes($end),
                 $programs[(int) $first->group_first_program_id] ?? self::JOINT,
-                $first->group_atd_name,
+                $name,
             ];
         }
 

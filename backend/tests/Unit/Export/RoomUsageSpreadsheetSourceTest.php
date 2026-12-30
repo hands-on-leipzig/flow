@@ -151,6 +151,40 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         ], $rows);
     }
 
+    public function test_activities_have_the_names_of_the_page(): void
+    {
+        $rows = [
+            $this->activity(10, 1, '09:00', '09:30', 'Jury 1', 3),
+            $this->activity(10, 1, '09:10', '09:40', 'Jury 2', 3),
+            $this->activity(11, 1, '10:00', '10:30', 'Spielbereich', 3),
+            $this->activity(12, 1, '11:00', '11:30', 'Spielbereich', 3),
+        ];
+        foreach (['Jurybewertung', 'Jurybewertung', 'Spielrunde 1', 'Spielrunde 2'] as $index => $group) {
+            $rows[$index]->group_atd_name = $group;
+        }
+        $this->activities($rows);
+
+        $this->assertSame(
+            ['Jury 1', 'Jury 2', 'Spielbereich (Spielrunde 1)', 'Spielbereich (Spielrunde 2)', null],
+            array_column($this->rows(), 6),
+        );
+    }
+
+    public function test_an_own_block_before_the_event_is_listed_on_its_day(): void
+    {
+        $block = $this->activity(10, 1, '18:00', '19:00', 'Aufbau', null, '2026-11-27');
+        $block->room_type_id = null;
+        $block->extra_block_id = 40;
+        $this->activities([$block]);
+        $this->team(1, 3, 'Alpha', 1);
+
+        $this->assertSame([
+            '2026-11-27|Aula|Aufbau',
+            '2026-11-28|Aula|Teamraum: Alpha',
+            '2026-11-28|Mensa|',
+        ], array_map(fn (array $row) => "$row[0]|$row[1]|$row[6]", $this->rows()));
+    }
+
     public function test_rooms_are_sorted_by_name_not_as_on_the_page(): void
     {
         $this->activities([]);
@@ -190,7 +224,8 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         return (object) [
             'activity_group_id' => $group,
             'room_id' => $room,
-            'room_type_id' => 1,
+            'room_type_id' => crc32($name),
+            'room_type_name' => $name,
             'extra_block_id' => null,
             'start_time' => "$day $start:00",
             'end_time' => "$day $end:00",
