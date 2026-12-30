@@ -622,18 +622,7 @@ const cancelDeleteRoom = () => {
 const deleteRoomMessage = computed(() => {
   if (!roomToDelete.value) return ''
   const name = roomToDelete.value.name || 'Unbekannt'
-  const assigned = (type) => assignables.value
-      .filter(category => category.type === type)
-      .flatMap(category => category.groups.flatMap(group => group.items))
-      .filter(item => assignments.value[item.key] === roomToDelete.value.id).length
-  const activities = assigned('activity')
-  const teams = assigned('team')
-  const parts = [
-    activities && (activities === 1 ? '1 Aktivität' : `${activities} Aktivitäten`),
-    teams && (teams === 1 ? '1 Team' : `${teams} Teams`),
-  ].filter(Boolean)
-  const released = parts.length ? `\n\nOhne Raum sind danach: ${parts.join(' und ')}.` : ''
-  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.${released}`
+  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
 })
 
 const activeTab = ref('activities')
