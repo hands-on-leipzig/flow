@@ -183,22 +183,28 @@ class RoomController extends Controller
     public function assignTeam(Request $request)
     {
         $validated = $request->validate([
-            'team_id' => 'required|integer|exists:team,id',
+            // Pages opened before an update still send a single team.
+            'team_id' => 'required_without:team_ids|integer|exists:team,id',
+            'team_ids' => 'required_without:team_id|array|min:1',
+            'team_ids.*' => 'integer|exists:team,id',
             'room_id' => 'nullable|integer|exists:room,id',
             'event' => 'required|integer|exists:event,id',
         ]);
 
         $plan = Plan::where('event', $validated['event'])->firstOrFail();
-        $team = Team::query()->findOrFail($validated['team_id']);
+        $teamIds = $validated['team_ids'] ?? [$validated['team_id']];
+        $programIds = Team::query()->whereIn('id', $teamIds)->distinct()->pluck('first_program');
 
-        app(PlanController::class)->syncTeamPlanForProgram(
-            (int) $plan->id,
-            (int) $validated['event'],
-            (int) $team->first_program,
-        );
+        foreach ($programIds as $programId) {
+            app(PlanController::class)->syncTeamPlanForProgram(
+                (int) $plan->id,
+                (int) $validated['event'],
+                (int) $programId,
+            );
+        }
 
         DB::table('team_plan')
-            ->where('team', $validated['team_id'])
+            ->whereIn('team', $teamIds)
             ->where('plan', $plan->id)
             ->update(['room' => $validated['room_id']]);
 

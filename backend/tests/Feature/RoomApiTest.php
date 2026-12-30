@@ -110,6 +110,18 @@ class RoomApiTest extends TestCase
         }
     }
 
+    public function test_several_teams_are_assigned_and_released_together(): void
+    {
+        DB::table('team')->insert(['id' => 6, 'event' => 1, 'first_program' => 3, 'name' => 'Beta']);
+        DB::table('team')->insert(['id' => 7, 'event' => 1, 'first_program' => 3, 'name' => 'Gamma']);
+
+        foreach ([2, null] as $room) {
+            $this->putJson('/api/rooms/assign-teams', ['team_ids' => [5, 6], 'room_id' => $room, 'event' => 1])->assertOk();
+            $this->assertSame([5 => $room, 6 => $room, 7 => null], DB::table('team_plan')->orderBy('team')->pluck('room', 'team')->all());
+        }
+        $this->putJson('/api/rooms/assign-teams', ['team_ids' => [], 'room_id' => 1, 'event' => 1])->assertUnprocessable();
+    }
+
     public function test_deleting_a_room_releases_what_was_in_it(): void
     {
         $this->assignType(2, 1, false);

@@ -355,23 +355,37 @@ const rememberSavedRoom = (room) => {
   })
 }
 
-/** Runs a save. When it fails, says so and shows what is really saved. */
-const saveOrRestore = async (save, message) => {
+// Saves run one after the other, so an older one never overwrites what was changed after it.
+let saveQueue = Promise.resolve()
+let saveRun = 0
+
+/** Shows the change at once and saves it in turn. When that fails, says so and shows what is really saved. */
+const saveOrRestore = (save, message, change = () => {}) => {
   const before = {...assignments.value}
-  try {
-    await save()
-    return true
-  } catch (err) {
-    if (import.meta.env.DEV) console.error(message, err)
-    showGlassToast(message, 'error')
-    assignments.value = before
+  const run = saveRun
+  change()
+  const result = saveQueue.then(async () => {
+    // An earlier save failed and the page shows the saved state again, without this change.
+    if (run !== saveRun) return false
     try {
-      await loadRoomData()
-    } catch {
-      // No connection: the state from before the save stays on screen.
+      await save()
+      return true
+    } catch (err) {
+      if (import.meta.env.DEV) console.error(message, err)
+      showGlassToast(message, 'error')
+      saveRun++
+      assignments.value = before
+      try {
+        await loadRoomData()
+      } catch {
+        // No connection: the state from before the save stays on screen.
+      }
+      saveRun++
+      return false
     }
-    return false
-  }
+  })
+  saveQueue = result
+  return result
 }
 
 const ASSIGN_ERROR = 'Die Zuordnung konnte nicht gespeichert werden.'
@@ -422,9 +436,6 @@ const assignItemToRoom = async (itemKey, roomId) => {
   if (!item) return
 
   await saveOrRestore(async () => {
-    // Lokale Zuordnung aktualisieren
-    assignments.value[itemKey] = roomId
-
     if (item.type === 'activity') {
       await axios.put(`/rooms/assign-types`, {
         type_id: item.id,
@@ -434,16 +445,18 @@ const assignItemToRoom = async (itemKey, roomId) => {
       })
     }
 
-    if (item.type === 'team') await saveTeamRoom(item, roomId)
-  }, ASSIGN_ERROR)
+    if (item.type === 'team') await saveTeamRooms([item], roomId)
+  }, ASSIGN_ERROR, () => {
+    assignments.value[itemKey] = roomId
+  })
 
   await refreshReadiness()
 }
 
 const unassignItemFromRoom = (itemKey) => assignItemToRoom(itemKey, null)
 
-const saveTeamRoom = (team, roomId) => axios.put(`/rooms/assign-teams`, {
-  team_id: team.id,
+const saveTeamRooms = (teams, roomId) => axios.put(`/rooms/assign-teams`, {
+  team_ids: teams.map(team => team.id),
   room_id: roomId,
   event: eventStore.selectedEvent?.id
 })
@@ -781,17 +794,19 @@ const bulkConfirmMessage = computed(() => {
 const confirmBulkMode = async () => {
   const groupId = bulkGroupToConfirm.value
   bulkGroupToConfirm.value = null
-  if (groupId && await assignAllTeams(groupId, null)) setBulkMode(groupId, true)
+  if (!groupId) return
+  setBulkMode(groupId, true)
+  if (!await assignAllTeams(groupId, null) && commonTeamRoom(groupId) === undefined) setBulkMode(groupId, false)
 }
 
 const assignAllTeams = async (groupId, roomId) => {
+  const teams = getTeamsForProgram(groupId)
   const saved = await saveOrRestore(async () => {
-    const teams = getTeamsForProgram(groupId)
-        .filter(team => (assignments.value[`team-${team.id}`] ?? null) !== roomId)
+    if (teams.length) await saveTeamRooms(teams, roomId)
+  }, ASSIGN_ERROR, () => {
     for (const team of teams) assignments.value[`team-${team.id}`] = roomId
     assignments.value[proxyKeyForGroup(groupId)] = roomId
-    for (const team of teams) await saveTeamRoom(team, roomId)
-  }, ASSIGN_ERROR)
+  })
   await refreshReadiness()
   return saved
 }
@@ -843,6 +858,8 @@ const downloadExcel = async () => {
   if (!eventId.value || exportBusy.value) return
   exportBusy.value = true
   try {
+    // The file shows what is saved, so wait for what is still being saved.
+    await saveQueue
     const response = await axios.get(`/events/${eventId.value}/rooms/export`, {responseType: 'blob'})
     const url = window.URL.createObjectURL(response.data)
     const link = document.createElement('a')
