@@ -7,6 +7,7 @@ namespace App\Print;
 use App\Enums\FirstProgram;
 use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
+use App\Services\PracticeTables;
 use App\Services\RoleFetcherService;
 use App\Support\ProgramCatalog;
 use App\Support\StagePresentationBlock;
@@ -18,6 +19,7 @@ final class RoomSheetAssembler
     public function __construct(
         private ActivityFetcherService $fetcher,
         private EventTitleService $titles,
+        private PracticeTables $practiceTables,
     ) {}
 
     /**
@@ -66,6 +68,9 @@ final class RoomSheetAssembler
         $teamLookup = $this->teamLookup($teams);
         $publicAtds = $this->publicAtdIds(array_column($programs, 'id'));
         $activitiesByRoom = $this->activitiesByRoom(StagePresentationBlock::mergeRows($rows), $teamLookup, $publicAtds);
+        foreach ($this->practiceRowsByRoom($planId) as $roomId => $practiceRows) {
+            $activitiesByRoom[$roomId] = [...$practiceRows, ...($activitiesByRoom[$roomId] ?? [])];
+        }
         $teamsByRoom = $this->teamsByRoom($teams, $programIds);
 
         $roomIds = array_unique(array_merge(array_keys($activitiesByRoom), array_keys($teamsByRoom)));
@@ -244,6 +249,23 @@ final class RoomSheetAssembler
                 return strcmp($a['end_sort'], $b['end_sort']);
             });
             $byRoom[$roomId] = array_column($items, 'row');
+        }
+
+        return $byRoom;
+    }
+
+    /**
+     * Practice tables and mats stay in their room all day, so they come before the activities.
+     *
+     * @return array<int, list<array{all_day:true,program_id:int,action:string}>>
+     */
+    private function practiceRowsByRoom(int $planId): array
+    {
+        $byRoom = [];
+        foreach ($this->practiceTables->roomsByProgram($planId) as $programId => $practice) {
+            foreach (array_filter($practice['rooms']) as $room) {
+                $byRoom[(int) $room->id][] = ['all_day' => true, 'program_id' => $programId, 'action' => $practice['label']];
+            }
         }
 
         return $byRoom;

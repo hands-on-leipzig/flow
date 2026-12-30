@@ -10,13 +10,14 @@ use App\Export\Spreadsheet\SpreadsheetSource;
 use App\Models\Event;
 use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
+use App\Services\PracticeTables;
 use App\Support\TeamPeopleCounts;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** What the page "Räume" shows, with times: one row per activity, group and room, plus the team rooms. */
+/** What the page "Räume" shows, with times: one row per activity, group and room, plus what is there all day. */
 final class RoomUsageSpreadsheetSource implements SpreadsheetSource
 {
     private const WITHOUT_ROOM = 'ohne Raum';
@@ -74,7 +75,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         $planId = DB::table('plan')->where('event', $this->event->id)->value('id');
         $programs = DB::table('m_first_program')->orderBy('sequence')->pluck('display_name', 'id')->all();
         $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
-        $teamRows = $this->teamRows($planId, $programs, withPeople: false);
+        $allDayRows = $this->allDayRows($planId, $programs, withPeople: false);
 
         $eventDays = $this->days();
         $days = array_unique([...$eventDays, ...array_keys($activityRows)]);
@@ -84,8 +85,8 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         foreach ($days as $day) {
             $isEventDay = in_array($day, $eventDays, true);
             foreach ($this->roomsByName() as $roomId => $roomName) {
-                $used = [...($isEventDay ? $teamRows[$roomId] ?? [] : []), ...($activityRows[$day][$roomId] ?? [])];
-                // By start, end, program and activity; team rooms have no start and come first.
+                $used = [...($isEventDay ? $allDayRows[$roomId] ?? [] : []), ...($activityRows[$day][$roomId] ?? [])];
+                // By start, end, program and activity; all-day rows have no start and come first.
                 usort($used, fn (array $a, array $b) => [$a[0], $a[1], $a[3], $a[4]] <=> [$b[0], $b[1], $b[3], $b[4]]);
                 $rows = array_map(fn (array $row) => [
                     'time' => $row[0] === null ? 'ganzer Tag' : $row[0].'–'.$row[1],
@@ -108,7 +109,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
     {
         $planId = DB::table('plan')->where('event', $this->event->id)->value('id');
         $programs = DB::table('m_first_program')->orderBy('sequence')->pluck('display_name', 'id')->all();
-        $teamRows = $this->teamRows($planId, $programs);
+        $allDayRows = $this->allDayRows($planId, $programs);
         $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
 
         $rooms = $this->roomsByName();
@@ -122,11 +123,11 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         foreach ($days as $day) {
             $isEventDay = in_array($day, $eventDays, true);
             foreach ($rooms as $roomId => $roomName) {
-                $used = [...($isEventDay ? $teamRows[$roomId] ?? [] : []), ...($activityRows[$day][$roomId] ?? [])];
+                $used = [...($isEventDay ? $allDayRows[$roomId] ?? [] : []), ...($activityRows[$day][$roomId] ?? [])];
                 if ($used === [] && $isEventDay && $roomId !== 0) {
                     $used = [[null, null, null, null, null]];
                 }
-                // By start, end, program and activity; team rooms have no start and come first.
+                // By start, end, program and activity; all-day rows have no start and come first.
                 usort($used, fn (array $a, array $b) => [$a[0], $a[1], $a[3], $a[4]] <=> [$b[0], $b[1], $b[3], $b[4]]);
                 foreach ($used as $row) {
                     $rows[] = [$day, $roomName, ...$row];
@@ -190,6 +191,24 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
                 $programs[(int) $first->group_first_program_id] ?? self::JOINT,
                 $name,
             ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Team rooms, then practice tables and mats.
+     *
+     * @param  array<int, string|null>  $programs
+     * @return array<int, list<list<mixed>>> room id (0 = none) => rows
+     */
+    private function allDayRows(?int $planId, array $programs, bool $withPeople = true): array
+    {
+        $rows = $this->teamRows($planId, $programs, $withPeople);
+        foreach ($planId ? app(PracticeTables::class)->roomsByProgram($planId) : [] as $programId => $practice) {
+            foreach ($practice['rooms'] as $room) {
+                $rows[(int) $room?->id][] = [null, null, 'ganzer Tag', $programs[$programId] ?? self::JOINT, $practice['label']];
+            }
         }
 
         return $rows;

@@ -54,12 +54,19 @@ final class RoleSheetTcpdfRenderer
             $pdf->AddPage();
 
             $prep = trim((string) ($section['vorbereitungsbereich'] ?? ''));
-            if ($prep !== '') {
+            $practice = $section['uebungstische'] ?? null;
+            $places = array_filter([
+                $prep !== '' ? 'Vorbereitungsbereich: '.$prep : '',
+                is_array($practice) ? $practice['label'].': '.$practice['rooms'] : '',
+            ]);
+            if ($places !== []) {
                 $usable = $pdf->getPageWidth() - (EventPrintPdf::MARGIN * 2);
-                $pdf->ensureSpace(8.0);
+                $pdf->ensureSpace(2.0 + (6.0 * count($places)));
                 $pdf->SetFont($pdf->regularFont, '', 9);
                 $pdf->SetTextColor(0, 0, 0);
-                $pdf->Cell($usable, 6, 'Vorbereitungsbereich: '.$prep, 0, 1, 'L');
+                foreach ($places as $place) {
+                    $pdf->MultiCell($usable, 6, $place, 0, 'L', false, 1);
+                }
                 $pdf->Ln(2);
             }
 

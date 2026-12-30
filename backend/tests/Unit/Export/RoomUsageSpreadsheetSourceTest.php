@@ -6,6 +6,7 @@ use App\Export\Rooms\RoomUsageSpreadsheetSource;
 use App\Models\Event;
 use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
+use App\Services\PracticeTables;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -60,6 +61,7 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
             ['id' => 9, 'event' => 2, 'name' => 'Fremd', 'sequence' => 1],
         ]);
         $this->mock(EventTitleService::class)->shouldReceive('getEventTitleLong')->andReturn('Probe');
+        $this->practice([]);
     }
 
     public function test_one_row_per_group_and_room_with_the_time_in_that_room(): void
@@ -237,6 +239,36 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
             '2026-11-28' => [['room' => 'Aula', 'rows' => [['time' => '08:00–08:20', 'program' => 'Challenge', 'activity' => 'Check-In']]]],
             '2026-11-29' => [['room' => 'Mensa', 'rows' => [['time' => '09:00–09:30', 'program' => 'Challenge', 'activity' => 'Finale']]]],
         ], $this->overview(2));
+    }
+
+    public function test_practice_tables_are_there_all_day_right_after_the_team_rooms(): void
+    {
+        $this->activities([$this->activity(10, 1, '08:00', '08:20', 'Check-In', 3)]);
+        $this->team(1, 3, 'Alpha', 1);
+        $this->practice([3 => ['label' => 'Übungstische', 'rooms' => [null, (object) ['id' => 1], (object) ['id' => 2]]]]);
+
+        $rows = $this->rows(days: 2);
+
+        $table = [null, null, 'ganzer Tag', 'Challenge', 'Übungstische'];
+        $this->assertSame(['2026-11-28', 'Aula', null, null, 'ganzer Tag', 'Challenge', 'Teamraum: Alpha'], $rows[0]);
+        $this->assertSame(['2026-11-28', 'Aula', ...$table], $rows[1]);
+        $this->assertSame('Check-In', $rows[2][6]);
+        $this->assertSame(['2026-11-28', 'Mensa', ...$table], $rows[3]);
+        $this->assertSame(['2026-11-28', 'ohne Raum', ...$table], $rows[4]);
+        $this->assertSame(
+            [['Aula', 'Teamraum: Alpha'], ['Aula', 'Übungstische'], ['Mensa', 'Übungstische'], ['ohne Raum', 'Übungstische']],
+            array_map(fn (array $row) => [$row[1], $row[6]], array_slice($rows, 5)),
+        );
+        $this->assertSame(
+            ['time' => 'ganzer Tag', 'program' => 'Challenge', 'activity' => 'Übungstische'],
+            $this->overview()['2026-11-28'][1]['rows'][0],
+        );
+    }
+
+    /** @param array<int, array{label: string, rooms: list<object|null>}> $rooms */
+    private function practice(array $rooms): void
+    {
+        $this->mock(PracticeTables::class)->shouldReceive('roomsByProgram')->andReturn($rooms);
     }
 
     private function overview(int $days = 1): array
