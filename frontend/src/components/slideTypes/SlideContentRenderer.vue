@@ -20,6 +20,8 @@ import TeamsTableSlideContentRenderer from "./teams/TeamsTableSlideContentRender
 import {PublicPlanNextEventSlideContent} from "../../models/publicPlanNextEventSlideContent";
 import PublicPlanNextEventSlideContentRenderer from "./publicPlan/PublicPlanNextEventSlideContentRenderer.vue";
 import WelcomeSlideContentRenderer from "./event/WelcomeSlideContentRenderer.vue";
+import SeasonSlideContentRenderer from "./event/SeasonSlideContentRenderer.vue";
+import AboutHotSlideContentRenderer from "./event/AboutHotSlideContentRenderer.vue";
 import TeamNumbersSlideContentRenderer from "./event/TeamNumbersSlideContentRenderer.vue";
 import QrSlideContentRenderer from "./event/QrSlideContentRenderer.vue";
 import PartnersSlideContentRenderer from "./event/PartnersSlideContentRenderer.vue";
@@ -63,6 +65,8 @@ const stageStyle = computed(() => {
 
 const EVENT_RENDERERS = {
   WelcomeSlideContent: WelcomeSlideContentRenderer,
+  SeasonSlideContent: SeasonSlideContentRenderer,
+  AboutHotSlideContent: AboutHotSlideContentRenderer,
   TeamNumbersSlideContent: TeamNumbersSlideContentRenderer,
   QrPlanSlideContent: QrSlideContentRenderer,
   QrWifiSlideContent: QrSlideContentRenderer,

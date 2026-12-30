@@ -11,6 +11,7 @@ use App\Models\Slide;
  * - the current QR codes of the event, where the editor placed one and marked it with "flowQr"
  * - the photos of the event, on slides for photos
  * - the logos of the event, on slides for the partners
+ * - the name of its season, on slides about the season
  *
  * It is part of the content, so displays notice a change by the version of their slideshow.
  */
@@ -19,6 +20,8 @@ class SlideLiveContentService
     public const PHOTOS_TYPE = 'PhotosSlideContent';
 
     public const PARTNERS_TYPE = 'PartnersSlideContent';
+
+    public const SEASON_TYPE = 'SeasonSlideContent';
 
     private const MARK = 'flowQr';
 
@@ -34,6 +37,8 @@ class SlideLiveContentService
                 $this->add($slide, 'photos', $this->photos($event, $slide));
             } elseif ($slide->type === self::PARTNERS_TYPE) {
                 $this->add($slide, 'logos', $this->frame->logos($event));
+            } elseif ($slide->type === self::SEASON_TYPE) {
+                $this->add($slide, 'season', $event->seasonRel?->name);
             }
             if (! str_contains((string) $slide->content, self::MARK)) {
                 continue;
@@ -61,7 +66,7 @@ class SlideLiveContentService
         return $slide->type === self::PHOTOS_TYPE && (! is_array($chosen) || in_array($id, $chosen, true));
     }
 
-    private function add(Slide $slide, string $field, array $value): void
+    private function add(Slide $slide, string $field, array|string|null $value): void
     {
         $content = json_decode((string) $slide->content) ?? (object) [];
         $content->$field = $value;

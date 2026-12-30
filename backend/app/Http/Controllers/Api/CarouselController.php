@@ -276,6 +276,10 @@ class CarouselController extends Controller
             $slide['name'] = 'Fotos';
         } else if ($type === SlideLiveContentService::PARTNERS_TYPE) {
             $slide['name'] = 'Unsere Partner';
+        } else if ($type === SlideLiveContentService::SEASON_TYPE) {
+            $slide['name'] = 'Die Saison';
+        } else if ($type === 'AboutHotSlideContent') {
+            $slide['name'] = 'Über HANDS on TECHNOLOGY';
         }
 
         if (!array_key_exists('background', $providedContent)) {

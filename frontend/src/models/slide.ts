@@ -11,6 +11,7 @@ import {TeamsTableSlideContent} from "./teamsTableSlideContent";
 import {PublicPlanNextEventSlideContent} from "./publicPlanNextEventSlideContent";
 import {EventSlideContent} from "./eventSlideContent";
 import {PhotosSlideContent} from "./photosSlideContent";
+import {seasonText} from "./seasonTexts";
 
 /** Templates that no longer exist: their slides become "Jetzt und gleich" with the part they showed. */
 const REPLACED_TYPES: Record<string, { window: string, heading: string }> = {
@@ -75,6 +76,8 @@ export class Slide {
             case "PhotosSlideContent":
                 return new PhotosSlideContent(content);
             case "WelcomeSlideContent":
+            case "SeasonSlideContent":
+            case "AboutHotSlideContent":
             case "TeamNumbersSlideContent":
             case "QrPlanSlideContent":
             case "QrWifiSlideContent":
@@ -114,5 +117,6 @@ export function missingContent(slide: Slide): string | null {
     if (slide.content instanceof UrlSlideContent && !slide.content.address) return 'Adresse fehlt';
     if (slide.content instanceof PhotosSlideContent && !slide.content.photos.length) return 'Keine Fotos';
     if (slide.type === 'PartnersSlideContent' && !(slide.content as EventSlideContent).logos.length) return 'Keine Logos';
+    if (slide.type === 'SeasonSlideContent' && !seasonText((slide.content as EventSlideContent).season).length) return 'Noch kein Text zur Saison';
     return null;
 }

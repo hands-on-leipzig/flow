@@ -146,6 +146,18 @@ class SlideMediaTest extends TestCase
         $this->assertNotSame($before, $version());
     }
 
+    public function test_the_season_slide_knows_the_season_of_the_event(): void
+    {
+        $slide = $this->putJson('/api/slideshow/10/add', ['type' => 'SeasonSlideContent', 'content' => '{}'])->assertOk()
+            ->assertJsonPath('slide.name', 'Die Saison')->json('slide.id');
+        $season = fn () => json_decode($this->getJson("/api/carousel/1/slide/$slide")->json('content'))->season;
+        $this->assertNull($season());
+
+        DB::table('m_season')->insert(['id' => 3, 'name' => 'BIOGLOW', 'year' => 2026]);
+        DB::table('event')->where('id', 1)->update(['season' => 3]);
+        $this->assertSame('BIOGLOW', $season());
+    }
+
     public function test_logos_can_only_be_changed_with_access_to_the_partner(): void
     {
         DB::table('logo')->insert([['id' => 1, 'path' => 'logos/a.png', 'regional_partner' => 5], ['id' => 2, 'path' => 'logos/b.png', 'regional_partner' => 6]]);
@@ -192,7 +204,7 @@ class SlideMediaTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['event_media', 'event_logo', 'logo', 'event_screen', 'slide', 'slideshow', 'event_program', 'm_first_program', 'event', 'regional_partner'] as $table) {
+        foreach (['event_media', 'event_logo', 'logo', 'event_screen', 'slide', 'slideshow', 'event_program', 'm_first_program', 'event', 'm_season', 'regional_partner'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('regional_partner', fn (Blueprint $table) => $table->unsignedInteger('id')->primary());
@@ -201,6 +213,12 @@ class SlideMediaTest extends TestCase
             $table->text('qrcode')->nullable();
             $table->text('wifi_qrcode')->nullable();
             $table->unsignedInteger('regional_partner');
+            $table->unsignedInteger('season')->nullable();
+        });
+        Schema::create('m_season', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->string('name');
+            $table->integer('year');
         });
         Schema::create('event_program', function (Blueprint $table) {
             $table->increments('id');

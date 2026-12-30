@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
-import {canShowEventLogos, defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
+import {canShowEventLogos, canShowSeasonLogo, defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
 import {imageUrl, programLogoSrc} from '@/utils/images';
 
@@ -26,12 +26,12 @@ const frame = useSlideFrame(props.eventId);
 const framed = computed(() => hasFrame(props.type));
 const isWebsite = computed(() => props.type === 'UrlSlideContent');
 /** The welcome slide has its heading as large text in the middle. */
-const heading = computed(() => props.type === 'WelcomeSlideContent' ? '' : props.content?.heading || props.defaultHeading || defaultHeading(props.type));
+const heading = computed(() => props.type === 'WelcomeSlideContent' ? '' : props.content?.heading || props.defaultHeading || defaultHeading(props.type, props.content));
 const programLogo = computed(() => {
   const stem = programLogoStem(props.type);
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
-const seasonLogo = computed(() => props.content?.showSeasonLogo && !isWebsite.value ? frame.value.season_logo : null);
+const seasonLogo = computed(() => props.content?.showSeasonLogo && canShowSeasonLogo(props.type) ? frame.value.season_logo : null);
 const eventLogos = computed(() => props.content?.showEventLogos && canShowEventLogos(props.type) ? props.logos ?? frame.value.logos : []);
 </script>
 
@@ -117,7 +117,7 @@ const eventLogos = computed(() => props.content?.showEventLogos && canShowEventL
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 6cqh;
+  font-size: min(6cqh, 7cqw);
   font-weight: 700;
   line-height: 1.15;
 }

@@ -29,6 +29,9 @@ class SlideGeneratorService
         $codes = ['QR-Codes für WLAN und Online-Zeitplan', SlideWifiService::SLIDE_TYPE];
         $slides = [
             ['Herzlich willkommen', 'WelcomeSlideContent'],
+            // Displays skip it if there is no text about the season yet.
+            ['Die Saison', SlideLiveContentService::SEASON_TYPE],
+            ['Über HANDS on TECHNOLOGY', 'AboutHotSlideContent'],
             $codes,
             ['Teams in Zahlen', 'TeamNumbersSlideContent'],
             ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
