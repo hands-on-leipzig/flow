@@ -3,6 +3,7 @@
 import {onMounted, onUnmounted, ref} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import {showGlassToast} from '@/composables/useGlassToast'
 import {screenLink, type EventScreen} from '@/models/eventScreen'
 
 defineOptions({name: 'CockpitScreensBox'})
@@ -62,6 +63,15 @@ async function choose(screen: EventScreen, select: HTMLSelectElement) {
   }
 }
 
+async function copyLink(screen: EventScreen) {
+  try {
+    await navigator.clipboard.writeText(screenLink(props.eventId, screen))
+    showGlassToast('Link kopiert', 'success')
+  } catch {
+    showGlassToast('Link konnte nicht kopiert werden', 'error')
+  }
+}
+
 let timer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
@@ -82,17 +92,15 @@ onUnmounted(() => clearInterval(timer))
       <div v-for="screen in screens" :key="screen.number" class="cp-screens__item">
         <div class="cp-screens__head">
           <label :for="`cp-screen-${screen.number}`" class="cp-screens__name">{{ screen.name }}</label>
-          <!-- As a preview, so it does not count as a display -->
-          <a
-              :href="`${screenLink(eventId, screen)}?preview=1`"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="cp-screens__open"
-              :aria-label="`${screen.name}: Slideshow in neuem Tab öffnen`"
-              title="Slideshow in neuem Tab öffnen"
+          <button
+              type="button"
+              class="cp-screens__copy"
+              :aria-label="`Link von ${screen.name} kopieren`"
+              title="Link kopieren"
+              @click="copyLink(screen)"
           >
-            <i class="bi bi-box-arrow-up-right" aria-hidden="true"/>
-          </a>
+            <i class="bi bi-clipboard" aria-hidden="true"/>
+          </button>
         </div>
         <select
             :id="`cp-screen-${screen.number}`"
@@ -135,17 +143,17 @@ onUnmounted(() => clearInterval(timer))
   gap: 0.5rem;
 }
 
-.cp-screens__open {
+.cp-screens__copy {
   padding: 0.6rem;
   flex-shrink: 0;
   color: var(--color-text-muted);
 }
 
-.cp-screens--compact .cp-screens__open {
+.cp-screens--compact .cp-screens__copy {
   padding: 0;
 }
 
-.cp-screens__open:hover {
+.cp-screens__copy:hover {
   color: var(--color-text);
 }
 

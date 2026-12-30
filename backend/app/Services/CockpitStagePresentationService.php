@@ -280,7 +280,7 @@ class CockpitStagePresentationService
 
         return [
             'program' => (string) $program->name,
-            'program_label' => ProgramCatalog::officialNameHtml((string) $program->name, (string) $program->name),
+            'title' => $this->title($program),
             'logo_stem' => $program->logo_stem ?: null,
             'presentations' => $slots,
             'locked' => $locked,
@@ -336,6 +336,14 @@ class CockpitStagePresentationService
             ->pluck('team')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    /** Name of the activity in the plan, e.g. "Forschung auf der Bühne". Its code equals the parameter name. */
+    private function title(FirstProgram $program): string
+    {
+        $code = self::PRESENTATION_PARAM[strtoupper((string) $program->name)] ?? null;
+
+        return (string) (DB::table('m_activity_type_detail')->where('code', $code)->value('name') ?? 'Auf der Bühne');
     }
 
     private function presentationCount(PlanParameter $params, FirstProgram $program): int
