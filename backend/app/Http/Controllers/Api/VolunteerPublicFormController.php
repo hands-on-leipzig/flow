@@ -189,13 +189,7 @@ class VolunteerPublicFormController extends Controller
         $collectShirt = VolunteerCollectOptions::collectsTShirt($event);
         $collectMeal = VolunteerCollectOptions::collectsMeal($event);
 
-        if (! $collectShirt && (array_key_exists('t_shirt_cut', $detailInput) || array_key_exists('t_shirt_size', $detailInput))) {
-            return response()->json(['error' => 'T-Shirt-Angaben sind für diese Veranstaltung deaktiviert.'], 422);
-        }
-        if (! $collectMeal && array_key_exists('meal', $detailInput)) {
-            return response()->json(['error' => 'Essenswahl ist für diese Veranstaltung deaktiviert.'], 422);
-        }
-
+        // HERO always sends shirt and meal, so switched-off ones are ignored instead of refused.
         $detailPayload = [
             't_shirt_cut' => $collectShirt
                 ? (array_key_exists('t_shirt_cut', $detailInput) ? $detailInput['t_shirt_cut'] : $existingDetail?->t_shirt_cut)
