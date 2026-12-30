@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
 import axios from 'axios'
+import EmailActions from '@/components/atoms/EmailActions.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import PersonPhotoConsent from '@/components/teams/PersonPhotoConsent.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -330,7 +331,7 @@ watch(
             <li v-for="(coach, index) in coaches" :key="index" class="team-players-editor__person">
               <span class="team-players-editor__role">{{ coachRole(coach) }}</span>
               <span class="team-players-editor__person-name">{{ coachName(coach) }}</span>
-              <a v-if="coach.email" :href="`mailto:${coach.email}`">{{ coach.email }}</a>
+              <EmailActions :email="coach.email" show-address/>
               <span v-if="coach.phone">{{ coach.phone }}</span>
               <PersonPhotoConsent
                   v-if="coach.person_key"
@@ -775,15 +776,6 @@ tr.team-players-editor__subhead td {
 
 .team-players-editor__person-name {
   font-weight: 600;
-}
-
-.team-players-editor__person a {
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-
-.team-players-editor__person a:hover {
-  text-decoration: underline;
 }
 
 tr.team-players-editor__footer td {
