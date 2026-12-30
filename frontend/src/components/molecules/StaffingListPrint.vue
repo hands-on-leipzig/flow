@@ -8,7 +8,7 @@ import {flowFilename} from '@/utils/flowFilename'
 
 defineOptions({name: 'StaffingListPrint'})
 
-const texts = {title: 'Personalliste', sub: 'Wer in welcher Jury-Gruppe, an welchem Tisch oder auf welcher Matte ist – für Jury-Chef und Head-Ref', file: 'Personalliste'}
+const texts = {title: 'Personalliste', sub: 'Wer in welcher Jury-Gruppe, an welchem Tisch oder auf welcher Matte eingeteilt ist – für Jury-Chef:in und Head-Ref', file: 'Personalliste'}
 
 const eventStore = useEventStore()
 const eventId = computed(() => eventStore.selectedEvent?.id)
