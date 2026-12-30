@@ -300,6 +300,7 @@ class SlideMediaTest extends TestCase
             $table->integer('sort_order')->default(0);
         });
         (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();
+        (require database_path('migrations/2026_12_30_120000_add_livestream_to_event_screen.php'))->up();
         (require database_path('migrations/2026_12_29_180000_create_event_media_table.php'))->up();
     }
 }

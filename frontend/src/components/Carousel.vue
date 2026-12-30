@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref, shallowRef} from "vue";
+import {computed, onMounted, onUnmounted, provide, ref, shallowRef, watch} from "vue";
 import SlideContentRenderer from "./slideTypes/SlideContentRenderer.vue";
 import {missingContent, Slide} from "../models/slide.js";
 import axios from "axios";
 import {useAutoHideCursor} from "../composables/useAutoHideCursor";
 import {beatDisplay, isPlannerPreview} from "@/utils/usageCapture";
 import {RESULT_TESTS} from "@/components/slideTypes/results/testResults";
+import {livestreamKey} from "@/components/slideTypes/livestream";
 import CarouselPreviewControls from "@/components/CarouselPreviewControls.vue";
 
 // TODO Socket injector
@@ -73,15 +74,20 @@ function stopHeartbeat() {
 const previewShowId = plannerPreview ? Number(new URLSearchParams(window.location.search).get('show')) || null : null
 const screenUrl = `/carousel/${props.eventId}/screens/${props.screen ?? 1}`
 
+const livestream = ref(false)
+provide(livestreamKey, livestream)
+// Also the page behind the slides, otherwise OBS would not show what is below.
+watch(livestream, (on) => document.documentElement.classList.toggle('livestream', on))
+onUnmounted(() => document.documentElement.classList.remove('livestream'))
+
 let requestNo = 0
 
 async function loadShow() {
   if (previewShowId) {
     const {data} = await axios.get(`/carousel/${props.eventId}/slideshows`)
-    return data.find((show) => show.id === previewShowId) ?? null
+    return {slideshow: data.find((show) => show.id === previewShowId) ?? null, livestream: false}
   }
-  const {data} = await axios.get(screenUrl)
-  return data.slideshow
+  return (await axios.get(screenUrl)).data
 }
 
 /** A slide with unchanged content keeps its key and stays as it is; a changed one is built anew. */
@@ -104,7 +110,7 @@ function slideToKeep(before: SlideEntry[], after: SlideEntry[]): number | null {
 
 async function fetchSlides() {
   const no = ++requestNo
-  const show = await loadShow()
+  const {slideshow: show, livestream: transparent} = await loadShow()
   if (no !== requestNo) return
   const before = show?.id === slideshow.value?.id ? entries.value : []
   const after = (show?.slides ?? []).map((raw) => toEntry(raw, before.find((entry) => entry.slide.id === raw.id)))
@@ -112,11 +118,13 @@ async function fetchSlides() {
   currentId.value = slideToKeep(before, after)
   entries.value = after
   slideshow.value = show
+  livestream.value = transparent
 }
 
 async function checkScreen() {
   const {data} = await axios.get(`${screenUrl}/state`)
   const show = slideshow.value
+  livestream.value = data.livestream
   if (data.slideshow_id !== (show?.id ?? null) || data.version !== (show?.version ?? null)) await fetchSlides()
 }
 

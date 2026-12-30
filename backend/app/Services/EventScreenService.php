@@ -37,7 +37,7 @@ class EventScreenService
         return Rule::exists('slideshow', 'id')->where('event', $event->id);
     }
 
-    /** @return list<array{number: int, name: string, slideshow_id: int|null}> */
+    /** @return list<array{number: int, name: string, slideshow_id: int|null, livestream: bool}> */
     public function screens(Event $event): array
     {
         $rows = EventScreen::query()->where('event', $event->id)->orderBy('number')->get();
@@ -50,7 +50,14 @@ class EventScreenService
             'number' => $row->number,
             'name' => $row->name,
             'slideshow_id' => $row->slideshow ?? $default,
+            'livestream' => (bool) $row->livestream,
         ])->values()->all();
+    }
+
+    /** For a live stream the slides have no background and no logos of the event. */
+    public function isLivestream(Event $event, int $number): bool
+    {
+        return EventScreen::query()->where('event', $event->id)->where('number', $number)->where('livestream', true)->exists();
     }
 
     public function slideshowId(Event $event, int $number): ?int
@@ -84,7 +91,7 @@ class EventScreenService
         $this->make($event, max($last, self::FIRST) + 1)->save();
     }
 
-    /** @param array{name?: string, slideshow?: int} $changes */
+    /** @param array{name?: string, slideshow?: int, livestream?: bool} $changes */
     public function update(Event $event, int $number, array $changes): void
     {
         $screen = EventScreen::query()->where('event', $event->id)->where('number', $number)->first();

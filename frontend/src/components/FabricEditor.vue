@@ -994,6 +994,9 @@ function onStageMouseDown() {
             <div v-if="!isWebsite" class="se-content-guide">Hier erscheint der Inhalt</div>
           </SlideFrame>
           <canvas ref="canvasEl"></canvas>
+          <!-- Displays show this logo above everything else, too -->
+          <SlideFrame v-if="event && props.slide.type === 'FabricSlideContent'" class="z-10 pointer-events-none" only-logo
+                      :content="props.slide.content" :type="props.slide.type" :event-id="event.id"/>
           <div v-if="isWebsite" class="se-website-guide">
             <i class="bi bi-globe" aria-hidden="true"></i>
             <span>{{ (props.slide.content as any).url || 'Hier erscheint die Website' }}</span>

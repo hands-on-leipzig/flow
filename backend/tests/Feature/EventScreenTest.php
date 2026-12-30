@@ -45,7 +45,7 @@ class EventScreenTest extends TestCase
         $this->getJson('/api/events/1/screens')
             ->assertOk()
             ->assertExactJson([
-                'screens' => [['number' => 1, 'name' => 'Bildschirm 1', 'slideshow_id' => 10]],
+                'screens' => [['number' => 1, 'name' => 'Bildschirm 1', 'slideshow_id' => 10, 'livestream' => false]],
                 'slideshows' => [['id' => 10, 'name' => 'Vormittag'], ['id' => 11, 'name' => 'Finale']],
             ]);
         $this->assertSame(10, $this->shownOn(1));
@@ -69,7 +69,7 @@ class EventScreenTest extends TestCase
     {
         $this->postJson('/api/events/1/screens')
             ->assertOk()
-            ->assertJsonPath('screens.1', ['number' => 2, 'name' => 'Bildschirm 2', 'slideshow_id' => 10]);
+            ->assertJsonPath('screens.1', ['number' => 2, 'name' => 'Bildschirm 2', 'slideshow_id' => 10, 'livestream' => false]);
 
         $this->putJson('/api/events/1/screens/2', ['slideshow' => 11])->assertOk();
         $this->assertSame([10, 11], [$this->shownOn(1), $this->shownOn(2)]);
@@ -89,8 +89,28 @@ class EventScreenTest extends TestCase
         $this->putJson('/api/events/1/screens/1', ['slideshow' => 11])->assertOk();
         $this->putJson('/api/events/1/screens/1', ['name' => 'Foyer'])
             ->assertOk()
-            ->assertJsonPath('screens.0', ['number' => 1, 'name' => 'Foyer', 'slideshow_id' => 11]);
+            ->assertJsonPath('screens.0', ['number' => 1, 'name' => 'Foyer', 'slideshow_id' => 11, 'livestream' => false]);
         $this->putJson('/api/events/1/screens/1', ['name' => ''])->assertUnprocessable();
+    }
+
+    public function test_only_the_screen_for_the_livestream_is_marked(): void
+    {
+        $this->postJson('/api/events/1/screens')->assertOk();
+        $marked = fn () => array_map(fn (int $number) => [
+            $this->getJson("/api/carousel/1/screens/$number")->assertOk()->json('livestream'),
+            $this->getJson("/api/carousel/1/screens/$number/state")->assertOk()->json('livestream'),
+        ], [1, 2, 9]);
+        $this->assertSame([[false, false], [false, false], [false, false]], $marked());
+
+        $this->putJson('/api/events/1/screens/2', ['livestream' => true])->assertOk()
+            ->assertJsonPath('screens.*.livestream', [false, true]);
+        $this->assertSame([[false, false], [true, true], [false, false]], $marked());
+
+        $this->putJson('/api/events/1/screens/2', ['slideshow' => 11])->assertOk()->assertJsonPath('screens.1.livestream', true);
+        $this->putJson('/api/events/1/screens/2', ['livestream' => false])->assertOk()->assertJsonPath('screens.1.livestream', false);
+        // Screen 1 has no row yet.
+        $this->putJson('/api/events/1/screens/1', ['livestream' => true])->assertOk()->assertJsonPath('screens.0.livestream', true);
+        $this->putJson('/api/events/1/screens/1', ['livestream' => 'x'])->assertUnprocessable();
     }
 
     public function test_deleted_screen_or_slideshow_falls_back_to_the_first_slideshow(): void
@@ -112,7 +132,7 @@ class EventScreenTest extends TestCase
         DB::table('slideshow')->delete();
 
         $this->assertNull($this->shownOn(1));
-        $this->getJson('/api/carousel/1/screens/1')->assertOk()->assertExactJson(['slideshow' => null]);
+        $this->getJson('/api/carousel/1/screens/1')->assertOk()->assertExactJson(['slideshow' => null, 'livestream' => false]);
     }
 
     public function test_version_changes_with_everything_a_display_has_to_load_again(): void
@@ -236,5 +256,6 @@ class EventScreenTest extends TestCase
         });
         Schema::enableForeignKeyConstraints();
         (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();
+        (require database_path('migrations/2026_12_30_120000_add_livestream_to_event_screen.php'))->up();
     }
 }
