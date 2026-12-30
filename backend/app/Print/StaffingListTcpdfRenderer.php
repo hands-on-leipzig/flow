@@ -19,7 +19,7 @@ final class StaffingListTcpdfRenderer
      *     public_url?:string,
      *     qr_base64?:?string,
      *     wifi_qr_base64?:?string,
-     *     pages?:list<array{title:string,columns:list<array{head:string,names:list<string>}>}>
+     *     pages?:list<array{title:string,leaders?:array{label:string,names:list<string>},columns:list<array{head:string,names:list<string>}>}>
      * }  $document
      */
     public function render(array $document, string $title): string
@@ -48,7 +48,13 @@ final class StaffingListTcpdfRenderer
             $pdf->SetTextColor(0, 0, 0);
             $pdf->SetFont($pdf->boldFont, '', 13);
             $pdf->Cell($usable, 8, $page['title'], 0, 1, 'L');
-            $pdf->Ln(2);
+            $leaders = $page['leaders'] ?? null;
+            if ($leaders !== null) {
+                $names = $leaders['names'] ?? [];
+                $pdf->SetFont($pdf->regularFont, '', 10);
+                $pdf->Cell($usable, 6, $leaders['label'].': '.($names === [] ? 'noch nicht besetzt' : implode(', ', $names)), 0, 1, 'L');
+            }
+            $pdf->Ln(3);
 
             $columns = $page['columns'];
             $count = max(1, count($columns));

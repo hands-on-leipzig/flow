@@ -22,13 +22,20 @@ final class StaffingListAssembler
         9 => 'Gutachter:innen',
     ];
 
+    /** The responsible role of each page's role: no link in the database, they belong together by program and kind. */
+    private const LEADERS = [
+        4 => 27, 22 => 29,
+        5 => 28, 23 => 30,
+        9 => 32,
+    ];
+
     public function __construct(private EventTitleService $titles) {}
 
     /**
      * @return array{
      *     title_short: string,
      *     title_long: string,
-     *     pages: list<array{title: string, columns: list<array{head: string, names: list<string>}>}>
+     *     pages: list<array{title: string, leaders: array{label: string, names: list<string>}, columns: list<array{head: string, names: list<string>}>}>
      * }
      */
     public function assemble(Event $event): array
@@ -74,6 +81,7 @@ final class StaffingListAssembler
                 continue;
             }
             $pages[] = [
+                'leaders' => $this->leaders((int) $event->id, self::LEADERS[(int) $role->m_role]),
                 'title' => (trim((string) ($role->program_display ?? '')) !== '' ? trim((string) $role->program_display) : (string) $role->program_name).' – '.self::KINDS[(int) $role->m_role],
                 'columns' => $columns,
             ];
@@ -115,5 +123,35 @@ final class StaffingListAssembler
         usort($rows, fn (array $a, array $b) => strcoll(mb_strtolower($a['last'].' '.$a['first']), mb_strtolower($b['last'].' '.$b['first'])));
 
         return array_map(fn (array $r) => trim($r['first'].' '.$r['last']), $rows);
+    }
+
+    /**
+     * The people of the responsible role, without those who called off.
+     *
+     * @return array{label: string, names: list<string>}
+     */
+    private function leaders(int $eventId, int $mRole): array
+    {
+        $role = DB::table('event_staffing_role')->where('event', $eventId)->where('m_role', $mRole)->first(['id', 'label']);
+        $label = trim((string) ($role->label ?? '')) !== ''
+            ? trim((string) $role->label)
+            : (string) (DB::table('m_role')->where('id', $mRole)->value('name') ?? 'Verantwortliche');
+        if (! $role) {
+            return ['label' => $label, 'names' => []];
+        }
+
+        $rows = DB::table('event_staffing_assignment as a')
+            ->join('volunteer_person as p', 'p.id', '=', 'a.volunteer_person')
+            ->leftJoin('event_volunteer_roster as vr', function ($j) use ($eventId) {
+                $j->on('vr.volunteer_person', '=', 'a.volunteer_person')->where('vr.event', '=', $eventId);
+            })
+            ->where('a.event_staffing_role', $role->id)
+            ->whereNull('vr.cancelled_at')
+            ->get(['p.first_name', 'p.last_name'])
+            ->map(fn ($p) => ['last' => trim((string) $p->last_name), 'first' => trim((string) $p->first_name)])
+            ->all();
+        usort($rows, fn (array $a, array $b) => strcoll(mb_strtolower($a['last'].' '.$a['first']), mb_strtolower($b['last'].' '.$b['first'])));
+
+        return ['label' => $label, 'names' => array_map(fn (array $r) => trim($r['first'].' '.$r['last']), $rows)];
     }
 }
