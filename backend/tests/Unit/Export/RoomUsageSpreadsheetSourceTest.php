@@ -204,6 +204,47 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $this->assertSame(['Aula', 'Mensa', 'ohne Raum'], array_column($this->rows(), 1));
     }
 
+    public function test_the_overview_has_no_times_names_teams_and_leaves_out_empty_rooms(): void
+    {
+        $this->activities([
+            $this->activity(10, 1, '09:00', '09:30', 'Jury 1', 3),
+            $this->activity(10, 1, '09:30', '09:35', 'Jury 1', 3),
+            $this->activity(12, 1, '08:00', '08:20', 'Coaches-Briefing', 3),
+            $this->activity(13, null, '08:00', '08:20', 'Ohne Raum', 3),
+        ]);
+        $this->team(1, 3, 'Beta', 1);
+        $this->team(2, 3, 'Alpha', 1);
+        $this->team(3, 3, 'Gamma', null);
+
+        $this->assertSame(
+            ['2026-11-28' => [['room' => 'Aula', 'entries' => [
+                'Teamraum Challenge: Alpha, Beta', 'Coaches-Briefing', 'Jury 1',
+            ]]]],
+            $this->overview(),
+        );
+    }
+
+    public function test_the_overview_lists_every_day_separately(): void
+    {
+        $this->activities([
+            $this->activity(10, 1, '08:00', '08:20', 'Check-In', 3),
+            $this->activity(11, 2, '09:00', '09:30', 'Finale', 3, '2026-11-29'),
+        ]);
+
+        $this->assertSame([
+            '2026-11-28' => [['room' => 'Aula', 'entries' => ['Check-In']]],
+            '2026-11-29' => [['room' => 'Mensa', 'entries' => ['Finale']]],
+        ], $this->overview(2));
+    }
+
+    private function overview(int $days = 1): array
+    {
+        $event = new Event;
+        $event->forceFill(['id' => 1, 'date' => '2026-11-28', 'days' => $days]);
+
+        return (new RoomUsageSpreadsheetSource($event, []))->overview();
+    }
+
     /** @param array<int, int|null> $people */
     private function rows(array $people = [], int $days = 1): array
     {

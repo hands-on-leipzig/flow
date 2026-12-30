@@ -50,6 +50,80 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
     }
 
     /**
+     * Rooms by name, A2 before A10 and Ü like U.
+     *
+     * @return array<int, string> room id => name
+     */
+    private function roomsByName(): array
+    {
+        $rooms = DB::table('room')->where('event', $this->event->id)
+            ->pluck('name', 'id')->all();
+        uasort($rooms, fn (string $a, string $b) => strnatcasecmp(Str::ascii($a), Str::ascii($b)));
+
+        return $rooms;
+    }
+
+    /**
+     * What is in which room, without times, for signs: day => list of [room name, entries].
+     * Same names as on the page and in the Excel. Rooms in use only; team rooms name their teams.
+     *
+     * @return array<string, list<array{room: string, entries: list<string>}>>
+     */
+    public function overview(): array
+    {
+        $planId = DB::table('plan')->where('event', $this->event->id)->value('id');
+        $programs = DB::table('m_first_program')->orderBy('sequence')->pluck('display_name', 'id')->all();
+        $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
+        $teamEntries = $this->teamEntries($planId, $programs);
+
+        $eventDays = $this->days();
+        $days = array_unique([...$eventDays, ...array_keys($activityRows)]);
+        sort($days);
+
+        $overview = [];
+        foreach ($days as $day) {
+            $isEventDay = in_array($day, $eventDays, true);
+            foreach ($this->roomsByName() as $roomId => $roomName) {
+                $used = $activityRows[$day][$roomId] ?? [];
+                // By start, end, program and activity, like the Excel.
+                usort($used, fn (array $a, array $b) => [$a[0], $a[1], $a[3], $a[4]] <=> [$b[0], $b[1], $b[3], $b[4]]);
+                $entries = [...($isEventDay ? $teamEntries[$roomId] ?? [] : []), ...array_column($used, 4)];
+                $entries = array_values(array_unique($entries));
+                if ($entries !== []) {
+                    $overview[$day][] = ['room' => $roomName, 'entries' => $entries];
+                }
+            }
+        }
+
+        return $overview;
+    }
+
+    /**
+     * @param  array<int, string|null>  $programs
+     * @return array<int, list<string>> room id => entries naming the teams
+     */
+    private function teamEntries(?int $planId, array $programs): array
+    {
+        $teams = DB::table('team')
+            ->join('team_plan', fn ($join) => $join->on('team_plan.team', '=', 'team.id')
+                ->where('team_plan.plan', $planId))
+            ->where('team.event', $this->event->id)
+            ->whereNotNull('team_plan.room')
+            ->orderBy('team.name')
+            ->get(['team.name', 'team.first_program', 'team_plan.room']);
+
+        $entries = [];
+        foreach ($programs as $programId => $programName) {
+            $byRoom = $teams->where('first_program', $programId)->groupBy(fn (object $team) => (int) $team->room);
+            foreach ($byRoom as $roomId => $roomTeams) {
+                $entries[$roomId][] = 'Teamraum '.$programName.': '.$roomTeams->pluck('name')->implode(', ');
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
      * @return list<list<mixed>>
      */
     private function rows(): array
@@ -59,10 +133,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         $teamRows = $this->teamRows($planId, $programs);
         $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
 
-        // By name, A2 before A10 and Ü like U; activities and teams without a room come last.
-        $rooms = DB::table('room')->where('event', $this->event->id)
-            ->pluck('name', 'id')->all();
-        uasort($rooms, fn (string $a, string $b) => strnatcasecmp(Str::ascii($a), Str::ascii($b)));
+        $rooms = $this->roomsByName();
         $rooms[0] = self::WITHOUT_ROOM;
 
         $rows = [];
