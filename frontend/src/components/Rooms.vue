@@ -1,5 +1,6 @@
 <script setup>
 import {ref, onMounted, onUnmounted, computed, nextTick, watch} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {usePlanCacheStore} from '@/stores/planCache'
@@ -16,6 +17,8 @@ import ItemCard from "@/components/molecules/ItemCard.vue";
 import ItemComposer from "@/components/molecules/ItemComposer.vue";
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
+import {showGlassToast} from '@/composables/useGlassToast'
+import {flowFilename} from '@/utils/flowFilename'
 
 defineOptions({name: 'Rooms'})
 
@@ -96,6 +99,7 @@ const loadRoomData = async () => {
   // Räume laden
   const {data: roomsData} = await axios.get(`/events/${eventId.value}/rooms`)
   rooms.value = Array.isArray(roomsData) ? roomsData : (roomsData?.rooms ?? [])
+  rooms.value.forEach(rememberSavedRoom)
 
   // Plan-ID holen
   const planData = await planCache.getPlan(eventId.value)
@@ -271,7 +275,6 @@ const loadRoomData = async () => {
   assignments.value = result
 
   // Load saved bulk mode preferences for this event
-  // This will also restore proxy assignments via nextTick callback
   loadBulkModePreferences()
 
   // (Optional zum Prüfen)
@@ -339,13 +342,82 @@ const reloadAfterGeneration = async () => {
 const stopPlanReload = subscribePlanPreviewReload(() => loadedPlanId.value, reloadAfterGeneration)
 onUnmounted(stopPlanReload)
 
-// --- Raum bearbeiten ---
-const updateRoom = async (room) => {
-  await axios.put(`/rooms/${room.id}`, {
+// --- Speichern mit Rückweg ---
+const ROOM_NAME_MAX = 100
+
+/** Editable fields as last saved, so a failed or empty input can be taken back. */
+const savedRooms = new Map()
+
+const rememberSavedRoom = (room) => {
+  savedRooms.set(room.id, {
     name: room.name,
     navigation_instruction: room.navigation_instruction,
     is_accessible: room.is_accessible
   })
+}
+
+// Saves run one after the other, so an older one never overwrites what was changed after it.
+let saveQueue = Promise.resolve()
+let saveRun = 0
+
+/** Shows the change at once and saves it in turn. When that fails, says so and shows what is really saved. */
+const saveOrRestore = (save, message, change = () => {}) => {
+  const before = {...assignments.value}
+  const run = saveRun
+  change()
+  const result = saveQueue.then(async () => {
+    // An earlier save failed and the page shows the saved state again, without this change.
+    if (run !== saveRun) return false
+    try {
+      await save()
+      return true
+    } catch (err) {
+      if (import.meta.env.DEV) console.error(message, err)
+      showGlassToast(message, 'error')
+      saveRun++
+      assignments.value = before
+      try {
+        await loadRoomData()
+      } catch {
+        // No connection: the state from before the save stays on screen.
+      }
+      saveRun++
+      return false
+    }
+  })
+  saveQueue = result
+  return result
+}
+
+const ASSIGN_ERROR = 'Die Zuordnung konnte nicht gespeichert werden.'
+
+const refreshReadiness = async () => {
+  if (eventStore.selectedEvent?.id) {
+    await eventStore.refreshReadiness(eventStore.selectedEvent.id)
+  }
+}
+
+// --- Raum bearbeiten ---
+const updateRoom = async (room) => {
+  const saved = savedRooms.get(room.id)
+  if (!room.name?.trim()) {
+    room.name = saved?.name ?? ''
+    showGlassToast('Ein Raum braucht einen Namen.', 'error')
+    return
+  }
+  const fields = {
+    name: room.name,
+    navigation_instruction: room.navigation_instruction,
+    is_accessible: room.is_accessible
+  }
+  try {
+    await axios.put(`/rooms/${room.id}`, fields)
+    savedRooms.set(room.id, fields)
+  } catch (err) {
+    if (import.meta.env.DEV) console.error('Raum nicht gespeichert:', err)
+    Object.assign(room, saved)
+    showGlassToast('Der Raum konnte nicht gespeichert werden.', 'error')
+  }
 }
 
 // --- Accessibility toggle ---
@@ -354,42 +426,41 @@ const toggleAccessibility = async (room) => {
   await updateRoom(room)
 }
 
-// --- Gemeinsame Zuordnung Raum <-> Item ---
+// --- Gemeinsame Zuordnung Raum <-> Item (roomId null = lösen) ---
 const assignItemToRoom = async (itemKey, roomId) => {
   if (String(itemKey).startsWith('proxy-')) {
-    await handleProxyAssignment(itemKey, roomId)
+    await assignAllTeams(groupIdFromProxyKey(itemKey), roomId)
     return
   }
 
   const item = findItemById(itemKey)
   if (!item) return
 
-  // Lokale Zuordnung aktualisieren
-  assignments.value[itemKey] = roomId
+  await saveOrRestore(async () => {
+    if (item.type === 'activity') {
+      await axios.put(`/rooms/assign-types`, {
+        type_id: item.id,
+        room_id: roomId,
+        event: eventStore.selectedEvent?.id,
+        extra_block: item?.item_type === 'extra_block' || item?.group?.id === 999
+      })
+    }
 
-  if (item.type === 'activity') {
-    await axios.put(`/rooms/assign-types`, {
-      type_id: item.id,
-      room_id: roomId,
-      event: eventStore.selectedEvent?.id,
-      extra_block: item?.item_type === 'extra_block' || item?.group?.id === 999
-    })
-  }
+    if (item.type === 'team') await saveTeamRooms([item], roomId)
+  }, ASSIGN_ERROR, () => {
+    assignments.value[itemKey] = roomId
+  })
 
-  if (item.type === 'team') {
-    await axios.put(`/rooms/assign-teams`, {
-      team_id: item.id,
-      room_id: roomId,
-      event: eventStore.selectedEvent?.id
-    })
-  }
-
-  // ✅ Nach erfolgreicher Änderung Readiness global neu laden
-  if (eventStore.selectedEvent?.id) {
-    await eventStore.refreshReadiness(eventStore.selectedEvent.id)
-  }
-
+  await refreshReadiness()
 }
+
+const unassignItemFromRoom = (itemKey) => assignItemToRoom(itemKey, null)
+
+const saveTeamRooms = (teams, roomId) => axios.put(`/rooms/assign-teams`, {
+  team_ids: teams.map(team => team.id),
+  room_id: roomId,
+  event: eventStore.selectedEvent?.id
+})
 
 // --- Item nach ID finden ---
 const findItemById = (idOrKey) => {
@@ -453,44 +524,6 @@ const findItemById = (idOrKey) => {
   return null
 }
 
-// --- Unassign ---
-const unassignItemFromRoom = async (itemKey) => {
-  if (String(itemKey).startsWith('proxy-')) {
-    await handleProxyAssignment(itemKey, null)
-    return
-  }
-
-  const item = findItemById(itemKey)
-  if (!item) return
-
-  // Lokale Zuordnung löschen
-  assignments.value[itemKey] = null
-
-  if (item.type === 'activity') {
-    const isExtraBlock = item?.item_type === 'extra_block' || item?.group?.id === 999
-    await axios.put(`/rooms/assign-types`, {
-      type_id: item.id,
-      room_id: null,
-      event: eventStore.selectedEvent?.id,
-      extra_block: isExtraBlock
-    })
-  }
-
-  if (item.type === 'team') {
-    await axios.put(`/rooms/assign-teams`, {
-      team_id: item.id,
-      room_id: null,
-      event: eventStore.selectedEvent?.id
-    })
-  }
-
-  // ✅ Nach erfolgreicher Änderung Readiness global neu laden
-  if (eventStore.selectedEvent?.id) {
-    await eventStore.refreshReadiness(eventStore.selectedEvent.id)
-  }
-
-}
-
 // --- Raum erstellen ---
 const newRoomName = ref('')
 const newRoomNote = ref('')
@@ -508,6 +541,10 @@ const focusNewRoomComposer = () => {
 const createRoom = async () => {
   if (isCreatingRoom.value) return
   if (!newRoomName.value.trim()) return
+  if (newRoomName.value.trim().length > ROOM_NAME_MAX) {
+    showGlassToast(`Der Name darf höchstens ${ROOM_NAME_MAX} Zeichen haben.`, 'error')
+    return
+  }
 
   isCreatingRoom.value = true
   isSaving.value = true
@@ -518,10 +555,14 @@ const createRoom = async () => {
       event: eventId.value
     })
     rooms.value.push(data)
+    rememberSavedRoom(data)
     newRoomName.value = ''
     newRoomNote.value = ''
     await nextTick()
     focusNewRoomComposer()
+  } catch (err) {
+    if (import.meta.env.DEV) console.error('Raum nicht angelegt:', err)
+    showGlassToast('Der Raum konnte nicht angelegt werden.', 'error')
   } finally {
     isSaving.value = false
     isCreatingRoom.value = false
@@ -556,26 +597,13 @@ const onRoomDropzoneLeave = (event, roomId) => {
 }
 
 // --- Room reordering ---
-const handleRoomReorder = async () => {
-  try {
-    const roomsWithSequence = rooms.value.map((room, index) => ({
-      room_id: room.id,
-      sequence: index + 1
-    }))
-
-    await axios.put('/rooms/update-sequence', {
-      rooms: roomsWithSequence,
+const handleRoomReorder = () => saveOrRestore(
+    () => axios.put('/rooms/update-sequence', {
+      rooms: rooms.value.map((room, index) => ({room_id: room.id, sequence: index + 1})),
       event_id: eventId.value
-    })
-  } catch (error) {
-    if (import.meta.env.DEV) {
-      console.error('Error updating room sequence:', error)
-    }
-    // Optionally reload rooms to restore original order
-    const {data: roomsData} = await axios.get(`/events/${eventId.value}/rooms`)
-    rooms.value = Array.isArray(roomsData) ? roomsData : (roomsData?.rooms ?? [])
-  }
-}
+    }),
+    'Die Reihenfolge konnte nicht gespeichert werden.'
+)
 
 // --- Raum löschen ---
 const roomToDelete = ref(null)
@@ -587,18 +615,19 @@ const askDeleteRoom = (room) => {
 const confirmDeleteRoom = async () => {
   if (!roomToDelete.value) return
   const deletedRoomId = roomToDelete.value.id
-  await axios.delete(`/rooms/${deletedRoomId}`)
+  roomToDelete.value = null
+  const deleted = await saveOrRestore(
+      () => axios.delete(`/rooms/${deletedRoomId}`),
+      'Der Raum konnte nicht gelöscht werden.'
+  )
+  if (!deleted) return
   rooms.value = rooms.value.filter(r => r.id !== deletedRoomId)
 
   Object.keys(assignments.value).forEach(key => {
     if (assignments.value[key] === deletedRoomId) assignments.value[key] = null
   })
 
-  roomToDelete.value = null
-
-  if (eventStore.selectedEvent?.id) {
-    await eventStore.refreshReadiness(eventStore.selectedEvent.id)
-  }
+  await refreshReadiness()
 }
 
 const cancelDeleteRoom = () => {
@@ -687,9 +716,7 @@ const loadBulkModePreferences = () => {
       if (prefs.exploreAfternoon) groups['explore-afternoon'] = prefs.exploreAfternoon
       if (prefs.challenge) groups.challenge = prefs.challenge
       bulkModeByGroup.value = groups
-      nextTick(() => {
-        restoreProxyAssignments()
-      })
+      restoreProxyAssignments()
     }
   } catch (e) {
     if (import.meta.env.DEV) {
@@ -698,17 +725,23 @@ const loadBulkModePreferences = () => {
   }
 }
 
+/** The one room of all teams, null when none has one, undefined when they differ. */
+const commonTeamRoom = (groupId) => {
+  const roomIds = new Set(getTeamsForProgram(groupId).map(t => assignments.value[`team-${t.id}`] ?? null))
+  if (roomIds.size > 1) return undefined
+  return [...roomIds][0] ?? null
+}
+
+/** "Alle Teams zusammen" can only be shown when the teams really are together. */
 const restoreProxyAssignments = () => {
   const teamsCat = assignables.value.find(c => c.id === 'teams')
   for (const group of teamsCat?.groups || []) {
     if (!isBulkModeEnabled(group.id) || !group.items.length) continue
-    const teamsWithAssignments = group.items
-        .map(t => ({id: t.id, room: assignments.value[`team-${t.id}`]}))
-        .filter(t => t.room !== null && t.room !== undefined)
-    if (teamsWithAssignments.length !== group.items.length) continue
-    const roomIds = [...new Set(teamsWithAssignments.map(t => t.room))]
-    if (roomIds.length === 1) {
-      assignments.value[proxyKeyForGroup(group.id)] = roomIds[0]
+    const roomId = commonTeamRoom(group.id)
+    if (roomId === undefined) {
+      setBulkMode(group.id, false)
+    } else {
+      assignments.value[proxyKeyForGroup(group.id)] = roomId
     }
   }
 }
@@ -725,14 +758,6 @@ watch(bulkModeByGroup, (groups) => {
   }
 }, {deep: true})
 
-watch(eventId, () => {
-  loadBulkModePreferences()
-})
-
-const getProxyRoomId = (proxyKey) => {
-  return assignments.value[proxyKey] || null
-}
-
 const getTeamsForProgram = (programOrGroupId) => {
   return findTeamGroup(programOrGroupId)?.items || []
 }
@@ -741,83 +766,50 @@ const setBulkMode = (groupId, value) => {
   bulkModeByGroup.value = {...bulkModeByGroup.value, [groupId]: value}
 }
 
-const toggleBulkMode = async (groupId) => {
-  const proxyKey = proxyKeyForGroup(groupId)
-  const currentMode = isBulkModeEnabled(groupId)
+const bulkGroupToConfirm = ref(null)
 
-  if (!currentMode) {
-    const teams = getTeamsForProgram(groupId)
-    for (const team of teams) {
-      const key = `team-${team.id}`
-      if (assignments.value[key]) {
-        await unassignItemFromRoom(key)
-      }
-    }
-    setBulkMode(groupId, true)
-  } else {
-    const proxyRoomId = getProxyRoomId(proxyKey)
-    if (proxyRoomId) {
-      const teams = getTeamsForProgram(groupId)
-      for (const team of teams) {
-        const key = `team-${team.id}`
-        assignments.value[key] = proxyRoomId
-        await axios.put(`/rooms/assign-teams`, {
-          team_id: team.id,
-          room_id: proxyRoomId,
-          event: eventStore.selectedEvent?.id
-        })
-      }
-      assignments.value[proxyKey] = null
-    }
+const toggleBulkMode = (groupId, checkbox) => {
+  const roomId = commonTeamRoom(groupId)
+  if (isBulkModeEnabled(groupId)) {
+    assignments.value[proxyKeyForGroup(groupId)] = null
     setBulkMode(groupId, false)
-  }
-
-  if (eventStore.selectedEvent?.id) {
-    await eventStore.refreshReadiness(eventStore.selectedEvent.id)
-  }
-}
-
-const bulkAssignTeams = async (groupId, roomId) => {
-  const teams = getTeamsForProgram(groupId)
-  for (const team of teams) {
-    const key = `team-${team.id}`
-    assignments.value[key] = roomId
-    await axios.put(`/rooms/assign-teams`, {
-      team_id: team.id,
-      room_id: roomId,
-      event: eventStore.selectedEvent?.id
-    })
-  }
-  assignments.value[proxyKeyForGroup(groupId)] = roomId
-}
-
-const bulkUnassignTeams = async (groupId) => {
-  const teams = getTeamsForProgram(groupId)
-  for (const team of teams) {
-    const key = `team-${team.id}`
-    if (assignments.value[key]) {
-      assignments.value[key] = null
-      await axios.put(`/rooms/assign-teams`, {
-        team_id: team.id,
-        room_id: null,
-        event: eventStore.selectedEvent?.id
-      })
-    }
-  }
-  assignments.value[proxyKeyForGroup(groupId)] = null
-}
-
-const handleProxyAssignment = async (proxyKey, roomId) => {
-  const groupId = groupIdFromProxyKey(proxyKey)
-  if (!groupId) return
-  if (roomId) {
-    await bulkAssignTeams(groupId, roomId)
+  } else if (roomId === undefined) {
+    bulkGroupToConfirm.value = groupId
   } else {
-    await bulkUnassignTeams(groupId)
+    assignments.value[proxyKeyForGroup(groupId)] = roomId
+    setBulkMode(groupId, true)
   }
-  if (eventStore.selectedEvent?.id) {
-    await eventStore.refreshReadiness(eventStore.selectedEvent.id)
-  }
+  // The browser has already switched the box; it stays off until the question is answered.
+  checkbox.checked = isBulkModeEnabled(groupId)
+}
+
+const bulkConfirmMessage = computed(() => {
+  if (!bulkGroupToConfirm.value) return ''
+  const count = getTeamsForProgram(bulkGroupToConfirm.value)
+      .filter(team => assignments.value[`team-${team.id}`]).length
+  return count === 1
+      ? '1 Team hat schon einen Raum. Diese Zuordnung wird entfernt.'
+      : `${count} Teams haben schon einen Raum. Diese Zuordnungen werden entfernt.`
+})
+
+const confirmBulkMode = async () => {
+  const groupId = bulkGroupToConfirm.value
+  bulkGroupToConfirm.value = null
+  if (!groupId) return
+  setBulkMode(groupId, true)
+  if (!await assignAllTeams(groupId, null) && commonTeamRoom(groupId) === undefined) setBulkMode(groupId, false)
+}
+
+const assignAllTeams = async (groupId, roomId) => {
+  const teams = getTeamsForProgram(groupId)
+  const saved = await saveOrRestore(async () => {
+    if (teams.length) await saveTeamRooms(teams, roomId)
+  }, ASSIGN_ERROR, () => {
+    for (const team of teams) assignments.value[`team-${team.id}`] = roomId
+    assignments.value[proxyKeyForGroup(groupId)] = roomId
+  })
+  await refreshReadiness()
+  return saved
 }
 
 const getItemsInRoom = (roomId) => {
@@ -839,6 +831,49 @@ const getItemsInRoom = (roomId) => {
     }
   }
   return all
+}
+
+/** People of all teams in the room; null without any known number. */
+const roomPeople = (roomId) => {
+  const teams = getItemsInRoom(roomId).flatMap(item => {
+    if (item.type === 'team-proxy') return findTeamGroup(item.program)?.items || []
+    return item.type === 'team' ? [item] : []
+  })
+  const known = teams.map(getPeopleCount).filter(count => count !== null)
+  if (!known.length) return null
+  return {
+    total: known.reduce((sum, count) => sum + count, 0),
+    incomplete: known.length < teams.length,
+  }
+}
+
+const roomPeopleLabel = (roomId) => {
+  const people = roomPeople(roomId)
+  return people ? `${people.incomplete ? 'mind. ' : ''}${people.total}` : ''
+}
+
+// --- Excel-Download ---
+const exportBusy = ref(false)
+
+const downloadExcel = async () => {
+  if (!eventId.value || exportBusy.value) return
+  exportBusy.value = true
+  try {
+    // The file shows what is saved, so wait for what is still being saved.
+    await saveQueue
+    const response = await axios.get(`/events/${eventId.value}/rooms/export`, {responseType: 'blob'})
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = response.headers['x-filename']
+        || flowFilename('Raumnutzung', 'xlsx', event.value?.date)
+    link.click()
+    window.URL.revokeObjectURL(url)
+  } catch {
+    showGlassToast('Export fehlgeschlagen', 'error')
+  } finally {
+    exportBusy.value = false
+  }
 }
 
 // --- Data Readiness: direkt aus Store ---
@@ -882,6 +917,19 @@ const hasWarning = (tab) => {
         </div>
         <p class="vol-page__sub">Zuordnen der Aktivitäten auf Räume</p>
       </div>
+      <div class="vol-page__actions">
+        <button
+            type="button"
+            class="glass-btn-secondary vol-upload-trigger"
+            :class="{'vol-upload-trigger--active': exportBusy}"
+            :disabled="!eventId || exportBusy || !rooms.length"
+            @click="downloadExcel"
+        >
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
+        </button>
+      </div>
     </header>
 
     <NoticePane/>
@@ -906,6 +954,7 @@ const hasWarning = (tab) => {
             <template #title>
               <input
                   v-model="room.name"
+                  :maxlength="ROOM_NAME_MAX"
                   class="item-card__title glass-input glass-input--sm liquid-surface-control"
                   @blur="updateRoom(room)"
               />
@@ -917,6 +966,7 @@ const hasWarning = (tab) => {
             <div class="flex items-center gap-2">
               <input
                   v-model="room.navigation_instruction"
+                  maxlength="255"
                   class="glass-input glass-input--sm liquid-surface-control flex-1 min-w-0 !text-xs text-[var(--color-text-muted)]"
                   placeholder="z. B. 2. Etage rechts"
                   @blur="updateRoom(room)"
@@ -981,6 +1031,7 @@ const hasWarning = (tab) => {
               <div v-if="newRoomName.trim().length > 0">
                 <input
                     v-model="newRoomNote"
+                    maxlength="255"
                     :disabled="isSaving"
                     class="glass-input glass-input--sm liquid-surface-control w-full !text-xs text-[var(--color-text-muted)]"
                     placeholder="Navigationshinweis"
@@ -1013,11 +1064,20 @@ const hasWarning = (tab) => {
                 <template #title>
                   <input
                       v-model="room.name"
+                      :maxlength="ROOM_NAME_MAX"
                       class="item-card__title glass-input glass-input--sm liquid-surface-control"
                       @blur="updateRoom(room)"
                   />
                 </template>
                 <template #trailing>
+                  <span
+                      v-if="roomPeopleLabel(room.id)"
+                      class="shrink-0 whitespace-nowrap text-xs text-[var(--color-text-muted)]"
+                      title="Menschen im Raum: Kinder und Coaches aller Teams"
+                  >
+                    {{ roomPeopleLabel(room.id) }}
+                    <i class="bi bi-person-fill"></i>
+                  </span>
                   <IconDangerButton label="Raum löschen" @click.stop="askDeleteRoom(room)"/>
                 </template>
 
@@ -1025,6 +1085,7 @@ const hasWarning = (tab) => {
                 <div class="flex items-center gap-2">
                   <input
                       v-model="room.navigation_instruction"
+                      maxlength="255"
                       class="glass-input glass-input--sm liquid-surface-control flex-1 min-w-0 !text-xs md:!text-sm text-[var(--color-text-muted)]"
                       placeholder="z. B. 2. Etage rechts"
                       @blur="updateRoom(room)"
@@ -1170,6 +1231,7 @@ const hasWarning = (tab) => {
               <div v-if="newRoomName.trim().length > 0">
                 <input
                     v-model="newRoomNote"
+                    maxlength="255"
                     :disabled="isSaving"
                     class="glass-input glass-input--sm liquid-surface-control w-full !text-xs md:!text-sm text-[var(--color-text-muted)]"
                     placeholder="Navigationshinweis"
@@ -1223,7 +1285,7 @@ const hasWarning = (tab) => {
                       :checked="isBulkModeEnabled(group.id)"
                       class="cursor-pointer accent-[var(--color-accent)]"
                       type="checkbox"
-                      @change="toggleBulkMode(group.id)"
+                      @change="toggleBulkMode(group.id, $event.target)"
                   />
                   <span>Alle Teams zusammen</span>
                 </label>
@@ -1349,6 +1411,17 @@ const hasWarning = (tab) => {
         type="danger"
         @cancel="cancelDeleteRoom"
         @confirm="confirmDeleteRoom"
+    />
+
+    <ConfirmationModal
+        :message="bulkConfirmMessage"
+        :show="!!bulkGroupToConfirm"
+        cancel-text="Abbrechen"
+        confirm-text="Entfernen"
+        title="Alle Teams zusammen"
+        type="warning"
+        @cancel="bulkGroupToConfirm = null"
+        @confirm="confirmBulkMode"
     />
 
     <!-- Mobile tap-to-assign modal -->

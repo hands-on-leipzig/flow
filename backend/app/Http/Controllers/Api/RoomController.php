@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Export\Rooms\RoomUsageSpreadsheetSource;
+use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\FirstProgram;
@@ -18,6 +20,11 @@ use Illuminate\Support\Facades\Log;
 
 class RoomController extends Controller
 {
+    public function exportXlsx(Event $event)
+    {
+        return SpreadsheetResponse::download((new RoomUsageSpreadsheetSource($event))->document());
+    }
+
     public function index(Event $event)
     {
         // Räume inkl. normaler Typen laden
@@ -66,7 +73,7 @@ class RoomController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => 'required|string|max:100',
             'event' => 'required|exists:event,id',
             'navigation_instruction' => 'nullable|string|max:255',
             'is_accessible' => 'boolean',
@@ -91,7 +98,11 @@ class RoomController extends Controller
 
     public function update(Request $request, Room $room)
     {
-        $room->update($request->only(['name', 'navigation_instruction', 'is_accessible']));
+        $room->update($request->validate([
+            'name' => 'sometimes|required|string|max:100',
+            'navigation_instruction' => 'sometimes|nullable|string|max:255',
+            'is_accessible' => 'sometimes|boolean',
+        ]));
         
         // Update attention status after room update
         app(EventAttentionService::class)->updateEventAttentionStatus($room->event);
@@ -172,22 +183,28 @@ class RoomController extends Controller
     public function assignTeam(Request $request)
     {
         $validated = $request->validate([
-            'team_id' => 'required|integer|exists:team,id',
+            // Pages opened before an update still send a single team.
+            'team_id' => 'required_without:team_ids|integer|exists:team,id',
+            'team_ids' => 'required_without:team_id|array|min:1',
+            'team_ids.*' => 'integer|exists:team,id',
             'room_id' => 'nullable|integer|exists:room,id',
             'event' => 'required|integer|exists:event,id',
         ]);
 
         $plan = Plan::where('event', $validated['event'])->firstOrFail();
-        $team = Team::query()->findOrFail($validated['team_id']);
+        $teamIds = $validated['team_ids'] ?? [$validated['team_id']];
+        $programIds = Team::query()->whereIn('id', $teamIds)->distinct()->pluck('first_program');
 
-        app(PlanController::class)->syncTeamPlanForProgram(
-            (int) $plan->id,
-            (int) $validated['event'],
-            (int) $team->first_program,
-        );
+        foreach ($programIds as $programId) {
+            app(PlanController::class)->syncTeamPlanForProgram(
+                (int) $plan->id,
+                (int) $validated['event'],
+                (int) $programId,
+            );
+        }
 
         DB::table('team_plan')
-            ->where('team', $validated['team_id'])
+            ->whereIn('team', $teamIds)
             ->where('plan', $plan->id)
             ->update(['room' => $validated['room_id']]);
 

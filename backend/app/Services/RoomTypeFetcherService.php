@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Log;
 
 class RoomTypeFetcherService
 {
-    
+    public function __construct(private PracticeTables $practiceTables) {}
+
     public function fetchRoomTypes(int $plan): array
     {
         // --- Normale Room Types ---
@@ -55,7 +56,7 @@ class RoomTypeFetcherService
         // Log::info('room types extra', $extra->toArray());
 
         // --- Zusammenführen ---
-        $merged = $normal->merge($extra);
+        $merged = $normal->merge($this->practiceTables->items($plan))->merge($extra);
         // Log::info('room types merged', $merged->toArray());
 
         // --- Gruppieren für Frontend ---

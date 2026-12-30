@@ -1,5 +1,6 @@
 <script setup>
 import {ref, onMounted, computed} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useAdminEnvironment} from '@/composables/useAdminEnvironment'
@@ -453,7 +454,8 @@ async function runRegenerateSeasonPlans(seasonId) {
             :disabled="testingGotenberg"
             @click="runGotenbergTest"
         >
-          <i class="bi bi-printer" aria-hidden="true"/>
+          <Spinner v-if="testingGotenberg" size="sm" inherit/>
+          <i v-else class="bi bi-printer" aria-hidden="true"/>
           {{ testingGotenberg ? 'Erzeuge…' : 'Test-PDF erzeugen' }}
         </button>
       </div>

@@ -531,8 +531,9 @@ onActivated(() => {
             :disabled="!eventId || exportBusy || !filteredTeams.length"
             @click="downloadExcel"
         >
-          <i class="bi bi-download" aria-hidden="true"/>
-          {{ exportBusy ? 'Export…' : 'Download' }}
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
         </button>
         <TeamsEmailOutreach :program-slugs="visibleProgramSlugs" :team-numbers="visibleTeamNumbers"/>
       </div>

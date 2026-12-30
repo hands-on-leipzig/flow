@@ -568,8 +568,9 @@ watch(eventId, () => {
             :disabled="!eventId || exportBusy || !filtered.length"
             @click="downloadExcel"
         >
-          <i class="bi bi-download" aria-hidden="true"/>
-          {{ exportBusy ? 'Export…' : 'Download' }}
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
         </button>
         <VolunteerEmailOutreach scope="pool" :people="filtered" :total="people.length"/>
       </div>

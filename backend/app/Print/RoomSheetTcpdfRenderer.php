@@ -157,7 +157,7 @@ final class RoomSheetTcpdfRenderer
     }
 
     /**
-     * @param  list<array{day?:string,start?:string,end?:string,program_id?:?int,action?:string,strike?:list<string>,private?:bool}>  $rows
+     * @param  list<array{all_day?:bool,day?:string,start?:string,end?:string,program_id?:?int,action?:string,strike?:list<string>,private?:bool}>  $rows
      */
     private function activityTable(EventPrintPdf $pdf, array $rows, bool $showLogos): void
     {
@@ -221,9 +221,13 @@ final class RoomSheetTcpdfRenderer
             $pdf->SetTextColor(0, 0, 0);
             $pdf->SetXY($x, $startY);
             $pads = $pdf->applyTimeCellPadding();
-            $pdf->MultiCell($wStart, $h, $start, 0, 'L', false, 0);
-            $pdf->SetXY($x + $wStart, $startY);
-            $pdf->MultiCell($wEnd, $h, $end, 0, 'L', false, 0);
+            if (! empty($row['all_day'])) {
+                $pdf->MultiCell($wStart + $wEnd, $h, 'ganzer Tag', 0, 'L', false, 0);
+            } else {
+                $pdf->MultiCell($wStart, $h, $start, 0, 'L', false, 0);
+                $pdf->SetXY($x + $wStart, $startY);
+                $pdf->MultiCell($wEnd, $h, $end, 0, 'L', false, 0);
+            }
             $pdf->restoreCellPaddings($pads);
             $actionX = $x + $wStart + $wEnd;
             $pdf->SetXY($actionX, $startY);

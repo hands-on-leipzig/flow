@@ -50,6 +50,7 @@ class PublicPlanService
         private RoleFetcherService $roleFetcher,
         private EventTitleService $eventTitles,
         private VolunteerTeams $volunteers = new VolunteerTeams,
+        private PracticeTables $practiceTables = new PracticeTables,
     ) {}
 
     /**
@@ -114,6 +115,7 @@ class PublicPlanService
             'cockpit_enabled' => (bool) $plan->cockpit_enabled,
             'programs' => $this->eventPrograms((int) $plan->event_id),
             'roles' => $roles,
+            'practice_rooms' => $this->practiceRooms($planId),
             'qrcode' => self::storedPng($plan->qrcode ?? null),
             'wifi_qrcode' => self::wifiQrPng($plan),
             ...$titles,
@@ -315,6 +317,31 @@ class PublicPlanService
             'expired' => $includeExpired ? 'yes' : 'no',
             'groups' => $this->audience->present($rows),
         ];
+    }
+
+    /**
+     * Where the practice tables / mats are, per program. A program is left out as soon as one has no room yet.
+     *
+     * @return array<int, array{label:string,rooms:list<array{name:string,navigation:?string,accessible:bool}>}>
+     */
+    private function practiceRooms(int $planId): array
+    {
+        $result = [];
+        foreach ($this->practiceTables->roomsByProgram($planId) as $programId => $entry) {
+            if (in_array(null, $entry['rooms'], true)) {
+                continue;
+            }
+            $result[$programId] = [
+                'label' => $entry['label'],
+                'rooms' => array_map(fn (object $room): array => [
+                    'name' => (string) $room->name,
+                    'navigation' => trim((string) ($room->navigation ?? '')) !== '' ? trim((string) $room->navigation) : null,
+                    'accessible' => $room->accessible === null ? true : (bool) $room->accessible,
+                ], $entry['rooms']),
+            ];
+        }
+
+        return $result;
     }
 
     /**

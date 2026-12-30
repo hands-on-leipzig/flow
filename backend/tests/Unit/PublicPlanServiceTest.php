@@ -66,6 +66,35 @@ class PublicPlanServiceTest extends TestCase
         $this->assertSame(['Jury-Gruppe 1', 'Jury-Gruppe 2', 'Jury-Gruppe 3'], $labels);
     }
 
+    public function test_get_roles_lists_practice_rooms_and_leaves_out_programs_with_a_table_without_room(): void
+    {
+        $this->bindRoles([$this->roleRow(4, publicPlan: 1, name: 'Juror:in')]);
+        $room = fn (string $name, ?string $nav, ?int $accessible): object => (object) [
+            'id' => 1, 'name' => $name, 'navigation' => $nav, 'accessible' => $accessible,
+        ];
+        $this->app->instance(\App\Services\PracticeTables::class, new class($room) extends \App\Services\PracticeTables
+        {
+            public function __construct(private \Closure $room) {}
+
+            public function roomsByProgram(int $planId): array
+            {
+                return [
+                    3 => ['label' => 'Übungstische', 'rooms' => [($this->room)('A1.12', ' Links ', 0), ($this->room)('Aula', '', null)]],
+                    2 => ['label' => 'Übungsmatten', 'rooms' => [($this->room)('Flur', null, 1), null]],
+                ];
+            }
+        });
+
+        $payload = app(PublicPlanService::class)->getRoles(1);
+
+        $this->assertSame([3], array_keys($payload['practice_rooms']));
+        $this->assertSame('Übungstische', $payload['practice_rooms'][3]['label']);
+        $this->assertSame([
+            ['name' => 'A1.12', 'navigation' => 'Links', 'accessible' => false],
+            ['name' => 'Aula', 'navigation' => null, 'accessible' => true],
+        ], $payload['practice_rooms'][3]['rooms']);
+    }
+
     public function test_get_roles_includes_programs_and_catalog_identity(): void
     {
         $this->bindRoles([

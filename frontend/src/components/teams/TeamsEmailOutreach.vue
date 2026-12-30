@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -35,6 +36,7 @@ const showProgramSelection = computed(() => {
 
 const open = ref(false)
 const busy = ref(false)
+const excelBusy = ref(false)
 const selectedPrograms = ref<string[]>([])
 
 function openDialog() {
@@ -195,6 +197,7 @@ async function exportErrorMessage(e: unknown): Promise<string> {
 async function downloadExcel() {
   if (!eventId.value || busy.value || selectedPrograms.value.length === 0) return
   busy.value = true
+  excelBusy.value = true
   try {
     const response = await axios.get(`/events/${eventId.value}/teams/people/export`, {
       params: {
@@ -215,6 +218,7 @@ async function downloadExcel() {
     showGlassToast(await exportErrorMessage(e), 'error', 8000)
   } finally {
     busy.value = false
+    excelBusy.value = false
   }
 }
 </script>
@@ -286,8 +290,9 @@ async function downloadExcel() {
               :disabled="busy || selectedPrograms.length === 0"
               @click="downloadExcel"
           >
-            <i class="bi bi-file-earmark-excel" aria-hidden="true"/>
-            Excel download
+            <Spinner v-if="excelBusy" size="sm"/>
+            <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
+            {{ excelBusy ? 'Erzeuge…' : 'Excel download' }}
           </button>
         </div>
       </div>

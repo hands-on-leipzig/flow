@@ -12,6 +12,7 @@ import RoleSheetsPrint from '@/components/molecules/RoleSheetsPrint.vue'
 import RoomSheetsPrint from '@/components/molecules/RoomSheetsPrint.vue'
 import OverviewSheetsPrint from '@/components/molecules/OverviewSheetsPrint.vue'
 import GesamtplanPrint from '@/components/molecules/GesamtplanPrint.vue'
+import RoomOverviewPrint from '@/components/molecules/RoomOverviewPrint.vue'
 import TeamlistePrint from '@/components/molecules/TeamlistePrint.vue'
 import TeamSignsPrint from '@/components/molecules/TeamSignsPrint.vue'
 import MatchPlanScorePrint from '@/components/molecules/MatchPlanScorePrint.vue'
@@ -99,8 +100,9 @@ onActivated(() => {
           </p>
           <div class="druck-page__grid">
             <GesamtplanPrint/>
-            <TeamlistePrint/>
             <MatchPlanScorePrint/>
+            <TeamlistePrint/>
+            <RoomOverviewPrint/>
             <OrderListPrint v-if="asksMeals" kind="meals"/>
             <OrderListPrint v-if="asksShirts" kind="shirts"/>
           </div>

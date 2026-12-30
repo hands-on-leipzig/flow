@@ -196,15 +196,7 @@ final class GesamtplanAssembler
             && $row->activity_first_program_id !== ''
             ? (int) $row->activity_first_program_id
             : 0;
-        $hit = $teamLookup[$program][$slot] ?? null;
-        if ($hit === null && $slot > 0) {
-            foreach ($teamLookup as $byNumber) {
-                if (isset($byNumber[$slot])) {
-                    $hit = $byNumber[$slot];
-                    break;
-                }
-            }
-        }
+        $hit = SlotTeamLookup::find($teamLookup, $program, $slot);
         $row->slot_team_name = $hit->name ?? '';
 
         return $row;

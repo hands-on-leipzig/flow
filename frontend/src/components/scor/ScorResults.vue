@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue'
+import Spinner from '@/components/atoms/Spinner.vue'
 import axios from 'axios'
 import PageTabs from '@hands-on/glass/page-tabs'
 
@@ -1023,7 +1024,8 @@ function formatPoints(value: number) {
         </p>
         <div class="scor-award-actions">
           <button type="button" class="glass-btn-secondary scor-reset" :disabled="pdfBusy" @click="downloadJuryPdfs">
-            <i class="bi bi-download" aria-hidden="true"/>
+            <Spinner v-if="pdfBusy" size="sm"/>
+            <i v-else class="bi bi-download" aria-hidden="true"/>
             {{ pdfBusy ? 'PDFs werden erzeugt…' : 'PDFs herunterladen' }}
           </button>
           <button
