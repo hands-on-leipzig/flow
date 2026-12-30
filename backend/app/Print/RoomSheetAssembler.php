@@ -62,7 +62,7 @@ final class RoomSheetAssembler
             true,
             false,
         );
-        $teams = $this->assignedTeams($planId);
+        $teams = $this->planTeams($planId);
         $teamLookup = $this->teamLookup($teams);
         $publicAtds = $this->publicAtdIds(array_column($programs, 'id'));
         $activitiesByRoom = $this->activitiesByRoom(StagePresentationBlock::mergeRows($rows), $teamLookup, $publicAtds);
@@ -158,12 +158,11 @@ final class RoomSheetAssembler
     /**
      * @return Collection<int, object>
      */
-    private function assignedTeams(int $planId): Collection
+    private function planTeams(int $planId): Collection
     {
         return DB::table('team_plan')
             ->join('team', 'team.id', '=', 'team_plan.team')
             ->where('team_plan.plan', $planId)
-            ->whereNotNull('team_plan.room')
             ->select([
                 'team_plan.room',
                 'team_plan.team_number_plan',
@@ -265,17 +264,10 @@ final class RoomSheetAssembler
             ? (int) $activity['slot_team']
             : 0;
         $program = self::programId($row) ?? 0;
-        $hit = $teamLookup[$program][$slot] ?? null;
-        if ($hit === null && $slot > 0) {
-            foreach ($teamLookup as $byNumber) {
-                if (isset($byNumber[$slot])) {
-                    $hit = $byNumber[$slot];
-                    break;
-                }
-            }
-        }
+        $hit = SlotTeamLookup::find($teamLookup, $program, $slot);
         $activity['slot_team'] = $slot > 0 ? $slot : ($activity['slot_team'] ?? null);
-        $activity['slot_team_name'] = $hit->name ?? '';
+        // Without a program the team is unknown, not unregistered.
+        $activity['slot_team_name'] = $hit->name ?? ($program < 1 && $slot > 0 ? sprintf('T%02d', $slot) : '');
         $activity['slot_team_number_hot'] = $hit->team_number_hot ?? null;
         $activity['slot_team_noshow'] = (bool) ($hit->noshow ?? false);
 

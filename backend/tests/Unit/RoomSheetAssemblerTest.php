@@ -206,6 +206,41 @@ class RoomSheetAssemblerTest extends TestCase
         $this->assertTrue($document['sections'][0]['activities'][0]['private']);
     }
 
+    public function test_slot_team_without_a_room_is_named(): void
+    {
+        $this->seedSlotTeams();
+
+        $this->assertSame('Slot, Alpha (0004)', $this->slotAction('c_slot_block', 3, 2));
+    }
+
+    public function test_slot_never_names_a_team_of_another_program(): void
+    {
+        $this->seedSlotTeams();
+
+        $this->assertSame('Slot, T05 (Noch nicht angemeldet)', $this->slotAction('c_slot_block', 3, 5));
+    }
+
+    public function test_slot_without_a_program_names_the_team_only_when_it_is_certain(): void
+    {
+        $this->seedSlotTeams();
+
+        $this->assertSame('Slot, Gamma (0006)', $this->slotAction('g_slot_block', 0, 5));
+        $this->assertSame('Slot, T02', $this->slotAction('g_slot_block', 0, 2));
+    }
+
+    public function test_a_team_without_a_room_is_in_no_team_list(): void
+    {
+        $this->seedSlotTeams();
+        $fetcher = Mockery::mock(ActivityFetcherService::class);
+        $fetcher->shouldReceive('fetchActivities')->andReturn(collect());
+
+        $sections = (new RoomSheetAssembler($fetcher, new EventTitleService))->assemble(1)['sections'];
+
+        $this->assertCount(1, $sections);
+        $this->assertStringNotContainsString('Alpha', json_encode($sections));
+        $this->assertStringContainsString('Beta', json_encode($sections));
+    }
+
     public function test_publikum_visibility_on_any_audience_role_is_public(): void
     {
         $this->seedEvent();
@@ -296,6 +331,28 @@ class RoomSheetAssemblerTest extends TestCase
         DB::table('event_program')->insert(['event' => 1, 'first_program' => $id]);
     }
 
+    /** Challenge 2 has no room; Explore 2 and 5 have one. */
+    private function seedSlotTeams(): void
+    {
+        $this->seedEvent();
+        $this->attachProgram(2, 'EXPLORE', 'Explore', 1);
+        $this->attachProgram(3, 'CHALLENGE', 'Challenge', 2);
+        $this->insertRoom(10, 'Halle', 1);
+        $this->insertTeam(1, 3, 'Alpha', 4, null, 2);
+        $this->insertTeam(2, 2, 'Beta', 5, 10, 2);
+        $this->insertTeam(3, 2, 'Gamma', 6, 10, 5);
+    }
+
+    private function slotAction(string $code, int $program, int $slotTeam): string
+    {
+        $fetcher = Mockery::mock(ActivityFetcherService::class);
+        $fetcher->shouldReceive('fetchActivities')->once()->andReturn(collect([
+            $this->activity(5, 10, '11:00:00', '11:10:00', 'Slot', $code, $program, $slotTeam),
+        ]));
+
+        return (new RoomSheetAssembler($fetcher, new EventTitleService))->assemble(1)['sections'][0]['activities'][0]['action'];
+    }
+
     private function insertRoom(int $id, string $name, int $sequence): void
     {
         DB::table('room')->insert([
@@ -306,7 +363,7 @@ class RoomSheetAssemblerTest extends TestCase
         ]);
     }
 
-    private function insertTeam(int $id, int $program, string $name, int $hot, int $room, int $number): void
+    private function insertTeam(int $id, int $program, string $name, int $hot, ?int $room, int $number): void
     {
         DB::table('team')->insert([
             'id' => $id,
