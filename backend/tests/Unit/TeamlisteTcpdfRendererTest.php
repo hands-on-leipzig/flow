@@ -58,8 +58,8 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $without = self::pdfText((new TeamlisteTcpdfRenderer)->render($document));
         $with = self::pdfText((new TeamlisteTcpdfRenderer)->render($document + ['check_in_url' => 'https://flow.test/mein-event/check-in']));
 
-        $this->assertStringNotContainsString('Check-In-App', $without);
-        $this->assertStringContainsString('Check-In-App', $with);
+        $this->assertStringNotContainsString('Check-In App', $without);
+        $this->assertStringContainsString('Check-In App', $with);
     }
 
     public function test_institution_and_place_stand_under_the_team_name(): void
