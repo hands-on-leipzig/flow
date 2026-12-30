@@ -34,19 +34,23 @@ class SlideGeneratorService
             ['Die Saison', SlideLiveContentService::SEASON_TYPE],
             ['Euer Gastgeber', SlideHostService::SLIDE_TYPE, ['name' => $this->host->suggestedName(Event::findOrFail($eventId))]],
             ['Über HANDS on TECHNOLOGY', 'AboutHotSlideContent'],
-            $codes,
             ['Teams in Zahlen', 'TeamNumbersSlideContent'],
             ['Zeitplan - Jetzt und gleich', 'PublicPlanUpcomingSlideContent'],
             ['Alle Teams', 'TeamsTableSlideContent'],
             // Displays skip it until there are photos.
             ['Fotos', SlideLiveContentService::PHOTOS_TYPE],
-            $codes,
             ...($future8 ? [['Umfrage für Coaches', 'SurveyCoachesSlideContent']] : []),
             ...($future8 ? [['Spiel-Ergebnisse', 'FutureGameSlideContent']] : []),
             ...($challenge ? [['Robot-Game-Ergebnisse', 'RobotGameSlideContent']] : []),
             // Displays skip it if the event has no logos.
             ['Unsere Partner', SlideLiveContentService::PARTNERS_TYPE],
         ];
+
+        // The codes come again after every four other slides, so that nobody waits long for them.
+        $slides = array_merge(...array_map(
+            fn (array $four) => count($four) === 4 ? [...$four, $codes] : $four,
+            array_chunk($slides, 4),
+        ));
 
         // Without a selection the slides show all programs of the event.
         $content = ['background' => $this->generateDefaultBackground()];

@@ -82,7 +82,7 @@ class EventSlidesTest extends TestCase
 
         DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::FUTURE_8->value]);
         $this->assertSame(
-            [...$start, 'QrWifiSlideContent', 'SurveyCoachesSlideContent', 'FutureGameSlideContent', 'RobotGameSlideContent', 'PartnersSlideContent'],
+            [...$start, 'QrWifiSlideContent', 'SurveyCoachesSlideContent', 'FutureGameSlideContent', 'RobotGameSlideContent', 'PartnersSlideContent', 'QrWifiSlideContent'],
             $this->typesOfNewSlideshow(),
         );
     }

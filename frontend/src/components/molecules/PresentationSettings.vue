@@ -128,11 +128,11 @@ const isDragging = ref(false);
 const draggedSlideId = ref<number | null>(null);
 const eventChoices = [
   {slide: 'WelcomeSlideContent', label: 'Herzlich willkommen', icon: 'bi-emoji-smile'},
-  {slide: 'SeasonSlideContent', label: 'Die Saison', icon: 'bi-stars'},
   {slide: 'HostSlideContent', label: 'Euer Gastgeber', icon: 'bi-house-heart'},
-  {slide: 'AboutHotSlideContent', label: 'Über HANDS on TECHNOLOGY', icon: 'bi-info-circle'},
-  {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
   {slide: 'PartnersSlideContent', label: 'Unsere Partner (alle Logos)', icon: 'bi-hexagon-half'},
+  {slide: 'AboutHotSlideContent', label: 'Über HANDS on TECHNOLOGY', icon: 'bi-info-circle'},
+  {slide: 'SeasonSlideContent', label: 'Die Saison', icon: 'bi-stars'},
+  {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
   {slide: 'SurveyTeamsSlideContent', label: 'Umfrage für Teams (Future 8+)', icon: 'bi-chat-heart'},
   {slide: 'SurveyCoachesSlideContent', label: 'Umfrage für Coaches (Future 8+)', icon: 'bi-chat-square-text'},
 ];
