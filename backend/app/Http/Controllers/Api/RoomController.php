@@ -66,7 +66,7 @@ class RoomController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => 'required|string|max:100',
             'event' => 'required|exists:event,id',
             'navigation_instruction' => 'nullable|string|max:255',
             'is_accessible' => 'boolean',
@@ -91,7 +91,11 @@ class RoomController extends Controller
 
     public function update(Request $request, Room $room)
     {
-        $room->update($request->only(['name', 'navigation_instruction', 'is_accessible']));
+        $room->update($request->validate([
+            'name' => 'sometimes|required|string|max:100',
+            'navigation_instruction' => 'sometimes|nullable|string|max:255',
+            'is_accessible' => 'sometimes|boolean',
+        ]));
         
         // Update attention status after room update
         app(EventAttentionService::class)->updateEventAttentionStatus($room->event);
