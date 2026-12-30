@@ -38,11 +38,11 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
             [new SpreadsheetSheet('Raumnutzung', [
                 new SpreadsheetColumn('day', 'Tag', SpreadsheetColumnType::Day),
                 new SpreadsheetColumn('room', 'Raum'),
-                new SpreadsheetColumn('program', 'Programm'),
-                new SpreadsheetColumn('activity', 'Aktivität'),
                 new SpreadsheetColumn('start', 'Beginn'),
                 new SpreadsheetColumn('end', 'Ende'),
                 new SpreadsheetColumn('duration', 'Dauer (Minuten)', SpreadsheetColumnType::Number),
+                new SpreadsheetColumn('program', 'Programm'),
+                new SpreadsheetColumn('activity', 'Aktivität'),
             ], $this->rows())],
             app(EventTitleService::class)->getEventTitleLong($this->event),
         );
@@ -70,6 +70,8 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
                 if ($used === [] && $roomId !== 0) {
                     $used = [[null, null, null, null, null]];
                 }
+                // By start, end, program and activity; team rooms have no start and come first.
+                usort($used, fn (array $a, array $b) => [$a[0], $a[1], $a[3], $a[4]] <=> [$b[0], $b[1], $b[3], $b[4]]);
                 foreach ($used as $row) {
                     $rows[] = [$day, $roomName, ...$row];
                 }
@@ -106,8 +108,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
                 substr((string) $row->start_time, 0, 10),
                 (int) $row->room_id,
                 $row->activity_group_id,
-            ]))
-            ->sortBy(fn (Collection $group) => $group->min('start_time'));
+            ]));
 
         $rows = [];
         foreach ($groups as $group) {
@@ -115,11 +116,11 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
             $start = Carbon::parse($group->min('start_time'));
             $end = Carbon::parse($group->max('end_time'));
             $rows[$start->toDateString()][(int) $first->room_id][] = [
-                $programs[(int) $first->group_first_program_id] ?? self::JOINT,
-                $first->group_atd_name,
                 $start->format('H:i'),
                 $end->format('H:i'),
                 (int) $start->diffInMinutes($end),
+                $programs[(int) $first->group_first_program_id] ?? self::JOINT,
+                $first->group_atd_name,
             ];
         }
 
@@ -148,11 +149,11 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
             $byRoom = $teams->where('first_program', $programId)->groupBy(fn (object $team) => (int) $team->room);
             foreach ($byRoom as $roomId => $roomTeams) {
                 $rows[$roomId][] = [
-                    $programName,
-                    'Teamraum: '.$roomTeams->pluck('name')->implode(', ').$this->peopleSuffix($roomTeams, $people),
                     null,
                     null,
                     'ganzer Tag',
+                    $programName,
+                    'Teamraum: '.$roomTeams->pluck('name')->implode(', ').$this->peopleSuffix($roomTeams, $people),
                 ];
             }
         }
