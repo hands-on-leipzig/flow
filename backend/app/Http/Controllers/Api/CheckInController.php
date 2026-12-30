@@ -156,6 +156,13 @@ class CheckInController extends Controller
         return response()->json($this->checkIn->roster($event, $scope));
     }
 
+    public function wifi(Request $request, string $slug): JsonResponse
+    {
+        [$event] = $this->authorizedEvent($request, $slug);
+
+        return response()->json(['wifi' => $event->guestWifi()]);
+    }
+
     public function organizerContact(Request $request, string $slug): JsonResponse
     {
         [$event] = $this->authorizedEvent($request, $slug);

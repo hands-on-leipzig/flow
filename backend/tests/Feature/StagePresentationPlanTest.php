@@ -75,7 +75,7 @@ class StagePresentationPlanTest extends TestCase
             'c_presentations' => 3, 'c_duration_presentation' => 5, 'f8_presentations' => 2, 'f8_duration_presentation' => 10,
         ]);
         Schema::table('event', function (Blueprint $table) {
-            foreach (['slug', 'check_in_enabled', 'cockpit_enabled', 'qrcode', 'wifi_ssid', 'wifi_qrcode', 'link'] as $column) {
+            foreach (['slug', 'check_in_enabled', 'cockpit_enabled', 'qrcode', 'wifi_ssid', 'wifi_qrcode', 'wifi_password', 'wifi_instruction', 'link'] as $column) {
                 $table->string($column)->nullable();
             }
         });

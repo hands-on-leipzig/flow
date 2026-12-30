@@ -167,6 +167,11 @@ class CockpitController extends Controller
         }
     }
 
+    public function wifi(Request $request, string $slug): JsonResponse
+    {
+        return response()->json(['wifi' => $this->authorizedEvent($request, $slug)->guestWifi()]);
+    }
+
     public function organizerContact(Request $request, string $slug): JsonResponse
     {
         $event = $this->authorizedEvent($request, $slug);

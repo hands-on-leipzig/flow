@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DayAppSessionAuthTest extends TestCase
@@ -140,6 +141,69 @@ class DayAppSessionAuthTest extends TestCase
             ->assertUnauthorized();
     }
 
+    #[DataProvider('apps')]
+    public function test_wifi_needs_the_pin_of_an_open_app(string $app, string $header, string $pin, string $enabled): void
+    {
+        $this->setWifi('Gast', 'geheim', 'Danach Seite öffnen');
+
+        $this->getJson("/api/{$app}/day-event/wifi")->assertUnauthorized()->assertDontSee('geheim');
+
+        $token = $this->postJson("/api/{$app}/day-event/session", ['pin' => $pin])->json('token');
+        $this->withHeader($header, $token)->getJson("/api/{$app}/day-event/wifi")->assertOk()->assertExactJson(['wifi' => [
+            'ssid' => 'Gast',
+            'password' => 'geheim',
+            'instruction' => 'Danach Seite öffnen',
+            'qrcode' => 'data:image/png;base64,UE5H',
+        ]]);
+
+        DB::table('event')->where('id', 1)->update([$enabled => false]);
+        $this->withHeader($header, $token)->getJson("/api/{$app}/day-event/wifi")->assertStatus(423)->assertDontSee('geheim');
+    }
+
+    #[DataProvider('apps')]
+    public function test_wifi_is_empty_without_a_network_and_open_without_a_password(string $app, string $header, string $pin): void
+    {
+        $token = $this->postJson("/api/{$app}/day-event/session", ['pin' => $pin])->json('token');
+        $wifi = fn () => $this->withHeader($header, $token)->getJson("/api/{$app}/day-event/wifi")->assertOk();
+
+        $wifi()->assertExactJson(['wifi' => null]);
+
+        $this->setWifi('  ', 'geheim', '');
+        $wifi()->assertExactJson(['wifi' => null]);
+
+        $this->setWifi('Offen', '', '');
+        $wifi()->assertJsonPath('wifi.ssid', 'Offen')->assertJsonPath('wifi.password', '');
+    }
+
+    #[DataProvider('apps')]
+    public function test_wifi_of_another_event_stays_closed(string $app, string $header, string $pin): void
+    {
+        $token = $this->postJson("/api/{$app}/day-event/session", ['pin' => $pin])->json('token');
+        $other = (array) DB::table('event')->where('id', 1)->first();
+        DB::table('event')->insert(array_merge($other, ['id' => 2, 'slug' => 'other-event']));
+
+        $this->withHeader($header, $token)->getJson("/api/{$app}/other-event/wifi")->assertUnauthorized();
+    }
+
+    /** @return array<string, array{string, string, string, string}> */
+    public static function apps(): array
+    {
+        return [
+            'Cockpit' => ['cockpit', 'X-Cockpit-Token', '654321', 'cockpit_enabled'],
+            'Check-In' => ['check-in', 'X-Check-In-Token', '123456', 'check_in_enabled'],
+        ];
+    }
+
+    private function setWifi(string $ssid, string $password, string $instruction): void
+    {
+        DB::table('event')->where('id', 1)->update([
+            'wifi_ssid' => $ssid,
+            'wifi_password' => $password === '' ? null : Crypt::encryptString($password),
+            'wifi_instruction' => $instruction,
+            'wifi_qrcode' => 'UE5H',
+        ]);
+    }
+
     private function seedSeason(): void
     {
         DB::table('m_season')->insert([
@@ -230,6 +294,10 @@ class DayAppSessionAuthTest extends TestCase
                 $table->text('check_in_pin')->nullable();
                 $table->boolean('cockpit_enabled')->default(false);
                 $table->text('cockpit_pin')->nullable();
+                $table->string('wifi_ssid')->nullable();
+                $table->text('wifi_password')->nullable();
+                $table->text('wifi_instruction')->nullable();
+                $table->text('wifi_qrcode')->nullable();
             });
         }
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\FirstProgram;
+use App\Models\Event;
 use App\Models\Publication;
 use App\Support\EventDayClock;
 use App\Support\PlanParameter;
@@ -72,6 +73,9 @@ class PublicPlanService
                 'event.qrcode',
                 'event.wifi_ssid',
                 'event.wifi_qrcode',
+                'event.wifi_password',
+                'event.wifi_instruction',
+                'event.link',
             )
             ->first();
 
@@ -118,6 +122,13 @@ class PublicPlanService
             'practice_rooms' => $this->practiceRooms($planId),
             'qrcode' => self::storedPng($plan->qrcode ?? null),
             'wifi_qrcode' => self::wifiQrPng($plan),
+            'public_link' => trim((string) ($plan->link ?? '')) !== '' ? trim((string) $plan->link) : null,
+            'wifi' => (new Event)->forceFill([
+                'wifi_ssid' => $plan->wifi_ssid,
+                'wifi_password' => $plan->wifi_password,
+                'wifi_instruction' => $plan->wifi_instruction,
+                'wifi_qrcode' => $plan->wifi_qrcode,
+            ])->guestWifi(),
             ...$titles,
         ];
     }
