@@ -74,7 +74,7 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
 
         $this->assertSame([
             ['2026-11-28', 'Mensa', 'Challenge', 'Jurybewertung', '09:10', '09:50', 40],
-            ['2026-11-28', 'Aula', null, 'Eröffnung', '08:00', '08:20', 20],
+            ['2026-11-28', 'Aula', 'Übergreifend', 'Eröffnung', '08:00', '08:20', 20],
             ['2026-11-28', 'Aula', 'Challenge', 'Jurybewertung', '09:00', '09:35', 35],
             ['2026-11-28', 'Aula', 'Challenge', 'Jurybewertung', '10:00', '10:35', 35],
         ], $this->rows());
@@ -101,14 +101,19 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
 
     public function test_what_has_no_room_comes_last_and_empty_rooms_stay(): void
     {
-        $this->activities([$this->activity(10, null, '08:00', '08:20', 'Mittagessen', null)]);
+        $end = $this->activity(11, null, '16:50', '16:50', 'Ende der Veranstaltung ca.', null);
+        $end->room_type_id = null;
+        $block = $this->activity(10, null, '08:00', '08:20', 'Mittagessen', null);
+        $block->room_type_id = null;
+        $block->extra_block_id = 40;
+        $this->activities([$block, $end]);
         $this->team(1, 3, 'Alpha', null);
 
         $this->assertSame([
             ['2026-11-28', 'Mensa', null, null, null, null, null],
             ['2026-11-28', 'Aula', null, null, null, null, null],
             ['2026-11-28', 'ohne Raum', 'Challenge', 'Teamraum: Alpha', null, null, 'ganzer Tag'],
-            ['2026-11-28', 'ohne Raum', null, 'Mittagessen', '08:00', '08:20', 20],
+            ['2026-11-28', 'ohne Raum', 'Übergreifend', 'Mittagessen', '08:00', '08:20', 20],
         ], $this->rows());
     }
 
@@ -160,6 +165,8 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         return (object) [
             'activity_group_id' => $group,
             'room_id' => $room,
+            'room_type_id' => 1,
+            'extra_block_id' => null,
             'start_time' => "$day $start:00",
             'end_time' => "$day $end:00",
             'group_atd_name' => $name,

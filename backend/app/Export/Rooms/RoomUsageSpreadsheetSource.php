@@ -20,6 +20,8 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
 {
     private const WITHOUT_ROOM = 'ohne Raum';
 
+    private const JOINT = 'Übergreifend';
+
     /**
      * @param  array<int, int|null>|null  $peopleByTeamId  null = ask DRAHT
      */
@@ -98,6 +100,8 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
     {
         $groups = app(ActivityFetcherService::class)
             ->fetchActivities($planId, includeRooms: true, includeGroupMeta: true)
+            // Like on the page: only a room type or an own block can get a room, "Ende der Veranstaltung" cannot.
+            ->filter(fn (object $row) => $row->room_type_id || $row->extra_block_id)
             ->groupBy(fn (object $row) => implode('|', [
                 substr((string) $row->start_time, 0, 10),
                 (int) $row->room_id,
@@ -111,7 +115,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
             $start = Carbon::parse($group->min('start_time'));
             $end = Carbon::parse($group->max('end_time'));
             $rows[$start->toDateString()][(int) $first->room_id][] = [
-                $programs[(int) $first->group_first_program_id] ?? null,
+                $programs[(int) $first->group_first_program_id] ?? self::JOINT,
                 $first->group_atd_name,
                 $start->format('H:i'),
                 $end->format('H:i'),
