@@ -75,12 +75,12 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         ]);
 
         $this->assertSame([
-            ['2026-11-28', 'Mensa', '09:10', '09:50', 40, 'Challenge', 'Jurybewertung'],
             ['2026-11-28', 'Aula', '08:00', '08:20', 20, 'Übergreifend', 'Eröffnung'],
             ['2026-11-28', 'Aula', '09:00', '09:35', 35, 'Challenge', 'Jurybewertung'],
             ['2026-11-28', 'Aula', '10:00', '10:20', 20, 'Explore', 'Spielrunde'],
             ['2026-11-28', 'Aula', '10:00', '10:35', 35, 'Challenge', 'Beratung'],
             ['2026-11-28', 'Aula', '10:00', '10:35', 35, 'Challenge', 'Jurybewertung'],
+            ['2026-11-28', 'Mensa', '09:10', '09:50', 40, 'Challenge', 'Jurybewertung'],
         ], $this->rows());
     }
 
@@ -104,14 +104,14 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $this->team(4, 3, 'Gamma', 2);
 
         $this->assertSame([
-            ['2026-11-28', 'Mensa', null, null, 'ganzer Tag', 'Challenge', 'Teamraum: Gamma'],
             ['2026-11-28', 'Aula', null, null, 'ganzer Tag', 'Challenge', 'Teamraum: Alpha, Beta (18)'],
             ['2026-11-28', 'Aula', null, null, 'ganzer Tag', 'Explore', 'Teamraum: Lotus (7)'],
             ['2026-11-28', 'Aula', '08:00', '08:20', 20, 'Challenge', 'Coaches-Briefing'],
+            ['2026-11-28', 'Mensa', null, null, 'ganzer Tag', 'Challenge', 'Teamraum: Gamma'],
         ], $this->rows([1 => 10, 2 => 8, 3 => 7]));
 
-        $this->assertSame('Teamraum: Alpha, Beta (mind. 10)', $this->rows([1 => 10, 2 => null])[1][6]);
-        $this->assertSame('Teamraum: Alpha, Beta', $this->rows([])[1][6]);
+        $this->assertSame('Teamraum: Alpha, Beta (mind. 10)', $this->rows([1 => 10, 2 => null])[0][6]);
+        $this->assertSame('Teamraum: Alpha, Beta', $this->rows([])[0][6]);
     }
 
     public function test_what_has_no_room_comes_last_and_empty_rooms_stay(): void
@@ -125,8 +125,8 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $this->team(1, 3, 'Alpha', null);
 
         $this->assertSame([
-            ['2026-11-28', 'Mensa', null, null, null, null, null],
             ['2026-11-28', 'Aula', null, null, null, null, null],
+            ['2026-11-28', 'Mensa', null, null, null, null, null],
             ['2026-11-28', 'ohne Raum', null, null, 'ganzer Tag', 'Challenge', 'Teamraum: Alpha'],
             ['2026-11-28', 'ohne Raum', '08:00', '08:20', 20, 'Übergreifend', 'Mittagessen'],
         ], $this->rows());
@@ -143,12 +143,22 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $rows = array_map(fn (array $row) => implode('|', [$row[0], $row[1], $row[5], $row[6]]), $this->rows(days: 2));
 
         $this->assertSame([
-            '2026-11-28|Mensa||',
             '2026-11-28|Aula|Challenge|Teamraum: Alpha',
             '2026-11-28|Aula|Challenge|Check-In',
-            '2026-11-29|Mensa|Challenge|Finale',
+            '2026-11-28|Mensa||',
             '2026-11-29|Aula|Challenge|Teamraum: Alpha',
+            '2026-11-29|Mensa|Challenge|Finale',
         ], $rows);
+    }
+
+    public function test_rooms_are_sorted_by_name_not_as_on_the_page(): void
+    {
+        $this->activities([]);
+        foreach (['A10', 'Übungsraum', 'a2', 'Werkstatt'] as $index => $name) {
+            DB::table('room')->insert(['event' => 1, 'name' => $name, 'sequence' => 10 - $index]);
+        }
+
+        $this->assertSame(['a2', 'A10', 'Aula', 'Mensa', 'Übungsraum', 'Werkstatt'], array_column($this->rows(), 1));
     }
 
     public function test_without_a_plan_it_lists_rooms_and_teams(): void
@@ -157,7 +167,7 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $this->mock(ActivityFetcherService::class)->shouldNotReceive('fetchActivities');
         $this->team(1, 3, 'Alpha', null);
 
-        $this->assertSame(['Mensa', 'Aula', 'ohne Raum'], array_column($this->rows(), 1));
+        $this->assertSame(['Aula', 'Mensa', 'ohne Raum'], array_column($this->rows(), 1));
     }
 
     /** @param array<int, int|null> $people */

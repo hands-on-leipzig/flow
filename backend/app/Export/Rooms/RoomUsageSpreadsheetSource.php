@@ -14,6 +14,7 @@ use App\Support\TeamPeopleCounts;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** What happens when in which room: one row per activity group and room, plus the team rooms. */
 final class RoomUsageSpreadsheetSource implements SpreadsheetSource
@@ -58,9 +59,10 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         $teamRows = $this->teamRows($planId, $programs);
         $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
 
-        // Same order as on the page; activities and teams without a room come last.
+        // By name, A2 before A10 and Ü like U; activities and teams without a room come last.
         $rooms = DB::table('room')->where('event', $this->event->id)
-            ->orderBy('sequence')->orderBy('name')->pluck('name', 'id')->all();
+            ->pluck('name', 'id')->all();
+        uasort($rooms, fn (string $a, string $b) => strnatcasecmp(Str::ascii($a), Str::ascii($b)));
         $rooms[0] = self::WITHOUT_ROOM;
 
         $rows = [];
