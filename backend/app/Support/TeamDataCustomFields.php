@@ -29,6 +29,11 @@ final class TeamDataCustomFields
             return ['ok' => false, 'error' => 'Bezeichnung darf maximal 120 Zeichen haben.'];
         }
 
+        $question = CustomFieldQuestion::validate($input, $existing?->question);
+        if (! $question['ok']) {
+            return $question;
+        }
+
         $type = array_key_exists('type', $input)
             ? trim((string) $input['type'])
             : ($existing?->type ?? '');
@@ -51,6 +56,7 @@ final class TeamDataCustomFields
             'ok' => true,
             'data' => [
                 'label' => $label,
+                'question' => $question['question'],
                 'type' => $type,
                 'options' => $options,
             ],
@@ -86,6 +92,7 @@ final class TeamDataCustomFields
             'id' => $field->id,
             'field_key' => $field->field_key,
             'label' => $field->label,
+            'question' => $field->question,
             'type' => $field->type,
             'options' => $field->type === 'select' ? ($field->options ?? []) : [],
             'sequence' => (int) $field->sequence,

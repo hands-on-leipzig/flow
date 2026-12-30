@@ -93,6 +93,21 @@ class TeamPublicFormTest extends TestCase
         $this->assertNotNull(collect($response->json('form.columns'))->firstWhere('key', 'photo_consent'));
     }
 
+    public function test_form_shows_the_question_or_else_the_label(): void
+    {
+        $this->mockPeople();
+        $base = ['event' => 1, 'type' => 'text', 'options' => null, 'public_form' => true];
+        EventTeamField::create($base + ['field_key' => 'eve', 'label' => 'Vorabend', 'question' => 'Kommt ihr am Vorabend?', 'sequence' => 1]);
+        EventTeamField::create($base + ['field_key' => 'note', 'label' => 'Anmerkung', 'sequence' => 2]);
+
+        $response = $this->withTeamOtp()->getJson('/api/public-team-form/test/lookup?email=coach@example.com')->assertOk();
+
+        $labels = collect($response->json('form.columns'))->pluck('label', 'key');
+        $this->assertSame('Kommt ihr am Vorabend?', $labels['custom:eve']);
+        $this->assertSame('Anmerkung', $labels['custom:note']);
+        $this->assertSame('Fotoerlaubnis', $labels['photo_consent']);
+    }
+
     public function test_lookup_multi_team_omits_form_until_team_endpoint(): void
     {
         DB::table('team')->insert([
@@ -611,6 +626,7 @@ class TeamPublicFormTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->string('field_key', 64);
                 $table->string('label', 120);
+                $table->string('question')->nullable();
                 $table->string('type', 20);
                 $table->json('options')->nullable();
                 $table->unsignedSmallInteger('sequence')->default(0);

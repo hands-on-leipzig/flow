@@ -2,6 +2,8 @@ export type CustomFieldDefinition = {
   id: number
   field_key: string
   label: string
+  /** Asked in the public form; without one the form shows the label. */
+  question?: string | null
   type: 'text' | 'number' | 'boolean' | 'select'
   options: Array<{value: string; label: string}>
   sequence: number
@@ -10,9 +12,12 @@ export type CustomFieldDefinition = {
 
 export type CustomFieldDraft = {
   label: string
+  question: string
   type: CustomFieldDefinition['type']
   optionsText: string
 }
+
+export const CUSTOM_FIELD_QUESTION_MAX = 255
 
 export const CUSTOM_FIELD_TYPES = [
   {value: 'text', label: 'Text'},
@@ -22,7 +27,7 @@ export const CUSTOM_FIELD_TYPES = [
 ] as const
 
 export function emptyCustomFieldDraft(): CustomFieldDraft {
-  return {label: '', type: 'text', optionsText: ''}
+  return {label: '', question: '', type: 'text', optionsText: ''}
 }
 
 export function parseCustomFieldOptions(text: string) {

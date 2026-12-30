@@ -14,6 +14,7 @@ class EventTeamField extends Model
         'event',
         'field_key',
         'label',
+        'question',
         'type',
         'options',
         'sequence',

@@ -9,6 +9,7 @@ use App\Models\EventTeamFieldValue;
 use App\Models\Team;
 use App\Services\PublicFormOtpService;
 use App\Services\SeasonService;
+use App\Support\CustomFieldQuestion;
 use App\Support\KeycloakAccessToken;
 use App\Support\TeamCoachLookup;
 use App\Support\TeamDataColumns;
@@ -373,7 +374,8 @@ class TeamPublicFormController extends Controller
             $mealOptions = VolunteerMealOptions::optionsForEvent($event->id);
         }
 
-        $writableKeys = $this->writableCustomFieldsForEvent($event->id)->pluck('field_key')->all();
+        $writableCustomFields = $this->writableCustomFieldsForEvent($event->id);
+        $writableKeys = $writableCustomFields->pluck('field_key')->all();
         $custom = [];
         foreach ($writableKeys as $key) {
             $custom[$key] = $row['custom'][$key] ?? null;
@@ -389,7 +391,7 @@ class TeamPublicFormController extends Controller
                 'program_label' => $row['program_label'],
                 'people_count' => $row['people_count'],
             ],
-            'columns' => $columns,
+            'columns' => CustomFieldQuestion::asFormLabels($columns, $writableCustomFields),
             'photo_consent' => $row['photo_consent'],
             // Everyone of the team, team members first, each with their Fotoerlaubnis.
             'persons' => array_map(

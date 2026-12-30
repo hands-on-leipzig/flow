@@ -339,6 +339,27 @@ class VolunteerPublicFormTest extends TestCase
         $this->assertNotContains('internal_only', $fieldKeys);
     }
 
+    public function test_form_shows_the_question_or_else_the_label(): void
+    {
+        $this->seedEvent(['public_volunteer_data_entry' => true]);
+        $this->seedRosterMember();
+        $base = ['event' => 1, 'type' => 'text', 'options' => null, 'public_form' => true];
+        DB::table('event_volunteer_field')->insert([
+            $base + ['field_key' => 'eve', 'label' => 'Vorabend', 'question' => 'Kommst du am Vorabend?', 'sequence' => 1],
+            $base + ['field_key' => 'note', 'label' => 'Anmerkung', 'question' => null, 'sequence' => 2],
+        ]);
+
+        $response = app(VolunteerPublicFormController::class)->lookup(
+            $this->formRequest('/api/public-volunteer-form/test-event/lookup', 'GET', ['email' => 'max@example.com']),
+            'test-event'
+        );
+
+        $labels = collect($response->getData(true)['form']['fields'])->pluck('label', 'key');
+        $this->assertSame('Kommst du am Vorabend?', $labels['custom:eve']);
+        $this->assertSame('Anmerkung', $labels['custom:note']);
+        $this->assertSame('Essen', $labels['meal']);
+    }
+
     public function test_lookup_returns_people_without_form_when_email_matches_two_roster_members(): void
     {
         $this->seedEvent(['public_volunteer_data_entry' => true]);
@@ -640,67 +661,7 @@ class VolunteerPublicFormTest extends TestCase
         $this->assertSame(422, $response->getStatusCode());
     }
 
-    public function test_save_returns_422_when_collect_flags_off(): void
-    {
-        $this->seedEvent([
-            'public_volunteer_data_entry' => true,
-            'volunteer_collect_t_shirt' => false,
-            'collect_meal' => false,
-        ]);
-        $this->seedRosterMember([
-            't_shirt_cut' => null,
-            't_shirt_size' => null,
-            'meal' => null,
-        ]);
-        $controller = app(VolunteerPublicFormController::class);
-
-        $shirtRejected = $controller->save(
-            $this->formRequest('/api/public-volunteer-form/test-event/save', 'POST', [
-                'email' => 'max@example.com',
-                'person' => [
-                    'id' => 10,
-                    'first_name' => 'Max',
-                    'last_name' => 'Muster',
-                    'mobile' => '+491701234567',
-                ],
-                'detail' => [
-                    't_shirt_cut' => 'maenner',
-                    't_shirt_size' => 'L',
-                ],
-                'custom' => [],
-            ]),
-            'test-event'
-        );
-        $this->assertSame(422, $shirtRejected->getStatusCode());
-        $this->assertSame(
-            'T-Shirt-Angaben sind für diese Veranstaltung deaktiviert.',
-            $shirtRejected->getData(true)['error']
-        );
-
-        $mealRejected = $controller->save(
-            $this->formRequest('/api/public-volunteer-form/test-event/save', 'POST', [
-                'email' => 'max@example.com',
-                'person' => [
-                    'id' => 10,
-                    'first_name' => 'Max',
-                    'last_name' => 'Muster',
-                    'mobile' => '+491701234567',
-                ],
-                'detail' => [
-                    'meal' => 'standard',
-                ],
-                'custom' => [],
-            ]),
-            'test-event'
-        );
-        $this->assertSame(422, $mealRejected->getStatusCode());
-        $this->assertSame(
-            'Essenswahl ist für diese Veranstaltung deaktiviert.',
-            $mealRejected->getData(true)['error']
-        );
-    }
-
-    public function test_save_works_without_shirt_and_meal_when_collect_flags_off(): void
+    public function test_save_ignores_shirt_and_meal_when_collect_flags_off(): void
     {
         $this->seedEvent([
             'public_volunteer_data_entry' => true,
@@ -709,18 +670,29 @@ class VolunteerPublicFormTest extends TestCase
         ]);
         $this->seedRosterMember(['t_shirt_cut' => null, 't_shirt_size' => null, 'meal' => null]);
 
-        $response = app(VolunteerPublicFormController::class)->save(
-            $this->formRequest('/api/public-volunteer-form/test-event/save', 'POST', [
-                'email' => 'max@example.com',
-                'person' => ['id' => 10, 'first_name' => 'Maxi', 'last_name' => 'Muster', 'mobile' => '+491701234567'],
-                'detail' => [],
-                'custom' => [],
-            ]),
-            'test-event'
-        );
+        $details = [
+            'Eins' => [],
+            'Zwei' => ['t_shirt_cut' => null, 't_shirt_size' => null, 'meal' => null],
+            'Drei' => ['t_shirt_cut' => 'maenner', 't_shirt_size' => 'L', 'meal' => 'standard'],
+        ];
+        foreach ($details as $firstName => $detail) {
+            $response = app(VolunteerPublicFormController::class)->save(
+                $this->formRequest('/api/public-volunteer-form/test-event/save', 'POST', [
+                    'email' => 'max@example.com',
+                    'person' => ['id' => 10, 'first_name' => $firstName, 'last_name' => 'Muster', 'mobile' => '+491701234567'],
+                    'detail' => $detail,
+                    'custom' => [],
+                ]),
+                'test-event'
+            );
 
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('Maxi', DB::table('volunteer_person')->where('id', 10)->value('first_name'));
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame($firstName, DB::table('volunteer_person')->where('id', 10)->value('first_name'));
+            $stored = DB::table('event_volunteer_roster_detail')->where('event_volunteer_roster', 100)->first();
+            $this->assertNull($stored?->t_shirt_cut);
+            $this->assertNull($stored?->t_shirt_size);
+            $this->assertNull($stored?->meal);
+        }
     }
 
     public function test_otp_mail_is_not_sent_without_tester_on_non_prod(): void
@@ -1114,6 +1086,7 @@ class VolunteerPublicFormTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->string('field_key', 64);
                 $table->string('label', 120);
+                $table->string('question')->nullable();
                 $table->string('type', 20);
                 $table->json('options')->nullable();
                 $table->unsignedSmallInteger('sequence')->default(0);

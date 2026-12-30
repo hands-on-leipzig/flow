@@ -119,6 +119,11 @@
   gap: 0.15rem;
 }
 
+.vol-columns-item__question {
+  margin-top: 0.5rem;
+  width: 100%;
+}
+
 .vol-columns-item__options {
   margin-top: 0.5rem;
   width: 100%;

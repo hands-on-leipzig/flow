@@ -65,6 +65,7 @@ class EventTeamFieldController extends Controller
             'event' => $event->id,
             'field_key' => TeamDataCustomFields::slugFromLabel($validation['data']['label'], $event->id),
             'label' => $validation['data']['label'],
+            'question' => $validation['data']['question'],
             'type' => $validation['data']['type'],
             'options' => $validation['data']['options'],
             'sequence' => $sequence,
@@ -96,6 +97,7 @@ class EventTeamFieldController extends Controller
 
         $field->fill([
             'label' => $validation['data']['label'],
+            'question' => $validation['data']['question'],
             'type' => $validation['data']['type'],
             'options' => $validation['data']['options'],
         ]);
