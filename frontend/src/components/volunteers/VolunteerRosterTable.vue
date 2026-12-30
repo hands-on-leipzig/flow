@@ -2,6 +2,7 @@
 import axios from 'axios'
 import {ref} from 'vue'
 import {RouterLink} from 'vue-router'
+import EmailActions from '@/components/atoms/EmailActions.vue'
 import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.vue'
 import {volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterAssignmentCaption} from '@/volunteers/staffingLabel'
@@ -228,6 +229,7 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
               <RouterLink :to="personListLink(entry.person)" class="vol-table__name-link">
                 {{ volunteerDisplayName(entry.person) }}
               </RouterLink>
+              <EmailActions :email="entry.person.email" class="vol-table__email"/>
               <span
                   v-if="entry.cancelled_at"
                   class="vol-cancelled-badge"
@@ -493,6 +495,10 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
   color: inherit;
   font-weight: inherit;
   text-decoration: none;
+}
+
+.vol-table__email {
+  margin-left: 0.25rem;
 }
 
 .vol-table__name-link:hover {

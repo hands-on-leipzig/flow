@@ -6,6 +6,7 @@ import {useEventStore} from '@/stores/event'
 import {useNoticeStore} from '@/stores/notice'
 import VolunteerEmailOutreach from '@/components/molecules/VolunteerEmailOutreach.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
+import EmailActions from '@/components/atoms/EmailActions.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
 import VolunteerPeopleImport from '@/components/molecules/VolunteerPeopleImport.vue'
 import {validateAndNormalizeMobile} from '@/utils/mobileNumber'
@@ -601,7 +602,7 @@ watch(eventId, () => {
             <p class="vol-inquiry__meta">
               {{ inquiry.role }}
               <span aria-hidden="true">·</span>
-              <a class="vol-mailto" :href="`mailto:${inquiry.email}`">{{ inquiry.email }}</a>
+              <EmailActions :email="inquiry.email" show-address/>
               <template v-if="inquiry.mobile">
                 <span aria-hidden="true">·</span>
                 {{ inquiry.mobile }}
@@ -898,7 +899,7 @@ watch(eventId, () => {
                 </td>
                 <td>{{ p.last_name }}</td>
                 <td>
-                  <a v-if="p.email" class="vol-mailto" :href="`mailto:${p.email}`">{{ p.email }}</a>
+                  <EmailActions v-if="p.email?.trim()" :email="p.email" show-address/>
                   <span v-else>—</span>
                 </td>
                 <td>{{ p.mobile?.trim() || '—' }}</td>
@@ -1158,16 +1159,6 @@ watch(eventId, () => {
   margin: 0.3rem 0 0;
   font-size: 0.8125rem;
   color: var(--color-text-muted);
-}
-
-.vol-mailto {
-  color: var(--color-accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.vol-mailto:hover {
-  text-decoration: underline;
 }
 
 .vol-inquiry__message {
