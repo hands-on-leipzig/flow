@@ -5,7 +5,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 /** Write to one person or copy their address. Renders nothing without an address. */
 const props = defineProps<{
   email: string | null | undefined
-  /** Also print the address itself, as a link into the mail program. */
+  /** Also print the address itself, as plain text. */
   showAddress?: boolean
 }>()
 
@@ -24,7 +24,7 @@ async function copy() {
 
 <template>
   <span v-if="address" class="email-actions">
-    <a v-if="showAddress" class="email-actions__address" :href="mailto">{{ address }}</a>
+    <span v-if="showAddress" class="email-actions__address">{{ address }}</span>
     <span class="email-actions__buttons">
       <a
           class="email-actions__btn"
@@ -58,14 +58,7 @@ async function copy() {
 
 .email-actions__address {
   min-width: 0;
-  color: var(--color-accent);
-  font-weight: 600;
-  text-decoration: none;
   overflow-wrap: anywhere;
-}
-
-.email-actions__address:hover {
-  text-decoration: underline;
 }
 
 .email-actions__buttons {
