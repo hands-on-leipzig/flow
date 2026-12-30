@@ -100,8 +100,8 @@ onActivated(() => {
           </p>
           <div class="druck-page__grid">
             <GesamtplanPrint/>
-            <TeamlistePrint/>
             <MatchPlanScorePrint/>
+            <TeamlistePrint/>
             <RoomOverviewPrint/>
             <OrderListPrint v-if="asksMeals" kind="meals"/>
             <OrderListPrint v-if="asksShirts" kind="shirts"/>
