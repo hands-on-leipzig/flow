@@ -29,6 +29,7 @@ class EventScreenController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:60'],
             'slideshow' => ['sometimes', 'required', 'integer', EventScreenService::slideshowRule($event)],
+            'livestream' => ['sometimes', 'required', 'boolean'],
         ]);
         $this->screens->update($event, $number, $data);
 
@@ -45,14 +46,21 @@ class EventScreenController extends Controller
     /** Public: the slideshow this screen shows, with its active slides. */
     public function show(Event $event, int $number): JsonResponse
     {
-        return response()->json(['slideshow' => $this->screens->shown($event, $number)]);
+        return response()->json([
+            'slideshow' => $this->screens->shown($event, $number),
+            'livestream' => $this->screens->isLivestream($event, $number),
+        ]);
     }
 
-    /** Public and polled by every display, so it only says which slideshow to show in which version. */
+    /** Public and polled by every display, so it only says what to show in which version. */
     public function state(Event $event, int $number): JsonResponse
     {
         $slideshow = $this->screens->shown($event, $number);
 
-        return response()->json(['slideshow_id' => $slideshow?->id, 'version' => $slideshow?->version]);
+        return response()->json([
+            'slideshow_id' => $slideshow?->id,
+            'version' => $slideshow?->version,
+            'livestream' => $this->screens->isLivestream($event, $number),
+        ]);
     }
 }
