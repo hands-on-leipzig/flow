@@ -170,4 +170,24 @@ class Event extends Model
         return self::decryptWifiPassword($this->wifi_password);
     }
 
+    /**
+     * The WLAN for guests with its password; null if there is none.
+     *
+     * @return array{ssid: string, password: string, instruction: string, qrcode: string}|null
+     */
+    public function guestWifi(): ?array
+    {
+        $ssid = trim((string) $this->wifi_ssid);
+        if ($ssid === '' || empty($this->wifi_qrcode)) {
+            return null;
+        }
+
+        return [
+            'ssid' => $ssid,
+            'password' => $this->decryptedWifiPassword(),
+            'instruction' => trim((string) $this->wifi_instruction),
+            'qrcode' => 'data:image/png;base64,'.$this->wifi_qrcode,
+        ];
+    }
+
 }

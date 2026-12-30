@@ -2,7 +2,6 @@
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {RouterLink, useRoute} from 'vue-router'
 import axios from 'axios'
-import QRCode from 'qrcode'
 import {imageUrl} from '@/utils/images'
 import {publicationLevelName} from '@/constants/publicationLevels'
 import {onlineSchedulePath} from '@/utils/onlineSchedulePath'
@@ -16,6 +15,7 @@ import {useCockpitSchedule} from '@/composables/useCockpitSchedule'
 import CockpitStagePresentationPanel from '@/components/molecules/CockpitStagePresentationPanel.vue'
 import CockpitResultsPanel from '@/components/molecules/CockpitResultsPanel.vue'
 import CockpitVolunteerPanel from '@/components/molecules/CockpitVolunteerPanel.vue'
+import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 
 defineOptions({name: 'CockpitApp'})
 
@@ -56,8 +56,6 @@ const view = ref<'home' | 'qr' | CockpitToolId>('home')
 const homeScrollY = ref(0)
 const mainEl = ref<HTMLElement | null>(null)
 const organizer = ref<{name: string; mobile: string | null} | null>(null)
-const qrDataUrl = ref('')
-const toolsError = ref('')
 
 const storageKey = computed(() => `flow:cockpit-token:${slug.value}`)
 
@@ -206,28 +204,15 @@ function onToolBack() {
 
 function backHome() {
   view.value = 'home'
-  toolsError.value = ''
   void nextTick(() => {
     if (mainEl.value) mainEl.value.scrollTop = homeScrollY.value
     else window.scrollTo({top: homeScrollY.value})
   })
 }
 
-async function openQr() {
+function openQr() {
   homeScrollY.value = mainEl.value?.scrollTop ?? window.scrollY
   view.value = 'qr'
-  qrDataUrl.value = ''
-  const link = bootstrap.value?.public_link
-  if (!link) {
-    toolsError.value = 'Kein Link zur öffentlichen Seite.'
-    return
-  }
-  toolsError.value = ''
-  try {
-    qrDataUrl.value = await QRCode.toDataURL(link, {width: 280, margin: 1})
-  } catch {
-    toolsError.value = 'QR-Code konnte nicht erzeugt werden.'
-  }
 }
 
 async function loadOrganizer() {
@@ -334,7 +319,7 @@ onMounted(async () => {
         />
       </div>
       <div v-if="unlocked" class="cp-app__tools">
-        <button type="button" class="cp-tool" title="QR öffentliche Seite" @click="openQr">
+        <button type="button" class="cp-tool" title="QR-Codes" @click="openQr">
           <i class="bi bi-qr-code" aria-hidden="true"/>
         </button>
         <a
@@ -450,15 +435,13 @@ onMounted(async () => {
         </div>
       </template>
 
-      <template v-else-if="unlocked && view === 'qr'">
-        <div class="cp-panel cp-panel--center glass-card liquid-surface-inner">
-          <button type="button" class="cp-link" @click="backHome">← Zurück</button>
-          <h1 class="cp-panel__h">Öffentliche Seite</h1>
-          <img v-if="qrDataUrl" :src="qrDataUrl" alt="QR-Code öffentliche Seite" class="cp-qr"/>
-          <p v-if="toolsError" class="glass-alert-error !mb-0">{{ toolsError }}</p>
-          <p v-if="bootstrap?.public_link" class="cp-muted cp-break">{{ bootstrap.public_link }}</p>
-        </div>
-      </template>
+      <DayAppQrPanel
+          v-else-if="unlocked && view === 'qr'"
+          :base-path="basePath"
+          :http="api"
+          :public-link="bootstrap?.public_link"
+          @back="backHome"
+      />
 
       <template v-else-if="unlocked && activeTool">
         <CockpitToolShell
@@ -603,50 +586,11 @@ onMounted(async () => {
   max-width: 48rem;
 }
 
-.cp-panel--center {
-  align-items: center;
-  text-align: center;
-}
-
 .cp-panel__h {
   font-size: 1.35rem;
   font-weight: 750;
   margin: 0;
   color: var(--color-text);
-}
-
-.cp-link {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  align-self: flex-start;
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--color-text);
-  cursor: pointer;
-  min-height: 2.5rem;
-  display: inline-flex;
-  align-items: center;
-}
-
-.cp-link:active {
-  opacity: 0.75;
-}
-
-.cp-qr {
-  width: min(100%, 17.5rem);
-  height: auto;
-  border-radius: var(--radius);
-  background: #fff;
-  padding: 0.5rem;
-}
-
-.cp-break {
-  overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
 .cp-level {

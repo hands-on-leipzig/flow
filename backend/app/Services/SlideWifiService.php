@@ -16,17 +16,9 @@ class SlideWifiService
     /** @return array{ssid: string, password: string, instruction: string, qrcode: string}|null */
     public function forEvent(Event $event): ?array
     {
-        $ssid = trim((string) $event->wifi_ssid);
-        if ($ssid === '' || empty($event->wifi_qrcode) || ! $this->isShown($event)) {
-            return null;
-        }
+        $wifi = $event->guestWifi();
 
-        return [
-            'ssid' => $ssid,
-            'password' => $event->decryptedWifiPassword(),
-            'instruction' => trim((string) $event->wifi_instruction),
-            'qrcode' => 'data:image/png;base64,'.$event->wifi_qrcode,
-        ];
+        return $wifi !== null && $this->isShown($event) ? $wifi : null;
     }
 
     private function isShown(Event $event): bool

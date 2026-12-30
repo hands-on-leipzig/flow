@@ -153,6 +153,7 @@ Route::prefix('check-in/{slug}')->group(function () {
     Route::get('/overview', [CheckInController::class, 'overview']);
     Route::get('/roster', [CheckInController::class, 'roster']);
     Route::get('/organizer', [CheckInController::class, 'organizerContact']);
+    Route::get('/wifi', [CheckInController::class, 'wifi']);
     Route::get('/{subjectType}/{subjectId}', [CheckInController::class, 'show'])
         ->where('subjectType', 'team|volunteer');
     Route::get('/{subjectType}/{subjectId}/status', [CheckInController::class, 'status'])
@@ -191,6 +192,7 @@ Route::prefix('cockpit/{slug}')->group(function () {
     Route::put('/game-round', [CockpitController::class, 'saveGameRound']);
     Route::put('/auto-release', [CockpitController::class, 'saveAutoRelease']);
     Route::get('/organizer', [CockpitController::class, 'organizerContact']);
+    Route::get('/wifi', [CockpitController::class, 'wifi']);
     Route::get('/phonebook', [CockpitController::class, 'phonebook']);
     Route::get('/overview', [CockpitController::class, 'overview']);
     Route::get('/attendance-totals', [CockpitController::class, 'attendanceTotals']);
