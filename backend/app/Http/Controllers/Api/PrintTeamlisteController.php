@@ -40,6 +40,7 @@ class PrintTeamlisteController extends Controller
             ? $event->qrcode
             : null;
         $document['wifi_qr_base64'] = self::wifiQrBase64($event);
+        $document['check_in_url'] = $this->checkInUrl($event);
         $bytes = $this->renderer->render($document);
         $filename = FlowFilename::make('Teamliste', 'pdf', $event?->date);
 
@@ -51,6 +52,17 @@ class PrintTeamlisteController extends Controller
             'X-Filename' => $filename,
             'Access-Control-Expose-Headers' => 'X-Filename',
         ]);
+    }
+
+    /** The reception page of the Check-In app. It exists for the current season only. */
+    private function checkInUrl(?Event $event): ?string
+    {
+        $slug = trim((string) ($event?->slug ?? ''));
+        if ($event === null || $slug === '' || ! $this->slugs->isCurrentSeason((int) $event->season)) {
+            return null;
+        }
+
+        return $this->slugs->base().'/'.$slug.'/check-in';
     }
 
     private function publicUrl(?Event $event): string

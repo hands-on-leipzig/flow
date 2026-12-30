@@ -18,6 +18,7 @@ final class TeamlisteTcpdfRenderer
      *     public_url?:string,
      *     qr_base64?:?string,
      *     wifi_qr_base64?:?string,
+     *     check_in_url?:?string,
      *     sections?:list<array<string,mixed>>
      * }  $document
      */
@@ -25,6 +26,12 @@ final class TeamlisteTcpdfRenderer
     {
         $pdf = EventPrintPdf::make('Teamliste');
         $pdf->loadChrome($document);
+        $checkIn = trim((string) ($document['check_in_url'] ?? ''));
+        if ($checkIn !== '') {
+            // A teaser, so that everyone notices the app; the PIN is not printed
+            $pdf->footerHint = 'Kennst du schon die Check-In-App? Die kann viel mehr als dieses PDF! Den PIN kann man in FLOW setzen.';
+            $pdf->footerHintQrPng = EventPrintPdf::qrPngFromUrl($checkIn);
+        }
 
         $sections = $document['sections'] ?? [];
         // Day headings for every program as soon as the event has several days (finale): Explore
