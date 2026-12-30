@@ -1,0 +1,175 @@
+<?php
+
+namespace Tests\Unit\Export;
+
+use App\Export\Rooms\RoomUsageSpreadsheetSource;
+use App\Models\Event;
+use App\Services\ActivityFetcherService;
+use App\Services\EventTitleService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class RoomUsageSpreadsheetSourceTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (config('database.default') !== 'sqlite') {
+            $this->markTestSkipped('Room usage tests require sqlite.');
+        }
+
+        Schema::dropAllTables();
+        Schema::create('plan', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedInteger('event');
+        });
+        Schema::create('m_first_program', function (Blueprint $table) {
+            $table->id();
+            $table->string('display_name');
+            $table->unsignedInteger('sequence');
+        });
+        Schema::create('room', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedInteger('event');
+            $table->string('name');
+            $table->unsignedInteger('sequence');
+        });
+        Schema::create('team', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedInteger('event');
+            $table->unsignedInteger('first_program');
+            $table->string('name');
+        });
+        Schema::create('team_plan', function (Blueprint $table) {
+            $table->unsignedInteger('plan');
+            $table->unsignedInteger('team');
+            $table->unsignedInteger('room')->nullable();
+        });
+
+        DB::table('plan')->insert(['id' => 1, 'event' => 1]);
+        DB::table('m_first_program')->insert([
+            ['id' => 2, 'display_name' => 'Explore', 'sequence' => 1],
+            ['id' => 3, 'display_name' => 'Challenge', 'sequence' => 2],
+        ]);
+        DB::table('room')->insert([
+            ['id' => 1, 'event' => 1, 'name' => 'Aula', 'sequence' => 2],
+            ['id' => 2, 'event' => 1, 'name' => 'Mensa', 'sequence' => 1],
+            ['id' => 9, 'event' => 2, 'name' => 'Fremd', 'sequence' => 1],
+        ]);
+        $this->mock(EventTitleService::class)->shouldReceive('getEventTitleLong')->andReturn('Probe');
+    }
+
+    public function test_one_row_per_group_and_room_with_the_time_in_that_room(): void
+    {
+        $this->activities([
+            $this->activity(10, 1, '09:00', '09:30', 'Jurybewertung', 3),
+            $this->activity(10, 1, '09:30', '09:35', 'Jurybewertung', 3),
+            $this->activity(10, 2, '09:10', '09:50', 'Jurybewertung', 3),
+            $this->activity(11, 1, '10:00', '10:35', 'Jurybewertung', 3),
+            $this->activity(12, 1, '08:00', '08:20', 'Eröffnung', 0),
+        ]);
+
+        $this->assertSame([
+            ['2026-11-28', 'Mensa', 'Challenge', 'Jurybewertung', '09:10', '09:50', 40],
+            ['2026-11-28', 'Aula', null, 'Eröffnung', '08:00', '08:20', 20],
+            ['2026-11-28', 'Aula', 'Challenge', 'Jurybewertung', '09:00', '09:35', 35],
+            ['2026-11-28', 'Aula', 'Challenge', 'Jurybewertung', '10:00', '10:35', 35],
+        ], $this->rows());
+    }
+
+    public function test_team_rooms_come_first_and_name_missing_numbers(): void
+    {
+        $this->activities([$this->activity(10, 1, '08:00', '08:20', 'Coaches-Briefing', 3)]);
+        $this->team(1, 3, 'Beta', 1);
+        $this->team(2, 3, 'Alpha', 1);
+        $this->team(3, 2, 'Lotus', 1);
+        $this->team(4, 3, 'Gamma', 2);
+
+        $this->assertSame([
+            ['2026-11-28', 'Mensa', 'Challenge', 'Teamraum: Gamma', null, null, 'ganzer Tag'],
+            ['2026-11-28', 'Aula', 'Explore', 'Teamraum: Lotus (7)', null, null, 'ganzer Tag'],
+            ['2026-11-28', 'Aula', 'Challenge', 'Teamraum: Alpha, Beta (18)', null, null, 'ganzer Tag'],
+            ['2026-11-28', 'Aula', 'Challenge', 'Coaches-Briefing', '08:00', '08:20', 20],
+        ], $this->rows([1 => 10, 2 => 8, 3 => 7]));
+
+        $this->assertSame('Teamraum: Alpha, Beta (mind. 10)', $this->rows([1 => 10, 2 => null])[2][3]);
+        $this->assertSame('Teamraum: Alpha, Beta', $this->rows([])[2][3]);
+    }
+
+    public function test_what_has_no_room_comes_last_and_empty_rooms_stay(): void
+    {
+        $this->activities([$this->activity(10, null, '08:00', '08:20', 'Mittagessen', null)]);
+        $this->team(1, 3, 'Alpha', null);
+
+        $this->assertSame([
+            ['2026-11-28', 'Mensa', null, null, null, null, null],
+            ['2026-11-28', 'Aula', null, null, null, null, null],
+            ['2026-11-28', 'ohne Raum', 'Challenge', 'Teamraum: Alpha', null, null, 'ganzer Tag'],
+            ['2026-11-28', 'ohne Raum', null, 'Mittagessen', '08:00', '08:20', 20],
+        ], $this->rows());
+    }
+
+    public function test_every_day_is_complete(): void
+    {
+        $this->activities([
+            $this->activity(10, 1, '08:00', '08:20', 'Check-In', 3),
+            $this->activity(11, 2, '09:00', '09:30', 'Finale', 3, '2026-11-29'),
+        ]);
+        $this->team(1, 3, 'Alpha', 1);
+
+        $rows = array_map(fn (array $row) => implode('|', array_slice($row, 0, 4)), $this->rows(days: 2));
+
+        $this->assertSame([
+            '2026-11-28|Mensa||',
+            '2026-11-28|Aula|Challenge|Teamraum: Alpha',
+            '2026-11-28|Aula|Challenge|Check-In',
+            '2026-11-29|Mensa|Challenge|Finale',
+            '2026-11-29|Aula|Challenge|Teamraum: Alpha',
+        ], $rows);
+    }
+
+    public function test_without_a_plan_it_lists_rooms_and_teams(): void
+    {
+        DB::table('plan')->delete();
+        $this->mock(ActivityFetcherService::class)->shouldNotReceive('fetchActivities');
+        $this->team(1, 3, 'Alpha', null);
+
+        $this->assertSame(['Mensa', 'Aula', 'ohne Raum'], array_column($this->rows(), 1));
+    }
+
+    /** @param array<int, int|null> $people */
+    private function rows(array $people = [], int $days = 1): array
+    {
+        $event = new Event;
+        $event->forceFill(['id' => 1, 'date' => '2026-11-28', 'days' => $days]);
+
+        return (new RoomUsageSpreadsheetSource($event, $people))->document()->sheets[0]->rows;
+    }
+
+    /** @param list<object> $rows */
+    private function activities(array $rows): void
+    {
+        $this->mock(ActivityFetcherService::class)->shouldReceive('fetchActivities')->andReturn(collect($rows));
+    }
+
+    private function activity(int $group, ?int $room, string $start, string $end, string $name, ?int $program, string $day = '2026-11-28'): object
+    {
+        return (object) [
+            'activity_group_id' => $group,
+            'room_id' => $room,
+            'start_time' => "$day $start:00",
+            'end_time' => "$day $end:00",
+            'group_atd_name' => $name,
+            'group_first_program_id' => $program,
+        ];
+    }
+
+    private function team(int $id, int $program, string $name, ?int $room): void
+    {
+        DB::table('team')->insert(['id' => $id, 'event' => 1, 'first_program' => $program, 'name' => $name]);
+        DB::table('team_plan')->insert(['plan' => 1, 'team' => $id, 'room' => $room]);
+    }
+}

@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Export\Rooms;
+
+use App\Export\Spreadsheet\SpreadsheetColumn;
+use App\Export\Spreadsheet\SpreadsheetColumnType;
+use App\Export\Spreadsheet\SpreadsheetDocument;
+use App\Export\Spreadsheet\SpreadsheetSheet;
+use App\Export\Spreadsheet\SpreadsheetSource;
+use App\Models\Event;
+use App\Services\ActivityFetcherService;
+use App\Services\EventTitleService;
+use App\Support\TeamPeopleCounts;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** What happens when in which room: one row per activity group and room, plus the team rooms. */
+final class RoomUsageSpreadsheetSource implements SpreadsheetSource
+{
+    private const WITHOUT_ROOM = 'ohne Raum';
+
+    /**
+     * @param  array<int, int|null>|null  $peopleByTeamId  null = ask DRAHT
+     */
+    public function __construct(
+        private readonly Event $event,
+        private readonly ?array $peopleByTeamId = null,
+    ) {}
+
+    public function document(): SpreadsheetDocument
+    {
+        return new SpreadsheetDocument(
+            'Raumnutzung',
+            $this->event->date,
+            [new SpreadsheetSheet('Raumnutzung', [
+                new SpreadsheetColumn('day', 'Tag', SpreadsheetColumnType::Day),
+                new SpreadsheetColumn('room', 'Raum'),
+                new SpreadsheetColumn('program', 'Programm'),
+                new SpreadsheetColumn('activity', 'Aktivität'),
+                new SpreadsheetColumn('start', 'Beginn'),
+                new SpreadsheetColumn('end', 'Ende'),
+                new SpreadsheetColumn('duration', 'Dauer (Minuten)', SpreadsheetColumnType::Number),
+            ], $this->rows())],
+            app(EventTitleService::class)->getEventTitleLong($this->event),
+        );
+    }
+
+    /**
+     * @return list<list<mixed>>
+     */
+    private function rows(): array
+    {
+        $planId = DB::table('plan')->where('event', $this->event->id)->value('id');
+        $programs = DB::table('m_first_program')->orderBy('sequence')->pluck('display_name', 'id')->all();
+        $teamRows = $this->teamRows($planId, $programs);
+        $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
+
+        // Same order as on the page; activities and teams without a room come last.
+        $rooms = DB::table('room')->where('event', $this->event->id)
+            ->orderBy('sequence')->orderBy('name')->pluck('name', 'id')->all();
+        $rooms[0] = self::WITHOUT_ROOM;
+
+        $rows = [];
+        foreach ($this->days() as $day) {
+            foreach ($rooms as $roomId => $roomName) {
+                $used = [...($teamRows[$roomId] ?? []), ...($activityRows[$day][$roomId] ?? [])];
+                if ($used === [] && $roomId !== 0) {
+                    $used = [[null, null, null, null, null]];
+                }
+                foreach ($used as $row) {
+                    $rows[] = [$day, $roomName, ...$row];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function days(): array
+    {
+        $first = Carbon::parse($this->event->date);
+
+        return array_map(
+            fn (int $offset) => $first->copy()->addDays($offset)->toDateString(),
+            range(0, max(1, (int) $this->event->days) - 1),
+        );
+    }
+
+    /**
+     * @param  array<int, string|null>  $programs
+     * @return array<string, array<int, list<list<mixed>>>> day => room id (0 = none) => rows
+     */
+    private function activityRows(int $planId, array $programs): array
+    {
+        $groups = app(ActivityFetcherService::class)
+            ->fetchActivities($planId, includeRooms: true, includeGroupMeta: true)
+            ->groupBy(fn (object $row) => implode('|', [
+                substr((string) $row->start_time, 0, 10),
+                (int) $row->room_id,
+                $row->activity_group_id,
+            ]))
+            ->sortBy(fn (Collection $group) => $group->min('start_time'));
+
+        $rows = [];
+        foreach ($groups as $group) {
+            $first = $group->first();
+            $start = Carbon::parse($group->min('start_time'));
+            $end = Carbon::parse($group->max('end_time'));
+            $rows[$start->toDateString()][(int) $first->room_id][] = [
+                $programs[(int) $first->group_first_program_id] ?? null,
+                $first->group_atd_name,
+                $start->format('H:i'),
+                $end->format('H:i'),
+                (int) $start->diffInMinutes($end),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<int, string|null>  $programs
+     * @return array<int, list<list<mixed>>> room id (0 = none) => rows
+     */
+    private function teamRows(?int $planId, array $programs): array
+    {
+        $teams = DB::table('team')
+            ->leftJoin('team_plan', fn ($join) => $join->on('team_plan.team', '=', 'team.id')
+                ->where('team_plan.plan', $planId))
+            ->where('team.event', $this->event->id)
+            ->orderBy('team.name')
+            ->get(['team.id', 'team.name', 'team.first_program', 'team_plan.room']);
+        if ($teams->isEmpty()) {
+            return [];
+        }
+        $people = $this->peopleByTeamId ?? TeamPeopleCounts::countsByTeamIdForEvent($this->event);
+
+        $rows = [];
+        foreach ($programs as $programId => $programName) {
+            $byRoom = $teams->where('first_program', $programId)->groupBy(fn (object $team) => (int) $team->room);
+            foreach ($byRoom as $roomId => $roomTeams) {
+                $rows[$roomId][] = [
+                    $programName,
+                    'Teamraum: '.$roomTeams->pluck('name')->implode(', ').$this->peopleSuffix($roomTeams, $people),
+                    null,
+                    null,
+                    'ganzer Tag',
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  Collection<int, object>  $teams
+     * @param  array<int, int|null>  $people
+     */
+    private function peopleSuffix(Collection $teams, array $people): string
+    {
+        $known = $teams->map(fn (object $team) => $people[$team->id] ?? null)->reject(fn (?int $count) => $count === null);
+        if ($known->isEmpty()) {
+            return '';
+        }
+
+        return ' ('.($known->count() < $teams->count() ? 'mind. ' : '').$known->sum().')';
+    }
+}

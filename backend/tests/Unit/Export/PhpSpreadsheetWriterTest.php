@@ -149,4 +149,28 @@ class PhpSpreadsheetWriterTest extends TestCase
             @unlink($tmp);
         }
     }
+
+    #[Test]
+    public function a_number_column_keeps_a_word_as_text(): void
+    {
+        $binary = (new PhpSpreadsheetWriter)->write(new SpreadsheetDocument('Fixture', null, [
+            new SpreadsheetSheet(
+                'Dauer',
+                [new SpreadsheetColumn('duration', 'Dauer', SpreadsheetColumnType::Number)],
+                [[35], ['ganzer Tag'], ['7']],
+            ),
+        ]));
+        $tmp = tempnam(sys_get_temp_dir(), 'flow-xlsx-test-');
+        file_put_contents($tmp, $binary);
+
+        try {
+            $sheet = IOFactory::load($tmp)->getSheet(0);
+            $this->assertEquals(35, $sheet->getCell('A2')->getValue());
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('A2')->getDataType());
+            $this->assertSame('ganzer Tag', $sheet->getCell('A3')->getValue());
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('A4')->getDataType());
+        } finally {
+            @unlink($tmp);
+        }
+    }
 }

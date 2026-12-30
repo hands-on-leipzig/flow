@@ -487,6 +487,7 @@ Route::middleware(['keycloak'])->group(function () {
     });
 
     Route::get('/events/{event}/rooms', [RoomController::class, 'index']);
+    Route::get('/events/{event}/rooms/export', [RoomController::class, 'exportXlsx']);
     Route::get('/sharepoint/status', [SharepointController::class, 'status']);
     Route::get('/sharepoint/documents', [SharepointController::class, 'listDocuments']);
     Route::get('/sharepoint/documents-file-link', [SharepointController::class, 'getFileLink']);

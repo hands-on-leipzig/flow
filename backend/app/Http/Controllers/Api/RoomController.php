@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Export\Rooms\RoomUsageSpreadsheetSource;
+use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\FirstProgram;
@@ -18,6 +20,11 @@ use Illuminate\Support\Facades\Log;
 
 class RoomController extends Controller
 {
+    public function exportXlsx(Event $event)
+    {
+        return SpreadsheetResponse::download((new RoomUsageSpreadsheetSource($event))->document());
+    }
+
     public function index(Event $event)
     {
         // Räume inkl. normaler Typen laden
