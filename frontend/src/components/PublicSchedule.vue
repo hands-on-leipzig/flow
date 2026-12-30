@@ -252,6 +252,7 @@ const unpublished = computed(() => {
 })
 const roles = ref<Role[]>([])
 const programs = ref<VisitorProgram[]>([])
+const practiceRooms = ref<Record<string, {label: string; rooms: RoomHint[]}>>({})
 const eventLogos = ref<EventLogo[]>([])
 const printQrcode = ref<string | null>(null)
 const printWifiQrcode = ref<string | null>(null)
@@ -1436,6 +1437,12 @@ const entityInfoRoom = computed((): RoomHint | null => {
   return null
 })
 
+const entityInfoPracticeRooms = computed(() => {
+  if (!entityInfo.value || entityInfo.value.kind !== 'team' || entityInfo.value.firstProgram == null) return null
+  const entry = practiceRooms.value[String(entityInfo.value.firstProgram)]
+  return entry && entry.rooms.length > 0 ? entry : null
+})
+
 function resetPickerToTop() {
   roleFilter.value = ''
   pickerRole.value = null
@@ -1748,6 +1755,7 @@ async function loadRoles() {
     const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/roles`)
     roles.value = data.roles || []
     programs.value = data.programs || []
+    practiceRooms.value = data.practice_rooms && !Array.isArray(data.practice_rooms) ? data.practice_rooms : {}
     eventName.value = data.event_name || ''
     eventId.value = Number(data.event_id) || null
     eventSlug.value = typeof data.slug === 'string' && data.slug !== '' ? data.slug : null
@@ -2399,6 +2407,28 @@ watch(
               <p v-if="entityInfoRoom.navigation" class="public-schedule__room-nav">
                 {{ entityInfoRoom.navigation }}
               </p>
+            </div>
+            <div v-if="entityInfoPracticeRooms" class="public-schedule__room-hint">
+              <p class="public-schedule__entity-row">
+                <i class="bi bi-geo" aria-hidden="true"/>
+                <span>
+                  {{ entityInfoPracticeRooms.label }}:
+                  <template v-for="(room, roomIndex) in entityInfoPracticeRooms.rooms" :key="room.name">
+                    <template v-if="roomIndex > 0">, </template>{{ room.name }}<img
+                        v-if="room.accessible === false"
+                        :src="notAccessibleIcon"
+                        alt="Nicht barrierefrei"
+                        title="Nicht barrierefrei"
+                        class="public-schedule__room-access"
+                    />
+                  </template>
+                </span>
+              </p>
+              <template v-for="room in entityInfoPracticeRooms.rooms" :key="`nav-${room.name}`">
+                <p v-if="room.navigation" class="public-schedule__room-nav">
+                  {{ room.name }}: {{ room.navigation }}
+                </p>
+              </template>
             </div>
             <template v-if="entityInfo.kind === 'lane' || entityInfo.kind === 'table'">
               <p
