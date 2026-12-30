@@ -17,6 +17,7 @@ import ItemComposer from "@/components/molecules/ItemComposer.vue";
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
+import {flowFilename} from '@/utils/flowFilename'
 
 defineOptions({name: 'Rooms'})
 
@@ -835,6 +836,28 @@ const roomPeopleLabel = (roomId) => {
   return people ? `${people.incomplete ? 'mind. ' : ''}${people.total}` : ''
 }
 
+// --- Excel-Download ---
+const exportBusy = ref(false)
+
+const downloadExcel = async () => {
+  if (!eventId.value || exportBusy.value) return
+  exportBusy.value = true
+  try {
+    const response = await axios.get(`/events/${eventId.value}/rooms/export`, {responseType: 'blob'})
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = response.headers['x-filename']
+        || flowFilename('Raumnutzung', 'xlsx', event.value?.date)
+    link.click()
+    window.URL.revokeObjectURL(url)
+  } catch {
+    showGlassToast('Export fehlgeschlagen', 'error')
+  } finally {
+    exportBusy.value = false
+  }
+}
+
 // --- Data Readiness: direkt aus Store ---
 
 // Reaktive Referenz auf den Store-Status
@@ -875,6 +898,18 @@ const hasWarning = (tab) => {
           <ScreenHelpButton/>
         </div>
         <p class="vol-page__sub">Zuordnen der Aktivitäten auf Räume</p>
+      </div>
+      <div class="vol-page__actions">
+        <button
+            type="button"
+            class="glass-btn-secondary vol-upload-trigger"
+            :class="{'vol-upload-trigger--active': exportBusy}"
+            :disabled="!eventId || exportBusy || !rooms.length"
+            @click="downloadExcel"
+        >
+          <i class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Export…' : 'Download' }}
+        </button>
       </div>
     </header>
 
