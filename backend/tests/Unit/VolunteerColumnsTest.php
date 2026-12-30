@@ -24,6 +24,7 @@ class VolunteerColumnsTest extends TestCase
             $table->unsignedInteger('event');
             $table->string('field_key', 64);
             $table->string('label', 120);
+            $table->string('question')->nullable();
             $table->string('type', 20);
             $table->json('options')->nullable();
             $table->unsignedSmallInteger('sequence')->default(0);

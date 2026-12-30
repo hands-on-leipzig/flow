@@ -11,6 +11,7 @@ use App\Models\EventVolunteerRosterDetail;
 use App\Models\VolunteerPerson;
 use App\Services\PublicFormOtpService;
 use App\Services\SeasonService;
+use App\Support\CustomFieldQuestion;
 use App\Support\GermanMobileNumber;
 use App\Support\KeycloakAccessToken;
 use App\Support\VolunteerCollectOptions;
@@ -378,7 +379,7 @@ class VolunteerPublicFormController extends Controller
             'detail' => VolunteerRosterDetailFields::serialize($roster->detail),
             'custom' => VolunteerRosterCustomFields::apiValuesForRow($roster, $writableCustomFields),
             'meal_options' => $mealOptions,
-            'fields' => $columns,
+            'fields' => CustomFieldQuestion::asFormLabels($columns, $writableCustomFields),
         ];
     }
 

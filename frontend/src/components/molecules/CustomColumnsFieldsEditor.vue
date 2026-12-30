@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  CUSTOM_FIELD_QUESTION_MAX,
   CUSTOM_FIELD_TYPES,
   customFieldTypeLabel,
   optionLinesFromCustomField,
@@ -20,6 +21,7 @@ defineProps<{
 const emit = defineEmits<{
   'update:draft': [draft: CustomFieldDraft]
   'update-label': [field: CustomFieldDefinition, label: string]
+  'update-question': [field: CustomFieldDefinition, question: string]
   'update-options': [field: CustomFieldDefinition, optionsText: string]
   'move-up': [field: CustomFieldDefinition]
   'move-down': [field: CustomFieldDefinition]
@@ -71,6 +73,15 @@ const emit = defineEmits<{
             </button>
           </div>
         </div>
+        <input
+            class="vol-columns-item__question glass-input glass-input--sm"
+            :value="field.question ?? ''"
+            :maxlength="CUSTOM_FIELD_QUESTION_MAX"
+            :aria-label="`Frage im Formular zu ${field.label}`"
+            placeholder="Frage im Formular (optional)"
+            :disabled="busyFieldId === field.id"
+            @change="emit('update-question', field, ($event.target as HTMLInputElement).value)"
+        >
         <textarea
             v-if="field.type === 'select'"
             class="vol-columns-item__options glass-input glass-input--sm"
@@ -95,6 +106,17 @@ const emit = defineEmits<{
             :placeholder="newFieldPlaceholder ?? 'z. B. Teilnahme Treffen am Vorabend'"
             :disabled="adding"
             @input="emit('update:draft', {...draft, label: ($event.target as HTMLInputElement).value})"
+        >
+      </label>
+      <label class="vol-columns-add__field">
+        <span class="vol-columns-add__label">Frage im Formular (optional)</span>
+        <input
+            :value="draft.question"
+            class="glass-input glass-input--sm"
+            :maxlength="CUSTOM_FIELD_QUESTION_MAX"
+            placeholder="Ohne Frage steht im Formular die Bezeichnung"
+            :disabled="adding"
+            @input="emit('update:draft', {...draft, question: ($event.target as HTMLInputElement).value})"
         >
       </label>
       <label class="vol-columns-add__field">

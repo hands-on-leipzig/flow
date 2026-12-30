@@ -6,7 +6,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 
 type Kind = 'team' | 'volunteer'
-type FormField = {field_key: string; label: string; public_form: boolean}
+type FormField = {field_key: string; label: string; question: string; public_form: boolean}
 
 const props = defineProps<{
   open: boolean
@@ -37,10 +37,11 @@ const hint = computed(() =>
     : 'Angaben zur Person selbst und der Status der Fotoerlaubnis sind fest im Formular. Alle anderen Spalten der Tabelle können im Formular ein- oder ausgeblendet werden.',
 )
 
-function mapFields(data: {fields?: Array<{field_key: string; label: string; public_form?: boolean}>}) {
+function mapFields(data: {fields?: Array<{field_key: string; label: string; question?: string | null; public_form?: boolean}>}) {
   return (data.fields ?? []).map((field) => ({
     field_key: field.field_key,
     label: field.label,
+    question: field.question ?? '',
     public_form: !!field.public_form,
   }))
 }
@@ -209,7 +210,10 @@ watch(
                   :disabled="busy"
                   @change="toggleField(field.field_key, ($event.target as HTMLInputElement).checked)"
               >
-              <span>{{ field.label }}</span>
+              <span>
+                {{ field.label }}
+                <small v-if="field.question" class="pub-form-fields__question">{{ field.question }}</small>
+              </span>
             </label>
           </div>
         </div>
@@ -239,6 +243,13 @@ watch(
   gap: 0.4rem;
   font-size: 0.85rem;
   cursor: pointer;
+}
+
+.pub-form-fields__question {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .pub-form-fields__row {

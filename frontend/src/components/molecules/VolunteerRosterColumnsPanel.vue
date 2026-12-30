@@ -144,6 +144,7 @@ async function addField() {
   try {
     const payload: Record<string, unknown> = {
       label: draft.value.label.trim(),
+      question: draft.value.question.trim(),
       type: draft.value.type,
     }
     if (draft.value.type === 'select') {
@@ -179,6 +180,12 @@ async function updateFieldLabel(field: CustomFieldDefinition, label: string) {
   const trimmed = label.trim()
   if (!trimmed || trimmed === field.label) return
   await saveField(field, {label: trimmed})
+}
+
+async function updateFieldQuestion(field: CustomFieldDefinition, question: string) {
+  const trimmed = question.trim()
+  if (trimmed === (field.question ?? '')) return
+  await saveField(field, {question: trimmed})
 }
 
 async function updateFieldOptions(field: CustomFieldDefinition, optionsText: string) {
@@ -268,6 +275,7 @@ watch(
         :can-add="canAdd"
         @update:draft="draft = $event"
         @update-label="updateFieldLabel"
+        @update-question="updateFieldQuestion"
         @update-options="updateFieldOptions"
         @move-up="saveField($event, {move_up: true})"
         @move-down="saveField($event, {move_down: true})"

@@ -339,6 +339,27 @@ class VolunteerPublicFormTest extends TestCase
         $this->assertNotContains('internal_only', $fieldKeys);
     }
 
+    public function test_form_shows_the_question_or_else_the_label(): void
+    {
+        $this->seedEvent(['public_volunteer_data_entry' => true]);
+        $this->seedRosterMember();
+        $base = ['event' => 1, 'type' => 'text', 'options' => null, 'public_form' => true];
+        DB::table('event_volunteer_field')->insert([
+            $base + ['field_key' => 'eve', 'label' => 'Vorabend', 'question' => 'Kommst du am Vorabend?', 'sequence' => 1],
+            $base + ['field_key' => 'note', 'label' => 'Anmerkung', 'question' => null, 'sequence' => 2],
+        ]);
+
+        $response = app(VolunteerPublicFormController::class)->lookup(
+            $this->formRequest('/api/public-volunteer-form/test-event/lookup', 'GET', ['email' => 'max@example.com']),
+            'test-event'
+        );
+
+        $labels = collect($response->getData(true)['form']['fields'])->pluck('label', 'key');
+        $this->assertSame('Kommst du am Vorabend?', $labels['custom:eve']);
+        $this->assertSame('Anmerkung', $labels['custom:note']);
+        $this->assertSame('Essen', $labels['meal']);
+    }
+
     public function test_lookup_returns_people_without_form_when_email_matches_two_roster_members(): void
     {
         $this->seedEvent(['public_volunteer_data_entry' => true]);
@@ -1114,6 +1135,7 @@ class VolunteerPublicFormTest extends TestCase
                 $table->unsignedInteger('event');
                 $table->string('field_key', 64);
                 $table->string('label', 120);
+                $table->string('question')->nullable();
                 $table->string('type', 20);
                 $table->json('options')->nullable();
                 $table->unsignedSmallInteger('sequence')->default(0);
