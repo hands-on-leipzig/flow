@@ -2,7 +2,6 @@
 import {onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
-import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
@@ -19,7 +18,8 @@ type Slot = {
 }
 type ProgramSection = {
   program: string
-  program_label: string
+  /** Name of the activity in the plan, e.g. „Forschung auf der Bühne“. */
+  title: string
   logo_stem: string | null
   presentations: number
   locked: boolean
@@ -172,9 +172,7 @@ onUnmounted(() => {
             :src="programLogoSrc({logo_stem: section.logo_stem})"
             :alt="programLogoAlt({logo_stem: section.logo_stem})"
         >
-        <h2 class="cp-stage__title">
-          <ProgramOfficialName :html="section.program_label"/>
-        </h2>
+        <h2 class="cp-stage__title">{{ section.title }}</h2>
       </header>
 
       <ol class="cp-stage__slots">

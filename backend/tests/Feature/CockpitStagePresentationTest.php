@@ -49,7 +49,6 @@ class CockpitStagePresentationTest extends TestCase
         $this->assertTrue($state['has_plan']);
         $this->assertCount(1, $state['programs']);
         $this->assertSame(self::CHALLENGE, $state['programs'][0]['program']);
-        $this->assertSame('Challenge', $state['programs'][0]['program_label']);
         $this->assertSame(3, $state['programs'][0]['presentations']);
         $this->assertCount(3, $state['programs'][0]['slots']);
     }
@@ -70,6 +69,20 @@ class CockpitStagePresentationTest extends TestCase
         );
         $this->assertSame(2, $state['programs'][0]['presentations']);
         $this->assertSame(4, $state['programs'][1]['presentations']);
+    }
+
+    public function test_section_is_named_like_the_activity_in_the_plan(): void
+    {
+        $this->attach(self::CHALLENGE, teams: 6);
+        $this->attach(self::FUTURE_8, teams: 4);
+        DB::table('m_activity_type_detail')->insert([
+            ['code' => 'c_presentations', 'name' => 'Forschung auf der Bühne'],
+            ['code' => 'f8_presentations', 'name' => 'Projekte auf der Bühne'],
+        ]);
+
+        $state = $this->service()->state($this->event());
+
+        $this->assertSame(['Forschung auf der Bühne', 'Projekte auf der Bühne'], array_column($state['programs'], 'title'));
     }
 
     public function test_program_with_zero_presentations_has_no_section(): void
@@ -744,7 +757,7 @@ class CockpitStagePresentationTest extends TestCase
         }
 
         foreach ([
-            'm_activity_type_detail' => ['code'],
+            'm_activity_type_detail' => ['code', 'name'],
             'activity_group' => ['plan', 'activity_type_detail'],
             'activity' => ['activity_group', 'activity_type_detail', 'start', 'end', 'jury_team'],
         ] as $name => $columns) {
