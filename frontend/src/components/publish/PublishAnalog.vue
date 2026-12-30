@@ -16,6 +16,7 @@ import RoomOverviewPrint from '@/components/molecules/RoomOverviewPrint.vue'
 import TeamlistePrint from '@/components/molecules/TeamlistePrint.vue'
 import TeamSignsPrint from '@/components/molecules/TeamSignsPrint.vue'
 import MatchPlanScorePrint from '@/components/molecules/MatchPlanScorePrint.vue'
+import StaffingListPrint from '@/components/molecules/StaffingListPrint.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import {useAdminEnvironment} from '@/composables/useAdminEnvironment'
@@ -103,6 +104,7 @@ onActivated(() => {
             <MatchPlanScorePrint/>
             <TeamlistePrint/>
             <RoomOverviewPrint/>
+            <StaffingListPrint/>
             <OrderListPrint v-if="asksMeals" kind="meals"/>
             <OrderListPrint v-if="asksShirts" kind="shirts"/>
           </div>
