@@ -11,6 +11,7 @@ use App\Models\Slide;
  * - the current QR codes of the event, where the editor placed one and marked it with "flowQr"
  * - the photos of the event, on slides for photos
  * - the logos of the event, on slides for the partners
+ * - logo, photo and QR code of the host, on slides about the host
  * - the name of its season, on slides about the season
  *
  * It is part of the content, so displays notice a change by the version of their slideshow.
@@ -25,7 +26,7 @@ class SlideLiveContentService
 
     private const MARK = 'flowQr';
 
-    public function __construct(private readonly SlideFrameService $frame) {}
+    public function __construct(private readonly SlideFrameService $frame, private readonly SlideHostService $host) {}
 
     /** @param iterable<Slide> $slides slides of this event; changed in memory only */
     public function refresh(Event $event, iterable $slides): void
@@ -37,6 +38,8 @@ class SlideLiveContentService
                 $this->add($slide, 'photos', $this->photos($event, $slide));
             } elseif ($slide->type === self::PARTNERS_TYPE) {
                 $this->add($slide, 'logos', $this->frame->logos($event));
+            } elseif ($slide->type === SlideHostService::SLIDE_TYPE) {
+                $this->add($slide, 'live', $this->host->live($event, json_decode((string) $slide->content) ?? (object) []));
             } elseif ($slide->type === self::SEASON_TYPE) {
                 $this->add($slide, 'season', $event->seasonRel?->name);
             }
@@ -58,10 +61,14 @@ class SlideLiveContentService
         }
     }
 
-    /** Whether a slide for photos shows this one: without a selection it shows all of the event. */
+    /** Whether a slide shows this photo: a slide for photos without a selection shows all of the event. */
     public static function showsPhoto(Slide $slide, int $id): bool
     {
-        $chosen = json_decode((string) $slide->content)->photoIds ?? null;
+        $content = json_decode((string) $slide->content);
+        if ($slide->type === SlideHostService::SLIDE_TYPE) {
+            return ($content->photoId ?? null) === $id;
+        }
+        $chosen = $content->photoIds ?? null;
 
         return $slide->type === self::PHOTOS_TYPE && (! is_array($chosen) || in_array($id, $chosen, true));
     }

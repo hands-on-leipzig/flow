@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
@@ -158,6 +159,45 @@ class SlideMediaTest extends TestCase
         $this->assertSame('BIOGLOW', $season());
     }
 
+    public function test_a_new_host_slide_starts_with_the_house_from_the_address(): void
+    {
+        DB::table('event_program')->insert([['event' => 1, 'first_program' => 3, 'draht_id' => 71], ['event' => 1, 'first_program' => 2, 'draht_id' => 72]]);
+        $addresses = ['71' => '', '72' => "\r\n<b>TU Musterstadt</b> \r\nCampusplatz 1\r\n12345 Musterstadt"];
+        Http::fake(function ($request) use (&$addresses) {
+            preg_match('#/events/(\d+)/scheduledata$#', $request->url(), $id);
+
+            return $addresses === null ? Http::response('', 500) : Http::response(['address' => $addresses[$id[1]]]);
+        });
+        $name = fn (string $content = '{"name":""}') => json_decode($this->putJson('/api/slideshow/10/add', ['type' => 'HostSlideContent', 'content' => $content])
+            ->assertOk()->assertJsonPath('slide.name', 'Euer Gastgeber')->json('slide.content'))->name;
+
+        $this->assertSame('TU Musterstadt', $name());
+        $this->assertSame('Verein', $name('{"name":"Verein"}'));
+        $addresses['72'] = "Die Ausstellung findet am 23.04.2027 statt.\nSchule";
+        $this->assertSame('', $name());
+        $addresses = null;
+        $this->assertSame('', $name());
+    }
+
+    public function test_the_host_slide_shows_only_own_images_and_a_code_for_the_website(): void
+    {
+        DB::table('logo')->insert([['id' => 1, 'path' => 'logos/a.png', 'regional_partner' => 5], ['id' => 2, 'path' => 'logos/b.png', 'regional_partner' => 6]]);
+        DB::table('event_media')->insert([['id' => 7, 'event' => 1, 'title' => 'Haus', 'path' => 'media/1/a.jpg'], ['id' => 8, 'event' => 2, 'title' => 'Fremd', 'path' => 'media/2/b.jpg']]);
+        $live = function (array $content) {
+            $id = DB::table('slide')->insertGetId(['slideshow_id' => 10, 'type' => 'HostSlideContent', 'name' => 'Gastgeber', 'content' => json_encode($content)]);
+
+            return json_decode($this->getJson("/api/carousel/1/slide/$id")->json('content'))->live;
+        };
+
+        $own = $live(['logoId' => 1, 'photoId' => 7, 'website' => 'https://example.org/']);
+        $this->assertSame(['/storage/logos/a.png', '/storage/media/1/a.jpg'], [$own->logo, $own->photo]);
+        $this->assertStringStartsWith('data:image/png;base64,', $own->qrcode);
+        $this->getJson('/api/events/1/media')->assertJsonPath('0.slides', ['Gastgeber']);
+
+        $this->assertEquals((object) ['logo' => null, 'photo' => null, 'qrcode' => null], $live(['logoId' => 2, 'photoId' => 8, 'website' => 'javascript:alert(1)']));
+        $this->assertEquals((object) ['logo' => null, 'photo' => null, 'qrcode' => null], $live(['name' => 'Verein']));
+    }
+
     public function test_logos_can_only_be_changed_with_access_to_the_partner(): void
     {
         DB::table('logo')->insert([['id' => 1, 'path' => 'logos/a.png', 'regional_partner' => 5], ['id' => 2, 'path' => 'logos/b.png', 'regional_partner' => 6]]);
@@ -224,6 +264,7 @@ class SlideMediaTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('event');
             $table->unsignedInteger('first_program')->nullable();
+            $table->unsignedInteger('draht_id')->nullable();
         });
         Schema::create('m_first_program', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();

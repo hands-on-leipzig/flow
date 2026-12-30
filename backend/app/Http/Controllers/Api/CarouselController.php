@@ -8,6 +8,7 @@ use App\Models\Slide;
 use App\Models\SlideShow;
 use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
+use App\Services\SlideHostService;
 use App\Services\SlideLiveContentService;
 use App\Services\SlideWifiService;
 use App\Services\WebsiteEmbedService;
@@ -23,6 +24,7 @@ class CarouselController extends Controller
     public function __construct(
         private readonly SlideGeneratorService $slideGeneratorService,
         private readonly SlideLiveContentService $liveContent,
+        private readonly SlideHostService $host,
     )
     {
     }
@@ -211,8 +213,16 @@ class CarouselController extends Controller
             $this->slideGeneratorService->ensureQrCode($slideshow->event);
         }
 
+        $event = Event::findOrFail($slideshow->event);
+        if ($data['type'] === SlideHostService::SLIDE_TYPE) {
+            $content = json_decode($data['content'], true);
+            if (trim((string) ($content['name'] ?? '')) === '') {
+                $data['content'] = json_encode([...$content, 'name' => $this->host->suggestedName($event)]);
+            }
+        }
+
         $slide = Slide::create($data);
-        $this->liveContent->refresh(Event::findOrFail($slideshow->event), [$slide]);
+        $this->liveContent->refresh($event, [$slide]);
 
         return response()->json(['success' => true, 'slide' => $slide]);
     }
@@ -278,6 +288,8 @@ class CarouselController extends Controller
             $slide['name'] = 'Unsere Partner';
         } else if ($type === SlideLiveContentService::SEASON_TYPE) {
             $slide['name'] = 'Die Saison';
+        } else if ($type === SlideHostService::SLIDE_TYPE) {
+            $slide['name'] = 'Euer Gastgeber';
         } else if ($type === 'AboutHotSlideContent') {
             $slide['name'] = 'Über HANDS on TECHNOLOGY';
         }

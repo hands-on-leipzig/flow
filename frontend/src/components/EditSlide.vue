@@ -15,6 +15,7 @@ import {useEventStore} from "../stores/event";
 import {eventPrograms, programDisplayName, programId} from "@/utils/eventPrograms";
 import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/models/abstractPublicPlanSlideContent";
 import {websiteAddress} from "@/utils/website";
+import HostSettings from "@/components/slideEditor/HostSettings.vue";
 import PhotoSettings from "@/components/slideEditor/PhotoSettings.vue";
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -435,6 +436,9 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
 
         <PhotoSettings v-if="slide.type === 'PhotosSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
                        @update="updateByName"/>
+
+        <HostSettings v-if="slide.type === 'HostSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
+                      @update="updateByName"/>
 
         <section v-if="slide.type === 'PartnersSlideContent'" class="se-section">
           <h3 class="se-section__title">Logos</h3>

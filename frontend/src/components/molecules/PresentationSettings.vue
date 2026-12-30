@@ -129,6 +129,7 @@ const draggedSlideId = ref<number | null>(null);
 const eventChoices = [
   {slide: 'WelcomeSlideContent', label: 'Herzlich willkommen', icon: 'bi-emoji-smile'},
   {slide: 'SeasonSlideContent', label: 'Die Saison', icon: 'bi-stars'},
+  {slide: 'HostSlideContent', label: 'Euer Gastgeber', icon: 'bi-house-heart'},
   {slide: 'AboutHotSlideContent', label: 'Über HANDS on TECHNOLOGY', icon: 'bi-info-circle'},
   {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
   {slide: 'PartnersSlideContent', label: 'Unsere Partner (alle Logos)', icon: 'bi-hexagon-half'},

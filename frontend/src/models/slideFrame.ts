@@ -10,6 +10,7 @@ export type FrameSettings = {
 const DEFAULT_HEADINGS: Record<string, string> = {
     WelcomeSlideContent: 'Herzlich willkommen',
     SeasonSlideContent: 'Die Saison',
+    HostSlideContent: 'Euer Gastgeber',
     AboutHotSlideContent: 'Über HANDS on TECHNOLOGY',
     TeamNumbersSlideContent: 'Teams in Zahlen',
     QrPlanSlideContent: 'Online-Zeitplan',

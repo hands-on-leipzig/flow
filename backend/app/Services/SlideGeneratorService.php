@@ -4,12 +4,13 @@ namespace App\Services;
 
 use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\PublishController;
+use App\Models\Event;
 use App\Models\Slide;
 use App\Support\ProgramPresence;
 
 class SlideGeneratorService
 {
-    public function __construct(private readonly PublishController $publishController)
+    public function __construct(private readonly PublishController $publishController, private readonly SlideHostService $host)
     {
     }
 
@@ -31,6 +32,7 @@ class SlideGeneratorService
             ['Herzlich willkommen', 'WelcomeSlideContent'],
             // Displays skip it if there is no text about the season yet.
             ['Die Saison', SlideLiveContentService::SEASON_TYPE],
+            ['Euer Gastgeber', SlideHostService::SLIDE_TYPE, ['name' => $this->host->suggestedName(Event::findOrFail($eventId))]],
             ['Über HANDS on TECHNOLOGY', 'AboutHotSlideContent'],
             $codes,
             ['Teams in Zahlen', 'TeamNumbersSlideContent'],
@@ -47,13 +49,13 @@ class SlideGeneratorService
         ];
 
         // Without a selection the slides show all programs of the event.
-        $content = json_encode(['background' => $this->generateDefaultBackground()]);
+        $content = ['background' => $this->generateDefaultBackground()];
 
         return array_map(fn (array $slide, int $order) => Slide::create([
             'name' => $slide[0],
             'slideshow_id' => $slideshowId,
             'type' => $slide[1],
-            'content' => $content,
+            'content' => json_encode([...$content, ...($slide[2] ?? [])]),
             'order' => $order,
             'active' => 1,
         ]), $slides, array_keys($slides));
