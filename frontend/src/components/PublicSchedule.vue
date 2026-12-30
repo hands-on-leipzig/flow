@@ -9,6 +9,7 @@ import {
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
 import {sameOriginSrc} from '@/utils/sameOriginSrc'
 import EventMap from '@/components/molecules/EventMap.vue'
+import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
 
@@ -252,6 +253,9 @@ const unpublished = computed(() => {
 })
 const roles = ref<Role[]>([])
 const programs = ref<VisitorProgram[]>([])
+const publicLink = ref<string | null>(null)
+const guestWifi = ref<{ssid: string; password: string; instruction: string; qrcode: string} | null>(null)
+const qrOpen = ref(false)
 const practiceRooms = ref<Record<string, {label: string; rooms: RoomHint[]}>>({})
 const eventLogos = ref<EventLogo[]>([])
 const printQrcode = ref<string | null>(null)
@@ -1755,6 +1759,8 @@ async function loadRoles() {
     const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/roles`)
     roles.value = data.roles || []
     programs.value = data.programs || []
+    publicLink.value = typeof data.public_link === 'string' && data.public_link !== '' ? data.public_link : null
+    guestWifi.value = data.wifi && typeof data.wifi === 'object' ? data.wifi : null
     practiceRooms.value = data.practice_rooms && !Array.isArray(data.practice_rooms) ? data.practice_rooms : {}
     eventName.value = data.event_name || ''
     eventId.value = Number(data.event_id) || null
@@ -2316,6 +2322,15 @@ watch(
                   @click="onCockpitClick"
               >
                 <i class="bi bi-speedometer2" aria-hidden="true"/>
+              </button>
+              <button
+                  type="button"
+                  class="public-schedule__app-btn"
+                  aria-label="QR-Codes"
+                  title="QR-Codes"
+                  @click="qrOpen = true"
+              >
+                <i class="bi bi-qr-code" aria-hidden="true"/>
               </button>
             </div>
 
@@ -3100,7 +3115,16 @@ watch(
         </section>
       </div>
     </Teleport>
+    <div v-if="qrOpen" class="public-schedule__qr-overlay" role="dialog" aria-modal="true" aria-label="QR-Codes">
+    <button type="button" class="public-schedule__sheet-backdrop" aria-label="Schließen" @click="qrOpen = false"/>
+    <DayAppQrPanel
+        class="public-schedule__qr-panel"
+        :wifi="guestWifi"
+        :public-link="publicLink"
+        @back="qrOpen = false"
+    />
   </div>
+</div>
 </template>
 
 <style scoped>
@@ -4360,6 +4384,26 @@ watch(
   pointer-events: none;
   width: 100vw;
   max-width: 100vw;
+}
+
+.public-schedule__qr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.public-schedule__qr-panel {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 26rem);
+  max-height: 100%;
+  overflow: auto;
+  background: #fff;
+  border-radius: 0.75rem;
 }
 
 .public-schedule__sheet-backdrop {

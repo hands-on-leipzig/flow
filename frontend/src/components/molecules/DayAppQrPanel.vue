@@ -12,10 +12,12 @@ defineOptions({name: 'DayAppQrPanel'})
 type Wifi = {ssid: string, password: string, instruction: string, qrcode: string}
 
 const props = defineProps<{
-  /** API path of the app, e.g. /cockpit/my-slug. */
-  basePath: string
-  http: AxiosInstance
+  /** API path of the app, e.g. /cockpit/my-slug. Not needed when wifi is given. */
+  basePath?: string
+  http?: AxiosInstance
   publicLink?: string | null
+  /** The WLAN already loaded (null = none); then nothing is fetched. */
+  wifi?: Wifi | null
 }>()
 
 defineEmits<{back: []}>()
@@ -30,8 +32,12 @@ const pageError = ref('')
 const showsWifi = computed(() => wifi.value !== null && shown.value === 'wifi')
 
 async function loadWifi() {
+  if (props.wifi !== undefined) {
+    wifi.value = props.wifi
+    return
+  }
   try {
-    wifi.value = (await props.http.get(`${props.basePath}/wifi`)).data.wifi
+    wifi.value = (await props.http!.get(`${props.basePath}/wifi`)).data.wifi
   } catch {
     wifiFailed.value = true
   }
