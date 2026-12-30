@@ -204,7 +204,7 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $this->assertSame(['Aula', 'Mensa', 'ohne Raum'], array_column($this->rows(), 1));
     }
 
-    public function test_the_overview_has_no_times_names_teams_and_leaves_out_empty_rooms(): void
+    public function test_the_overview_has_the_rows_of_the_excel_with_times_and_team_names(): void
     {
         $this->activities([
             $this->activity(10, 1, '09:00', '09:30', 'Jury 1', 3),
@@ -217,8 +217,10 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         $this->team(3, 3, 'Gamma', null);
 
         $this->assertSame(
-            ['2026-11-28' => [['room' => 'Aula', 'entries' => [
-                'Teamraum Challenge: Alpha, Beta', 'Coaches-Briefing', 'Jury 1',
+            ['2026-11-28' => [['room' => 'Aula', 'rows' => [
+                ['time' => 'ganzer Tag', 'program' => 'Challenge', 'activity' => 'Teamraum: Alpha, Beta'],
+                ['time' => '08:00–08:20', 'program' => 'Challenge', 'activity' => 'Coaches-Briefing'],
+                ['time' => '09:00–09:35', 'program' => 'Challenge', 'activity' => 'Jury 1'],
             ]]]],
             $this->overview(),
         );
@@ -232,8 +234,8 @@ class RoomUsageSpreadsheetSourceTest extends TestCase
         ]);
 
         $this->assertSame([
-            '2026-11-28' => [['room' => 'Aula', 'entries' => ['Check-In']]],
-            '2026-11-29' => [['room' => 'Mensa', 'entries' => ['Finale']]],
+            '2026-11-28' => [['room' => 'Aula', 'rows' => [['time' => '08:00–08:20', 'program' => 'Challenge', 'activity' => 'Check-In']]]],
+            '2026-11-29' => [['room' => 'Mensa', 'rows' => [['time' => '09:00–09:30', 'program' => 'Challenge', 'activity' => 'Finale']]]],
         ], $this->overview(2));
     }
 

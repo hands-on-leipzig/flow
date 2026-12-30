@@ -12,8 +12,8 @@ class RoomOverviewTcpdfRendererTest extends TestCase
         $pdf = (new RoomOverviewTcpdfRenderer)->render([
             'title_long' => 'Finale Test',
             'days' => [
-                '2027-04-09' => [['room' => 'PK 11.1', 'entries' => ['Jury 1', 'Coaches-Briefing']]],
-                '2027-04-10' => [['room' => 'Aula', 'entries' => ['Finale']]],
+                '2027-04-09' => [['room' => 'PK 11.1', 'rows' => [['time' => '09:00–09:35', 'program' => 'Challenge', 'activity' => 'Jury 1']]]],
+                '2027-04-10' => [['room' => 'Aula', 'rows' => [['time' => 'ganzer Tag', 'program' => 'Explore', 'activity' => 'Teamraum: Alpha']]]],
             ],
         ]);
 

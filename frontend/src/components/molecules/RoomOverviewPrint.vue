@@ -40,7 +40,7 @@ async function downloadPdf() {
   <article class="liquid-surface-inner role-sheets">
     <header class="role-sheets__head">
       <h2 class="role-sheets__title">Raumübersicht</h2>
-      <p class="role-sheets__sub">Alle Räume mit dem, was dort stattfindet, ohne Uhrzeiten, z. B. für Wegweiser</p>
+      <p class="role-sheets__sub">Alle Räume mit Uhrzeiten und dem, was dort stattfindet</p>
     </header>
     <footer class="role-sheets__actions">
       <button

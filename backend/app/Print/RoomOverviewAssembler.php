@@ -10,7 +10,7 @@ use App\Services\EventTitleService;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Short room list for signs: which rooms exist and what is in them, without times.
+ * Room list with times, as in the Excel: which rooms are used for what.
  * The names come from the same source as the Excel "Raumnutzung".
  */
 final class RoomOverviewAssembler
@@ -18,7 +18,7 @@ final class RoomOverviewAssembler
     public function __construct(private EventTitleService $titles) {}
 
     /**
-     * @return array{title_short: string, title_long: string, days: array<string, list<array{room: string, entries: list<string>}>>}
+     * @return array{title_short: string, title_long: string, days: array<string, list<array{room: string, rows: list<array{time: string, program: string, activity: string}>}>>}
      */
     public function assemble(Event $event): array
     {

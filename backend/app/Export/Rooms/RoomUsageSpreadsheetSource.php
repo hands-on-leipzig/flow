@@ -64,17 +64,17 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
     }
 
     /**
-     * What is in which room, without times, for signs: day => list of [room name, entries].
-     * Same names as on the page and in the Excel. Rooms in use only; team rooms name their teams.
+     * What the Excel says, for printing: day => list of rooms with their rows [time, program, activity].
+     * Same names and order as the Excel. Rooms in use only; team rooms name their teams.
      *
-     * @return array<string, list<array{room: string, entries: list<string>}>>
+     * @return array<string, list<array{room: string, rows: list<array{time: string, program: string, activity: string}>}>>
      */
     public function overview(): array
     {
         $planId = DB::table('plan')->where('event', $this->event->id)->value('id');
         $programs = DB::table('m_first_program')->orderBy('sequence')->pluck('display_name', 'id')->all();
         $activityRows = $planId ? $this->activityRows((int) $planId, $programs) : [];
-        $teamEntries = $this->teamEntries($planId, $programs);
+        $teamRows = $this->teamRows($planId, $programs, withPeople: false);
 
         $eventDays = $this->days();
         $days = array_unique([...$eventDays, ...array_keys($activityRows)]);
@@ -84,43 +84,21 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         foreach ($days as $day) {
             $isEventDay = in_array($day, $eventDays, true);
             foreach ($this->roomsByName() as $roomId => $roomName) {
-                $used = $activityRows[$day][$roomId] ?? [];
-                // By start, end, program and activity, like the Excel.
+                $used = [...($isEventDay ? $teamRows[$roomId] ?? [] : []), ...($activityRows[$day][$roomId] ?? [])];
+                // By start, end, program and activity; team rooms have no start and come first.
                 usort($used, fn (array $a, array $b) => [$a[0], $a[1], $a[3], $a[4]] <=> [$b[0], $b[1], $b[3], $b[4]]);
-                $entries = [...($isEventDay ? $teamEntries[$roomId] ?? [] : []), ...array_column($used, 4)];
-                $entries = array_values(array_unique($entries));
-                if ($entries !== []) {
-                    $overview[$day][] = ['room' => $roomName, 'entries' => $entries];
+                $rows = array_map(fn (array $row) => [
+                    'time' => $row[0] === null ? 'ganzer Tag' : $row[0].'–'.$row[1],
+                    'program' => (string) $row[3],
+                    'activity' => (string) $row[4],
+                ], $used);
+                if ($rows !== []) {
+                    $overview[$day][] = ['room' => $roomName, 'rows' => $rows];
                 }
             }
         }
 
         return $overview;
-    }
-
-    /**
-     * @param  array<int, string|null>  $programs
-     * @return array<int, list<string>> room id => entries naming the teams
-     */
-    private function teamEntries(?int $planId, array $programs): array
-    {
-        $teams = DB::table('team')
-            ->join('team_plan', fn ($join) => $join->on('team_plan.team', '=', 'team.id')
-                ->where('team_plan.plan', $planId))
-            ->where('team.event', $this->event->id)
-            ->whereNotNull('team_plan.room')
-            ->orderBy('team.name')
-            ->get(['team.name', 'team.first_program', 'team_plan.room']);
-
-        $entries = [];
-        foreach ($programs as $programId => $programName) {
-            $byRoom = $teams->where('first_program', $programId)->groupBy(fn (object $team) => (int) $team->room);
-            foreach ($byRoom as $roomId => $roomTeams) {
-                $entries[$roomId][] = 'Teamraum '.$programName.': '.$roomTeams->pluck('name')->implode(', ');
-            }
-        }
-
-        return $entries;
     }
 
     /**
@@ -221,7 +199,7 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
      * @param  array<int, string|null>  $programs
      * @return array<int, list<list<mixed>>> room id (0 = none) => rows
      */
-    private function teamRows(?int $planId, array $programs): array
+    private function teamRows(?int $planId, array $programs, bool $withPeople = true): array
     {
         $teams = DB::table('team')
             ->leftJoin('team_plan', fn ($join) => $join->on('team_plan.team', '=', 'team.id')
@@ -232,7 +210,8 @@ final class RoomUsageSpreadsheetSource implements SpreadsheetSource
         if ($teams->isEmpty()) {
             return [];
         }
-        $people = $this->peopleByTeamId ?? TeamPeopleCounts::countsByTeamIdForEvent($this->event);
+        // The overview has no numbers, so it does not ask DRAHT.
+        $people = ! $withPeople ? [] : ($this->peopleByTeamId ?? TeamPeopleCounts::countsByTeamIdForEvent($this->event));
 
         $rows = [];
         foreach ($programs as $programId => $programName) {
