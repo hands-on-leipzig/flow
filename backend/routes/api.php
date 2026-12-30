@@ -55,6 +55,7 @@ use App\Http\Controllers\Api\PrintMatchPlanScoreController;
 use App\Http\Controllers\Api\PrintOverviewSheetController;
 use App\Http\Controllers\Api\PrintQrSheetController;
 use App\Http\Controllers\Api\PrintRoleSheetController;
+use App\Http\Controllers\Api\PrintStaffingListController;
 use App\Http\Controllers\Api\PrintRoomSheetController;
 use App\Http\Controllers\Api\PrintTeamSignController;
 use App\Http\Controllers\Api\PrintOrderListController;
@@ -235,6 +236,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/print/{eventId}/role-sheets/catalog', [PrintRoleSheetController::class, 'catalog']);
     Route::get('/print/{eventId}/qr-sheet/logo-layout', [PrintQrSheetController::class, 'logoLayout']);
     Route::post('/print/{eventId}/role-sheets', [PrintRoleSheetController::class, 'download']);
+    Route::post('/print/{eventId}/staffing-list', [PrintStaffingListController::class, 'download']);
     Route::post('/print/{eventId}/room-sheets', [PrintRoomSheetController::class, 'download']);
     Route::post('/print/{eventId}/gesamtplan', [PrintGesamtplanController::class, 'download']);
     Route::post('/print/{eventId}/teamliste', [PrintTeamlisteController::class, 'download']);
