@@ -7,6 +7,7 @@ use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Http\Controllers\Controller;
 use App\Services\AdminCockpitService;
 use App\Services\AdminUsageService;
+use App\Support\FlowAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -41,7 +42,7 @@ class AdminUsageController extends Controller
 
     private function adminOnly(Request $request): void
     {
-        abort_unless((bool) $request->user()?->isFlowAdmin(), 403);
+        abort_unless(FlowAccess::requestIsAdmin($request), 403);
     }
 
     /** @return list<int> */
