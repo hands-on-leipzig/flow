@@ -67,7 +67,7 @@ const nextEvent = computed(() => {
       <div class="next-event__name">{{ nextEvent.name }}</div>
       <div v-if="nextEvent.room" class="next-event__room"><i class="bi bi-geo" aria-hidden="true"/> {{ nextEvent.room }}</div>
     </article>
-    <div v-else class="next-event__card">{{ result?.notice ?? 'Keine weiteren Programmpunkte' }}</div>
+    <div v-else-if="result" class="next-event__card">{{ result.notice ?? 'Keine weiteren Programmpunkte' }}</div>
   </div>
 </template>
 

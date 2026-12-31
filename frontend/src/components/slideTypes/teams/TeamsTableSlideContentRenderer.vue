@@ -32,6 +32,7 @@ type LaneCard = {
 }
 
 const lanes = ref<LaneCard[]>([]);
+const loaded = ref(false);
 const wrapperRef = ref<HTMLElement | null>(null);
 
 const active = computed(() => props.visible && !props.preview);
@@ -89,7 +90,7 @@ async function fetchTeams() {
       loadTeamLanes(props.eventId),
       loadEventPrograms(props.eventId),
     ]);
-    const loaded = selectedLanes(laneRows, props.content.programs).map((lane) => {
+    const cards = selectedLanes(laneRows, props.content.programs).map((lane) => {
       const program = programForLane(lane, eventProgramRows);
       const list = Array.isArray(lane.teams) ? lane.teams : [];
       return {
@@ -101,7 +102,8 @@ async function fetchTeams() {
         })),
       };
     });
-    lanes.value = loaded.filter((lane) => lane.teams.length > 0);
+    lanes.value = cards.filter((lane) => lane.teams.length > 0);
+    loaded.value = true;
   } catch (error) {
     console.error("Error fetching teams:", error);
   }
@@ -125,7 +127,7 @@ onUnmounted(() => clearInterval(refreshTimer));
           class="teams-grid"
           :style="{ '--lane-count': Math.max(1, lanes.length) }"
         >
-          <div v-if="!lanes.length" class="teams-empty">Keine Teams vorhanden</div>
+          <div v-if="loaded && !lanes.length" class="teams-empty">Keine Teams vorhanden</div>
           <article
             v-for="lane in lanes"
             :key="programId(lane.program)"
