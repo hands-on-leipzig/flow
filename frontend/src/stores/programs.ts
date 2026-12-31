@@ -7,6 +7,7 @@ import {setProgramLogoCatalog} from '@/utils/images'
 interface ProgramsStoreState {
   catalog: EventProgramRef[]
   afternoonFirstPrograms: number[]
+  afternoonLoaded: boolean
   loaded: boolean
   loading: Promise<void> | null
 }
@@ -15,6 +16,7 @@ export const useProgramsStore = defineStore('programs', {
   state: (): ProgramsStoreState => ({
     catalog: [],
     afternoonFirstPrograms: [],
+    afternoonLoaded: false,
     loaded: false,
     loading: null,
   }),
@@ -36,10 +38,7 @@ export const useProgramsStore = defineStore('programs', {
 
     async fetch(): Promise<void> {
       try {
-        const [{data: programData}, {data: afternoonData}] = await Promise.all([
-          axios.get<any[]>('/programs'),
-          axios.get<{first_programs?: number[]}>('/parameter/afternoon-programs'),
-        ])
+        const {data: programData} = await axios.get<any[]>('/programs')
         this.catalog = (Array.isArray(programData) ? programData : []).map((program) => ({
           id: program.id,
           first_program: program.id,
@@ -52,14 +51,29 @@ export const useProgramsStore = defineStore('programs', {
           logo_stem: program.logo_stem ?? null,
           logo_white: program.logo_white ?? null,
         }))
-        this.afternoonFirstPrograms = Array.isArray(afternoonData?.first_programs)
-          ? afternoonData.first_programs.map(Number).filter((id) => id > 0)
-          : []
         setProgramIdentityCatalog(this.catalog)
         setProgramLogoCatalog(this.catalog)
         this.loaded = true
       } catch (error) {
         console.error('Failed to load program catalog', error)
+      }
+    },
+
+    /** For the planner: the catalog and the programs with an afternoon, which need a login. */
+    async ensurePlannerLoaded(): Promise<void> {
+      await Promise.all([this.ensureLoaded(), this.fetchAfternoonPrograms()])
+    },
+
+    async fetchAfternoonPrograms(): Promise<void> {
+      if (this.afternoonLoaded) return
+      try {
+        const {data} = await axios.get<{first_programs?: number[]}>('/parameter/afternoon-programs')
+        this.afternoonFirstPrograms = Array.isArray(data?.first_programs)
+          ? data.first_programs.map(Number).filter((id) => id > 0)
+          : []
+        this.afternoonLoaded = true
+      } catch (error) {
+        console.error('Failed to load programs with an afternoon', error)
       }
     },
   },

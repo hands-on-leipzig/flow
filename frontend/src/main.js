@@ -374,7 +374,7 @@ router.beforeEach(async (to, from, next) => {
         return
     }
     if (apps.canFlow.value) {
-        await useProgramsStore().ensureLoaded()
+        await useProgramsStore().ensurePlannerLoaded()
     }
 
     if (to.path === '/plan/admin/event-admin' || to.path === '/plan/event-admin') {
