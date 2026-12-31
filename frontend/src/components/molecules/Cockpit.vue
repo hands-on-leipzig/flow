@@ -380,7 +380,7 @@ async function selectEvent(row: CockpitEvent) {
 }
 
 async function downloadExcel() {
-  if (!selectedSeasonId.value || exportBusy.value) return
+  if (!selectedSeasonId.value || exportBusy.value || !filteredRows.value.length) return
   exportBusy.value = true
   try {
     const programIds = showProgramChips.value
@@ -415,7 +415,7 @@ async function downloadExcel() {
     window.URL.revokeObjectURL(url)
   } catch (err) {
     console.error(err)
-    showGlassToast('Cockpit konnte nicht geladen werden.', 'error')
+    showGlassToast('Export fehlgeschlagen', 'error')
   } finally {
     exportBusy.value = false
   }
@@ -491,13 +491,14 @@ onMounted(async () => {
       <h2 class="text-xl font-bold">Cockpit</h2>
       <button
           type="button"
-          class="glass-btn-secondary"
-          :disabled="exportBusy"
+          class="glass-btn-secondary vol-upload-trigger"
+          :class="{'vol-upload-trigger--active': exportBusy}"
+          :disabled="loading || exportBusy || !filteredRows.length"
           @click="downloadExcel"
       >
         <Spinner v-if="exportBusy" size="sm"/>
-        <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
-        {{ exportBusy ? 'Erzeuge…' : 'Excel' }}
+        <i v-else class="bi bi-download" aria-hidden="true"/>
+        {{ exportBusy ? 'Erzeuge…' : 'Download' }}
       </button>
     </div>
 
