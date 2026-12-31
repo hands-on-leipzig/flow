@@ -15,6 +15,7 @@ import {useEventStore} from '@/stores/event'
 import {useProgramsStore} from '@/stores/programs'
 import {formatDateOnly, formatDateTime} from '@/utils/dateTimeFormat'
 import {programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms'
+import {PLAN_NAV, planScreen} from '@/constants/planNav'
 import {flowFilename} from '@/utils/flowFilename'
 import {PUBLICATION_LEVELS, publicationLevelFromServer, publicationLevelName} from '@/constants/publicationLevels'
 import '@/assets/volunteers.css'
@@ -57,6 +58,20 @@ type HelferFilter = 'empty' | 'filled' | 'both'
 type EventLevel = 1 | 2 | 3
 
 const EVENT_LEVELS: EventLevel[] = [1, 2, 3]
+
+/** Icon of a whole menu group; planScreen() returns the first page inside it instead. */
+function menuGroupIcon(path: string): string | undefined {
+  return PLAN_NAV.find((entry) => entry.path === path)?.icon
+}
+
+/** Columns headed by the icon the main menu uses for the same thing. */
+const ICON_COLUMNS = [
+  {label: 'Ablauf', icon: menuGroupIcon('/plan/schedule')},
+  {label: 'Räume', icon: planScreen('/plan/rooms')?.icon},
+  {label: 'Zuordnung', icon: planScreen('/plan/volunteers/staffing')?.icon},
+  {label: 'Veränderte Parameter', icon: planScreen('/plan/schedule/expert')?.icon},
+  {label: 'Extra-Blöcke', icon: menuGroupIcon('/plan/schedule/free')},
+]
 
 const HELFER_FILTERS: {id: HelferFilter; label: string}[] = [
   {id: 'empty', label: 'Liste leer'},
@@ -572,11 +587,16 @@ onMounted(async () => {
                   <i class="bi" :class="sortIcon('publish')" aria-hidden="true"/>
                 </button>
               </th>
-              <th class="px-3 py-2 text-center" scope="col">Ablauf</th>
-              <th class="px-3 py-2 text-center" scope="col">Räume</th>
-              <th class="px-3 py-2 text-center" scope="col">Zuordnung</th>
-              <th class="px-3 py-2" scope="col">Veränderte Parameter</th>
-              <th class="px-3 py-2" scope="col">Extra-Blöcke</th>
+              <th
+                  v-for="column in ICON_COLUMNS"
+                  :key="column.label"
+                  class="px-3 py-2 text-center"
+                  scope="col"
+                  :title="column.label"
+              >
+                <i class="bi text-base" :class="column.icon" aria-hidden="true"/>
+                <span class="sr-only">{{ column.label }}</span>
+              </th>
               <th class="px-3 py-2" scope="col">Helfer:innenliste</th>
             </tr>
           </thead>
@@ -650,7 +670,7 @@ onMounted(async () => {
               <td class="px-3 py-2 text-center">
                 <span class="cockpit-dot" :class="liveDotClass(row, row.dots.staffing)"/>
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2 text-center whitespace-nowrap">
                 <span v-if="row.param_changes">{{ paramLabel(row) }}</span>
                 <button
                     v-if="hasParamDrill(row) && row.plan_id"
@@ -662,7 +682,7 @@ onMounted(async () => {
                   <i class="bi bi-search" aria-hidden="true"/>
                 </button>
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2 text-center whitespace-nowrap">
                 <span v-if="row.extra_blocks">{{ extraBlocksLabel(row) }}</span>
                 <button
                     v-if="hasBlockDrill(row) && row.plan_id"
