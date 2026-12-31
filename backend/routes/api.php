@@ -409,8 +409,8 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/slideshow/{event}/standard', [CarouselController::class, 'ensureStandardSlideshow']);
 
     // Update public rounds (only authenticated access)
-    Route::get('/contao/rounds/{eventId}', [ContaoController::class, 'getRoundsToShowEndpoint']);
-    Route::put('/contao/rounds/{eventId}', [ContaoController::class, 'saveRoundsToShow']);
+    Route::get('/contao/rounds/{eventId}', [ContaoController::class, 'getRoundsToShowEndpoint'])->middleware('event.access:event,eventId');
+    Route::put('/contao/rounds/{eventId}', [ContaoController::class, 'saveRoundsToShow'])->middleware('event.access:event,eventId');
 
     // Team controller
     Route::post('/events/{event}/teams/sync', [TeamController::class, 'sync'])->middleware('event.access');
