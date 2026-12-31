@@ -3,6 +3,7 @@ import {computed, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
 import Spinner from '@/components/atoms/Spinner.vue'
+import SeasonChips from '@/components/atoms/SeasonChips.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
 import UsageDetailModal from '@/components/molecules/statistics/UsageDetailModal.vue'
@@ -26,6 +27,7 @@ const programsStore = useProgramsStore()
 
 const seasons = ref<Season[]>([])
 const seasonId = ref<number | null>(null)
+const currentSeasonId = ref<number | null>(null)
 const sections = ref<Record<string, string>>({})
 const metrics = ref<UsageMetric[]>([])
 const events = ref<UsageEvent[]>([])
@@ -92,7 +94,7 @@ async function selectEvent(event: UsageEvent) {
 }
 
 async function downloadExcel() {
-  if (!seasonId.value || exportBusy.value) return
+  if (!seasonId.value || exportBusy.value || !filteredEvents.value.length) return
   exportBusy.value = true
   try {
     const response = await axios.get('/admin/usage.xlsx', {
@@ -112,7 +114,7 @@ async function downloadExcel() {
     window.URL.revokeObjectURL(url)
   } catch (err) {
     console.error(err)
-    showGlassToast('Excel konnte nicht erzeugt werden.', 'error')
+    showGlassToast('Export fehlgeschlagen', 'error')
   } finally {
     exportBusy.value = false
   }
@@ -144,6 +146,7 @@ onMounted(async () => {
     await programsStore.ensureLoaded()
     const [all, current] = await Promise.all([axios.get('/seasons'), axios.get('/current-season')])
     seasons.value = Array.isArray(all.data) ? all.data : []
+    currentSeasonId.value = current.data?.id ?? null
     seasonId.value = current.data?.id ?? seasons.value[0]?.id ?? null
     if (seasonId.value == null) loading.value = false
   } catch (err) {
@@ -158,19 +161,20 @@ onMounted(async () => {
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <h2 class="text-xl font-bold">Nutzung</h2>
-      <button type="button" class="glass-btn-secondary" :disabled="exportBusy || loading" @click="downloadExcel">
+      <button
+          type="button"
+          class="glass-btn-secondary vol-upload-trigger"
+          :class="{'vol-upload-trigger--active': exportBusy}"
+          :disabled="loading || exportBusy || !filteredEvents.length"
+          @click="downloadExcel"
+      >
         <Spinner v-if="exportBusy" size="sm"/>
-        <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
-        {{ exportBusy ? 'Erzeuge…' : 'Excel' }}
+        <i v-else class="bi bi-download" aria-hidden="true"/>
+        {{ exportBusy ? 'Erzeuge…' : 'Download' }}
       </button>
     </div>
 
-    <div class="flex flex-wrap gap-2">
-      <label v-for="season in seasons" :key="season.id" class="cursor-pointer">
-        <input v-model="seasonId" type="radio" :value="season.id" class="mr-1">
-        {{ season.year }} – {{ season.name }}
-      </label>
-    </div>
+    <SeasonChips v-model="seasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
     <VolunteerStaffingFilterBar>
       <template #middle>

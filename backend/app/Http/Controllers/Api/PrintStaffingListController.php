@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Print\StaffingListAssembler;
 use App\Print\StaffingListTcpdfRenderer;
 use App\Services\EventSlugService;
+use App\Services\PdfDownloadRecorder;
 use Illuminate\Http\Request;
 
 class PrintStaffingListController extends Controller
@@ -36,7 +37,10 @@ class PrintStaffingListController extends Controller
 
         $filename = FlowFilename::make('Personalliste', 'pdf', $event->date);
 
-        return response($this->renderer->render($document, 'Personalliste'), 200, [
+        $pdf = $this->renderer->render($document, 'Personalliste');
+        app(PdfDownloadRecorder::class)->record($eventId, 'staffing_list');
+
+        return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'X-Filename' => $filename,

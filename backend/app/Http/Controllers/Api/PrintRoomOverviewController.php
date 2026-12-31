@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Print\RoomOverviewAssembler;
 use App\Print\RoomOverviewTcpdfRenderer;
 use App\Services\EventSlugService;
+use App\Services\PdfDownloadRecorder;
 use Illuminate\Http\Request;
 
 class PrintRoomOverviewController extends Controller
@@ -36,7 +37,10 @@ class PrintRoomOverviewController extends Controller
 
         $filename = FlowFilename::make('Raumübersicht', 'pdf', $event->date);
 
-        return response($this->renderer->render($document), 200, [
+        $pdf = $this->renderer->render($document);
+        app(PdfDownloadRecorder::class)->record($eventId, 'room_overview');
+
+        return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'X-Filename' => $filename,

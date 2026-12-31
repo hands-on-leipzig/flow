@@ -28,6 +28,8 @@ class AdminUsageService
         'logos' => ['features', 'Logos', 'count', null],
         'media' => ['features', 'Fotos', 'count', null],
         'prints' => ['features', 'Drucksachen geladen', 'count', null],
+        'plan' => ['features', 'Plan', 'count', 'prints'],
+        'plan_wifi' => ['features', 'Plan mit WLAN', 'count', 'prints'],
         'overview_sheet' => ['features', 'Übersichtsplan', 'count', 'prints'],
         'gesamtplan' => ['features', 'Gesamtplan', 'count', 'prints'],
         'room_sheets' => ['features', 'Raumpläne', 'count', 'prints'],
@@ -36,6 +38,9 @@ class AdminUsageService
         'match_plan_score' => ['features', 'Matchplan', 'count', 'prints'],
         'team_signs' => ['features', 'Teamschilder', 'count', 'prints'],
         'name_tags' => ['features', 'Namensschilder', 'count', 'prints'],
+        'room_overview' => ['features', 'Raumübersicht', 'count', 'prints'],
+        'staffing_list' => ['features', 'Personalliste', 'count', 'prints'],
+        'jury_sheets' => ['features', 'Jury-Bögen aus SCORE', 'count', 'prints'],
         'orders-meals' => ['features', 'Bestellliste Essen', 'count', 'prints'],
         'orders-shirts' => ['features', 'Bestellliste T-Shirts', 'count', 'prints'],
         'excel' => ['features', 'Excel geladen', 'count', null],
@@ -66,6 +71,15 @@ class AdminUsageService
     ];
 
     public function __construct(private readonly AdminCockpitService $cockpit) {}
+
+    /** @return array<string, string> kinds in s_pdf_download that count as Drucksachen (no Excel, no PowerPoint) => label */
+    public static function printLabels(): array
+    {
+        return array_map(
+            static fn (array $metric) => $metric[1],
+            array_filter(self::METRICS, static fn (array $metric) => $metric[3] === 'prints'),
+        );
+    }
 
     /**
      * @return array{season_id: int, sections: array<string, string>, metrics: list<array<string, mixed>>, events: list<array<string, mixed>>}
@@ -191,8 +205,7 @@ class AdminUsageService
         }
 
         foreach (DB::table('s_display_session')->whereIn('event', $eventIds)->get(['event', 'start', 'last_seen']) as $row) {
-            $minutes = (int) round(Carbon::parse($row->start)->diffInSeconds(Carbon::parse($row->last_seen), true) / 60);
-            $add((int) $row->event, 'displays', max(1, $minutes));
+            $add((int) $row->event, 'displays', SlideshowUsageService::minutes($row->start, $row->last_seen));
         }
 
         return $out;

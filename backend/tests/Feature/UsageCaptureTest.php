@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DisplaySession;
 use App\Models\PdfDownload;
+use App\Services\AdminUsageService;
 use App\Services\PdfDownloadRecorder;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
@@ -112,7 +113,7 @@ class UsageCaptureTest extends TestCase
         $recorder->record(self::EVENT_ID, 'overview_sheet');
         $this->assertSame(1, PdfDownload::query()->count());
 
-        $recorder->record(self::EVENT_ID, 'plan_wifi');
+        $recorder->record(self::EVENT_ID, 'not_a_kind');
         $this->assertSame(1, PdfDownload::query()->count());
     }
 
@@ -123,6 +124,20 @@ class UsageCaptureTest extends TestCase
         $recorder->record(self::EVENT_ID, 'orders-meals');
 
         $this->assertSame(['orders-shirts', 'orders-meals'], PdfDownload::query()->orderBy('id')->pluck('kind')->all());
+    }
+
+    /** Otherwise a download is dropped silently, or counted but never shown. */
+    public function test_every_printed_kind_on_the_usage_page_is_recorded(): void
+    {
+        $kinds = array_keys(AdminUsageService::printLabels());
+        foreach ($kinds as $kind) {
+            app(PdfDownloadRecorder::class)->record(self::EVENT_ID, $kind);
+        }
+
+        $this->assertSame($kinds, PdfDownload::query()->orderBy('id')->pluck('kind')->all());
+        foreach (['plan', 'plan_wifi', 'room_overview', 'staffing_list', 'jury_sheets'] as $kind) {
+            $this->assertContains($kind, $kinds);
+        }
     }
 
     /** Counts belong to events: nothing that identifies a person or a device is stored, even if a browser sends it. */

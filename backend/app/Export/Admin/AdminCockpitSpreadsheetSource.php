@@ -9,13 +9,16 @@ use App\Export\Spreadsheet\SpreadsheetSheet;
 use App\Export\Spreadsheet\SpreadsheetSource;
 use DateTimeInterface;
 
+/** Same columns in the same order as the page; where a cell there holds two values, they get a column each. */
 final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
 {
     /**
      * @param  list<array<string, mixed>>  $events
+     * @param  array<int, string>  $programs  id => display name
      */
     public function __construct(
         private readonly array $events,
+        private readonly array $programs,
         private readonly DateTimeInterface|string|null $date = null,
     ) {}
 
@@ -25,17 +28,26 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
             new SpreadsheetColumn('rp', 'RP'),
             new SpreadsheetColumn('date', 'Datum', SpreadsheetColumnType::Day),
             new SpreadsheetColumn('event', 'Event'),
-            new SpreadsheetColumn('e', 'E', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('c', 'C', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('f8', 'F8', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('plan', 'Ablauf'),
-            new SpreadsheetColumn('rooms', 'Räume'),
-            new SpreadsheetColumn('staffing', 'Zuordnung'),
+            ...array_map(
+                static fn (int $id, string $name) => new SpreadsheetColumn("program_{$id}", $name, SpreadsheetColumnType::Number),
+                array_keys($this->programs),
+                $this->programs,
+            ),
             new SpreadsheetColumn('generator', 'Letzter Generatorlauf', SpreadsheetColumnType::Date),
+            new SpreadsheetColumn('generator_count', 'Generatorläufe', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('publish', 'Öffentliche Seite', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('views', 'Zugriffe', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('plan', 'Ablauf'),
+            new SpreadsheetColumn('team', 'Teams'),
+            new SpreadsheetColumn('rooms', 'Räume'),
+            new SpreadsheetColumn('staffing', 'Helfer:innen'),
             new SpreadsheetColumn('params', 'Veränderte Parameter'),
             new SpreadsheetColumn('blocks', 'Extra-Blöcke'),
-            new SpreadsheetColumn('helferliste', 'Helferliste', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('publish', 'Veröffentlichung', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('helferliste', 'Helfer:innenliste', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('helper_search', 'Suche nach Helfer:innen'),
+            new SpreadsheetColumn('prints', 'Drucksachen', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('slideshows', 'Slideshows', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('slideshow_minutes', 'Laufzeit (Min.)', SpreadsheetColumnType::Number),
         ];
 
         $rows = [];
@@ -49,17 +61,22 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
                 $event['regional_partner_name'] ?? '',
                 $event['event_date'] ?? '',
                 $event['event_name'] ?? '',
-                $this->teamCell($event, 2),
-                $this->teamCell($event, 3),
-                $this->teamCell($event, 8),
+                ...array_map(fn (int $id) => $this->teamCell($event, $id), array_keys($this->programs)),
+                $event['generator_last_end'] ?? '',
+                $ran ? (int) ($event['generator_count'] ?? 0) : null,
+                $event['publication_level'] === null ? '' : (int) $event['publication_level'],
+                (int) ($event['access_count'] ?? 0),
                 $this->liveDot($event['dots']['plan'] ?? null, $ran),
+                $ran && ($event['dots']['team'] ?? null) === null ? '?' : $this->liveDot($event['dots']['team'] ?? null, $ran),
                 $this->liveDot($event['dots']['rooms'] ?? null, $ran),
                 $this->liveDot($event['dots']['staffing'] ?? null, $ran),
-                $event['generator_last_end'] ?? '',
                 $paramCell,
                 $this->extraBlocksCell($event),
                 (int) ($event['helferliste_count'] ?? 0),
-                $event['publication_level'] === null ? '' : (int) $event['publication_level'],
+                ($event['public_helper_search'] ?? false) ? 'ja' : 'nein',
+                (int) ($event['print_count'] ?? 0),
+                (int) ($event['slideshow_count'] ?? 0),
+                (int) ($event['slideshow_minutes'] ?? 0),
             ];
         }
 
@@ -100,6 +117,6 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
             return '—';
         }
 
-        return $value ? 'ja' : 'nein';
+        return $value ? 'rot' : 'ok';
     }
 }

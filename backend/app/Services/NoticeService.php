@@ -90,6 +90,55 @@ class NoticeService
         ];
     }
 
+    /**
+     * The menu dot at Teamdaten for the admin cockpit: registration changes, incomplete teams after
+     * the deadline, or missing order answers. Null when DRAHT did not answer and nothing else is red.
+     */
+    public function teamDot(Event $event, ?Carbon $today = null): ?bool
+    {
+        $today = ($today ?? Carbon::today(config('app.timezone')))->copy()->startOfDay();
+        $event->loadMissing('programs.firstProgram');
+        $programs = $event->programs;
+
+        try {
+            // Unlike show(), looking at an event here must not detach programs.
+            $draht = app(DrahtController::class)->fetchScheduleData($event, false)['data'];
+        } catch (\Throwable $e) {
+            Log::error('NoticeService DRAHT fetch failed for event '.$event->id.': '.$e->getMessage());
+
+            return null;
+        }
+
+        $answered = true;
+        foreach ($programs as $program) {
+            $row = collect($draht['programs'] ?? [])->firstWhere('first_program', $program->first_program);
+            if ($program->draht_id && $row !== null && $row['scheduledata'] === null) {
+                $answered = false;
+
+                continue;
+            }
+            if ($this->programHasDiscrepancy($event, $program, $draht)) {
+                return true; // The people request is slow, so it is skipped once the answer is clear.
+            }
+        }
+
+        $event->setRelation('programs', $programs);
+        $people = $this->peopleByProgram($event);
+        $plan = DB::table('plan')->where('event', $event->id)->first();
+        if ($this->incompleteTeamsAfterDeadline($event, $plan, $people, $today) > 0
+            || EventOrderSummary::openAnswers($event, $this->peopleCountByTeam($event, $people))['teams']) {
+            return true;
+        }
+
+        foreach ($programs as $program) {
+            if ($program->draht_id && $people[$this->programCompact((string) $program->name)]['data'] === null) {
+                $answered = false;
+            }
+        }
+
+        return $answered ? false : null;
+    }
+
     public function hide(Event $event, MNotice $notice): void
     {
         if ($notice->kind === 'red_dot') {
