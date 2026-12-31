@@ -38,6 +38,7 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
             new SpreadsheetColumn('params', 'Veränderte Parameter'),
             new SpreadsheetColumn('blocks', 'Extra-Blöcke'),
             new SpreadsheetColumn('helferliste', 'Helferliste', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('prints', 'Drucksachen', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('slideshows', 'Slideshows', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('slideshow_minutes', 'Laufzeit (Min.)', SpreadsheetColumnType::Number),
         ];
@@ -66,6 +67,7 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
                 $paramCell,
                 $this->extraBlocksCell($event),
                 (int) ($event['helferliste_count'] ?? 0),
+                (int) ($event['print_count'] ?? 0),
                 (int) ($event['slideshow_count'] ?? 0),
                 (int) ($event['slideshow_minutes'] ?? 0),
             ];

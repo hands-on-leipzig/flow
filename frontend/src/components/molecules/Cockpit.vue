@@ -52,6 +52,7 @@ type CockpitEvent = {
   public_helper_search: boolean
   publication_level: number | null
   access_count: number
+  print_count: number
   slideshow_count: number
   slideshow_minutes: number
 }
@@ -81,6 +82,7 @@ const ICON_COLUMNS = [
   {label: 'Veränderte Parameter', icon: planScreen('/plan/schedule/expert')?.icon},
   {label: 'Extra-Blöcke', icon: menuGroupIcon('/plan/schedule/free')},
   {label: 'Helfer:innenliste', icon: ROSTER_ICON},
+  {label: 'Drucksachen', icon: planScreen('/plan/publish/analog')?.icon},
 ]
 
 const HELFER_FILTERS: {id: HelferFilter; label: string}[] = [
@@ -135,6 +137,15 @@ function todayBerlin(): string {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date())
+}
+
+/** Time left until the event, nothing once it is over. */
+function daysLeftLabel(date: string | null): string {
+  if (!date) return ''
+  const days = Math.round((Date.parse(date) - Date.parse(todayBerlin())) / 86_400_000)
+  if (!(days >= 0)) return ''
+  if (days === 0) return 'heute'
+  return days === 1 ? 'morgen' : `in ${days} Tagen`
 }
 
 function sortValue(row: CockpitEvent): string | number | null {
@@ -691,7 +702,10 @@ onMounted(async () => {
               <td class="px-3 py-2">
                 {{ row.regional_partner_name ?? '' }}
               </td>
-              <td class="px-3 py-2">{{ formatDateOnly(row.event_date) }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                {{ formatDateOnly(row.event_date) }}
+                <div class="text-[var(--color-text-muted)]">{{ daysLeftLabel(row.event_date) }}</div>
+              </td>
               <td class="px-3 py-2">
                 <button
                     type="button"
@@ -801,6 +815,7 @@ onMounted(async () => {
                   />
                 </span>
               </td>
+              <td class="px-3 py-2 text-center">{{ row.print_count }}</td>
               <td class="px-3 py-2 whitespace-nowrap">
                 <div v-if="row.slideshow_count > 0 || row.slideshow_minutes > 0">{{ row.slideshow_count }}</div>
                 <div v-if="row.slideshow_minutes > 0" class="flex items-center gap-1">

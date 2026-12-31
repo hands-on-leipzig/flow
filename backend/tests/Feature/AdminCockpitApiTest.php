@@ -232,6 +232,30 @@ class AdminCockpitApiTest extends TestCase
         $this->assertEquals([3, 0], $names('sort=publish&dir=desc'));
     }
 
+    public function test_print_count_leaves_out_excel_and_powerpoint(): void
+    {
+        DB::table('s_pdf_download')->insert([
+            ['event' => 1, 'kind' => 'overview_sheet'],
+            ['event' => 1, 'kind' => 'overview_sheet'],
+            ['event' => 1, 'kind' => 'orders-meals'],
+            ['event' => 1, 'kind' => 'excel_rooms'],
+            ['event' => 1, 'kind' => 'powerpoint'],
+        ]);
+
+        $this->assertSame(3, $this->eventRow(1)['print_count']);
+        $this->assertSame(0, $this->eventRow(2)['print_count']);
+
+        $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+        file_put_contents($tmp, $this->get('/api/admin/cockpit.xlsx?season=1&programs=2,3,8')->assertOk()->getContent());
+        try {
+            $sheet = IOFactory::load($tmp)->getSheet(0);
+            $this->assertSame('Drucksachen', $sheet->getCell('Q1')->getValue());
+            $this->assertSame(3, (int) $sheet->getCell('Q2')->getValue());
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
     public function test_slideshow_counts_and_running_time(): void
     {
         DB::table('slideshow')->insert([['event' => 1], ['event' => 1], ['event' => 2]]);
@@ -258,8 +282,8 @@ class AdminCockpitApiTest extends TestCase
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&sort=slideshow&dir={$dir}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame(['Slideshows', 'Laufzeit (Min.)'], [$sheet->getCell('Q1')->getValue(), $sheet->getCell('R1')->getValue()]);
-                $this->assertSame($expected, [(int) $sheet->getCell('R2')->getValue(), (int) $sheet->getCell('R3')->getValue()], $dir);
+                $this->assertSame(['Slideshows', 'Laufzeit (Min.)'], [$sheet->getCell('R1')->getValue(), $sheet->getCell('S1')->getValue()]);
+                $this->assertSame($expected, [(int) $sheet->getCell('S2')->getValue(), (int) $sheet->getCell('S3')->getValue()], $dir);
             } finally {
                 @unlink($tmp);
             }
@@ -479,6 +503,11 @@ class AdminCockpitApiTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('event');
             $table->date('access_date');
+        });
+        $this->table('s_pdf_download', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('kind');
         });
         $this->table('slideshow', function (Blueprint $table) {
             $table->increments('id');

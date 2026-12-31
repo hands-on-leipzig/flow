@@ -74,6 +74,7 @@ class AdminCockpitService
         $helferliste = $this->helferlisteCounts($eventIds);
         $generatorStats = $this->generatorStats($planIds);
         $accessCounts = $this->accessCounts($eventIds);
+        $printCounts = $this->printCounts($eventIds);
         $slideshows = $this->slideshowUsage->totals($eventIds);
         $paramChanges = $this->paramChanges($planIds);
         $extraBlocks = $this->extraBlockCounts($planIds);
@@ -143,6 +144,7 @@ class AdminCockpitService
                 'public_helper_search' => (bool) ($row->public_helper_search ?? false),
                 'publication_level' => $hasPlan ? ($publications[$eventId] ?? null) : null,
                 'access_count' => (int) ($accessCounts[$eventId] ?? 0),
+                'print_count' => $printCounts[$eventId] ?? 0,
                 'slideshow_count' => $slideshows[$eventId]['count'],
                 'slideshow_minutes' => $slideshows[$eventId]['minutes'],
             ];
@@ -333,6 +335,24 @@ class AdminCockpitService
         });
 
         return $events;
+    }
+
+    /**
+     * Downloads of printed matter since September 2026, the same kinds as on the Nutzung page.
+     *
+     * @param  list<int>  $eventIds
+     * @return array<int, int>
+     */
+    private function printCounts(array $eventIds): array
+    {
+        return DB::table('s_pdf_download')
+            ->whereIn('event', $eventIds)
+            ->whereIn('kind', AdminUsageService::printKinds())
+            ->groupBy('event')
+            ->selectRaw('event, COUNT(*) as n')
+            ->pluck('n', 'event')
+            ->map(static fn ($count) => (int) $count)
+            ->all();
     }
 
     /**
