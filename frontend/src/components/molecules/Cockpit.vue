@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
@@ -67,6 +67,7 @@ function menuGroupIcon(path: string): string | undefined {
 /** Columns headed by the icon the main menu uses for the same thing. */
 const ICON_COLUMNS = [
   {label: 'Ablauf', icon: menuGroupIcon('/plan/schedule')},
+  {label: 'Teams', icon: menuGroupIcon('/plan/teams/data')},
   {label: 'Räume', icon: planScreen('/plan/rooms')?.icon},
   {label: 'Zuordnung', icon: planScreen('/plan/volunteers/staffing')?.icon},
   {label: 'Veränderte Parameter', icon: planScreen('/plan/schedule/expert')?.icon},
@@ -244,6 +245,50 @@ function publishTitle(level: number | null): string {
   return level == null ? '' : publicationLevelName(level)
 }
 
+/** Team dots need slow DRAHT requests, so they arrive row by row. No entry: pending, null: DRAHT gave no answer. */
+const teamDots = ref<Record<number, boolean | null>>({})
+const TEAM_DOT_REQUESTS = 4
+let teamDotsRunning = new Set<number>()
+let teamDotsAbort = new AbortController()
+
+function resetTeamDots() {
+  teamDotsAbort.abort()
+  teamDotsAbort = new AbortController()
+  teamDotsRunning = new Set()
+  teamDots.value = {}
+}
+
+/** Loads the visible rows from top to bottom, a few at a time. */
+function loadTeamDots() {
+  const {signal} = teamDotsAbort
+  const running = teamDotsRunning
+  while (!signal.aborted && running.size < TEAM_DOT_REQUESTS) {
+    const row = filteredRows.value.find((candidate) =>
+      generatorRan(candidate) && !(candidate.event_id in teamDots.value) && !running.has(candidate.event_id))
+    if (!row) return
+    const id = row.event_id
+    running.add(id)
+    axios.get(`/admin/cockpit/events/${id}/team-dot`, {signal})
+      .then(({data}) => (typeof data?.team === 'boolean' ? data.team : null))
+      .catch(() => null)
+      .then((team) => {
+        if (signal.aborted) return
+        running.delete(id)
+        teamDots.value[id] = team
+        loadTeamDots()
+      })
+  }
+}
+
+function retryTeamDot(id: number) {
+  delete teamDots.value[id]
+  loadTeamDots()
+}
+
+function teamDotIds(value: boolean): string {
+  return Object.keys(teamDots.value).filter((id) => teamDots.value[Number(id)] === value).join(',')
+}
+
 function paramLabel(row: CockpitEvent): string {
   if (!row.param_changes) return ''
   return `${row.param_changes.input} + ${row.param_changes.expert}`
@@ -325,6 +370,8 @@ async function downloadExcel() {
           .filter((row) => activePublicationFilters.value.has(row.id))
           .map((row) => row.level)
           .join(','),
+        teams_red: teamDotIds(true),
+        teams_ok: teamDotIds(false),
         sort: sortKey.value,
         dir: sortDir.value,
       },
@@ -366,6 +413,7 @@ async function loadSeasons() {
 }
 
 async function loadEvents() {
+  resetTeamDots()
   if (!selectedSeasonId.value) {
     events.value = []
     return
@@ -396,6 +444,10 @@ watch(selectedSeasonId, (id) => {
   }
   void loadEvents()
 })
+
+watch(filteredRows, loadTeamDots)
+
+onBeforeUnmount(() => teamDotsAbort.abort())
 
 onMounted(async () => {
   await programsStore.ensureLoaded()
@@ -663,6 +715,20 @@ onMounted(async () => {
               </td>
               <td class="px-3 py-2 text-center">
                 <span class="cockpit-dot" :class="liveDotClass(row, row.dots.plan)"/>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span v-if="!generatorRan(row)" class="cockpit-dot cockpit-dot--disabled"/>
+                <Spinner v-else-if="!(row.event_id in teamDots)" size="sm" class="align-middle" title="Wird geladen…"/>
+                <button
+                    v-else-if="teamDots[row.event_id] === null"
+                    type="button"
+                    class="text-[var(--color-accent)]"
+                    title="DRAHT hat nicht geantwortet. Noch einmal versuchen"
+                    @click="retryTeamDot(row.event_id)"
+                >
+                  <i class="bi bi-arrow-clockwise" aria-hidden="true"/>
+                </button>
+                <span v-else class="cockpit-dot" :class="liveDotClass(row, teamDots[row.event_id] === true)"/>
               </td>
               <td class="px-3 py-2 text-center">
                 <span class="cockpit-dot" :class="liveDotClass(row, row.dots.rooms)"/>

@@ -144,7 +144,7 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('K1')->getValue());
+            $this->assertSame('Räume', $sheet->getCell('L1')->getValue());
             $this->assertSame('—', $sheet->getCell('J2')->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
@@ -230,6 +230,21 @@ class AdminCockpitApiTest extends TestCase
         $this->assertEquals([], $names('levels='));
         $this->assertEquals([0, 3], $names('publication=1,3,4&sort=publish&dir=asc'));
         $this->assertEquals([3, 0], $names('sort=publish&dir=desc'));
+    }
+
+    public function test_xlsx_shows_the_team_dots_the_page_has_loaded(): void
+    {
+        foreach (['teams_red=1' => 'ja', 'teams_ok=1' => 'nein', 'teams_red=2' => '?'] as $query => $expected) {
+            $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+            file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&publication=4&{$query}")->assertOk()->getContent());
+            try {
+                $sheet = IOFactory::load($tmp)->getSheet(0);
+                $this->assertSame('Teams', $sheet->getCell('K1')->getValue());
+                $this->assertSame($expected, $sheet->getCell('K2')->getValue(), $query);
+            } finally {
+                @unlink($tmp);
+            }
+        }
     }
 
     public function test_xlsx_empty_programs_returns_no_event_rows(): void

@@ -121,7 +121,7 @@ class AdminCockpitService
                 'teams' => $teams,
                 'dots' => [
                     'plan' => $this->planDot($hasPlan, $attachedIds, $teams, $plannedTeams[$planId] ?? []),
-                    'team' => null,
+                    'team' => null, // Loaded per event, see AdminCockpitController::teamDot().
                     'rooms' => $this->roomsDot(
                         $hasPlan,
                         $planId,
