@@ -679,6 +679,7 @@ function countdownLabel(a: any): string {
   background: rgba(255, 255, 255, 0.85);
   font-size: 1.2em;
   font-weight: 600;
+  text-align: center;
   color: #475569;
 }
 </style>

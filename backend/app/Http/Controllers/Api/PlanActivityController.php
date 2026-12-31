@@ -34,18 +34,20 @@ class PlanActivityController extends Controller
 
     /**
      * Schedule slides ask by event: a plan can be deleted and created anew while a slide stays.
-     * Never creates a plan; without one the lists are empty, and also while a guest may not see it yet.
+     * Never creates a plan; without one the lists are empty. While a guest may not see it, `notice` says why.
      */
     public function forEvent(Event $event, string $window, Request $req, PublicScheduleAccess $access): JsonResponse
     {
-        $planId = $access->allowsOnScreen($req, $event)
-            ? DB::table('plan')->where('event', $event->id)->min('id')
-            : null;
+        $allowed = $access->allowsOnScreen($req, $event);
+        $planId = $allowed ? DB::table('plan')->where('event', $event->id)->min('id') : null;
         if ($planId === null) {
             return response()->json([
                 'plan_id' => null,
                 'pivot' => EventDayClock::pivot($event->date, max(1, (int) $event->days))->format('Y-m-d H:i:s'),
                 'groups' => [],
+                ...($allowed ? [] : ['notice' => $event->isOver()
+                    ? 'Der Zeitplan ist nicht veröffentlicht.'
+                    : 'Der Zeitplan ist noch nicht veröffentlicht. An den Veranstaltungstagen erscheint er hier von selbst.']),
             ]);
         }
 

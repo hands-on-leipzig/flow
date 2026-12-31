@@ -94,13 +94,25 @@ class CarouselScheduleTest extends TestCase
         }
     }
 
+    public function test_after_the_event_the_reason_makes_no_promise(): void
+    {
+        $this->travelTo('2027-02-01 09:15:00');
+
+        $this->getJson('/api/carousel/1/schedule/now')->assertOk()->assertJsonPath('notice', 'Der Zeitplan ist nicht veröffentlicht.');
+    }
+
     public function test_before_the_event_the_publication_or_a_login_decides(): void
     {
         $this->travelTo('2026-12-01 09:15:00');
         $this->publish(3);
         $this->getJson('/api/carousel/1/schedule/now')
             ->assertOk()
-            ->assertExactJson(['plan_id' => null, 'pivot' => '2027-01-30 10:15:00', 'groups' => []]);
+            ->assertExactJson([
+                'plan_id' => null,
+                'pivot' => '2027-01-30 10:15:00',
+                'groups' => [],
+                'notice' => 'Der Zeitplan ist noch nicht veröffentlicht. An den Veranstaltungstagen erscheint er hier von selbst.',
+            ]);
 
         $organiser = $this->bearerFor('organiser');
         $this->assertSame(5, $this->getJson('/api/carousel/1/schedule/now?joint=0&programs=', $organiser)->assertOk()->json('plan_id'));
