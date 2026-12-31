@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Services\AdminCockpitService;
 use App\Services\NoticeService;
+use App\Services\SlideshowUsageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,6 +30,11 @@ class AdminCockpitController extends Controller
     public function teamDot(Event $event, NoticeService $notices): JsonResponse
     {
         return response()->json(['team' => $notices->teamDot($event)]);
+    }
+
+    public function slideshow(Event $event, SlideshowUsageService $usage): JsonResponse
+    {
+        return response()->json(['days' => $usage->byDay($event)]);
     }
 
     public function spreadsheet(Request $request): Response

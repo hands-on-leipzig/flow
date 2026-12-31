@@ -26,6 +26,7 @@ class AdminCockpitService
         private EventTitleService $eventTitles,
         private RoomTypeFetcherService $roomTypes,
         private StaffingSyncService $staffingSync,
+        private SlideshowUsageService $slideshowUsage,
     ) {}
 
     public function resolveSeasonId(mixed $raw): int
@@ -73,6 +74,7 @@ class AdminCockpitService
         $helferliste = $this->helferlisteCounts($eventIds);
         $generatorStats = $this->generatorStats($planIds);
         $accessCounts = $this->accessCounts($eventIds);
+        $slideshows = $this->slideshowUsage->totals($eventIds);
         $paramChanges = $this->paramChanges($planIds);
         $extraBlocks = $this->extraBlockCounts($planIds);
         $publications = $this->publicationLevels($eventIds);
@@ -141,6 +143,8 @@ class AdminCockpitService
                 'public_helper_search' => (bool) ($row->public_helper_search ?? false),
                 'publication_level' => $hasPlan ? ($publications[$eventId] ?? null) : null,
                 'access_count' => (int) ($accessCounts[$eventId] ?? 0),
+                'slideshow_count' => $slideshows[$eventId]['count'],
+                'slideshow_minutes' => $slideshows[$eventId]['minutes'],
             ];
         }
 
@@ -293,7 +297,7 @@ class AdminCockpitService
     {
         $dir = strtolower($dir) === 'desc' ? -1 : 1;
         $sort = match ($sort) {
-            'rp', 'generator', 'publish' => $sort,
+            'rp', 'generator', 'publish', 'slideshow' => $sort,
             default => 'date',
         };
 
@@ -302,9 +306,10 @@ class AdminCockpitService
                 'rp' => [$a['regional_partner_name'] ?? null, $b['regional_partner_name'] ?? null],
                 'generator' => [$a['generator_last_end'] ?? null, $b['generator_last_end'] ?? null],
                 'publish' => [$a['access_count'] ?? 0, $b['access_count'] ?? 0],
+                'slideshow' => [$a['slideshow_minutes'] ?? 0, $b['slideshow_minutes'] ?? 0],
                 default => [$a['event_date'] ?? null, $b['event_date'] ?? null],
             };
-            $cmp = $sort === 'publish'
+            $cmp = in_array($sort, ['publish', 'slideshow'], true)
                 ? $this->compareNullableInt($aVal, $bVal)
                 : $this->compareNullableString($aVal, $bVal);
             if ($cmp !== 0) {

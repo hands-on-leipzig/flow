@@ -144,8 +144,8 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('L1')->getValue());
-            $this->assertSame('—', $sheet->getCell('J2')->getValue());
+            $this->assertSame('Räume', $sheet->getCell('N1')->getValue());
+            $this->assertSame('—', $sheet->getCell('L2')->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
         } finally {
@@ -232,6 +232,40 @@ class AdminCockpitApiTest extends TestCase
         $this->assertEquals([3, 0], $names('sort=publish&dir=desc'));
     }
 
+    public function test_slideshow_counts_and_running_time(): void
+    {
+        DB::table('slideshow')->insert([['event' => 1], ['event' => 1], ['event' => 2]]);
+        DB::table('s_display_session')->insert([
+            // Two screens on the day before, a few seconds count as one minute.
+            ['event' => 1, 'device_id' => 'a', 'start' => '2026-11-13 09:00:00', 'last_seen' => '2026-11-13 10:30:00'],
+            ['event' => 1, 'device_id' => 'b', 'start' => '2026-11-13 09:00:00', 'last_seen' => '2026-11-13 09:00:05'],
+            // Left on over midnight in Berlin, which is 23:00 UTC.
+            ['event' => 1, 'device_id' => 'a', 'start' => '2026-11-14 22:30:00', 'last_seen' => '2026-11-14 23:45:00'],
+        ]);
+
+        $this->assertSame([2, 166], [$this->eventRow(1)['slideshow_count'], $this->eventRow(1)['slideshow_minutes']]);
+        $this->assertSame([1, 0], [$this->eventRow(2)['slideshow_count'], $this->eventRow(2)['slideshow_minutes']]);
+
+        $days = $this->getJson('/api/admin/cockpit/events/1/slideshow')->assertOk()->json('days');
+        $this->assertSame([
+            ['date' => '2026-11-13', 'minutes' => 91, 'screens' => 2, 'event_day' => false],
+            ['date' => '2026-11-14', 'minutes' => 30, 'screens' => 1, 'event_day' => true],
+            ['date' => '2026-11-15', 'minutes' => 45, 'screens' => 1, 'event_day' => false],
+        ], $days);
+
+        foreach (['desc' => [166, 0], 'asc' => [0, 166]] as $dir => $expected) {
+            $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+            file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&sort=slideshow&dir={$dir}")->assertOk()->getContent());
+            try {
+                $sheet = IOFactory::load($tmp)->getSheet(0);
+                $this->assertSame(['Slideshows', 'Laufzeit (Min.)'], [$sheet->getCell('J1')->getValue(), $sheet->getCell('K1')->getValue()]);
+                $this->assertSame($expected, [(int) $sheet->getCell('K2')->getValue(), (int) $sheet->getCell('K3')->getValue()], $dir);
+            } finally {
+                @unlink($tmp);
+            }
+        }
+    }
+
     public function test_xlsx_shows_the_team_dots_the_page_has_loaded(): void
     {
         foreach (['teams_red=1' => 'ja', 'teams_ok=1' => 'nein', 'teams_red=2' => '?'] as $query => $expected) {
@@ -239,8 +273,8 @@ class AdminCockpitApiTest extends TestCase
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&publication=4&{$query}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame('Teams', $sheet->getCell('K1')->getValue());
-                $this->assertSame($expected, $sheet->getCell('K2')->getValue(), $query);
+                $this->assertSame('Teams', $sheet->getCell('M1')->getValue());
+                $this->assertSame($expected, $sheet->getCell('M2')->getValue(), $query);
             } finally {
                 @unlink($tmp);
             }
@@ -445,6 +479,17 @@ class AdminCockpitApiTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('event');
             $table->date('access_date');
+        });
+        $this->table('slideshow', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+        });
+        $this->table('s_display_session', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('device_id');
+            $table->dateTime('start');
+            $table->dateTime('last_seen');
         });
         $this->table('extra_block', function (Blueprint $table) {
             $table->increments('id');

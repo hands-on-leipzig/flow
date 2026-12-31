@@ -10,6 +10,7 @@ import StatisticsExpertParametersModal from '@/components/molecules/statistics/S
 import StatisticsExtraBlocksModal from '@/components/molecules/statistics/StatisticsExtraBlocksModal.vue'
 import StatisticsGeneratorChartModal from '@/components/molecules/statistics/StatisticsGeneratorChartModal.vue'
 import StatisticsAccessChartModal from '@/components/molecules/statistics/StatisticsAccessChartModal.vue'
+import StatisticsSlideshowModal from '@/components/molecules/statistics/StatisticsSlideshowModal.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
 import {useProgramsStore} from '@/stores/programs'
@@ -17,6 +18,7 @@ import {formatDateOnly, formatDateTime} from '@/utils/dateTimeFormat'
 import {programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms'
 import {PLAN_NAV, planScreen} from '@/constants/planNav'
 import {flowFilename} from '@/utils/flowFilename'
+import {formatDuration} from '@/utils/usageNumbers'
 import {PUBLICATION_LEVELS, publicationLevelFromServer, publicationLevelName} from '@/constants/publicationLevels'
 import '@/assets/volunteers.css'
 
@@ -50,10 +52,12 @@ type CockpitEvent = {
   public_helper_search: boolean
   publication_level: number | null
   access_count: number
+  slideshow_count: number
+  slideshow_minutes: number
 }
 
-type SortKey = 'rp' | 'date' | 'generator' | 'publish'
-type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | null
+type SortKey = 'rp' | 'date' | 'generator' | 'publish' | 'slideshow'
+type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | 'slideshow' | null
 type HelferFilter = 'empty' | 'filled' | 'both'
 type EventLevel = 1 | 2 | 3
 
@@ -64,6 +68,7 @@ function menuGroupIcon(path: string): string | undefined {
   return PLAN_NAV.find((entry) => entry.path === path)?.icon
 }
 
+const SLIDESHOW_ICON = planScreen('/plan/publish/digital')?.icon
 const ROSTER_ICON = planScreen('/plan/volunteers/roster')?.icon
 
 /** Columns headed by the icon the main menu uses for the same thing. */
@@ -100,6 +105,7 @@ const sortDir = ref<'asc' | 'desc'>('asc')
 const modalMode = ref<ModalMode>(null)
 const modalPlanId = ref<number | null>(null)
 const modalEventId = ref<number | null>(null)
+const modalEventName = ref('')
 const exportBusy = ref(false)
 
 const router = useRouter()
@@ -134,6 +140,7 @@ function sortValue(row: CockpitEvent): string | number | null {
   if (sortKey.value === 'rp') return row.regional_partner_name
   if (sortKey.value === 'generator') return row.generator_last_end
   if (sortKey.value === 'publish') return row.access_count
+  if (sortKey.value === 'slideshow') return row.slideshow_minutes
   return row.event_date
 }
 
@@ -220,8 +227,8 @@ function toggleSort(key: SortKey) {
     return
   }
   sortKey.value = key
-  // Newest run and most views first.
-  sortDir.value = key === 'generator' || key === 'publish' ? 'desc' : 'asc'
+  // Newest run, most views and longest running time first.
+  sortDir.value = key === 'rp' || key === 'date' ? 'asc' : 'desc'
 }
 
 function sortIcon(key: SortKey) {
@@ -334,6 +341,13 @@ function openAccess(eventId: number) {
   modalPlanId.value = null
   modalEventId.value = eventId
   modalMode.value = 'access'
+}
+
+function openSlideshow(row: CockpitEvent) {
+  modalPlanId.value = null
+  modalEventId.value = row.event_id
+  modalEventName.value = row.event_name
+  modalMode.value = 'slideshow'
 }
 
 function closeModal() {
@@ -642,6 +656,18 @@ onMounted(async () => {
                   <i class="bi" :class="sortIcon('publish')" aria-hidden="true"/>
                 </button>
               </th>
+              <th class="px-3 py-2" scope="col" title="Slideshow">
+                <button
+                    type="button"
+                    class="vol-sort"
+                    :class="{'vol-sort--active': sortKey === 'slideshow'}"
+                    @click="toggleSort('slideshow')"
+                >
+                  <i class="bi text-base" :class="SLIDESHOW_ICON" aria-hidden="true"/>
+                  <span class="sr-only">Slideshow</span>
+                  <i class="bi" :class="sortIcon('slideshow')" aria-hidden="true"/>
+                </button>
+              </th>
               <th
                   v-for="column in ICON_COLUMNS"
                   :key="column.label"
@@ -710,6 +736,20 @@ onMounted(async () => {
                       class="text-[var(--color-accent)]"
                       title="Zugriffe anzeigen"
                       @click="openAccess(row.event_id)"
+                  >
+                    <i class="bi bi-graph-up" aria-hidden="true"/>
+                  </button>
+                </div>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <div v-if="row.slideshow_count > 0 || row.slideshow_minutes > 0">{{ row.slideshow_count }}</div>
+                <div v-if="row.slideshow_minutes > 0" class="flex items-center gap-1">
+                  <span>{{ formatDuration(row.slideshow_minutes) }}</span>
+                  <button
+                      type="button"
+                      class="text-[var(--color-accent)]"
+                      title="Laufzeit je Tag anzeigen"
+                      @click="openSlideshow(row)"
                   >
                     <i class="bi bi-graph-up" aria-hidden="true"/>
                   </button>
@@ -803,6 +843,12 @@ onMounted(async () => {
       <StatisticsAccessChartModal
           v-if="modalMode === 'access' && modalEventId"
           :event-id="modalEventId"
+          @close="closeModal"
+      />
+      <StatisticsSlideshowModal
+          v-if="modalMode === 'slideshow' && modalEventId"
+          :event-id="modalEventId"
+          :event-name="modalEventName"
           @close="closeModal"
       />
     </div>

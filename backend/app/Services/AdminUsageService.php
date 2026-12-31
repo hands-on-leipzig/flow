@@ -191,8 +191,7 @@ class AdminUsageService
         }
 
         foreach (DB::table('s_display_session')->whereIn('event', $eventIds)->get(['event', 'start', 'last_seen']) as $row) {
-            $minutes = (int) round(Carbon::parse($row->start)->diffInSeconds(Carbon::parse($row->last_seen), true) / 60);
-            $add((int) $row->event, 'displays', max(1, $minutes));
+            $add((int) $row->event, 'displays', SlideshowUsageService::minutes($row->start, $row->last_seen));
         }
 
         return $out;

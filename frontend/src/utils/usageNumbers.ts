@@ -30,6 +30,14 @@ export type UsageRow = {
   total: number | null
 }
 
+/** Exact running time, for example "14 Std. 42 Min.". */
+export function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (!hours) return `${rest} Min.`
+  return `${hours.toLocaleString('de-DE')} Std.${rest ? ` ${rest} Min.` : ''}`
+}
+
 export function formatUsageTotal(value: number | null, metric: UsageMetric): string {
   if (value == null || metric.unit == null) return ''
   if (metric.unit === 'minutes') {
