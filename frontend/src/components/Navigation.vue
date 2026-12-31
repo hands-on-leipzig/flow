@@ -683,7 +683,7 @@ function logout() {
               role="menuitem"
               @click="goToPath('/plan/access'); close()"
           >
-            <i class="bi bi-shield-lock" aria-hidden="true"/>
+            <i class="bi bi-person-lock" aria-hidden="true"/>
             <span>Zugangsverwaltung</span>
           </button>
           <button
