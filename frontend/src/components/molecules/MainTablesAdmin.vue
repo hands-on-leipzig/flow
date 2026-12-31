@@ -3,6 +3,7 @@
     <div class="main-tables-admin__header">
       <h2 class="text-2xl font-bold text-[var(--color-text)]">alle m-Tabellen</h2>
       <button
+        v-if="canWrite"
         type="button"
         @click="createGitHubPR"
         :disabled="loading || creatingPR"
@@ -11,6 +12,10 @@
         {{ creatingPR ? 'PR wird erstellt…' : 'GitHub PR erstellen' }}
       </button>
     </div>
+
+    <p v-if="readOnly" class="glass-alert-warning shrink-0 !mb-0">
+      Nur ansehen. Änderungen bitte auf Dev machen.
+    </p>
 
     <div class="main-tables-admin__body">
       <aside class="main-tables-admin__nav glass-card liquid-surface-inner !p-2">
@@ -28,7 +33,7 @@
             <span class="main-tables-admin__nav-label font-mono">{{ table.name }}</span>
           </button>
           <RouterLink
-            v-if="specialEditorsByTable[table.name]"
+            v-if="canWrite && specialEditorsByTable[table.name]"
             :to="specialEditorsByTable[table.name].path"
             class="main-tables-admin__jump"
             :title="`Öffne ${specialEditorsByTable[table.name].label}`"
@@ -180,6 +185,7 @@
                 aria-label="Tabelle filtern"
               />
               <button
+                v-if="canWrite"
                 type="button"
                 class="glass-btn-accent !px-3 !py-2 !text-sm inline-flex items-center gap-2"
                 :disabled="loading || schemaLoading"
@@ -196,7 +202,7 @@
             <table class="min-w-full divide-y divide-[var(--color-border)]">
               <thead>
                 <tr>
-                  <th class="main-tables-admin__th">Aktionen</th>
+                  <th v-if="canWrite" class="main-tables-admin__th">Aktionen</th>
                   <th
                     v-for="column in tableColumns"
                     :key="column"
@@ -210,13 +216,13 @@
                 <tr v-if="!filteredTableData.length">
                   <td
                     class="px-6 py-8 text-center text-[var(--color-text-subtle)]"
-                    :colspan="tableColumns.length + 1"
+                    :colspan="tableColumns.length + (canWrite ? 1 : 0)"
                   >
                     {{ tableData.length ? 'Kein Treffer' : 'Keine Datensätze' }}
                   </td>
                 </tr>
                 <tr v-for="record in filteredTableData" :key="String(record[primaryKey])">
-                  <td class="px-4 py-3 whitespace-nowrap text-sm">
+                  <td v-if="canWrite" class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">
                       <button
                         type="button"
@@ -297,6 +303,9 @@ const formIsCreate = ref(true)
 const formData = ref({})
 const recordToDelete = ref(null)
 const listFilter = ref('')
+/** Unknown until the server answers; until then nothing can be edited. */
+const readOnly = ref(null)
+const canWrite = computed(() => readOnly.value === false)
 
 const formColumns = computed(() => {
   const cols = schema.value?.columns || []
@@ -341,6 +350,7 @@ async function loadTables() {
   loadingTables.value = true
   try {
     const { data } = await axios.get('/admin/main-tables/')
+    readOnly.value = data.read_only !== false
     availableTables.value = (data.tables || []).map((t) => ({
       name: t.name,
       recordCount: t.count ?? 0,

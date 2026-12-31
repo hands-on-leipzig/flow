@@ -519,9 +519,9 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/condition', [ParameterController::class, 'listConditions']);
         Route::get('/lanes-options', [ParameterController::class, 'listLanesOptions']);
         Route::get('/afternoon-programs', [ParameterController::class, 'afternoonPrograms']);
-        Route::post('/condition', [ParameterController::class, 'addCondition']);
-        Route::put('/condition/{id}', [ParameterController::class, 'updateCondition']);
-        Route::delete('/condition/{id}', [ParameterController::class, 'deleteCondition']);
+        Route::post('/condition', [ParameterController::class, 'addCondition'])->middleware('main-tables.writable');
+        Route::put('/condition/{id}', [ParameterController::class, 'updateCondition'])->middleware('main-tables.writable');
+        Route::delete('/condition/{id}', [ParameterController::class, 'deleteCondition'])->middleware('main-tables.writable');
     });
     Route::get('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'blocks']);
     Route::put('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'updateOrder']);
@@ -530,8 +530,8 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('mparams')->group(function () {
         Route::get('/', [MParameterController::class, 'listMparameter']);
-        Route::post('/reorder', [MParameterController::class, 'reorderMparameter']);  // !!! Reihenfolge in dieser Liste ist wichtig
-        Route::post('/{id}', [MParameterController::class, 'updateMparameter']);
+        Route::post('/reorder', [MParameterController::class, 'reorderMparameter'])->middleware('main-tables.writable');  // !!! Reihenfolge in dieser Liste ist wichtig
+        Route::post('/{id}', [MParameterController::class, 'updateMparameter'])->middleware('main-tables.writable');
     });
 
     Route::get('/admin/scor/events', [ScorAdminController::class, 'events']);
@@ -599,23 +599,23 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('admin/main-tables')->group(function () {
         Route::get('/', [MainTablesController::class, 'index']);
-        Route::get('/export', [MainTablesController::class, 'export']);
-        Route::post('/create-pr', [MainTablesController::class, 'createPR']);
+        Route::get('/export', [MainTablesController::class, 'export'])->middleware('main-tables.writable');
+        Route::post('/create-pr', [MainTablesController::class, 'createPR'])->middleware('main-tables.writable');
         Route::get('/{table}/schema', [MainTablesController::class, 'schema']);
         Route::get('/{table}/count', [MainTablesController::class, 'getCount']);
         Route::get('/{table}/columns', [MainTablesController::class, 'getTableColumns']);
         Route::get('/{table}', [MainTablesController::class, 'getTableData']);
-        Route::post('/{table}', [MainTablesController::class, 'store']);
-        Route::put('/{table}/{id}', [MainTablesController::class, 'update']);
-        Route::delete('/{table}/{id}', [MainTablesController::class, 'destroy']);
+        Route::post('/{table}', [MainTablesController::class, 'store'])->middleware('main-tables.writable');
+        Route::put('/{table}/{id}', [MainTablesController::class, 'update'])->middleware('main-tables.writable');
+        Route::delete('/{table}/{id}', [MainTablesController::class, 'destroy'])->middleware('main-tables.writable');
     });
 
     Route::prefix('admin/match-plans')->group(function () {
         Route::get('/programs', [MatchPlanCatalogController::class, 'programs']);
         Route::get('/supported', [MatchPlanCatalogController::class, 'supported']);
         Route::get('/', [MatchPlanCatalogController::class, 'show']);
-        Route::put('/', [MatchPlanCatalogController::class, 'save']);
-        Route::delete('/', [MatchPlanCatalogController::class, 'destroy']);
+        Route::put('/', [MatchPlanCatalogController::class, 'save'])->middleware('main-tables.writable');
+        Route::delete('/', [MatchPlanCatalogController::class, 'destroy'])->middleware('main-tables.writable');
         Route::post('/quality', [MatchPlanCatalogController::class, 'quality']);
         Route::post('/propose', [MatchPlanCatalogController::class, 'propose']);
     });
@@ -758,9 +758,9 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/activity-types', [VisibilityController::class, 'getActivityTypes']);
         Route::get('/activity-type-categories', [VisibilityController::class, 'getActivityTypeCategories']);
         Route::get('/matrix', [VisibilityController::class, 'getMatrix']);
-        Route::post('/toggle', [VisibilityController::class, 'toggleVisibility']);
-        Route::post('/bulk-toggle', [VisibilityController::class, 'bulkToggle']);
-        Route::post('/roles/reorder', [VisibilityController::class, 'reorderRoles']);
+        Route::post('/toggle', [VisibilityController::class, 'toggleVisibility'])->middleware('main-tables.writable');
+        Route::post('/bulk-toggle', [VisibilityController::class, 'bulkToggle'])->middleware('main-tables.writable');
+        Route::post('/roles/reorder', [VisibilityController::class, 'reorderRoles'])->middleware('main-tables.writable');
     });
 
     // News controller
@@ -778,20 +778,20 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('admin/help')->group(function () {
         Route::get('/topics', [AdminHelpController::class, 'topics']);
-        Route::post('/topics', [AdminHelpController::class, 'storeTopic']);
-        Route::post('/topics/reorder', [AdminHelpController::class, 'reorderTopics']);
-        Route::put('/topics/{id}', [AdminHelpController::class, 'updateTopic']);
-        Route::delete('/topics/{id}', [AdminHelpController::class, 'destroyTopic']);
+        Route::post('/topics', [AdminHelpController::class, 'storeTopic'])->middleware('main-tables.writable');
+        Route::post('/topics/reorder', [AdminHelpController::class, 'reorderTopics'])->middleware('main-tables.writable');
+        Route::put('/topics/{id}', [AdminHelpController::class, 'updateTopic'])->middleware('main-tables.writable');
+        Route::delete('/topics/{id}', [AdminHelpController::class, 'destroyTopic'])->middleware('main-tables.writable');
 
         Route::get('/screens', [AdminHelpController::class, 'screens']);
-        Route::put('/screens/{id}', [AdminHelpController::class, 'updateScreen']);
-        Route::post('/screens/{screenId}/actions', [AdminHelpController::class, 'assignAction']);
-        Route::delete('/screens/{screenId}/actions/{actionId}', [AdminHelpController::class, 'unassignAction']);
+        Route::put('/screens/{id}', [AdminHelpController::class, 'updateScreen'])->middleware('main-tables.writable');
+        Route::post('/screens/{screenId}/actions', [AdminHelpController::class, 'assignAction'])->middleware('main-tables.writable');
+        Route::delete('/screens/{screenId}/actions/{actionId}', [AdminHelpController::class, 'unassignAction'])->middleware('main-tables.writable');
 
         Route::get('/actions', [AdminHelpController::class, 'actions']);
-        Route::post('/actions', [AdminHelpController::class, 'storeAction']);
-        Route::put('/actions/{id}', [AdminHelpController::class, 'updateAction']);
-        Route::delete('/actions/{id}', [AdminHelpController::class, 'destroyAction']);
+        Route::post('/actions', [AdminHelpController::class, 'storeAction'])->middleware('main-tables.writable');
+        Route::put('/actions/{id}', [AdminHelpController::class, 'updateAction'])->middleware('main-tables.writable');
+        Route::delete('/actions/{id}', [AdminHelpController::class, 'destroyAction'])->middleware('main-tables.writable');
         Route::post('/actions/reorder', fn () => abort(405));
         Route::post('/actions/{id}/steps', fn () => abort(405));
         Route::post('/actions/{id}/steps/reorder', fn () => abort(405));

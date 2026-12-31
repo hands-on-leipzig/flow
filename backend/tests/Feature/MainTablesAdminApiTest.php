@@ -16,6 +16,52 @@ class MainTablesAdminApiTest extends TestCase
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('readOnlyTiers')]
+    public function test_test_and_production_are_read_only(array $config, string $host): void
+    {
+        config($config);
+        $this->mock(MainTableSchemaService::class, function ($mock) {
+            $mock->shouldReceive('discoverMTables')->andReturn([]);
+            $mock->shouldReceive('prepareWritePayload', 'deleteImpact')->never();
+        });
+
+        $this->getJson("{$host}/api/admin/main-tables")->assertOk()->assertJsonPath('read_only', true);
+
+        $writes = collect(app('router')->getRoutes()->getRoutes())
+            ->filter(fn ($route) => in_array('main-tables.writable', $route->gatherMiddleware(), true));
+        $this->assertCount(25, $writes);
+        foreach ($writes as $route) {
+            $uri = preg_replace('/\{\w+\}/', '1', $route->uri());
+            $this->json($route->methods()[0], "{$host}/{$uri}")
+                ->assertForbidden()
+                ->assertJson(['error' => 'm-Tabellen lassen sich nur auf Dev ändern.']);
+        }
+    }
+
+    public static function readOnlyTiers(): array
+    {
+        return [
+            'production by environment' => [['app.env' => 'production'], 'http://localhost'],
+            'test by app url' => [['app.url' => 'https://test.flow.hands-on-technology.org'], 'http://localhost'],
+            'test by request host' => [[], 'https://test.flow.hands-on-technology.org'],
+        ];
+    }
+
+    public function test_dev_stays_writable(): void
+    {
+        config(['app.env' => 'local', 'app.url' => 'https://dev.flow.hands-on-technology.org']);
+        $this->mock(MainTableSchemaService::class, function ($mock) {
+            $mock->shouldReceive('discoverMTables')->andReturn([]);
+            $mock->shouldReceive('isAllowedTable')->with('m_level')->andReturn(true);
+            $mock->shouldReceive('prepareWritePayload')->once()->andReturn(['ok' => false, 'error' => 'reached']);
+        });
+
+        $this->getJson('https://dev.flow.hands-on-technology.org/api/admin/main-tables')
+            ->assertOk()->assertJsonPath('read_only', false);
+        $this->postJson('https://dev.flow.hands-on-technology.org/api/admin/main-tables/m_level', [])
+            ->assertStatus(422)->assertJson(['error' => 'reached']);
+    }
+
     public function test_schema_returns_404_for_disallowed_table(): void
     {
         $this->mock(MainTableSchemaService::class, function ($mock) {
