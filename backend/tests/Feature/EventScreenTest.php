@@ -8,10 +8,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use Tests\Support\SignsKeycloakTokens;
 use Tests\TestCase;
 
 class EventScreenTest extends TestCase
 {
+    use SignsKeycloakTokens;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -179,6 +182,21 @@ class EventScreenTest extends TestCase
         $this->assertSame(1, DB::table('slide')->where('slideshow_id', $id)->count());
 
         $this->postJson('/api/slideshow/2', ['empty' => true])->assertForbidden();
+    }
+
+    public function test_a_hidden_slide_opens_by_its_link_for_organisers_only(): void
+    {
+        $slide = DB::table('slide')->insertGetId(
+            ['name' => 'F', 'type' => 'X', 'content' => '{}', 'order' => 0, 'slideshow_id' => 10, 'active' => false],
+        );
+        $url = "/api/carousel/1/slide/$slide";
+
+        $this->getJson($url)->assertNotFound()
+            ->assertExactJson(['error' => 'Diese Folie ist ausgeblendet.', 'code' => 'slide_hidden']);
+        $this->getJson($url, $this->bearerFor('admin', ['flow_admin']))->assertOk()->assertJsonPath('id', $slide);
+
+        DB::table('slide')->where('id', $slide)->update(['active' => true]);
+        $this->getJson($url)->assertOk()->assertJsonPath('id', $slide);
     }
 
     public function test_foreign_slides_are_closed(): void

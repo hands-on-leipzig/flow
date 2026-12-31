@@ -130,6 +130,7 @@ class VolunteerPublicFormTest extends TestCase
             'iss' => 'https://sso.hands-on-technology.org/realms/master',
             'aud' => 'flow',
             'sub' => 'planner-preview',
+            'resource_access' => ['flow' => ['roles' => ['flow_admin']]], // the preview needs access to the event
             'email' => 'planner@example.com',
             'exp' => time() + 3600,
             'iat' => time(),

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Services\AudienceSchedule;
+use App\Services\PublicScheduleAccess;
 use App\Support\EventDayClock;
 use App\Support\StagePresentationBlock;
 use Carbon\Carbon;
@@ -33,11 +34,13 @@ class PlanActivityController extends Controller
 
     /**
      * Schedule slides ask by event: a plan can be deleted and created anew while a slide stays.
-     * Never creates a plan; without one the lists are empty.
+     * Never creates a plan; without one the lists are empty, and also while a guest may not see it yet.
      */
-    public function forEvent(Event $event, string $window, Request $req): JsonResponse
+    public function forEvent(Event $event, string $window, Request $req, PublicScheduleAccess $access): JsonResponse
     {
-        $planId = DB::table('plan')->where('event', $event->id)->min('id');
+        $planId = $access->allowsOnScreen($req, $event)
+            ? DB::table('plan')->where('event', $event->id)->min('id')
+            : null;
         if ($planId === null) {
             return response()->json([
                 'plan_id' => null,
