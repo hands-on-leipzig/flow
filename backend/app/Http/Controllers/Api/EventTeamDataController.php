@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\EventTeamField;
 use App\Models\EventTeamFieldValue;
 use App\Models\Team;
+use App\Services\PdfDownloadRecorder;
 use App\Support\TeamDataColumns;
 use App\Support\TeamDataCustomFields;
 use App\Support\TeamDataIndex;
@@ -115,6 +116,8 @@ class EventTeamDataController extends Controller
 
     public function exportXlsx(Request $request, Event $event)
     {
+        app(PdfDownloadRecorder::class)->record((int) $event->id, 'excel_teams');
+
         return SpreadsheetResponse::download(
             (new TeamDataSpreadsheetSource(
                 $event,

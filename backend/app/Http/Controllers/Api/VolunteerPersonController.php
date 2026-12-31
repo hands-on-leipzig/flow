@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\EventVolunteerRoster;
 use App\Models\VolunteerPerson;
+use App\Services\PdfDownloadRecorder;
 use App\Services\VolunteerPersonImportService;
 use App\Support\GermanMobileNumber;
 use App\Support\PersonIdsFilter;
@@ -172,6 +173,8 @@ class VolunteerPersonController extends Controller
         if (! in_array($scope, ['pool', 'roster'], true)) {
             $scope = 'pool';
         }
+
+        app(PdfDownloadRecorder::class)->record((int) $event->id, 'excel_volunteers');
 
         return SpreadsheetResponse::download(
             (new VolunteerPersonSpreadsheetSource(

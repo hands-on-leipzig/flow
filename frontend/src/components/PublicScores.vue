@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, unref} from 'vue';
+import {logSurfaceAccess} from '@/utils/usageCapture';
 import {useScores, roundNames, createTeams} from '@/services/useScores';
 
 const props = defineProps<{
@@ -24,6 +25,7 @@ const {
 
 onMounted(() => {
   loadScores();
+  logSurfaceAccess(Number(props.eventId), 'results');
 });
 </script>
 

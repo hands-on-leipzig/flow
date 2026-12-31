@@ -17,6 +17,8 @@ class PublicAccessRecorder
         'form_team',
         'app_check_in',
         'app_cockpit',
+        'online_schedule',
+        'results',
     ];
 
     public const DISPLAY_KIND = 'carousel';

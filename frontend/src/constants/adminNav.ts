@@ -73,6 +73,7 @@ export function isEntwicklungEnvironment(isLocal: boolean): boolean {
 export const ADMIN_SECTIONS: AdminSection[] = [
   // Ops
   {key: 'cockpit', label: 'Cockpit', icon: 'bi-speedometer2', group: 'ops'},
+  {key: 'nutzung', label: 'Nutzung', icon: 'bi-bar-chart', group: 'ops'},
   {key: 'system-news', label: 'System News', icon: 'bi-newspaper', group: 'ops'},
   {key: 'plan-qualitaet', label: 'Plan Qualität', icon: 'bi-clipboard-check', group: 'ops'},
   {key: 'enrollments', label: 'Anmeldungen', icon: 'bi-person-plus', group: 'ops'},
@@ -153,7 +154,7 @@ export const ADMIN_OPS_NAV: AdminNavNode[] = [
     key: 'cockpit-folder',
     label: 'Cockpit',
     icon: 'bi-speedometer2',
-    children: ['cockpit', 'plan-qualitaet', 'enrollments'],
+    children: ['cockpit', 'nutzung', 'plan-qualitaet', 'enrollments'],
   },
   {
     kind: 'folder',

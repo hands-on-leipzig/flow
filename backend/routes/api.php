@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminCockpitController;
+use App\Http\Controllers\Api\AdminUsageController;
 use App\Http\Controllers\Api\AdminHelpController;
 use App\Http\Controllers\Api\AfternoonController;
 use App\Http\Controllers\Api\CalendarFeedController;
@@ -588,6 +589,8 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::get('/admin/cockpit.xlsx', [AdminCockpitController::class, 'spreadsheet']);
     Route::get('/admin/cockpit', [AdminCockpitController::class, 'index']);
+    Route::get('/admin/usage.xlsx', [AdminUsageController::class, 'spreadsheet']);
+    Route::get('/admin/usage', [AdminUsageController::class, 'index']);
 
     Route::get('/admin/enrollments', [EnrollmentsController::class, 'index']);
 

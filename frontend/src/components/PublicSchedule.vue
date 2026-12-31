@@ -7,6 +7,7 @@ import {
   parseBerlinWallTime,
 } from '@/utils/dateTimeFormat'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
+import {logSurfaceAccess} from '@/utils/usageCapture'
 import {sameOriginSrc} from '@/utils/sameOriginSrc'
 import EventMap from '@/components/molecules/EventMap.vue'
 import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
@@ -2174,6 +2175,8 @@ onMounted(async () => {
   if (props.printFit) {
     if (!error.value) await resolvePrintFitSelection()
   } else if (!unpublished.value) {
+    // Inside the public page the visit is already counted there.
+    if (!props.embedded && eventId.value) logSurfaceAccess(eventId.value, 'online_schedule')
     await resolveSelectionAfterRoles()
   }
 

@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-export type SurfaceKind = 'form_volunteer' | 'form_team' | 'app_check_in' | 'app_cockpit'
+export type SurfaceKind = 'form_volunteer' | 'form_team' | 'app_check_in' | 'app_cockpit' | 'online_schedule' | 'results'
 
 export function isPlannerPreview(): boolean {
   const q = new URLSearchParams(window.location.search)

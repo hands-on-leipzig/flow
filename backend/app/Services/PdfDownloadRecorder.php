@@ -6,6 +6,7 @@ use App\Models\PdfDownload;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
+/** Counts files made for an event: PDFs, Excel lists and PowerPoint. Never who fetched them. */
 class PdfDownloadRecorder
 {
     public const KINDS = [
@@ -19,6 +20,12 @@ class PdfDownloadRecorder
         'team_signs',
         'orders-meals',
         'orders-shirts',
+        'excel_rooms',
+        'excel_teams',
+        'excel_volunteers',
+        'excel_roster',
+        'excel_orders',
+        'powerpoint',
     ];
 
     public function record(int $eventId, string $kind): void
