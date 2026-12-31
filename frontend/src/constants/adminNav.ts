@@ -10,6 +10,8 @@ export type AdminSection = {
   group: AdminGroup
   /** Hosted Dev or localhost (same gate for every Entwicklung entry). */
   devOrLocalOnly?: boolean
+  /** Entwicklung entry that also opens on Test/Production; the page itself is read-only there. */
+  readableEverywhere?: boolean
 }
 
 const DEV_HOSTS = ['dev.flow.hands-on-technology.org']
@@ -68,11 +70,12 @@ export function isEntwicklungEnvironment(isLocal: boolean): boolean {
 /**
  * Ops tools (all tiers), then Entwicklung (always listed; Local/Dev enable the entries).
  * Sidebar grouping lives in ADMIN_OPS_NAV / ADMIN_ENTWICKLUNG_NAV.
- * Every Entwicklung entry uses the same Local+Dev availability gate.
+ * Entwicklung entries use the same Local+Dev availability gate, except `readableEverywhere` ones.
  */
 export const ADMIN_SECTIONS: AdminSection[] = [
   // Ops
   {key: 'cockpit', label: 'Cockpit', icon: 'bi-speedometer2', group: 'ops'},
+  {key: 'nutzung', label: 'Nutzung', icon: 'bi-bar-chart', group: 'ops'},
   {key: 'system-news', label: 'System News', icon: 'bi-newspaper', group: 'ops'},
   {key: 'plan-qualitaet', label: 'Plan Qualität', icon: 'bi-clipboard-check', group: 'ops'},
   {key: 'enrollments', label: 'Anmeldungen', icon: 'bi-person-plus', group: 'ops'},
@@ -106,7 +109,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: 'alle m-Tabellen',
     icon: 'bi-hammer',
     group: 'entwicklung',
-    devOrLocalOnly: true,
+    readableEverywhere: true,
   },
   {
     key: 'match-plans',
@@ -153,7 +156,7 @@ export const ADMIN_OPS_NAV: AdminNavNode[] = [
     key: 'cockpit-folder',
     label: 'Cockpit',
     icon: 'bi-speedometer2',
-    children: ['cockpit', 'plan-qualitaet', 'enrollments'],
+    children: ['cockpit', 'nutzung', 'plan-qualitaet', 'enrollments'],
   },
   {
     kind: 'folder',
@@ -219,13 +222,15 @@ export function isAdminSection(key: string): boolean {
 
 /**
  * Entwicklung (and any `devOrLocalOnly` flag): interactive only on Local or hosted Dev.
- * Test/production hosts still list the entries, but they stay disabled in the nav.
+ * Test/production hosts still list the entries, but they stay disabled in the nav,
+ * except `readableEverywhere` ones.
  */
 export function isAdminSectionAvailable(
-  item: Pick<AdminSection, 'devOrLocalOnly' | 'group'>,
+  item: Pick<AdminSection, 'devOrLocalOnly' | 'group' | 'readableEverywhere'>,
   _isDev: boolean,
   isLocal: boolean,
 ): boolean {
+  if (item.readableEverywhere) return true
   if (item.group === 'entwicklung' || item.devOrLocalOnly) {
     return isEntwicklungEnvironment(isLocal)
   }
@@ -241,4 +246,4 @@ export function adminSectionPath(key: string = ADMIN_DEFAULT_SECTION): string {
   return `/plan/admin/${key}`
 }
 
-export const ADMIN_FILL_SECTIONS = new Set(['main-tables', 'parameters', 'roles', 'help', 'email'])
+export const ADMIN_FILL_SECTIONS = new Set(['cockpit', 'main-tables', 'parameters', 'roles', 'help', 'email'])

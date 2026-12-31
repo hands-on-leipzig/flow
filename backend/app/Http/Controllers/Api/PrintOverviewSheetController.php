@@ -94,7 +94,7 @@ class PrintOverviewSheetController extends Controller
 
         $filename = (string) ($payload['filename'] ?? FlowFilename::make('Uebersichtsplan', 'pdf'));
 
-        $this->downloads->record($eventId, 'overview_sheet', request()->user()?->id);
+        $this->downloads->record($eventId, 'overview_sheet');
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',

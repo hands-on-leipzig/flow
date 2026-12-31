@@ -21,6 +21,7 @@ import ScorAdmin from '@/components/molecules/ScorAdmin.vue'
 import ScorFormsAdmin from '@/components/molecules/ScorFormsAdmin.vue'
 import EventAdministration from '@/components/EventAdministration.vue'
 import Cockpit from '@/components/molecules/Cockpit.vue'
+import Usage from '@/components/molecules/Usage.vue'
 import HelpAdmin from '@/components/molecules/HelpAdmin.vue'
 import {
   ADMIN_DEFAULT_SECTION,
@@ -126,8 +127,12 @@ onMounted(() => {
       <SystemNews/>
     </div>
 
-    <div v-else-if="activeTab === 'cockpit'">
+    <div v-else-if="activeTab === 'cockpit'" class="admin-shell__fill-child">
       <Cockpit/>
+    </div>
+
+    <div v-else-if="activeTab === 'nutzung'">
+      <Usage/>
     </div>
 
     <div v-else-if="activeTab === 'nowandnext' && sectionAllowed">

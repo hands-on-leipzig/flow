@@ -41,7 +41,7 @@ class SeasonPlanBulkController extends Controller
         set_time_limit(0);
 
         try {
-            return response()->json($this->bulk->regenerate($seasonId, $request->user()?->id));
+            return response()->json($this->bulk->regenerate($seasonId));
         } catch (RuntimeException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 404);
         }

@@ -43,7 +43,7 @@ class PrintGesamtplanController extends Controller
         $bytes = $this->renderer->render($document);
         $filename = FlowFilename::make('Gesamtplan', 'pdf', $event?->date);
 
-        $this->downloads->record($eventId, 'gesamtplan', $request->user()?->id);
+        $this->downloads->record($eventId, 'gesamtplan');
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',

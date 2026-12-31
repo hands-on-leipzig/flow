@@ -7,8 +7,10 @@ use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Tests\TestCase;
 
 class AdminCockpitApiTest extends TestCase
@@ -144,8 +146,7 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('H1')->getValue());
-            $this->assertSame('—', $sheet->getCell('G2')->getValue());
+            $this->assertSame('—', $this->cell($sheet, 'Ablauf', 2)->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
         } finally {
@@ -200,10 +201,127 @@ class AdminCockpitApiTest extends TestCase
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
             // The day has no time, team counts are numbers, the generator run is a real date.
             $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4}$/', $sheet->getCell('B2')->getFormattedValue());
-            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('D2')->getDataType());
-            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $sheet->getCell('J2')->getFormattedValue());
+            $this->assertSame(DataType::TYPE_NUMERIC, $this->cell($sheet, 'Explore', 2)->getDataType());
+            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $this->cell($sheet, 'Letzter Generatorlauf', 2)->getFormattedValue());
         } finally {
             @unlink($filledTmp);
+        }
+    }
+
+    public function test_xlsx_filters_by_publication_and_sorts_by_views(): void
+    {
+        // Event 1 shows full details and has 3 views, event 2 has no plan and no views.
+        $names = function (string $query): array {
+            $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+            file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&upcoming=0&programs=2,3,8&{$query}")->assertOk()->getContent());
+            try {
+                $sheet = IOFactory::load($tmp)->getSheet(0);
+                return array_values(array_filter([$this->cell($sheet, 'Zugriffe', 2)->getValue(), $this->cell($sheet, 'Zugriffe', 3)->getValue()], static fn ($value) => $value !== null));
+            } finally {
+                @unlink($tmp);
+            }
+        };
+
+        $this->assertEquals([3], $names('publication=4'));
+        $this->assertEquals([0], $names('publication=1'));
+        $this->assertEquals([], $names('publication=3'));
+        $this->assertEquals([], $names('publication='));
+        $this->assertEquals([], $names('levels='));
+        $this->assertEquals([0, 3], $names('publication=1,3,4&sort=publish&dir=asc'));
+        $this->assertEquals([3, 0], $names('sort=publish&dir=desc'));
+    }
+
+    public function test_xlsx_has_the_columns_of_the_page_in_the_same_order(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+        file_put_contents($tmp, $this->get('/api/admin/cockpit.xlsx?season=1&programs=2,3')->assertOk()->getContent());
+        try {
+            $sheet = IOFactory::load($tmp)->getSheet(0);
+            // Future 8+ occurs in no event of the season, so it has no column here either.
+            $this->assertSame([
+                'RP', 'Datum', 'Event', 'Explore', 'Challenge', 'Letzter Generatorlauf', 'Generatorläufe',
+                'Öffentliche Seite', 'Zugriffe', 'Ablauf', 'Teams', 'Räume', 'Helfer:innen', 'Veränderte Parameter',
+                'Extra-Blöcke', 'Helfer:innenliste', 'Suche nach Helfer:innen', 'Drucksachen', 'Slideshows', 'Laufzeit (Min.)',
+            ], $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0]);
+            $this->assertSame('ja', $this->cell($sheet, 'Suche nach Helfer:innen', 2)->getValue());
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    public function test_print_count_leaves_out_excel_and_powerpoint(): void
+    {
+        DB::table('s_pdf_download')->insert([
+            ['event' => 1, 'kind' => 'overview_sheet', 'created' => '2026-10-02 08:00:00'],
+            ['event' => 1, 'kind' => 'overview_sheet', 'created' => '2026-10-01 08:00:00'],
+            ['event' => 1, 'kind' => 'orders-meals', 'created' => '2026-10-03 08:00:00'],
+            ['event' => 1, 'kind' => 'excel_rooms', 'created' => '2026-10-04 08:00:00'],
+            ['event' => 1, 'kind' => 'powerpoint', 'created' => '2026-10-04 08:00:00'],
+        ]);
+
+        $this->assertSame(3, $this->eventRow(1)['print_count']);
+        $this->assertSame(0, $this->eventRow(2)['print_count']);
+
+        $this->assertSame([
+            ['kind' => 'overview_sheet', 'label' => 'Übersichtsplan', 'count' => 2, 'last' => '2026-10-02 08:00:00'],
+            ['kind' => 'orders-meals', 'label' => 'Bestellliste Essen', 'count' => 1, 'last' => '2026-10-03 08:00:00'],
+        ], $this->getJson('/api/admin/cockpit/events/1/prints')->assertOk()->json('kinds'));
+        $this->assertSame([], $this->getJson('/api/admin/cockpit/events/2/prints')->assertOk()->json('kinds'));
+
+        $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+        file_put_contents($tmp, $this->get('/api/admin/cockpit.xlsx?season=1&programs=2,3,8')->assertOk()->getContent());
+        try {
+            $sheet = IOFactory::load($tmp)->getSheet(0);
+            $this->assertSame(3, (int) $this->cell($sheet, 'Drucksachen', 2)->getValue());
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    public function test_slideshow_counts_and_running_time(): void
+    {
+        DB::table('slideshow')->insert([['event' => 1], ['event' => 1], ['event' => 2]]);
+        DB::table('s_display_session')->insert([
+            // Two screens on the day before, a few seconds count as one minute.
+            ['event' => 1, 'device_id' => 'a', 'start' => '2026-11-13 09:00:00', 'last_seen' => '2026-11-13 10:30:00'],
+            ['event' => 1, 'device_id' => 'b', 'start' => '2026-11-13 09:00:00', 'last_seen' => '2026-11-13 09:00:05'],
+            // Left on over midnight in Berlin, which is 23:00 UTC.
+            ['event' => 1, 'device_id' => 'a', 'start' => '2026-11-14 22:30:00', 'last_seen' => '2026-11-14 23:45:00'],
+        ]);
+
+        $this->assertSame([2, 166], [$this->eventRow(1)['slideshow_count'], $this->eventRow(1)['slideshow_minutes']]);
+        $this->assertSame([1, 0], [$this->eventRow(2)['slideshow_count'], $this->eventRow(2)['slideshow_minutes']]);
+
+        $days = $this->getJson('/api/admin/cockpit/events/1/slideshow')->assertOk()->json('days');
+        $this->assertSame([
+            ['date' => '2026-11-13', 'minutes' => 91, 'screens' => 2, 'event_day' => false],
+            ['date' => '2026-11-14', 'minutes' => 30, 'screens' => 1, 'event_day' => true],
+            ['date' => '2026-11-15', 'minutes' => 45, 'screens' => 1, 'event_day' => false],
+        ], $days);
+
+        foreach (['desc' => [166, 0], 'asc' => [0, 166]] as $dir => $expected) {
+            $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+            file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&sort=slideshow&dir={$dir}")->assertOk()->getContent());
+            try {
+                $sheet = IOFactory::load($tmp)->getSheet(0);
+                $this->assertSame($expected, [(int) $this->cell($sheet, 'Laufzeit (Min.)', 2)->getValue(), (int) $this->cell($sheet, 'Laufzeit (Min.)', 3)->getValue()], $dir);
+            } finally {
+                @unlink($tmp);
+            }
+        }
+    }
+
+    public function test_xlsx_shows_the_team_dots_the_page_has_loaded(): void
+    {
+        foreach (['teams_red=1' => 'rot', 'teams_ok=1' => 'ok', 'teams_red=2' => '?'] as $query => $expected) {
+            $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+            file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&publication=4&{$query}")->assertOk()->getContent());
+            try {
+                $sheet = IOFactory::load($tmp)->getSheet(0);
+                $this->assertSame($expected, $this->cell($sheet, 'Teams', 2)->getValue(), $query);
+            } finally {
+                @unlink($tmp);
+            }
         }
     }
 
@@ -328,6 +446,16 @@ class AdminCockpitApiTest extends TestCase
         ]);
     }
 
+    /** The cell below the given heading, so that a new column does not shift every test. */
+    private function cell(Worksheet $sheet, string $heading, int $row): Cell
+    {
+        $headings = $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0];
+        $index = array_search($heading, $headings, true);
+        $this->assertNotFalse($index, "No column {$heading}");
+
+        return $sheet->getCell([$index + 1, $row]);
+    }
+
     private function createSchema(): void
     {
         $this->table('m_season', function (Blueprint $table) {
@@ -405,6 +533,23 @@ class AdminCockpitApiTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('event');
             $table->date('access_date');
+        });
+        $this->table('s_pdf_download', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('kind');
+            $table->dateTime('created')->nullable();
+        });
+        $this->table('slideshow', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+        });
+        $this->table('s_display_session', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('event');
+            $table->string('device_id');
+            $table->dateTime('start');
+            $table->dateTime('last_seen');
         });
         $this->table('extra_block', function (Blueprint $table) {
             $table->increments('id');

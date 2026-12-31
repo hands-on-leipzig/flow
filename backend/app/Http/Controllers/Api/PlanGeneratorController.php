@@ -43,13 +43,12 @@ class PlanGeneratorController extends Controller
                 ], 422);
             }
 
-            // Vorbereitung mit korrektem Mode und User
+            // Vorbereitung mit korrektem Mode
             $mode = $async ? 'job' : 'direct';
-            $userId = $request->user()?->id;
-            $this->generator->prepare($planId, $mode, $userId);
+            $this->generator->prepare($planId, $mode);
 
             if ($async) {
-                $this->generator->dispatchJob($planId, false, $userId);
+                $this->generator->dispatchJob($planId);
                 Log::info('Generation dispatched', ['plan_id' => $planId]);
                 return response()->json(['message' => 'Generation dispatched'], 202);
             }

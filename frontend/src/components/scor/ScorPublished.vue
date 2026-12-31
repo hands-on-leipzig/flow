@@ -2,6 +2,7 @@
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
 import GlassBack from '@hands-on/glass/back'
+import {logSurfaceAccess} from '@/utils/usageCapture'
 import {scorPublishedPreview} from './scorPublishedPreview'
 
 const props = defineProps<{eventId: string | number, payload?: any, title?: string, embedded?: boolean}>()
@@ -86,6 +87,7 @@ onMounted(async () => {
   try {
     const {data} = await axios.get(`/scor/public/results/${props.eventId}`)
     results.value = data
+    if (!props.embedded) logSurfaceAccess(Number(props.eventId), 'results')
   } catch (e: any) {
     error.value = e?.response?.data?.error || 'Die Ergebnisse sind nicht veröffentlicht.'
   }

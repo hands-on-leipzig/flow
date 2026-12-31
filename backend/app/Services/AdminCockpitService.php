@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\FirstProgram;
 use App\Models\EventStaffingRole;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -26,6 +27,7 @@ class AdminCockpitService
         private EventTitleService $eventTitles,
         private RoomTypeFetcherService $roomTypes,
         private StaffingSyncService $staffingSync,
+        private SlideshowUsageService $slideshowUsage,
     ) {}
 
     public function resolveSeasonId(mixed $raw): int
@@ -73,6 +75,8 @@ class AdminCockpitService
         $helferliste = $this->helferlisteCounts($eventIds);
         $generatorStats = $this->generatorStats($planIds);
         $accessCounts = $this->accessCounts($eventIds);
+        $printCounts = $this->printCounts($eventIds);
+        $slideshows = $this->slideshowUsage->totals($eventIds);
         $paramChanges = $this->paramChanges($planIds);
         $extraBlocks = $this->extraBlockCounts($planIds);
         $publications = $this->publicationLevels($eventIds);
@@ -121,7 +125,7 @@ class AdminCockpitService
                 'teams' => $teams,
                 'dots' => [
                     'plan' => $this->planDot($hasPlan, $attachedIds, $teams, $plannedTeams[$planId] ?? []),
-                    'team' => null,
+                    'team' => null, // Loaded per event, see AdminCockpitController::teamDot().
                     'rooms' => $this->roomsDot(
                         $hasPlan,
                         $planId,
@@ -141,6 +145,9 @@ class AdminCockpitService
                 'public_helper_search' => (bool) ($row->public_helper_search ?? false),
                 'publication_level' => $hasPlan ? ($publications[$eventId] ?? null) : null,
                 'access_count' => (int) ($accessCounts[$eventId] ?? 0),
+                'print_count' => $printCounts[$eventId] ?? 0,
+                'slideshow_count' => $slideshows[$eventId]['count'],
+                'slideshow_minutes' => $slideshows[$eventId]['minutes'],
             ];
         }
 
@@ -148,6 +155,35 @@ class AdminCockpitService
             'season_id' => $seasonId,
             'events' => $events,
         ];
+    }
+
+    /**
+     * The filters of the pages Cockpit and Nutzung, as useAdminEventFilters.ts sends them.
+     * An empty value arrives as null and means that everything is switched off.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array<string, mixed>>
+     */
+    public function filterByRequest(array $events, Request $request): array
+    {
+        $events = $this->filterUpcoming($events, $request->query('upcoming') === '1');
+        $events = $this->filterPrograms($events, self::ids($request->query('programs')));
+        $events = $this->filterLevels($events, $request->has('levels') ? self::ids($request->query('levels')) : [1, 2, 3]);
+        if ($request->has('publication')) {
+            $events = $this->filterPublication($events, self::ids($request->query('publication')));
+        }
+        $events = $this->filterWithoutPlan($events, $request->query('without_plan') === '1');
+
+        return $this->filterHelferliste($events, (string) $request->query('helferliste', 'both'));
+    }
+
+    /** @return list<int> positive numbers from a comma-separated list */
+    public static function ids(mixed $raw): array
+    {
+        return array_values(array_filter(
+            array_map('intval', explode(',', is_string($raw) ? $raw : '')),
+            static fn (int $id) => $id > 0,
+        ));
     }
 
     /**
@@ -223,6 +259,23 @@ class AdminCockpitService
     }
 
     /**
+     * What the public page shows: 1 date only, 3 important times, 4 full details.
+     * Level 2 looks like level 1, and so does an event without a plan.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @param  list<int>  $levels
+     * @return list<array<string, mixed>>
+     */
+    public function filterPublication(array $events, array $levels): array
+    {
+        return array_values(array_filter($events, static function (array $row) use ($levels): bool {
+            $level = (int) ($row['publication_level'] ?? 1);
+
+            return in_array($level >= 3 ? $level : 1, $levels, true);
+        }));
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $events
      * @return list<array<string, mixed>>
      */
@@ -276,7 +329,7 @@ class AdminCockpitService
     {
         $dir = strtolower($dir) === 'desc' ? -1 : 1;
         $sort = match ($sort) {
-            'rp', 'generator', 'publish' => $sort,
+            'rp', 'generator', 'publish', 'slideshow' => $sort,
             default => 'date',
         };
 
@@ -284,10 +337,11 @@ class AdminCockpitService
             [$aVal, $bVal] = match ($sort) {
                 'rp' => [$a['regional_partner_name'] ?? null, $b['regional_partner_name'] ?? null],
                 'generator' => [$a['generator_last_end'] ?? null, $b['generator_last_end'] ?? null],
-                'publish' => [$a['publication_level'] ?? null, $b['publication_level'] ?? null],
+                'publish' => [$a['access_count'] ?? 0, $b['access_count'] ?? 0],
+                'slideshow' => [$a['slideshow_minutes'] ?? 0, $b['slideshow_minutes'] ?? 0],
                 default => [$a['event_date'] ?? null, $b['event_date'] ?? null],
             };
-            $cmp = $sort === 'publish'
+            $cmp = in_array($sort, ['publish', 'slideshow'], true)
                 ? $this->compareNullableInt($aVal, $bVal)
                 : $this->compareNullableString($aVal, $bVal);
             if ($cmp !== 0) {
@@ -311,6 +365,69 @@ class AdminCockpitService
         });
 
         return $events;
+    }
+
+    /**
+     * Which printed matter was downloaded for one event, most often first.
+     *
+     * @return list<array{kind: string, label: string, count: int, last: ?string}>
+     */
+    public function prints(int $eventId): array
+    {
+        $labels = AdminUsageService::printLabels();
+
+        return DB::table('s_pdf_download')
+            ->where('event', $eventId)
+            ->whereIn('kind', array_keys($labels))
+            ->groupBy('kind')
+            ->selectRaw('kind, COUNT(*) as n, MAX(created) as last')
+            ->orderByDesc('n')
+            ->orderBy('kind')
+            ->get()
+            ->map(static fn (object $row) => [
+                'kind' => $row->kind,
+                'label' => $labels[$row->kind],
+                'count' => (int) $row->n,
+                'last' => $row->last,
+            ])
+            ->all();
+    }
+
+    /**
+     * Programs that occur in these events, in the order of the page.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return array<int, string> id => display name
+     */
+    public function programColumns(array $events): array
+    {
+        $ids = array_unique(array_merge([], ...array_column($events, 'programs')));
+
+        return DB::table('m_first_program')
+            ->whereIn('id', $ids)
+            ->orderBy('sequence')
+            ->orderBy('id')
+            ->get(['id', 'name', 'display_name'])
+            ->mapWithKeys(static fn (object $row) => [(int) $row->id => (string) ($row->display_name ?: $row->name)])
+            ->all();
+    }
+
+    /**
+     * Downloads of printed matter since September 2026, the same kinds as on the Nutzung page.
+     *
+     * @param  list<int>  $eventIds
+     * @return array<int, int>
+     */
+    private function printCounts(array $eventIds): array
+    {
+        return DB::table('s_pdf_download')
+            ->whereIn('event', $eventIds)
+            ->whereIn('kind', array_keys(AdminUsageService::printLabels()))
+            ->groupBy('event')
+            ->selectRaw('event, COUNT(*) as n')
+            ->pluck('n', 'event')
+            ->map(static fn ($count) => (int) $count)
+            ->all();
     }
 
     /**

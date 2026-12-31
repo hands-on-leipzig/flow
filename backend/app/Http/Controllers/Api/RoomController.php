@@ -13,6 +13,7 @@ use App\Models\Plan;
 use App\Models\Room;
 use App\Models\Team;
 use App\Services\EventAttentionService;
+use App\Services\PdfDownloadRecorder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +23,8 @@ class RoomController extends Controller
 {
     public function exportXlsx(Event $event)
     {
+        app(PdfDownloadRecorder::class)->record((int) $event->id, 'excel_rooms');
+
         return SpreadsheetResponse::download((new RoomUsageSpreadsheetSource($event))->document());
     }
 

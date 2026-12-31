@@ -93,7 +93,7 @@ class LabelController extends Controller
 
             $filename = FlowFilename::make($this->filenameStem($filters), 'pdf', $event->date);
 
-            $this->downloads->record($eventId, 'name_tags', $request->user()?->id);
+            $this->downloads->record($eventId, 'name_tags');
 
             return response($pdfData, 200)
                 ->header('Content-Type', 'application/pdf')

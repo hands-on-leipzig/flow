@@ -667,6 +667,43 @@ class NoticeApiTest extends TestCase
     /**
      * @param  list<array{first_program: int, name: string, teams: list<array<string, string>>}>  $programs
      */
+    public function test_cockpit_team_dot_has_the_same_reasons_as_the_menu(): void
+    {
+        $this->seedEvent(date: '2026-11-20');
+        DB::table('team')->insert(['id' => 1, 'name' => 'A', 'event' => 1, 'first_program' => 1, 'team_number_hot' => 10]);
+        $draht = fn (string $name) => [['first_program' => 1, 'name' => 'EXPLORE', 'scheduledata' => ['id' => 101], 'teams' => [['ref' => '10', 'name' => $name]]]];
+        $people = fn (bool $complete) => [101 => ['team_data_deadline' => '2026-11-14', '10' => ['name' => 'A', 'players_complete' => $complete]]];
+        $dot = fn () => $this->getJson('/api/admin/cockpit/events/1/team-dot')->assertOk()->json('team');
+
+        $this->mockDraht($draht('A'), $people(true));
+        $this->assertFalse($dot());
+
+        $this->mockDraht($draht('Other name'), $people(true));
+        $this->assertTrue($dot());
+
+        $this->mockDraht($draht('A'), $people(false));
+        $this->assertTrue($dot());
+
+        // Without an answer from DRAHT the dot is unknown, not green.
+        $this->mockDraht($draht('A'));
+        $this->assertNull($dot());
+        $this->mockDraht([['first_program' => 1, 'name' => 'EXPLORE', 'scheduledata' => null, 'teams' => []]], $people(true));
+        $this->assertNull($dot());
+    }
+
+    public function test_cockpit_team_dot_lights_for_missing_order_answers(): void
+    {
+        $this->seedOrders();
+        $teams = DB::table('team')->get()->map(fn ($team) => ['ref' => (string) $team->team_number_hot, 'name' => $team->name])->all();
+        $this->mockDraht([['first_program' => 1, 'name' => 'EXPLORE', 'scheduledata' => ['id' => 101], 'teams' => $teams]], [101 => ['10' => [
+            'name' => 'A', 'players_complete' => true, 'coaches' => [['name' => 'Coach']], 'players' => [['name' => 'Kid']],
+        ]]]);
+        $this->getJson('/api/admin/cockpit/events/1/team-dot')->assertOk()->assertJson(['team' => true]);
+
+        DB::table('event_team_meal_count')->insert(['team' => 1, 'meal_value' => 'vegan', 'count' => 2]);
+        $this->getJson('/api/admin/cockpit/events/1/team-dot')->assertOk()->assertJson(['team' => false]);
+    }
+
     /**
      * @param  array<int, array<string, mixed>>  $people  DRAHT event id => people payload
      */
@@ -676,6 +713,7 @@ class NoticeApiTest extends TestCase
             $mock->shouldReceive('show')->andReturn(response()->json([
                 'programs' => $programs,
             ]));
+            $mock->shouldReceive('fetchScheduleData')->andReturn(['ok' => true, 'data' => ['programs' => $programs]]);
             $mock->shouldReceive('getPeople')->andReturnUsing(
                 fn (int $drahtId) => isset($people[$drahtId])
                     ? response()->json($people[$drahtId])

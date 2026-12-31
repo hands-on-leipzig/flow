@@ -1,20 +1,27 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
-import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
+import AdminEventFilterBar from '@/components/molecules/AdminEventFilterBar.vue'
+import SeasonChips from '@/components/atoms/SeasonChips.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import StatisticsExpertParametersModal from '@/components/molecules/statistics/StatisticsExpertParametersModal.vue'
 import StatisticsExtraBlocksModal from '@/components/molecules/statistics/StatisticsExtraBlocksModal.vue'
 import StatisticsGeneratorChartModal from '@/components/molecules/statistics/StatisticsGeneratorChartModal.vue'
 import StatisticsAccessChartModal from '@/components/molecules/statistics/StatisticsAccessChartModal.vue'
+import StatisticsPrintsModal from '@/components/molecules/statistics/StatisticsPrintsModal.vue'
+import StatisticsSlideshowModal from '@/components/molecules/statistics/StatisticsSlideshowModal.vue'
+import {todayBerlin, useAdminEventFilters} from '@/composables/useAdminEventFilters'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
 import {useProgramsStore} from '@/stores/programs'
 import {formatDateOnly, formatDateTime} from '@/utils/dateTimeFormat'
-import {programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms'
+import {programDisplayName, programId} from '@/utils/eventPrograms'
+import {PLAN_NAV, planScreen} from '@/constants/planNav'
 import {flowFilename} from '@/utils/flowFilename'
+import {formatDuration} from '@/utils/usageNumbers'
+import {publicationLevelName} from '@/constants/publicationLevels'
 import '@/assets/volunteers.css'
 
 defineOptions({name: 'Cockpit'})
@@ -47,70 +54,77 @@ type CockpitEvent = {
   public_helper_search: boolean
   publication_level: number | null
   access_count: number
+  print_count: number
+  slideshow_count: number
+  slideshow_minutes: number
 }
 
-type SortKey = 'rp' | 'date' | 'generator' | 'publish'
-type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | null
-type HelferFilter = 'empty' | 'filled' | 'both'
-type EventLevel = 1 | 2 | 3
+type SortKey = 'rp' | 'date' | 'generator' | 'publish' | 'slideshow'
+type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | 'prints' | 'slideshow' | null
 
-const EVENT_LEVELS: EventLevel[] = [1, 2, 3]
+/** Icon of a whole menu group; planScreen() returns the first page inside it instead. */
+function menuGroupIcon(path: string): string | undefined {
+  return PLAN_NAV.find((entry) => entry.path === path)?.icon
+}
 
-const HELFER_FILTERS: {id: HelferFilter; label: string}[] = [
-  {id: 'empty', label: 'Liste leer'},
-  {id: 'filled', label: 'Liste nicht leer'},
-  {id: 'both', label: 'Beides'},
+const PUBLIC_PAGE_ICON = planScreen('/plan/publish')?.icon
+const SLIDESHOW_ICON = planScreen('/plan/publish/digital')?.icon
+const ROSTER_ICON = planScreen('/plan/volunteers/roster')?.icon
+
+/** Columns headed by the icon the main menu uses for the same thing. */
+const ICON_COLUMNS = [
+  {label: 'Ablauf', icon: menuGroupIcon('/plan/schedule')},
+  {label: 'Teams', icon: menuGroupIcon('/plan/teams/data')},
+  {label: 'Räume', icon: planScreen('/plan/rooms')?.icon},
+  {label: 'Helfer:innen', icon: menuGroupIcon('/plan/volunteers')},
+  {label: 'Veränderte Parameter', icon: planScreen('/plan/schedule/expert')?.icon},
+  {label: 'Extra-Blöcke', icon: menuGroupIcon('/plan/schedule/free')},
+  {label: 'Helfer:innenliste', icon: ROSTER_ICON},
+  {label: 'Drucksachen', icon: planScreen('/plan/publish/analog')?.icon},
 ]
 
 const seasons = ref<Season[]>([])
 const selectedSeasonId = ref<number | null>(null)
+const currentSeasonId = ref<number | null>(null)
 const events = ref<CockpitEvent[]>([])
 const loading = ref(true)
-const upcomingOnly = ref(true)
-const withoutPlanOnly = ref(false)
-const helferFilter = ref<HelferFilter>('both')
-const activeProgramFilters = ref<Set<number>>(new Set())
-const programFiltersSeeded = ref(false)
-const activeLevelFilters = ref<Set<EventLevel>>(new Set(EVENT_LEVELS))
 const sortKey = ref<SortKey>('date')
 const sortDir = ref<'asc' | 'desc'>('asc')
 const modalMode = ref<ModalMode>(null)
 const modalPlanId = ref<number | null>(null)
 const modalEventId = ref<number | null>(null)
+const modalEventName = ref('')
 const exportBusy = ref(false)
 
 const router = useRouter()
 const eventStore = useEventStore()
 const programsStore = useProgramsStore()
 
-const programChips = computed<EventProgramRef[]>(() => {
-  const present = new Set(events.value.flatMap((row) => row.programs))
-  return programsStore.catalog
-    .filter((row) => present.has(programId(row)))
-    .slice()
-    .sort((a, b) => {
-      const seqA = a.sequence ?? Number.POSITIVE_INFINITY
-      const seqB = b.sequence ?? Number.POSITIVE_INFINITY
-      if (seqA !== seqB) return seqA - seqB
-      return programId(a) - programId(b)
-    })
-})
+const filters = useAdminEventFilters(events, {upcomingOnly: true})
+const programChips = filters.programs
+const resettable = computed(() => filters.active.value || sortKey.value !== 'date' || sortDir.value !== 'asc')
 
-const showProgramChips = computed(() => programChips.value.length > 1)
+/** Everything visible, sorted by date from old to new. The season stays. */
+function resetList() {
+  filters.reset()
+  sortKey.value = 'date'
+  sortDir.value = 'asc'
+}
 
-function todayBerlin(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Berlin',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
+/** Time left until the event, nothing once it is over. */
+function daysLeftLabel(date: string | null): string {
+  if (!date) return ''
+  const days = Math.round((Date.parse(date) - Date.parse(todayBerlin())) / 86_400_000)
+  if (!(days >= 0)) return ''
+  if (days === 0) return 'heute'
+  return days === 1 ? 'morgen' : `in ${days} Tagen`
 }
 
 function sortValue(row: CockpitEvent): string | number | null {
   if (sortKey.value === 'rp') return row.regional_partner_name
   if (sortKey.value === 'generator') return row.generator_last_end
-  if (sortKey.value === 'publish') return row.publication_level
+  if (sortKey.value === 'publish') return row.access_count
+  if (sortKey.value === 'slideshow') return row.slideshow_minutes
   return row.event_date
 }
 
@@ -123,29 +137,7 @@ function compareNullable(a: string | number | null | undefined, b: string | numb
 }
 
 const filteredRows = computed(() => {
-  if (showProgramChips.value && activeProgramFilters.value.size === 0) {
-    return []
-  }
-  if (activeLevelFilters.value.size === 0) {
-    return []
-  }
-  const today = todayBerlin()
-  let rows = events.value.slice()
-  if (upcomingOnly.value) {
-    rows = rows.filter((row) => !row.event_date || row.event_date >= today)
-  }
-  if (withoutPlanOnly.value) {
-    rows = rows.filter((row) => !generatorRan(row))
-  }
-  if (helferFilter.value === 'empty') {
-    rows = rows.filter((row) => row.helferliste_count === 0)
-  } else if (helferFilter.value === 'filled') {
-    rows = rows.filter((row) => row.helferliste_count > 0)
-  }
-  if (showProgramChips.value) {
-    rows = rows.filter((row) => row.programs.some((id) => activeProgramFilters.value.has(id)))
-  }
-  rows = rows.filter((row) => activeLevelFilters.value.has(row.event_level as EventLevel))
+  const rows = filters.filtered.value.slice()
   const dir = sortDir.value === 'desc' ? -1 : 1
   rows.sort((a, b) => {
     const aVal = sortValue(a)
@@ -164,27 +156,14 @@ const filteredRows = computed(() => {
   return rows
 })
 
-function toggleProgramFilter(id: number) {
-  const next = new Set(activeProgramFilters.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  activeProgramFilters.value = next
-}
-
-function toggleLevelFilter(level: EventLevel) {
-  const next = new Set(activeLevelFilters.value)
-  if (next.has(level)) next.delete(level)
-  else next.add(level)
-  activeLevelFilters.value = next
-}
-
 function toggleSort(key: SortKey) {
   if (sortKey.value === key) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
     return
   }
   sortKey.value = key
-  sortDir.value = 'asc'
+  // Newest run, most views and longest running time first.
+  sortDir.value = key === 'rp' || key === 'date' ? 'asc' : 'desc'
 }
 
 function sortIcon(key: SortKey) {
@@ -208,10 +187,51 @@ function teamCell(row: CockpitEvent, programIdValue: number): string {
 }
 
 function publishTitle(level: number | null): string {
-  if (level == null) return ''
-  if (level <= 2) return 'Keine'
-  if (level === 3) return 'Nur wichtige Zeiten'
-  return 'Volle Details'
+  return level == null ? '' : publicationLevelName(level)
+}
+
+/** Team dots need slow DRAHT requests, so they arrive row by row. No entry: pending, null: DRAHT gave no answer. */
+const teamDots = ref<Record<number, boolean | null>>({})
+const TEAM_DOT_REQUESTS = 4
+let teamDotsRunning = new Set<number>()
+let teamDotsAbort = new AbortController()
+
+function resetTeamDots() {
+  teamDotsAbort.abort()
+  teamDotsAbort = new AbortController()
+  teamDotsRunning = new Set()
+  teamDots.value = {}
+}
+
+/** Loads the visible rows from top to bottom, a few at a time. */
+function loadTeamDots() {
+  const {signal} = teamDotsAbort
+  const running = teamDotsRunning
+  while (!signal.aborted && running.size < TEAM_DOT_REQUESTS) {
+    const row = filteredRows.value.find((candidate) =>
+      generatorRan(candidate) && !(candidate.event_id in teamDots.value) && !running.has(candidate.event_id))
+    if (!row) return
+    const id = row.event_id
+    running.add(id)
+    axios.get(`/admin/cockpit/events/${id}/team-dot`, {signal})
+      .then(({data}) => (typeof data?.team === 'boolean' ? data.team : null))
+      .catch(() => null)
+      .then((team) => {
+        if (signal.aborted) return
+        running.delete(id)
+        teamDots.value[id] = team
+        loadTeamDots()
+      })
+  }
+}
+
+function retryTeamDot(id: number) {
+  delete teamDots.value[id]
+  loadTeamDots()
+}
+
+function teamDotIds(value: boolean): string {
+  return Object.keys(teamDots.value).filter((id) => teamDots.value[Number(id)] === value).join(',')
 }
 
 function paramLabel(row: CockpitEvent): string {
@@ -258,6 +278,13 @@ function openAccess(eventId: number) {
   modalMode.value = 'access'
 }
 
+function openEventModal(mode: 'prints' | 'slideshow', row: CockpitEvent) {
+  modalPlanId.value = null
+  modalEventId.value = row.event_id
+  modalEventName.value = row.event_name
+  modalMode.value = mode
+}
+
 function closeModal() {
   modalMode.value = null
   modalPlanId.value = null
@@ -275,22 +302,15 @@ async function selectEvent(row: CockpitEvent) {
 }
 
 async function downloadExcel() {
-  if (!selectedSeasonId.value || exportBusy.value) return
+  if (!selectedSeasonId.value || exportBusy.value || !filteredRows.value.length) return
   exportBusy.value = true
   try {
-    const programIds = showProgramChips.value
-      ? Array.from(activeProgramFilters.value)
-      : programChips.value.map((program) => programId(program))
-    const programs = programIds.join(',')
-    const levels = Array.from(activeLevelFilters.value).join(',')
     const response = await axios.get('/admin/cockpit.xlsx', {
       params: {
         season: selectedSeasonId.value,
-        upcoming: upcomingOnly.value ? '1' : '0',
-        without_plan: withoutPlanOnly.value ? '1' : '0',
-        helferliste: helferFilter.value,
-        programs,
-        levels,
+        ...filters.exportParams(),
+        teams_red: teamDotIds(true),
+        teams_ok: teamDotIds(false),
         sort: sortKey.value,
         dir: sortDir.value,
       },
@@ -304,7 +324,7 @@ async function downloadExcel() {
     window.URL.revokeObjectURL(url)
   } catch (err) {
     console.error(err)
-    showGlassToast('Cockpit konnte nicht geladen werden.', 'error')
+    showGlassToast('Export fehlgeschlagen', 'error')
   } finally {
     exportBusy.value = false
   }
@@ -318,6 +338,7 @@ async function loadSeasons() {
       axios.get('/current-season'),
     ])
     seasons.value = Array.isArray(seasonsResponse.data) ? seasonsResponse.data : []
+    currentSeasonId.value = currentResponse.data?.id ?? null
     selectedSeasonId.value = currentResponse.data?.id ?? seasons.value[0]?.id ?? null
   } catch (err) {
     console.error(err)
@@ -331,6 +352,7 @@ async function loadSeasons() {
 }
 
 async function loadEvents() {
+  resetTeamDots()
   if (!selectedSeasonId.value) {
     events.value = []
     return
@@ -348,12 +370,6 @@ async function loadEvents() {
   }
 }
 
-watch(programChips, (chips) => {
-  if (programFiltersSeeded.value || chips.length < 2) return
-  activeProgramFilters.value = new Set(chips.map((program) => programId(program)))
-  programFiltersSeeded.value = true
-}, {immediate: true})
-
 watch(selectedSeasonId, (id) => {
   if (id == null) {
     events.value = []
@@ -362,6 +378,10 @@ watch(selectedSeasonId, (id) => {
   void loadEvents()
 })
 
+watch(filteredRows, loadTeamDots)
+
+onBeforeUnmount(() => teamDotsAbort.abort())
+
 onMounted(async () => {
   await programsStore.ensureLoaded()
   await loadSeasons()
@@ -369,125 +389,40 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="cockpit">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <h2 class="text-xl font-bold">Cockpit</h2>
       <button
           type="button"
-          class="glass-btn-secondary"
-          :disabled="exportBusy"
+          class="glass-btn-secondary vol-upload-trigger"
+          :class="{'vol-upload-trigger--active': exportBusy}"
+          :disabled="loading || exportBusy || !filteredRows.length"
           @click="downloadExcel"
       >
         <Spinner v-if="exportBusy" size="sm"/>
-        <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
-        {{ exportBusy ? 'Erzeuge…' : 'Excel' }}
+        <i v-else class="bi bi-download" aria-hidden="true"/>
+        {{ exportBusy ? 'Erzeuge…' : 'Download' }}
       </button>
     </div>
 
-    <div class="flex flex-wrap gap-2">
-      <label
-          v-for="season in seasons"
-          :key="season.id"
-          class="cursor-pointer"
-      >
-        <input
-            v-model="selectedSeasonId"
-            type="radio"
-            :value="season.id"
-            class="mr-1"
-        >
-        {{ season.year }} – {{ season.name }}
-      </label>
-    </div>
+    <SeasonChips v-model="selectedSeasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
-    <VolunteerStaffingFilterBar>
-      <template #middle>
-        <template v-if="showProgramChips">
-        <button
-            v-for="program in programChips"
-            :key="programId(program)"
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': activeProgramFilters.has(programId(program))}"
-            :aria-pressed="activeProgramFilters.has(programId(program))"
-            @click="toggleProgramFilter(programId(program))"
-        >
-          <ProgramLogo
-              :program="program"
-              size="chip"
-              decorative
-              class="glass-filter-chip__logo"
-          />
-          <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
-        </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        </template>
-        <button
-            v-for="level in EVENT_LEVELS"
-            :key="`level-${level}`"
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': activeLevelFilters.has(level)}"
-            :aria-pressed="activeLevelFilters.has(level)"
-            @click="toggleLevelFilter(level)"
-        >
-          <span class="glass-filter-chip__label">{{ level }}</span>
-        </button>
-      </template>
-      <template #trailing>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <button
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': upcomingOnly}"
-            :aria-pressed="upcomingOnly"
-            @click="upcomingOnly = !upcomingOnly"
-        >
-          <span class="glass-filter-chip__label">Nur Zukunft</span>
-        </button>
-        <button
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': withoutPlanOnly}"
-            :aria-pressed="withoutPlanOnly"
-            @click="withoutPlanOnly = !withoutPlanOnly"
-        >
-          <span class="glass-filter-chip__label">Noch ohne Plan</span>
-        </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <div
-            class="inline-flex flex-wrap gap-2 items-center"
-            role="radiogroup"
-            aria-label="Helfer:innen"
-        >
-          <i class="bi bi-person-heart glass-filter-chip__icon" aria-hidden="true"/>
-          <button
-              v-for="option in HELFER_FILTERS"
-              :key="option.id"
-              type="button"
-              role="radio"
-              class="glass-filter-chip"
-              :class="{'glass-filter-chip--active': helferFilter === option.id}"
-              :aria-checked="helferFilter === option.id"
-              @click="helferFilter = option.id"
-          >
-            <span class="glass-filter-chip__label">{{ option.label }}</span>
-          </button>
-        </div>
-        <span class="vol-toolbar__count vol-staffing-filters__count">
-          {{ filteredRows.length }} / {{ events.length }}
-        </span>
-      </template>
-    </VolunteerStaffingFilterBar>
+    <AdminEventFilterBar
+        :filters="filters"
+        :shown="filteredRows.length"
+        :total="events.length"
+        :resettable="resettable"
+        @reset="resetList"
+    />
 
     <div v-if="loading" class="text-[var(--color-text-subtle)] text-sm">
       Lade Events…
     </div>
 
-    <div v-else class="glass-card liquid-surface-inner overflow-hidden">
-      <div class="max-h-[70vh] overflow-auto">
+    <div v-else class="glass-card liquid-surface-inner cockpit-card">
+      <div class="cockpit-scroll">
         <table class="min-w-full text-sm">
-          <thead class="bg-[var(--color-bg-muted)] text-left sticky top-0 z-10">
+          <thead class="cockpit-head text-left">
             <tr>
               <th class="px-3 py-2" scope="col">
                 <button
@@ -527,9 +462,6 @@ onMounted(async () => {
                 />
                 <span class="sr-only">{{ programDisplayName(program) }}</span>
               </th>
-              <th class="px-3 py-2 text-center" scope="col">Ablauf</th>
-              <th class="px-3 py-2 text-center" scope="col">Räume</th>
-              <th class="px-3 py-2 text-center" scope="col">Zuordnung</th>
               <th class="px-3 py-2" scope="col">
                 <button
                     type="button"
@@ -541,18 +473,38 @@ onMounted(async () => {
                   <i class="bi" :class="sortIcon('generator')" aria-hidden="true"/>
                 </button>
               </th>
-              <th class="px-3 py-2" scope="col">Veränderte Parameter</th>
-              <th class="px-3 py-2" scope="col">Extra-Blöcke</th>
-              <th class="px-3 py-2" scope="col">Helfer:innenliste</th>
-              <th class="px-3 py-2" scope="col">
+              <th class="px-3 py-2" scope="col" title="Öffentliche Seite">
                 <button
                     type="button"
                     class="vol-sort"
                     :class="{'vol-sort--active': sortKey === 'publish'}"
                     @click="toggleSort('publish')"
                 >
-                  Veröffentlichung
+                  <i class="bi text-base" :class="PUBLIC_PAGE_ICON" aria-hidden="true"/>
+                  <span class="sr-only">Öffentliche Seite</span>
                   <i class="bi" :class="sortIcon('publish')" aria-hidden="true"/>
+                </button>
+              </th>
+              <th
+                  v-for="column in ICON_COLUMNS"
+                  :key="column.label"
+                  class="px-3 py-2 text-center"
+                  scope="col"
+                  :title="column.label"
+              >
+                <i class="bi text-base" :class="column.icon" aria-hidden="true"/>
+                <span class="sr-only">{{ column.label }}</span>
+              </th>
+              <th class="px-3 py-2" scope="col" title="Slideshow">
+                <button
+                    type="button"
+                    class="vol-sort"
+                    :class="{'vol-sort--active': sortKey === 'slideshow'}"
+                    @click="toggleSort('slideshow')"
+                >
+                  <i class="bi text-base" :class="SLIDESHOW_ICON" aria-hidden="true"/>
+                  <span class="sr-only">Slideshow</span>
+                  <i class="bi" :class="sortIcon('slideshow')" aria-hidden="true"/>
                 </button>
               </th>
             </tr>
@@ -566,7 +518,10 @@ onMounted(async () => {
               <td class="px-3 py-2">
                 {{ row.regional_partner_name ?? '' }}
               </td>
-              <td class="px-3 py-2">{{ formatDateOnly(row.event_date) }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                {{ formatDateOnly(row.event_date) }}
+                <div class="text-[var(--color-text-muted)]">{{ daysLeftLabel(row.event_date) }}</div>
+              </td>
               <td class="px-3 py-2">
                 <button
                     type="button"
@@ -583,15 +538,6 @@ onMounted(async () => {
               >
                 {{ teamCell(row, programId(program)) }}
               </td>
-              <td class="px-3 py-2 text-center">
-                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.plan)"/>
-              </td>
-              <td class="px-3 py-2 text-center">
-                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.rooms)"/>
-              </td>
-              <td class="px-3 py-2 text-center">
-                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.staffing)"/>
-              </td>
               <td class="px-3 py-2">
                 <div v-if="row.generator_last_end">{{ formatDateTime(row.generator_last_end) }}</div>
                 <div v-if="row.plan_id && generatorRan(row)" class="flex items-center gap-1">
@@ -606,7 +552,51 @@ onMounted(async () => {
                   </button>
                 </div>
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2" :title="publishTitle(row.publication_level)">
+                <div v-if="row.publication_level != null" class="inline-flex">
+                  <span
+                      v-for="n in 4"
+                      :key="n"
+                      class="w-3 h-3 rounded-full mx-0.5"
+                      :class="n <= row.publication_level ? 'bg-blue-600' : 'bg-gray-300'"
+                  />
+                </div>
+                <div v-if="row.publication_level != null || row.access_count > 0" class="flex items-center gap-1">
+                  <span>{{ row.access_count }}</span>
+                  <button
+                      type="button"
+                      class="text-[var(--color-accent)]"
+                      title="Zugriffe anzeigen"
+                      @click="openAccess(row.event_id)"
+                  >
+                    <i class="bi bi-graph-up" aria-hidden="true"/>
+                  </button>
+                </div>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.plan)"/>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span v-if="!generatorRan(row)" class="cockpit-dot cockpit-dot--disabled"/>
+                <Spinner v-else-if="!(row.event_id in teamDots)" size="sm" class="align-middle" title="Wird geladen…"/>
+                <button
+                    v-else-if="teamDots[row.event_id] === null"
+                    type="button"
+                    class="text-[var(--color-accent)]"
+                    title="DRAHT hat nicht geantwortet. Noch einmal versuchen"
+                    @click="retryTeamDot(row.event_id)"
+                >
+                  <i class="bi bi-arrow-clockwise" aria-hidden="true"/>
+                </button>
+                <span v-else class="cockpit-dot" :class="liveDotClass(row, teamDots[row.event_id] === true)"/>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.rooms)"/>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.staffing)"/>
+              </td>
+              <td class="px-3 py-2 text-center whitespace-nowrap">
                 <span v-if="row.param_changes">{{ paramLabel(row) }}</span>
                 <button
                     v-if="hasParamDrill(row) && row.plan_id"
@@ -618,7 +608,7 @@ onMounted(async () => {
                   <i class="bi bi-search" aria-hidden="true"/>
                 </button>
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2 text-center whitespace-nowrap">
                 <span v-if="row.extra_blocks">{{ extraBlocksLabel(row) }}</span>
                 <button
                     v-if="hasBlockDrill(row) && row.plan_id"
@@ -630,7 +620,7 @@ onMounted(async () => {
                   <i class="bi bi-search" aria-hidden="true"/>
                 </button>
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2 text-center">
                 <span class="inline-flex items-center gap-1">
                   {{ row.helferliste_count }}
                   <i
@@ -641,22 +631,27 @@ onMounted(async () => {
                   />
                 </span>
               </td>
-              <td class="px-3 py-2" :title="publishTitle(row.publication_level)">
-                <div v-if="row.publication_level != null" class="inline-flex">
-                  <span
-                      v-for="n in 4"
-                      :key="n"
-                      class="w-3 h-3 rounded-full mx-0.5"
-                      :class="n <= row.publication_level ? 'bg-blue-600' : 'bg-gray-300'"
-                  />
-                </div>
-                <div v-if="row.publication_level != null" class="flex items-center gap-1">
-                  <span>{{ row.access_count }}</span>
+              <td class="px-3 py-2 text-center whitespace-nowrap">
+                {{ row.print_count }}
+                <button
+                    v-if="row.print_count > 0"
+                    type="button"
+                    class="ml-1 text-[var(--color-accent)]"
+                    title="Drucksachen anzeigen"
+                    @click="openEventModal('prints', row)"
+                >
+                  <i class="bi bi-search" aria-hidden="true"/>
+                </button>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <div v-if="row.slideshow_count > 0 || row.slideshow_minutes > 0">{{ row.slideshow_count }}</div>
+                <div v-if="row.slideshow_minutes > 0" class="flex items-center gap-1">
+                  <span>{{ formatDuration(row.slideshow_minutes) }}</span>
                   <button
                       type="button"
                       class="text-[var(--color-accent)]"
-                      title="Zugriffe anzeigen"
-                      @click="openAccess(row.event_id)"
+                      title="Laufzeit je Tag anzeigen"
+                      @click="openEventModal('slideshow', row)"
                   >
                     <i class="bi bi-graph-up" aria-hidden="true"/>
                   </button>
@@ -694,11 +689,67 @@ onMounted(async () => {
           :event-id="modalEventId"
           @close="closeModal"
       />
+      <StatisticsPrintsModal
+          v-if="modalMode === 'prints' && modalEventId"
+          :event-id="modalEventId"
+          :event-name="modalEventName"
+          @close="closeModal"
+      />
+      <StatisticsSlideshowModal
+          v-if="modalMode === 'slideshow' && modalEventId"
+          :event-id="modalEventId"
+          :event-name="modalEventName"
+          @close="closeModal"
+      />
     </div>
   </teleport>
 </template>
 
 <style scoped>
+/* Fills the admin area, so the list is the only thing that scrolls and its horizontal bar stays in view. */
+.cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  /* Room for the shadow of the card, which overflow would cut off. */
+  margin: -1rem;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.cockpit > * {
+  flex-shrink: 0;
+}
+
+.cockpit > .cockpit-card {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 16rem;
+  overflow: hidden;
+}
+
+.cockpit-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* Must stay opaque: Glass --color-bg-muted is translucent and lets scrolled rows show through. */
+.cockpit-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #f4f6f9;
+}
+
+:root[data-theme='dark'] .cockpit-scroll {
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] .cockpit-head {
+  background: #292524;
+}
+
 .cockpit-dot {
   display: inline-block;
   width: 0.7rem;

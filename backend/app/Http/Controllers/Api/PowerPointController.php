@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Pptx\PptxEventData;
 use App\Pptx\PptxTemplateFiller;
+use App\Services\PdfDownloadRecorder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -27,6 +28,7 @@ class PowerPointController extends Controller
     public function __construct(
         private readonly PptxEventData $data,
         private readonly PptxTemplateFiller $filler,
+        private readonly PdfDownloadRecorder $downloads,
     ) {}
 
     public function placeholders(Request $request, int $eventId): JsonResponse
@@ -181,6 +183,8 @@ class PowerPointController extends Controller
         } finally {
             @unlink($target);
         }
+
+        $this->downloads->record((int) $event->id, 'powerpoint');
 
         return response()->json([
             'filename' => FlowFilename::make($base.'_'.$event->name, 'pptx', $event->date),

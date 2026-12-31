@@ -21,13 +21,22 @@ const props = defineProps({
     required: false,
     default: null,
   },
+  /** Counts up after every generator run: load again, the plan id stays the same. */
+  reload: {
+    type: Number,
+    required: false,
+    default: 0,
+  },
 })
 
 const details = ref(null)
 const loading = ref(true)
 const error = ref(null)
 
+let latestLoad = 0
+
 const loadDetails = async () => {
+  const load = ++latestLoad
   loading.value = true
   error.value = null
   try {
@@ -38,16 +47,18 @@ const loadDetails = async () => {
     const response = props.qPlanId != null
       ? await axios.get(`/quality/details/${props.qPlanId}`)
       : await axios.get(`/quality/details-by-plan/${props.planId}`, { params })
+    if (load !== latestLoad) return
     details.value = response.data
   } catch (err) {
+    if (load !== latestLoad) return
     console.error('Fehler beim Laden der Plan-Details', err)
     error.value = 'Fehler beim Laden der Details'
   } finally {
-    loading.value = false
+    if (load === latestLoad) loading.value = false
   }
 }
 
-watch(() => [props.planId, props.firstProgram, props.qPlanId], loadDetails, { immediate: true })
+watch(() => [props.planId, props.firstProgram, props.qPlanId, props.reload], loadDetails, { immediate: true })
 
 const okIcon = (val) => (val == 1 || val === '1') ? '✓' : '⚠️'
 const okClass = (val) => (val == 1 || val === '1') ? 'text-gray-300' : 'text-yellow-500 font-semibold'

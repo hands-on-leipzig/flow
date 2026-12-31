@@ -69,7 +69,7 @@ class PrintRoleSheetController extends Controller
         $bytes = $this->renderer->render($document);
         $filename = FlowFilename::make('Rollenplaene', 'pdf', $event?->date);
 
-        $this->downloads->record($eventId, 'role_sheets', $request->user()?->id);
+        $this->downloads->record($eventId, 'role_sheets');
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',
