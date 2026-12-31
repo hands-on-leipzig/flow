@@ -97,10 +97,10 @@ class PrintOverviewSheetApiTest extends TestCase
             $response->headers->get('X-Filename'),
         );
 
-        Http::assertSent(function (Request $request) {
+        Http::assertSent(function (Request $request) use ($jobId) {
             return $request->url() === 'http://gotenberg.test/forms/chromium/convert/url'
                 && $request->isMultipart()
-                && str_contains($request->body(), 'http://host.docker.internal:5173/public-schedule/42/print?role=14')
+                && str_contains($request->body(), 'http://host.docker.internal:5173/public-schedule/42/print?role=14&print='.$jobId)
                 && ! str_contains($request->body(), 'size=a3')
                 && str_contains($request->body(), GotenbergChromium::WAIT_FOR_PRINT_READY)
                 && str_contains($request->body(), 'preferCssPageSize')
@@ -126,9 +126,9 @@ class PrintOverviewSheetApiTest extends TestCase
 
         $this->get("/api/print/7/overview-sheet/{$jobId}")->assertOk();
         $converted = [];
-        Http::assertSent(function (Request $request) use (&$converted) {
+        Http::assertSent(function (Request $request) use (&$converted, $jobId) {
             if ($request->url() === 'http://gotenberg.test/forms/chromium/convert/url') {
-                preg_match('/print\?role=14&day=(\d{4}-\d{2}-\d{2})/', $request->body(), $m);
+                preg_match('/print\?role=14&day=(\d{4}-\d{2}-\d{2})&print='.$jobId.'/', $request->body(), $m);
                 $converted[] = $m[1] ?? '';
             }
 

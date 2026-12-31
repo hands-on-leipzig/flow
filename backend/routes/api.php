@@ -109,14 +109,14 @@ Route::get('/carousel/{event}/wifi', [CarouselController::class, 'getWifi']);
 Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
 Route::get('/carousel/{event}/screens/{number}/state', [EventScreenController::class, 'state'])->whereNumber('number');
 Route::get('/carousel/{event}/schedule/{window}', [PlanActivityController::class, 'forEvent'])->whereIn('window', ['now', 'next', 'upcoming']); // schedule slides; same options as below
-Route::get('/plans/action-now/{planId}', [PlanActivityController::class, 'actionNow']); // optional: ?room=24&point_in_time=YYYY-MM-DD HH:mm
-Route::get('/plans/action-next/{planId}', [PlanActivityController::class, 'actionNext']); // optional: ?room=24&interval=15&point_in_time=...
-Route::get('/plans/action-upcoming/{planId}', [PlanActivityController::class, 'actionUpcoming']); // now + next; optional: ?room=24&interval=15
-Route::get('/plans/{planId}/visitor/roles', [PublicPlanController::class, 'roles']); // Public role picker for interactive plan
-Route::get('/plans/{planId}/visitor/schedule', [PublicPlanController::class, 'schedule']); // Public role-filtered schedule
-Route::get('/plans/{planId}/visitor/lane-meetings', [PublicPlanController::class, 'laneMeetings']); // Public first with-team meetings on a jury lane
-Route::get('/plans/{planId}/visitor/table-matches', [PublicPlanController::class, 'tableMatches']); // Public matches on a robot-game table
-Route::get('/plans/{planId}/visitor/open-volunteer-places', [PublicPlanController::class, 'openVolunteerPlaces']); // Empty robot-game places nobody is named for
+Route::get('/plans/action-now/{planId}', [PlanActivityController::class, 'actionNow'])->middleware('schedule.published:plan,planId'); // optional: ?room=24&point_in_time=YYYY-MM-DD HH:mm
+Route::get('/plans/action-next/{planId}', [PlanActivityController::class, 'actionNext'])->middleware('schedule.published:plan,planId'); // optional: ?room=24&interval=15&point_in_time=...
+Route::get('/plans/action-upcoming/{planId}', [PlanActivityController::class, 'actionUpcoming'])->middleware('schedule.published:plan,planId'); // now + next; optional: ?room=24&interval=15
+Route::get('/plans/{planId}/visitor/roles', [PublicPlanController::class, 'roles'])->middleware('schedule.published:plan,planId,print'); // Public role picker for interactive plan
+Route::get('/plans/{planId}/visitor/schedule', [PublicPlanController::class, 'schedule'])->middleware('schedule.published:plan,planId,print'); // Public role-filtered schedule
+Route::get('/plans/{planId}/visitor/lane-meetings', [PublicPlanController::class, 'laneMeetings'])->middleware('schedule.published:plan,planId'); // Public first with-team meetings on a jury lane
+Route::get('/plans/{planId}/visitor/table-matches', [PublicPlanController::class, 'tableMatches'])->middleware('schedule.published:plan,planId'); // Public matches on a robot-game table
+Route::get('/plans/{planId}/visitor/open-volunteer-places', [PublicPlanController::class, 'openVolunteerPlaces'])->middleware('schedule.published:plan,planId'); // Empty robot-game places nobody is named for
 Route::get('/events/slug/{slug}', [EventController::class, 'getEventBySlug']); // Public event lookup by slug
 Route::get('/events/public/{id}', [EventController::class, 'getPublicEventById']); // Public event lookup by id
 Route::get('/events/{event}/team-coordinates', [DrahtController::class, 'getTeamsCoordinates']);

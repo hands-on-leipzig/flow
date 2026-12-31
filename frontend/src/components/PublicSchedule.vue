@@ -237,20 +237,17 @@ const eventId = ref<number | null>(null)
 const eventSlug = ref<string | null>(null)
 const checkInEnabled = ref(false)
 const cockpitEnabled = ref(false)
-const publicationLevel = ref(1)
+/** The server decides: guests get the schedule once it is published, organisers always. */
+const unpublished = ref(false)
 
-function hasPlannerSession(): boolean {
-  try {
-    return !!localStorage.getItem('kc_token')
-  } catch {
-    return false
-  }
+function isNotPublished(e: any): boolean {
+  return e?.response?.status === 403 && e.response.data?.code === 'not_published'
 }
 
-const unpublished = computed(() => {
-  if (props.printFit) return false
-  if (publicationLevel.value >= 4) return false
-  return !hasPlannerSession()
+/** The PDF service has no login; the id of its print job opens the schedule instead. */
+const printJobParams = computed<Record<string, string>>(() => {
+  const job = route.query.print
+  return props.printFit && typeof job === 'string' && job ? {print: job} : {}
 })
 const roles = ref<Role[]>([])
 const programs = ref<VisitorProgram[]>([])
@@ -1756,8 +1753,9 @@ async function loadRoles() {
   if (!numericPlanId.value) return
   loadingRoles.value = true
   error.value = null
+  unpublished.value = false
   try {
-    const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/roles`)
+    const {data} = await axios.get(`/plans/${numericPlanId.value}/visitor/roles`, {params: printJobParams.value})
     roles.value = data.roles || []
     programs.value = data.programs || []
     publicLink.value = typeof data.public_link === 'string' && data.public_link !== '' ? data.public_link : null
@@ -1766,7 +1764,6 @@ async function loadRoles() {
     eventName.value = data.event_name || ''
     eventId.value = Number(data.event_id) || null
     eventSlug.value = typeof data.slug === 'string' && data.slug !== '' ? data.slug : null
-    publicationLevel.value = Number(data.publication_level ?? 1)
     checkInEnabled.value = !!data.check_in_enabled
     cockpitEnabled.value = !!data.cockpit_enabled
     printQrcode.value = typeof data.qrcode === 'string' && data.qrcode !== '' ? data.qrcode : null
@@ -1787,7 +1784,8 @@ async function loadRoles() {
       }
     }
   } catch (e: any) {
-    error.value = e?.response?.data?.error || 'Rollen konnten nicht geladen werden.'
+    if (!props.printFit && isNotPublished(e)) unpublished.value = true
+    else error.value = e?.response?.data?.error || 'Rollen konnten nicht geladen werden.'
   } finally {
     loadingRoles.value = false
   }
@@ -1853,6 +1851,7 @@ async function loadSchedule() {
     const params: Record<string, string | number> = {
       role: selectedRole.value,
       expired: includeExpired.value ? 'yes' : 'no',
+      ...printJobParams.value,
     }
     if (selectedTeam.value != null) params.team = selectedTeam.value
     if (selectedLane.value != null) params.lane = selectedLane.value
@@ -1873,7 +1872,8 @@ async function loadSchedule() {
       await scrollToNow()
     }
   } catch (e: any) {
-    error.value = e?.response?.data?.error || 'Online-Zeitplan konnte nicht geladen werden.'
+    if (!props.printFit && isNotPublished(e)) unpublished.value = true
+    else error.value = e?.response?.data?.error || 'Online-Zeitplan konnte nicht geladen werden.'
     groups.value = []
   } finally {
     loadingSchedule.value = false
