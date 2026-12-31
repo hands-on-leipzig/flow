@@ -17,8 +17,6 @@ class DisplaySession extends Model
         'kind',
         'start',
         'last_seen',
-        'user_agent',
-        'ip_hash',
     ];
 
     public function event(): BelongsTo

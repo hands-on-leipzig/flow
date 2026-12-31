@@ -28,7 +28,7 @@ class EventWorkspaceEnsureService
      *     generate_skipped: ?string
      * }
      */
-    public function ensure(int $eventId, ?int $userId = null): array
+    public function ensure(int $eventId): array
     {
         $planMeta = $this->ensurePlanRow($eventId);
         $planId = (int) $planMeta['id'];
@@ -51,7 +51,7 @@ class EventWorkspaceEnsureService
                         'details' => $support['details'] ?? $support['error'] ?? null,
                     ]);
                 } else {
-                    $this->generator->prepare($planId, 'direct', $userId);
+                    $this->generator->prepare($planId, 'direct');
                     $this->generator->run($planId);
                     $this->afterGenerate($eventId, $planId);
                     $generated = true;

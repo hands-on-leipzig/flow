@@ -56,7 +56,7 @@ class PrintOrderListController extends Controller
         $bytes = $this->renderer->render($document, $title);
         $filename = FlowFilename::make($title, 'pdf', $event->date);
 
-        $this->downloads->record($eventId, $kind, $request->user()?->id);
+        $this->downloads->record($eventId, $kind);
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',

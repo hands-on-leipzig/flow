@@ -17,9 +17,11 @@ class PdfDownloadRecorder
         'match_plan_score',
         'name_tags',
         'team_signs',
+        'orders-meals',
+        'orders-shirts',
     ];
 
-    public function record(int $eventId, string $kind, ?int $userId): void
+    public function record(int $eventId, string $kind): void
     {
         if (! in_array($kind, self::KINDS, true)) {
             return;
@@ -28,7 +30,6 @@ class PdfDownloadRecorder
         try {
             PdfDownload::create([
                 'event' => $eventId,
-                'user' => $userId,
                 'kind' => $kind,
                 'created' => Carbon::now(),
             ]);

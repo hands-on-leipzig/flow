@@ -39,7 +39,7 @@ class EventWorkspaceEnsureServiceTest extends TestCase
 
         $generator = Mockery::mock(PlanGeneratorService::class);
         $generator->shouldReceive('isSupported')->once()->with(1)->andReturn(['supported' => true]);
-        $generator->shouldReceive('prepare')->once()->with(1, 'direct', null);
+        $generator->shouldReceive('prepare')->once()->with(1, 'direct');
         $generator->shouldReceive('run')->once()->with(1)->andReturnUsing(function () {
             DB::table('activity_group')->insert(['plan' => 1]);
         });

@@ -109,11 +109,55 @@ class UsageCaptureTest extends TestCase
     public function test_pdf_recorder_allowed_kind_inserts_unknown_does_not(): void
     {
         $recorder = app(PdfDownloadRecorder::class);
-        $recorder->record(self::EVENT_ID, 'overview_sheet', null);
+        $recorder->record(self::EVENT_ID, 'overview_sheet');
         $this->assertSame(1, PdfDownload::query()->count());
 
-        $recorder->record(self::EVENT_ID, 'plan_wifi', null);
+        $recorder->record(self::EVENT_ID, 'plan_wifi');
         $this->assertSame(1, PdfDownload::query()->count());
+    }
+
+    public function test_order_lists_are_counted(): void
+    {
+        $recorder = app(PdfDownloadRecorder::class);
+        $recorder->record(self::EVENT_ID, 'orders-shirts');
+        $recorder->record(self::EVENT_ID, 'orders-meals');
+
+        $this->assertSame(['orders-shirts', 'orders-meals'], PdfDownload::query()->orderBy('id')->pluck('kind')->all());
+    }
+
+    /** Counts belong to events: nothing that identifies a person or a device is stored, even if a browser sends it. */
+    public function test_nothing_about_person_or_device_is_stored(): void
+    {
+        $sent = [
+            'event_id' => self::EVENT_ID,
+            'kind' => 'app_cockpit',
+            'device_id' => self::DEVICE,
+            'source' => 'qr',
+            'screen_width' => 390,
+            'screen_height' => 844,
+            'viewport_width' => 390,
+            'viewport_height' => 700,
+            'device_pixel_ratio' => 3,
+            'touch_support' => true,
+            'connection_type' => '4g',
+        ];
+        $headers = ['User-Agent' => 'Browser', 'Referer' => 'https://example.org', 'Accept-Language' => 'de'];
+
+        foreach (['/api/one-link-access', '/api/surface-access', '/api/display-heartbeat'] as $url) {
+            $this->postJson($url, $sent, $headers)->assertOk();
+        }
+        app(PdfDownloadRecorder::class)->record(self::EVENT_ID, 'overview_sheet');
+
+        $kept = [
+            's_one_link_access' => ['id', 'event', 'access_date', 'access_time'],
+            's_surface_access' => ['id', 'event', 'kind', 'access_date', 'access_time'],
+            's_display_session' => ['id', 'event', 'device_id', 'kind', 'start', 'last_seen'],
+            's_pdf_download' => ['id', 'event', 'kind', 'created'],
+        ];
+        foreach ($kept as $table => $columns) {
+            $row = array_filter((array) DB::table($table)->first(), fn ($value) => $value !== null);
+            $this->assertSame($columns, array_keys($row), $table);
+        }
     }
 
     private function createSchema(): void

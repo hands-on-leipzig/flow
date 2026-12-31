@@ -19,45 +19,25 @@ export function withPreviewQuery(url: string): string {
   return url.includes('?') ? `${url}&preview=1` : `${url}?preview=1`
 }
 
-export function usageClientFields(eventId: number, source?: string) {
-  let resolved = source ?? 'unknown'
-  if (resolved !== 'qr') {
-    if (document.referrer) resolved = 'referrer'
-    else resolved = 'direct'
-  }
-
-  return {
-    event_id: eventId,
-    source: resolved,
-    screen_width: window.screen.width,
-    screen_height: window.screen.height,
-    viewport_width: window.innerWidth,
-    viewport_height: window.innerHeight,
-    device_pixel_ratio: window.devicePixelRatio || 1,
-    touch_support: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
-    connection_type: (navigator as Navigator & {connection?: {effectiveType?: string; type?: string}}).connection?.effectiveType
-      || (navigator as Navigator & {connection?: {effectiveType?: string; type?: string}}).connection?.type
-      || null,
-  }
-}
-
-export function logOneLinkAccess(eventId: number, source?: string): void {
+export function logOneLinkAccess(eventId: number): void {
   if (isPlannerPreview()) return
-  axios.post('/one-link-access', usageClientFields(eventId, source)).catch((err) => {
+  axios.post('/one-link-access', {event_id: eventId}).catch((err) => {
     console.error('Failed to log access:', err)
   })
 }
 
-export function logSurfaceAccess(eventId: number, kind: SurfaceKind, source?: string): void {
+export function logSurfaceAccess(eventId: number, kind: SurfaceKind): void {
   if (isPlannerPreview()) return
-  axios.post('/surface-access', {...usageClientFields(eventId, source), kind}).catch((err) => {
+  axios.post('/surface-access', {event_id: eventId, kind}).catch((err) => {
     console.error('Failed to log access:', err)
   })
 }
 
-export function displayDeviceId(): string {
-  const key = 'flow:display-device'
+/** Random number per event and browser, so one device cannot be followed across events. */
+export function displayDeviceId(eventId: number): string {
+  const key = `flow:display-device:${eventId}`
   try {
+    localStorage.removeItem('flow:display-device')
     const existing = localStorage.getItem(key)
     if (existing && /^[0-9a-fA-F-]{36}$/.test(existing)) return existing
     const id = crypto.randomUUID()
@@ -73,7 +53,7 @@ export function beatDisplay(eventId: number): void {
   if (document.visibilityState === 'hidden') return
   axios.post('/display-heartbeat', {
     event_id: eventId,
-    device_id: displayDeviceId(),
+    device_id: displayDeviceId(eventId),
   }).catch((err) => {
     console.error('Failed to log access:', err)
   })

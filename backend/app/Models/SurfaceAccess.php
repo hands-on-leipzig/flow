@@ -16,18 +16,6 @@ class SurfaceAccess extends Model
         'kind',
         'access_date',
         'access_time',
-        'user_agent',
-        'referrer',
-        'ip_hash',
-        'accept_language',
-        'screen_width',
-        'screen_height',
-        'viewport_width',
-        'viewport_height',
-        'device_pixel_ratio',
-        'touch_support',
-        'connection_type',
-        'source',
     ];
 
     public function event(): BelongsTo
