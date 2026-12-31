@@ -6,6 +6,7 @@ use App\Models\PdfDownload;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
+/** Counts files made for an event: PDFs, Excel lists and PowerPoint. Never who fetched them. */
 class PdfDownloadRecorder
 {
     public const KINDS = [
@@ -17,9 +18,17 @@ class PdfDownloadRecorder
         'match_plan_score',
         'name_tags',
         'team_signs',
+        'orders-meals',
+        'orders-shirts',
+        'excel_rooms',
+        'excel_teams',
+        'excel_volunteers',
+        'excel_roster',
+        'excel_orders',
+        'powerpoint',
     ];
 
-    public function record(int $eventId, string $kind, ?int $userId): void
+    public function record(int $eventId, string $kind): void
     {
         if (! in_array($kind, self::KINDS, true)) {
             return;
@@ -28,7 +37,6 @@ class PdfDownloadRecorder
         try {
             PdfDownload::create([
                 'event' => $eventId,
-                'user' => $userId,
                 'kind' => $kind,
                 'created' => Carbon::now(),
             ]);

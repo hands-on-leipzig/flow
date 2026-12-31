@@ -35,7 +35,7 @@ class PrintTeamSignController extends Controller
         $bytes = $this->renderer->render($document);
         $filename = FlowFilename::make('Teamschilder', 'pdf', Event::find($eventId)?->date);
 
-        $this->downloads->record($eventId, 'team_signs', $request->user()?->id);
+        $this->downloads->record($eventId, 'team_signs');
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',

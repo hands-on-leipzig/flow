@@ -13,6 +13,7 @@ use App\Models\EventVolunteerRoster;
 use App\Models\EventVolunteerRosterDetail;
 use App\Models\VolunteerInquiry;
 use App\Models\VolunteerPerson;
+use App\Services\PdfDownloadRecorder;
 use App\Support\PersonIdsFilter;
 use App\Support\StaffingAssignmentLabel;
 use App\Support\VolunteerCollectOptions;
@@ -281,6 +282,8 @@ class EventVolunteerRosterController extends Controller
 
     public function exportXlsx(Request $request, Event $event): Response
     {
+        app(PdfDownloadRecorder::class)->record((int) $event->id, 'excel_roster');
+
         return SpreadsheetResponse::download(
             (new VolunteerRosterSpreadsheetSource(
                 $event,

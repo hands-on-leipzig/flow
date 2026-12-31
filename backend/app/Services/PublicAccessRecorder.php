@@ -17,6 +17,8 @@ class PublicAccessRecorder
         'form_team',
         'app_check_in',
         'app_cockpit',
+        'online_schedule',
+        'results',
     ];
 
     public const DISPLAY_KIND = 'carousel';
@@ -53,7 +55,7 @@ class PublicAccessRecorder
         }
 
         try {
-            OneLinkAccess::create($this->accessAttributes($request, $eventId));
+            OneLinkAccess::create($this->accessAttributes($eventId));
 
             return ['success' => true];
         } catch (\Throwable $e) {
@@ -84,7 +86,7 @@ class PublicAccessRecorder
         }
 
         try {
-            SurfaceAccess::create(array_merge($this->accessAttributes($request, $eventId), [
+            SurfaceAccess::create(array_merge($this->accessAttributes($eventId), [
                 'kind' => $kind,
             ]));
 
@@ -138,8 +140,6 @@ class PublicAccessRecorder
                     'kind' => self::DISPLAY_KIND,
                     'start' => $now,
                     'last_seen' => $now,
-                    'user_agent' => $request->userAgent(),
-                    'ip_hash' => $this->ipHash($request),
                 ]);
             }
 
@@ -155,43 +155,16 @@ class PublicAccessRecorder
     }
 
     /**
+     * Only event and time: counts belong to events, nothing here may identify a person or a device.
+     *
      * @return array<string, mixed>
      */
-    private function accessAttributes(Request $request, int $eventId): array
+    private function accessAttributes(int $eventId): array
     {
-        $referrer = $request->header('referer');
-        $acceptLanguage = $request->header('accept-language');
-        $connectionType = $request->input('connection_type');
-        $source = $request->input('source', 'unknown');
-        if ($source === 'qr') {
-            $source = 'qr';
-        } elseif ($referrer) {
-            $source = 'referrer';
-        } else {
-            $source = 'direct';
-        }
-
         return [
             'event' => $eventId,
             'access_date' => Carbon::now()->toDateString(),
             'access_time' => Carbon::now(),
-            'user_agent' => $request->userAgent(),
-            'referrer' => $referrer,
-            'ip_hash' => $this->ipHash($request),
-            'accept_language' => $acceptLanguage ? substr($acceptLanguage, 0, 50) : null,
-            'screen_width' => $request->input('screen_width'),
-            'screen_height' => $request->input('screen_height'),
-            'viewport_width' => $request->input('viewport_width'),
-            'viewport_height' => $request->input('viewport_height'),
-            'device_pixel_ratio' => $request->input('device_pixel_ratio'),
-            'touch_support' => $request->input('touch_support'),
-            'connection_type' => $connectionType ? substr((string) $connectionType, 0, 20) : null,
-            'source' => $source,
         ];
-    }
-
-    private function ipHash(Request $request): string
-    {
-        return hash('sha256', $request->ip().config('app.key'));
     }
 }

@@ -44,7 +44,7 @@ class PrintTeamlisteController extends Controller
         $bytes = $this->renderer->render($document);
         $filename = FlowFilename::make('Teamliste', 'pdf', $event?->date);
 
-        $this->downloads->record($eventId, 'teamliste', $request->user()?->id);
+        $this->downloads->record($eventId, 'teamliste');
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',

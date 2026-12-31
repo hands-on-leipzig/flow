@@ -13,7 +13,6 @@ class PdfDownload extends Model
 
     protected $fillable = [
         'event',
-        'user',
         'kind',
         'created',
     ];
@@ -21,10 +20,5 @@ class PdfDownload extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class, 'event');
-    }
-
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'user');
     }
 }

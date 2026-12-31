@@ -52,7 +52,7 @@ class PrintMatchPlanScoreController extends Controller
         $bytes = $this->renderer->render($document);
         $filename = FlowFilename::make('Match-Plan', 'pdf', $event?->date);
 
-        $this->downloads->record($eventId, 'match_plan_score', $request->user()?->id);
+        $this->downloads->record($eventId, 'match_plan_score');
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',

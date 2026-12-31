@@ -101,8 +101,7 @@ function logUnlocked() {
   const eventId = Number(bootstrap.value.event_id)
   if (!eventId) return
   didLog = true
-  const source = route.query.source === 'qr' ? 'qr' : undefined
-  logSurfaceAccess(eventId, 'app_check_in', source)
+  logSurfaceAccess(eventId, 'app_check_in')
 }
 
 const schedulePath = computed(() => onlineSchedulePath(bootstrap.value?.public_link, bootstrap.value?.slug || slug.value))

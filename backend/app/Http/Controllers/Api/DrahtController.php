@@ -897,8 +897,8 @@ class DrahtController extends Controller
                     }
 
                     $followUp->deleteMatchesForDetachedPrograms($planId, $eventId);
-                    $generator->prepare($planId, 'job', null);
-                    $generator->dispatchJob($planId, false, null);
+                    $generator->prepare($planId, 'job');
+                    $generator->dispatchJob($planId);
                 } catch (\Throwable $e) {
                     Log::error('DRAHT sync failed to queue plan generate', [
                         'event_id' => $eventId,

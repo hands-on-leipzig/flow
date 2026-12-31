@@ -75,7 +75,7 @@ class SeasonPlanBulkService
      *
      * @return array{success: bool, season_id: int, season_name: string, season_year: mixed, plans: int, locked: int, regenerated: int, skipped_unsupported: int, failed: int, errors: list<array{plan_id: int, message: string}>}
      */
-    public function regenerate(int $seasonId, ?int $userId = null): array
+    public function regenerate(int $seasonId): array
     {
         $season = $this->season($seasonId);
         $plans = $this->plansForSeason((int) $season->id);
@@ -94,7 +94,7 @@ class SeasonPlanBulkService
                     continue;
                 }
 
-                $this->generator->prepare($planId, 'direct', $userId);
+                $this->generator->prepare($planId, 'direct');
                 $this->generator->run($planId);
                 $this->afterGenerate($planId, (int) $plan->event);
                 $regenerated++;

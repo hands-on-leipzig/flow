@@ -6,6 +6,7 @@ use App\Export\Orders\OrderSummarySpreadsheetSource;
 use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Services\PdfDownloadRecorder;
 use App\Support\EventOrderSummary;
 use Illuminate\Http\JsonResponse;
 
@@ -19,6 +20,8 @@ class EventOrderController extends Controller
 
     public function exportXlsx(Event $event)
     {
+        app(PdfDownloadRecorder::class)->record((int) $event->id, 'excel_orders');
+
         return SpreadsheetResponse::download((new OrderSummarySpreadsheetSource($event))->document());
     }
 }

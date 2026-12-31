@@ -57,12 +57,7 @@ const loadEvent = async () => {
       void router.replace({path: eventResponse.data.redirect_to, query: route.query})
     }
 
-    try {
-      const source = route.query.source === 'qr' ? 'qr' : undefined
-      logOneLinkAccess(event.value.id, source)
-    } catch (err) {
-      console.error('Error preparing access log:', err)
-    }
+    logOneLinkAccess(event.value.id)
 
     const previewLevel = previewLevelFromQuery()
     const scheduleResponse = await axios.get(`/publish/public-information/${event.value.id}`, {

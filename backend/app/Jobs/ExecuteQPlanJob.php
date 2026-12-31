@@ -83,7 +83,7 @@ class ExecuteQPlanJob implements ShouldQueue
                     [$support['error'] ?? 'Plan wird nicht unterstützt'],
                 );
             } else {
-                $generator->prepare($planId, 'job', null);
+                $generator->prepare($planId, 'job');
                 $generator->run($planId);
 
                 $activityGroups = DB::table('activity_group')->where('plan', $planId)->count();

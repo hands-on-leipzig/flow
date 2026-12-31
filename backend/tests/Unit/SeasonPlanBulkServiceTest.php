@@ -98,13 +98,13 @@ class SeasonPlanBulkServiceTest extends TestCase
         $this->generator->shouldReceive('isSupported')->once()->with(1)->andReturn(['supported' => true]);
         $this->generator->shouldReceive('isSupported')->once()->with(2)->andReturn(['supported' => false]);
         $this->generator->shouldReceive('isSupported')->once()->with(3)->andReturn(['supported' => true]);
-        $this->generator->shouldReceive('prepare')->once()->with(1, 'direct', 99);
-        $this->generator->shouldReceive('prepare')->once()->with(3, 'direct', 99);
+        $this->generator->shouldReceive('prepare')->once()->with(1, 'direct');
+        $this->generator->shouldReceive('prepare')->once()->with(3, 'direct');
         $this->generator->shouldReceive('run')->once()->with(1);
         $this->generator->shouldReceive('run')->once()->with(3);
         $this->generator->shouldNotReceive('dispatchJob');
 
-        $result = app(SeasonPlanBulkService::class)->regenerate(2, 99);
+        $result = app(SeasonPlanBulkService::class)->regenerate(2);
 
         $this->assertTrue($result['success']);
         $this->assertSame(2, $result['regenerated']);
