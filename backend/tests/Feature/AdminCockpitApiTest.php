@@ -144,8 +144,8 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('N1')->getValue());
-            $this->assertSame('—', $sheet->getCell('L2')->getValue());
+            $this->assertSame('Räume', $sheet->getCell('L1')->getValue());
+            $this->assertSame('—', $sheet->getCell('J2')->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
         } finally {
@@ -258,8 +258,8 @@ class AdminCockpitApiTest extends TestCase
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&sort=slideshow&dir={$dir}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame(['Slideshows', 'Laufzeit (Min.)'], [$sheet->getCell('J1')->getValue(), $sheet->getCell('K1')->getValue()]);
-                $this->assertSame($expected, [(int) $sheet->getCell('K2')->getValue(), (int) $sheet->getCell('K3')->getValue()], $dir);
+                $this->assertSame(['Slideshows', 'Laufzeit (Min.)'], [$sheet->getCell('Q1')->getValue(), $sheet->getCell('R1')->getValue()]);
+                $this->assertSame($expected, [(int) $sheet->getCell('R2')->getValue(), (int) $sheet->getCell('R3')->getValue()], $dir);
             } finally {
                 @unlink($tmp);
             }
@@ -273,8 +273,8 @@ class AdminCockpitApiTest extends TestCase
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&publication=4&{$query}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame('Teams', $sheet->getCell('M1')->getValue());
-                $this->assertSame($expected, $sheet->getCell('M2')->getValue(), $query);
+                $this->assertSame('Teams', $sheet->getCell('K1')->getValue());
+                $this->assertSame($expected, $sheet->getCell('K2')->getValue(), $query);
             } finally {
                 @unlink($tmp);
             }

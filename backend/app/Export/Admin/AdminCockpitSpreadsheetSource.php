@@ -31,15 +31,15 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
             new SpreadsheetColumn('generator', 'Letzter Generatorlauf', SpreadsheetColumnType::Date),
             new SpreadsheetColumn('publish', 'Öffentliche Seite', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('views', 'Zugriffe', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('slideshows', 'Slideshows', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('slideshow_minutes', 'Laufzeit (Min.)', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('plan', 'Ablauf'),
             new SpreadsheetColumn('team', 'Teams'),
             new SpreadsheetColumn('rooms', 'Räume'),
-            new SpreadsheetColumn('staffing', 'Zuordnung'),
+            new SpreadsheetColumn('staffing', 'Helfer:innen'),
             new SpreadsheetColumn('params', 'Veränderte Parameter'),
             new SpreadsheetColumn('blocks', 'Extra-Blöcke'),
             new SpreadsheetColumn('helferliste', 'Helferliste', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('slideshows', 'Slideshows', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('slideshow_minutes', 'Laufzeit (Min.)', SpreadsheetColumnType::Number),
         ];
 
         $rows = [];
@@ -59,8 +59,6 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
                 $event['generator_last_end'] ?? '',
                 $event['publication_level'] === null ? '' : (int) $event['publication_level'],
                 (int) ($event['access_count'] ?? 0),
-                (int) ($event['slideshow_count'] ?? 0),
-                (int) ($event['slideshow_minutes'] ?? 0),
                 $this->liveDot($event['dots']['plan'] ?? null, $ran),
                 $ran && ($event['dots']['team'] ?? null) === null ? '?' : $this->liveDot($event['dots']['team'] ?? null, $ran),
                 $this->liveDot($event['dots']['rooms'] ?? null, $ran),
@@ -68,6 +66,8 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
                 $paramCell,
                 $this->extraBlocksCell($event),
                 (int) ($event['helferliste_count'] ?? 0),
+                (int) ($event['slideshow_count'] ?? 0),
+                (int) ($event['slideshow_minutes'] ?? 0),
             ];
         }
 

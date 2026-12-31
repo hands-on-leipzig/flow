@@ -68,6 +68,7 @@ function menuGroupIcon(path: string): string | undefined {
   return PLAN_NAV.find((entry) => entry.path === path)?.icon
 }
 
+const PUBLIC_PAGE_ICON = planScreen('/plan/publish')?.icon
 const SLIDESHOW_ICON = planScreen('/plan/publish/digital')?.icon
 const ROSTER_ICON = planScreen('/plan/volunteers/roster')?.icon
 
@@ -76,7 +77,7 @@ const ICON_COLUMNS = [
   {label: 'Ablauf', icon: menuGroupIcon('/plan/schedule')},
   {label: 'Teams', icon: menuGroupIcon('/plan/teams/data')},
   {label: 'Räume', icon: planScreen('/plan/rooms')?.icon},
-  {label: 'Zuordnung', icon: planScreen('/plan/volunteers/staffing')?.icon},
+  {label: 'Helfer:innen', icon: menuGroupIcon('/plan/volunteers')},
   {label: 'Veränderte Parameter', icon: planScreen('/plan/schedule/expert')?.icon},
   {label: 'Extra-Blöcke', icon: menuGroupIcon('/plan/schedule/free')},
   {label: 'Helfer:innenliste', icon: ROSTER_ICON},
@@ -546,7 +547,7 @@ onMounted(async () => {
         </button>
         <span class="vol-staffing-filters__sep" aria-hidden="true"/>
         <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Öffentliche Seite">
-          <i class="bi bi-link-45deg glass-filter-chip__icon" title="Öffentliche Seite" aria-hidden="true"/>
+          <i class="bi glass-filter-chip__icon" :class="PUBLIC_PAGE_ICON" title="Öffentliche Seite" aria-hidden="true"/>
           <button
               v-for="option in PUBLICATION_LEVELS"
               :key="`publication-${option.id}`"
@@ -645,16 +646,27 @@ onMounted(async () => {
                   <i class="bi" :class="sortIcon('generator')" aria-hidden="true"/>
                 </button>
               </th>
-              <th class="px-3 py-2" scope="col">
+              <th class="px-3 py-2" scope="col" title="Öffentliche Seite">
                 <button
                     type="button"
                     class="vol-sort"
                     :class="{'vol-sort--active': sortKey === 'publish'}"
                     @click="toggleSort('publish')"
                 >
-                  Öffentliche Seite
+                  <i class="bi text-base" :class="PUBLIC_PAGE_ICON" aria-hidden="true"/>
+                  <span class="sr-only">Öffentliche Seite</span>
                   <i class="bi" :class="sortIcon('publish')" aria-hidden="true"/>
                 </button>
+              </th>
+              <th
+                  v-for="column in ICON_COLUMNS"
+                  :key="column.label"
+                  class="px-3 py-2 text-center"
+                  scope="col"
+                  :title="column.label"
+              >
+                <i class="bi text-base" :class="column.icon" aria-hidden="true"/>
+                <span class="sr-only">{{ column.label }}</span>
               </th>
               <th class="px-3 py-2" scope="col" title="Slideshow">
                 <button
@@ -667,16 +679,6 @@ onMounted(async () => {
                   <span class="sr-only">Slideshow</span>
                   <i class="bi" :class="sortIcon('slideshow')" aria-hidden="true"/>
                 </button>
-              </th>
-              <th
-                  v-for="column in ICON_COLUMNS"
-                  :key="column.label"
-                  class="px-3 py-2 text-center"
-                  scope="col"
-                  :title="column.label"
-              >
-                <i class="bi text-base" :class="column.icon" aria-hidden="true"/>
-                <span class="sr-only">{{ column.label }}</span>
               </th>
             </tr>
           </thead>
@@ -741,20 +743,6 @@ onMounted(async () => {
                   </button>
                 </div>
               </td>
-              <td class="px-3 py-2 whitespace-nowrap">
-                <div v-if="row.slideshow_count > 0 || row.slideshow_minutes > 0">{{ row.slideshow_count }}</div>
-                <div v-if="row.slideshow_minutes > 0" class="flex items-center gap-1">
-                  <span>{{ formatDuration(row.slideshow_minutes) }}</span>
-                  <button
-                      type="button"
-                      class="text-[var(--color-accent)]"
-                      title="Laufzeit je Tag anzeigen"
-                      @click="openSlideshow(row)"
-                  >
-                    <i class="bi bi-graph-up" aria-hidden="true"/>
-                  </button>
-                </div>
-              </td>
               <td class="px-3 py-2 text-center">
                 <span class="cockpit-dot" :class="liveDotClass(row, row.dots.plan)"/>
               </td>
@@ -812,6 +800,20 @@ onMounted(async () => {
                       aria-label="Suche nach Helfer:innen"
                   />
                 </span>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <div v-if="row.slideshow_count > 0 || row.slideshow_minutes > 0">{{ row.slideshow_count }}</div>
+                <div v-if="row.slideshow_minutes > 0" class="flex items-center gap-1">
+                  <span>{{ formatDuration(row.slideshow_minutes) }}</span>
+                  <button
+                      type="button"
+                      class="text-[var(--color-accent)]"
+                      title="Laufzeit je Tag anzeigen"
+                      @click="openSlideshow(row)"
+                  >
+                    <i class="bi bi-graph-up" aria-hidden="true"/>
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
