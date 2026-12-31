@@ -406,27 +406,18 @@ onMounted(async () => {
     <SeasonChips v-model="selectedSeasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
     <VolunteerStaffingFilterBar>
+      <!-- Same order as the table columns. -->
       <template #middle>
-        <template v-if="showProgramChips">
         <button
-            v-for="program in programChips"
-            :key="programId(program)"
             type="button"
             class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': activeProgramFilters.has(programId(program))}"
-            :aria-pressed="activeProgramFilters.has(programId(program))"
-            @click="toggleProgramFilter(programId(program))"
+            :class="{'glass-filter-chip--active': upcomingOnly}"
+            :aria-pressed="upcomingOnly"
+            @click="upcomingOnly = !upcomingOnly"
         >
-          <ProgramLogo
-              :program="program"
-              size="chip"
-              decorative
-              class="glass-filter-chip__logo"
-          />
-          <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
+          <span class="glass-filter-chip__label">Nur Zukunft</span>
         </button>
         <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        </template>
         <button
             v-for="level in EVENT_LEVELS"
             :key="`level-${level}`"
@@ -438,18 +429,27 @@ onMounted(async () => {
         >
           <span class="glass-filter-chip__label">{{ level }}</span>
         </button>
-      </template>
-      <template #trailing>
         <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <button
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': upcomingOnly}"
-            :aria-pressed="upcomingOnly"
-            @click="upcomingOnly = !upcomingOnly"
-        >
-          <span class="glass-filter-chip__label">Nur Zukunft</span>
-        </button>
+        <template v-if="showProgramChips">
+          <button
+              v-for="program in programChips"
+              :key="programId(program)"
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': activeProgramFilters.has(programId(program))}"
+              :aria-pressed="activeProgramFilters.has(programId(program))"
+              @click="toggleProgramFilter(programId(program))"
+          >
+            <ProgramLogo
+                :program="program"
+                size="chip"
+                decorative
+                class="glass-filter-chip__logo"
+            />
+            <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
+          </button>
+          <span class="vol-staffing-filters__sep" aria-hidden="true"/>
+        </template>
         <button
             type="button"
             class="glass-filter-chip"
@@ -459,6 +459,21 @@ onMounted(async () => {
         >
           <span class="glass-filter-chip__label">Noch ohne Plan</span>
         </button>
+        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
+        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Veröffentlichung">
+          <i class="bi bi-globe glass-filter-chip__icon" title="Veröffentlichung" aria-hidden="true"/>
+          <button
+              v-for="option in PUBLICATION_LEVELS"
+              :key="`publication-${option.id}`"
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': activePublicationFilters.has(option.id)}"
+              :aria-pressed="activePublicationFilters.has(option.id)"
+              @click="togglePublicationFilter(option.id)"
+          >
+            <span class="glass-filter-chip__label">{{ option.level === 4 ? 'Volle Details' : option.name }}</span>
+          </button>
+        </div>
         <span class="vol-staffing-filters__sep" aria-hidden="true"/>
         <div
             class="inline-flex flex-wrap gap-2 items-center"
@@ -479,21 +494,8 @@ onMounted(async () => {
             <span class="glass-filter-chip__label">{{ option.label }}</span>
           </button>
         </div>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Veröffentlichung">
-          <i class="bi bi-globe glass-filter-chip__icon" title="Veröffentlichung" aria-hidden="true"/>
-          <button
-              v-for="option in PUBLICATION_LEVELS"
-              :key="`publication-${option.id}`"
-              type="button"
-              class="glass-filter-chip"
-              :class="{'glass-filter-chip--active': activePublicationFilters.has(option.id)}"
-              :aria-pressed="activePublicationFilters.has(option.id)"
-              @click="togglePublicationFilter(option.id)"
-          >
-            <span class="glass-filter-chip__label">{{ option.level === 4 ? 'Volle Details' : option.name }}</span>
-          </button>
-        </div>
+      </template>
+      <template #trailing>
         <span class="vol-toolbar__count vol-staffing-filters__count">
           {{ filteredRows.length }} / {{ events.length }}
         </span>
