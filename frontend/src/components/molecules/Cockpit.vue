@@ -201,7 +201,8 @@ function toggleSort(key: SortKey) {
     return
   }
   sortKey.value = key
-  sortDir.value = 'asc'
+  // Newest run and most views first.
+  sortDir.value = key === 'generator' || key === 'publish' ? 'desc' : 'asc'
 }
 
 function sortIcon(key: SortKey) {
