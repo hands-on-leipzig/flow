@@ -12,7 +12,7 @@ import {imageUrl} from '@/utils/images'
 import AppSwitcher from '@/components/AppSwitcher.vue'
 import SidebarEventContext from '@/components/molecules/SidebarEventContext.vue'
 import {useSelectedEventContext} from '@/composables/useSelectedEventContext'
-import {eventPrograms, teamPathFor} from '@/utils/eventPrograms'
+import {eventPrograms, firstTeamsPath, teamPathFor} from '@/utils/eventPrograms'
 import {PLAN_NAV, TEAMS_ORDER_PATH, type PlanNavChild} from '@/constants/planNav'
 import {usePlanNavConditions} from '@/composables/usePlanNavConditions'
 import {
@@ -683,7 +683,7 @@ function logout() {
               role="menuitem"
               @click="goToPath('/plan/access'); close()"
           >
-            <i class="bi bi-shield-lock" aria-hidden="true"/>
+            <i class="bi bi-person-lock" aria-hidden="true"/>
             <span>Zugangsverwaltung</span>
           </button>
           <button
