@@ -7,10 +7,13 @@ use App\Http\Middleware\KeycloakJwtMiddleware;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class PlanPreviewRobotGameTest extends TestCase
 {
+    use ActsAsEventUser;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -20,6 +23,7 @@ class PlanPreviewRobotGameTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([1]);
         $this->createSchema();
     }
 

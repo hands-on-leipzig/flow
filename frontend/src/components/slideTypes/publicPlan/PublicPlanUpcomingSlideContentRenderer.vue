@@ -50,7 +50,7 @@ defineExpose({
           :programs="event?.programs ?? []"
           :active="props.visible && !props.preview"
           @done="emit('next')"
-          :empty-text="EMPTY_TEXTS[props.content.window]"
+          :empty-text="result?.notice ?? EMPTY_TEXTS[props.content.window]"
       />
     </div>
   </div>

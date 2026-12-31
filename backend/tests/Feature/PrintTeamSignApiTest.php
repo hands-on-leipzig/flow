@@ -7,10 +7,13 @@ use App\Print\TeamSignAssembler;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class PrintTeamSignApiTest extends TestCase
 {
+    use ActsAsEventUser;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -20,6 +23,7 @@ class PrintTeamSignApiTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([1]);
         Schema::dropAllTables();
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();

@@ -11,10 +11,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class NameTagsApiTest extends TestCase
 {
+    use ActsAsEventUser;
+
     /** @var list<array{person_name: string, team_name: string, program: string}> */
     private array $capturedTags = [];
 
@@ -29,6 +32,7 @@ class NameTagsApiTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([1]);
         Schema::dropAllTables();
         $this->createSchema();
         $this->seedBase();

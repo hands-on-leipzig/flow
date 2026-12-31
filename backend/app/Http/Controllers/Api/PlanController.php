@@ -23,26 +23,46 @@ class PlanController extends Controller
 {
 
 
-    public function getOrCreatePlanForEvent($eventId): JsonResponse
+    /** Public: only looks the plan up, creating one is for the planner. */
+    public function getPublicPlanForEvent(int $eventId): JsonResponse
     {
-        // Plan suchen
+        $plan = $this->existingPlan($eventId);
+
+        return $plan === null
+            ? response()->json(['error' => 'Plan not found'], 404)
+            : response()->json($plan);
+    }
+
+    /** @return array{id: int, existing: bool, last_change: mixed, locked: bool}|null */
+    private function existingPlan($eventId): ?array
+    {
         $plan = DB::table('plan')
             ->where('event', $eventId)
             ->select('id', 'last_change', 'locked')
             ->first();
+        if (! $plan) {
+            return null;
+        }
 
-        if ($plan) {
-            // Prüfen, ob es mindestens eine activity_group für diesen Plan gibt
-            $hasActivityGroup = DB::table('activity_group')
-                ->where('plan', $plan->id)
-                ->exists();
+        // Prüfen, ob es mindestens eine activity_group für diesen Plan gibt
+        $hasActivityGroup = DB::table('activity_group')
+            ->where('plan', $plan->id)
+            ->exists();
 
-            return response()->json([
-                'id' => $plan->id,
-                'existing' => $hasActivityGroup,  // true nur, wenn activity_group existiert
-                'last_change' => $plan->last_change,
-                'locked' => (bool) ($plan->locked ?? false),
-            ]);
+        return [
+            'id' => $plan->id,
+            'existing' => $hasActivityGroup,  // true nur, wenn activity_group existiert
+            'last_change' => $plan->last_change,
+            'locked' => (bool) ($plan->locked ?? false),
+        ];
+    }
+
+    public function getOrCreatePlanForEvent($eventId): JsonResponse
+    {
+        // Plan suchen
+        $plan = $this->existingPlan($eventId);
+        if ($plan !== null) {
+            return response()->json($plan);
         }
 
         // Sonst anlegen

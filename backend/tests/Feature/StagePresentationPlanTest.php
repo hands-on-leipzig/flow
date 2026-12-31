@@ -219,6 +219,7 @@ class StagePresentationPlanTest extends TestCase
         $this->select(self::C, [7, 3, 2]);
         $this->lock(self::C);
         $time = substr($this->presentations(self::C)[1]->start, 11, 5);
+        DB::table('publication')->insert(['event' => DB::table('plan')->where('id', $this->plan)->value('event'), 'level' => 4]);
 
         $groups = $this->getJson("/api/plans/action-now/{$this->plan}?role=6&point_in_time={$time}")->assertOk()->json('groups');
         $stage = collect($groups)->firstWhere('group_meta.activity_type_code', 'c_presentations');

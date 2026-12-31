@@ -31,8 +31,9 @@ HTML;
 
     /**
      * @param  string|null  $day  "Y-m-d": the sheet of that day only (several-day events, finale)
+     * @param  string|null  $job  id of the print job: opens the schedule before it is published
      */
-    public function printPageUrl(int $planId, int $roleId, string $paper = 'a4', ?string $day = null): string
+    public function printPageUrl(int $planId, int $roleId, string $paper = 'a4', ?string $day = null, ?string $job = null): string
     {
         $base = rtrim((string) (config('services.gotenberg.print_page_base_url') ?: config('app.frontend_url')), '/');
         $url = $base.'/public-schedule/'.$planId.'/print?role='.$roleId;
@@ -41,6 +42,9 @@ HTML;
         }
         if ($day !== null && $day !== '') {
             $url .= '&day='.rawurlencode($day);
+        }
+        if ($job !== null && $job !== '') {
+            $url .= '&print='.rawurlencode($job);
         }
 
         return $url;

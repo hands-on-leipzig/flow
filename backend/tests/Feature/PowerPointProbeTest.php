@@ -289,6 +289,7 @@ class PowerPointProbeTest extends TestCase
     {
         $user = Mockery::mock(User::class)->makePartial();
         $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $user->shouldReceive('hasEventAccess')->andReturn(true);
         $this->actingAs($user);
     }
 

@@ -9,8 +9,8 @@ use App\Models\Publication;
 use App\Print\QrSheetAssembler;
 use App\Print\QrSheetTcpdfRenderer;
 use App\Services\EventSlugService;
-use App\Support\KeycloakAccessToken;
 use App\Services\PublicAccessRecorder;
+use App\Services\PublicScheduleAccess;
 use App\Services\ImportantTimesService;
 use App\Services\PdfDownloadRecorder;
 use Carbon\Carbon;
@@ -307,7 +307,7 @@ class PublishController extends Controller
         $level = $publication?->level ?? 1; // Fallback Level 1
 
         // Planner preview only. Guests keep the published level, even if the URL carries one.
-        $override = $this->plannerPreviewLevel($request);
+        $override = $this->plannerPreviewLevel($request, $eventId);
         if ($override !== null) {
             $level = $override;
         }
@@ -554,25 +554,15 @@ class PublishController extends Controller
     /**
      * Query/body `level` is a planner simulation. It does not change `publication`.
      */
-    private function plannerPreviewLevel(Request $request): ?int
+    private function plannerPreviewLevel(Request $request, int $eventId): ?int
     {
         $override = $request->input('level');
         if ($override === null || $override === '') {
             return null;
         }
 
-        $claims = KeycloakAccessToken::optionalClaims($request);
-        if ($claims === null) {
-            return null;
-        }
-
-        $audience = (array) ($claims['aud'] ?? []);
-        if (! in_array('flow', $audience, true)) {
-            return null;
-        }
-
         $level = (int) $override;
-        if ($level < 1 || $level > 4) {
+        if ($level < 1 || $level > 4 || ! app(PublicScheduleAccess::class)->isOrganiser($request, $eventId)) {
             return null;
         }
 
