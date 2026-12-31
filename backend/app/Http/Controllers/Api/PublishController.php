@@ -12,6 +12,7 @@ use App\Services\EventSlugService;
 use App\Support\KeycloakAccessToken;
 use App\Services\PublicAccessRecorder;
 use App\Services\ImportantTimesService;
+use App\Services\PdfDownloadRecorder;
 use Carbon\Carbon;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
@@ -640,6 +641,7 @@ class PublishController extends Controller
         $event = Event::find($eventId);
         $name = $type === 'plan_wifi' ? 'Plan_mit_WLAN' : 'Plan';
         $filename = FlowFilename::make($name, 'pdf', $event?->date);
+        app(PdfDownloadRecorder::class)->record($eventId, $type === 'plan_wifi' ? 'plan_wifi' : 'plan');
 
         return response($pdfData, 200)
             ->header('Content-Type', 'application/pdf')

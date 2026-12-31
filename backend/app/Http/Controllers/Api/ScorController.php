@@ -9,6 +9,7 @@ use App\Scor\ScorMockData;
 use App\Scor\ScorPractice;
 use App\Scor\ScorPublicGame;
 use App\Scor\ScorSheetService;
+use App\Services\PdfDownloadRecorder;
 use App\Support\ScorGrant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -171,6 +172,8 @@ class ScorController extends Controller
         } catch (ScorAccessException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status);
         }
+
+        app(PdfDownloadRecorder::class)->record($eventId, 'jury_sheets');
 
         return response($file['content'], 200, [
             'Content-Type' => 'application/zip',

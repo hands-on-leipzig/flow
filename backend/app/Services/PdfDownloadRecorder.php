@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\Log;
 class PdfDownloadRecorder
 {
     public const KINDS = [
+        'plan',
+        'plan_wifi',
+        'room_overview',
+        'staffing_list',
+        'jury_sheets',
         'overview_sheet',
         'room_sheets',
         'role_sheets',
