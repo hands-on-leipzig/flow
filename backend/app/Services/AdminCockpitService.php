@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\FirstProgram;
 use App\Models\EventStaffingRole;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -154,6 +155,35 @@ class AdminCockpitService
             'season_id' => $seasonId,
             'events' => $events,
         ];
+    }
+
+    /**
+     * The filters of the pages Cockpit and Nutzung, as useAdminEventFilters.ts sends them.
+     * An empty value arrives as null and means that everything is switched off.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array<string, mixed>>
+     */
+    public function filterByRequest(array $events, Request $request): array
+    {
+        $events = $this->filterUpcoming($events, $request->query('upcoming') === '1');
+        $events = $this->filterPrograms($events, self::ids($request->query('programs')));
+        $events = $this->filterLevels($events, $request->has('levels') ? self::ids($request->query('levels')) : [1, 2, 3]);
+        if ($request->has('publication')) {
+            $events = $this->filterPublication($events, self::ids($request->query('publication')));
+        }
+        $events = $this->filterWithoutPlan($events, $request->query('without_plan') === '1');
+
+        return $this->filterHelferliste($events, (string) $request->query('helferliste', 'both'));
+    }
+
+    /** @return list<int> positive numbers from a comma-separated list */
+    public static function ids(mixed $raw): array
+    {
+        return array_values(array_filter(
+            array_map('intval', explode(',', is_string($raw) ? $raw : '')),
+            static fn (int $id) => $id > 0,
+        ));
     }
 
     /**

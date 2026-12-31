@@ -3,7 +3,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
-import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
+import AdminEventFilterBar from '@/components/molecules/AdminEventFilterBar.vue'
 import SeasonChips from '@/components/atoms/SeasonChips.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import StatisticsExpertParametersModal from '@/components/molecules/statistics/StatisticsExpertParametersModal.vue'
@@ -12,15 +12,16 @@ import StatisticsGeneratorChartModal from '@/components/molecules/statistics/Sta
 import StatisticsAccessChartModal from '@/components/molecules/statistics/StatisticsAccessChartModal.vue'
 import StatisticsPrintsModal from '@/components/molecules/statistics/StatisticsPrintsModal.vue'
 import StatisticsSlideshowModal from '@/components/molecules/statistics/StatisticsSlideshowModal.vue'
+import {todayBerlin, useAdminEventFilters} from '@/composables/useAdminEventFilters'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
 import {useProgramsStore} from '@/stores/programs'
 import {formatDateOnly, formatDateTime} from '@/utils/dateTimeFormat'
-import {programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms'
+import {programDisplayName, programId} from '@/utils/eventPrograms'
 import {PLAN_NAV, planScreen} from '@/constants/planNav'
 import {flowFilename} from '@/utils/flowFilename'
 import {formatDuration} from '@/utils/usageNumbers'
-import {PUBLICATION_LEVELS, publicationLevelFromServer, publicationLevelName} from '@/constants/publicationLevels'
+import {publicationLevelName} from '@/constants/publicationLevels'
 import '@/assets/volunteers.css'
 
 defineOptions({name: 'Cockpit'})
@@ -60,10 +61,6 @@ type CockpitEvent = {
 
 type SortKey = 'rp' | 'date' | 'generator' | 'publish' | 'slideshow'
 type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | 'prints' | 'slideshow' | null
-type HelferFilter = 'empty' | 'filled' | 'both'
-type EventLevel = 1 | 2 | 3
-
-const EVENT_LEVELS: EventLevel[] = [1, 2, 3]
 
 /** Icon of a whole menu group; planScreen() returns the first page inside it instead. */
 function menuGroupIcon(path: string): string | undefined {
@@ -86,24 +83,11 @@ const ICON_COLUMNS = [
   {label: 'Drucksachen', icon: planScreen('/plan/publish/analog')?.icon},
 ]
 
-const HELFER_FILTERS: {id: HelferFilter; label: string}[] = [
-  {id: 'empty', label: 'Liste leer'},
-  {id: 'filled', label: 'Liste nicht leer'},
-  {id: 'both', label: 'Beides'},
-]
-
 const seasons = ref<Season[]>([])
 const selectedSeasonId = ref<number | null>(null)
 const currentSeasonId = ref<number | null>(null)
 const events = ref<CockpitEvent[]>([])
 const loading = ref(true)
-const upcomingOnly = ref(true)
-const withoutPlanOnly = ref(false)
-const helferFilter = ref<HelferFilter>('both')
-const activeProgramFilters = ref<Set<number>>(new Set())
-const programFiltersSeeded = ref(false)
-const activeLevelFilters = ref<Set<EventLevel>>(new Set(EVENT_LEVELS))
-const activePublicationFilters = ref<Set<number>>(new Set(PUBLICATION_LEVELS.map((row) => row.id)))
 const sortKey = ref<SortKey>('date')
 const sortDir = ref<'asc' | 'desc'>('asc')
 const modalMode = ref<ModalMode>(null)
@@ -116,28 +100,15 @@ const router = useRouter()
 const eventStore = useEventStore()
 const programsStore = useProgramsStore()
 
-const programChips = computed<EventProgramRef[]>(() => {
-  const present = new Set(events.value.flatMap((row) => row.programs))
-  return programsStore.catalog
-    .filter((row) => present.has(programId(row)))
-    .slice()
-    .sort((a, b) => {
-      const seqA = a.sequence ?? Number.POSITIVE_INFINITY
-      const seqB = b.sequence ?? Number.POSITIVE_INFINITY
-      if (seqA !== seqB) return seqA - seqB
-      return programId(a) - programId(b)
-    })
-})
+const filters = useAdminEventFilters(events, {upcomingOnly: true})
+const programChips = filters.programs
+const resettable = computed(() => filters.active.value || sortKey.value !== 'date' || sortDir.value !== 'asc')
 
-const showProgramChips = computed(() => programChips.value.length > 1)
-
-function todayBerlin(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Berlin',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
+/** Everything visible, sorted by date from old to new. The season stays. */
+function resetList() {
+  filters.reset()
+  sortKey.value = 'date'
+  sortDir.value = 'asc'
 }
 
 /** Time left until the event, nothing once it is over. */
@@ -166,30 +137,7 @@ function compareNullable(a: string | number | null | undefined, b: string | numb
 }
 
 const filteredRows = computed(() => {
-  if (showProgramChips.value && activeProgramFilters.value.size === 0) {
-    return []
-  }
-  if (activeLevelFilters.value.size === 0) {
-    return []
-  }
-  const today = todayBerlin()
-  let rows = events.value.slice()
-  if (upcomingOnly.value) {
-    rows = rows.filter((row) => !row.event_date || row.event_date >= today)
-  }
-  if (withoutPlanOnly.value) {
-    rows = rows.filter((row) => !generatorRan(row))
-  }
-  if (helferFilter.value === 'empty') {
-    rows = rows.filter((row) => row.helferliste_count === 0)
-  } else if (helferFilter.value === 'filled') {
-    rows = rows.filter((row) => row.helferliste_count > 0)
-  }
-  if (showProgramChips.value) {
-    rows = rows.filter((row) => row.programs.some((id) => activeProgramFilters.value.has(id)))
-  }
-  rows = rows.filter((row) => activeLevelFilters.value.has(row.event_level as EventLevel))
-  rows = rows.filter((row) => activePublicationFilters.value.has(publicationFilterId(row)))
+  const rows = filters.filtered.value.slice()
   const dir = sortDir.value === 'desc' ? -1 : 1
   rows.sort((a, b) => {
     const aVal = sortValue(a)
@@ -207,32 +155,6 @@ const filteredRows = computed(() => {
   })
   return rows
 })
-
-function toggleProgramFilter(id: number) {
-  const next = new Set(activeProgramFilters.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  activeProgramFilters.value = next
-}
-
-function toggleLevelFilter(level: EventLevel) {
-  const next = new Set(activeLevelFilters.value)
-  if (next.has(level)) next.delete(level)
-  else next.add(level)
-  activeLevelFilters.value = next
-}
-
-/** Without a plan nothing is published yet, the public page then shows the date only. */
-function publicationFilterId(row: CockpitEvent): number {
-  return publicationLevelFromServer(row.publication_level ?? 1)
-}
-
-function togglePublicationFilter(id: number) {
-  const next = new Set(activePublicationFilters.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  activePublicationFilters.value = next
-}
 
 function toggleSort(key: SortKey) {
   if (sortKey.value === key) {
@@ -383,23 +305,10 @@ async function downloadExcel() {
   if (!selectedSeasonId.value || exportBusy.value || !filteredRows.value.length) return
   exportBusy.value = true
   try {
-    const programIds = showProgramChips.value
-      ? Array.from(activeProgramFilters.value)
-      : programChips.value.map((program) => programId(program))
-    const programs = programIds.join(',')
-    const levels = Array.from(activeLevelFilters.value).join(',')
     const response = await axios.get('/admin/cockpit.xlsx', {
       params: {
         season: selectedSeasonId.value,
-        upcoming: upcomingOnly.value ? '1' : '0',
-        without_plan: withoutPlanOnly.value ? '1' : '0',
-        helferliste: helferFilter.value,
-        programs,
-        levels,
-        publication: PUBLICATION_LEVELS
-          .filter((row) => activePublicationFilters.value.has(row.id))
-          .map((row) => row.level)
-          .join(','),
+        ...filters.exportParams(),
         teams_red: teamDotIds(true),
         teams_ok: teamDotIds(false),
         sort: sortKey.value,
@@ -461,12 +370,6 @@ async function loadEvents() {
   }
 }
 
-watch(programChips, (chips) => {
-  if (programFiltersSeeded.value || chips.length < 2) return
-  activeProgramFilters.value = new Set(chips.map((program) => programId(program)))
-  programFiltersSeeded.value = true
-}, {immediate: true})
-
 watch(selectedSeasonId, (id) => {
   if (id == null) {
     events.value = []
@@ -504,102 +407,13 @@ onMounted(async () => {
 
     <SeasonChips v-model="selectedSeasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
-    <VolunteerStaffingFilterBar>
-      <!-- Same order as the table columns. -->
-      <template #middle>
-        <button
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': upcomingOnly}"
-            :aria-pressed="upcomingOnly"
-            @click="upcomingOnly = !upcomingOnly"
-        >
-          <span class="glass-filter-chip__label">Nur Zukunft</span>
-        </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <button
-            v-for="level in EVENT_LEVELS"
-            :key="`level-${level}`"
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': activeLevelFilters.has(level)}"
-            :aria-pressed="activeLevelFilters.has(level)"
-            @click="toggleLevelFilter(level)"
-        >
-          <span class="glass-filter-chip__label">{{ level }}</span>
-        </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <template v-if="showProgramChips">
-          <button
-              v-for="program in programChips"
-              :key="programId(program)"
-              type="button"
-              class="glass-filter-chip"
-              :class="{'glass-filter-chip--active': activeProgramFilters.has(programId(program))}"
-              :aria-pressed="activeProgramFilters.has(programId(program))"
-              @click="toggleProgramFilter(programId(program))"
-          >
-            <ProgramLogo
-                :program="program"
-                size="chip"
-                decorative
-                class="glass-filter-chip__logo"
-            />
-            <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
-          </button>
-          <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        </template>
-        <button
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': withoutPlanOnly}"
-            :aria-pressed="withoutPlanOnly"
-            @click="withoutPlanOnly = !withoutPlanOnly"
-        >
-          <span class="glass-filter-chip__label">Noch ohne Plan</span>
-        </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Öffentliche Seite">
-          <i class="bi glass-filter-chip__icon" :class="PUBLIC_PAGE_ICON" title="Öffentliche Seite" aria-hidden="true"/>
-          <button
-              v-for="option in PUBLICATION_LEVELS"
-              :key="`publication-${option.id}`"
-              type="button"
-              class="glass-filter-chip"
-              :class="{'glass-filter-chip--active': activePublicationFilters.has(option.id)}"
-              :aria-pressed="activePublicationFilters.has(option.id)"
-              @click="togglePublicationFilter(option.id)"
-          >
-            <span class="glass-filter-chip__label">{{ option.level === 4 ? 'Volle Details' : option.name }}</span>
-          </button>
-        </div>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <div
-            class="inline-flex flex-wrap gap-2 items-center"
-            role="radiogroup"
-            aria-label="Helfer:innen"
-        >
-          <i class="bi glass-filter-chip__icon" :class="ROSTER_ICON" title="Helfer:innenliste" aria-hidden="true"/>
-          <button
-              v-for="option in HELFER_FILTERS"
-              :key="option.id"
-              type="button"
-              role="radio"
-              class="glass-filter-chip"
-              :class="{'glass-filter-chip--active': helferFilter === option.id}"
-              :aria-checked="helferFilter === option.id"
-              @click="helferFilter = option.id"
-          >
-            <span class="glass-filter-chip__label">{{ option.label }}</span>
-          </button>
-        </div>
-      </template>
-      <template #trailing>
-        <span class="vol-toolbar__count vol-staffing-filters__count">
-          {{ filteredRows.length }} / {{ events.length }}
-        </span>
-      </template>
-    </VolunteerStaffingFilterBar>
+    <AdminEventFilterBar
+        :filters="filters"
+        :shown="filteredRows.length"
+        :total="events.length"
+        :resettable="resettable"
+        @reset="resetList"
+    />
 
     <div v-if="loading" class="text-[var(--color-text-subtle)] text-sm">
       Lade Events…

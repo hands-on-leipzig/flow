@@ -768,6 +768,7 @@ onBeforeUnmount(hideTeamTip)
         v-if="effectivePlanId"
         :plan-id="Number(effectivePlanId)"
         :first-program="selectedFirstProgram ?? undefined"
+        :reload="reload"
       />
     </div>
 

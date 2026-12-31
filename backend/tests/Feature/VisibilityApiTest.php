@@ -23,6 +23,10 @@ class VisibilityApiTest extends TestCase
 
         $this->createSchema();
         $this->seedCatalog();
+
+        $admin = Mockery::mock(User::class)->makePartial();
+        $admin->shouldReceive('isFlowAdmin')->andReturn(true);
+        $this->actingAs($admin);
     }
 
     protected function tearDown(): void

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\MainTableSchemaService;
+use App\Support\MainTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -20,7 +21,7 @@ class MainTablesController extends Controller
     /**
      * Get all available main tables with their record counts
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $tables = $this->schemaService->discoverMTables();
 
@@ -41,7 +42,10 @@ class MainTablesController extends Controller
             }
         }
 
-        return response()->json(['tables' => $result]);
+        return response()->json([
+            'tables' => $result,
+            'read_only' => MainTables::isReadOnly($request),
+        ]);
     }
 
     /**
@@ -83,9 +87,9 @@ class MainTablesController extends Controller
     }
 
     /**
-     * Get all data from a specific table, with per-row delete impact.
+     * Get all data from a specific table, with per-row delete impact where rows can be deleted.
      */
-    public function getTableData(string $table): JsonResponse
+    public function getTableData(Request $request, string $table): JsonResponse
     {
         if (! $this->schemaService->isAllowedTable($table)) {
             return response()->json(['error' => 'Table not allowed'], 404);
@@ -94,12 +98,13 @@ class MainTablesController extends Controller
         try {
             $primaryKey = $this->schemaService->getPrimaryKeyColumn($table);
             $rows = DB::table($table)->get();
+            $readOnly = MainTables::isReadOnly($request);
             $data = [];
 
             foreach ($rows as $row) {
                 $arr = (array) $row;
                 $id = $arr[$primaryKey] ?? null;
-                $impact = $id !== null
+                $impact = $id !== null && ! $readOnly
                     ? $this->schemaService->deleteImpact($table, $id)
                     : ['can_delete' => false, 'blockers' => [], 'cascade_impact' => []];
                 $arr['can_delete'] = $impact['can_delete'];

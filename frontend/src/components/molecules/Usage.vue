@@ -4,13 +4,12 @@ import {useRouter} from 'vue-router'
 import axios from 'axios'
 import Spinner from '@/components/atoms/Spinner.vue'
 import SeasonChips from '@/components/atoms/SeasonChips.vue'
-import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
-import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
+import AdminEventFilterBar from '@/components/molecules/AdminEventFilterBar.vue'
 import UsageDetailModal from '@/components/molecules/statistics/UsageDetailModal.vue'
+import {useAdminEventFilters} from '@/composables/useAdminEventFilters'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
 import {useProgramsStore} from '@/stores/programs'
-import {programDisplayName, programId} from '@/utils/eventPrograms'
 import {flowFilename} from '@/utils/flowFilename'
 import {formatUsageTotal, type UsageEvent, type UsageMetric, type UsageRow} from '@/utils/usageNumbers'
 import '@/assets/volunteers.css'
@@ -18,8 +17,6 @@ import '@/assets/volunteers.css'
 defineOptions({name: 'Usage'})
 
 type Season = {id: number; name: string; year: number}
-
-const LEVELS = [1, 2, 3]
 
 const router = useRouter()
 const eventStore = useEventStore()
@@ -34,29 +31,12 @@ const events = ref<UsageEvent[]>([])
 const loading = ref(true)
 const exportBusy = ref(false)
 
-const hiddenPrograms = ref<Set<number>>(new Set())
-const hiddenLevels = ref<Set<number>>(new Set())
-const upcomingOnly = ref(false)
 const openKey = ref<string | null>(null)
 
-const programChips = computed(() => {
-  const present = new Set(events.value.flatMap((event) => event.programs))
-  return programsStore.catalog
-    .filter((program) => present.has(programId(program)))
-    .slice()
-    .sort((a, b) => (a.sequence ?? Infinity) - (b.sequence ?? Infinity))
-})
-
-const activePrograms = computed(() => programChips.value.map((p) => programId(p)).filter((id) => !hiddenPrograms.value.has(id)))
-const activeLevels = computed(() => LEVELS.filter((level) => !hiddenLevels.value.has(level)))
-
-const filteredEvents = computed(() => {
-  const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin'}).format(new Date())
-  return events.value.filter((event) =>
-    event.programs.some((id) => activePrograms.value.includes(id))
-    && activeLevels.value.includes(event.event_level)
-    && (!upcomingOnly.value || !event.event_date || event.event_date >= today))
-})
+// Nutzung also looks back, so past events are included from the start.
+const filters = useAdminEventFilters(events, {upcomingOnly: false})
+const filteredEvents = filters.filtered
+const filtersActive = filters.active
 
 function toRow(metric: UsageMetric): UsageRow {
   const using = filteredEvents.value.filter((event) => event.values[metric.key] > 0)
@@ -79,12 +59,6 @@ const groups = computed(() => Object.entries(sections.value).map(([key, title]) 
 const openRow = computed(() => rows.value.find((row) => row.metric.key === openKey.value) ?? null)
 const openParts = computed(() => rows.value.filter((row) => row.metric.parent === openKey.value && row.events.length))
 
-function toggled(set: Set<number>, id: number): Set<number> {
-  const next = new Set(set)
-  if (!next.delete(id)) next.add(id)
-  return next
-}
-
 async function selectEvent(event: UsageEvent) {
   if (!event.regional_partner_id) return
   await axios.post('/user/select-event', {event: event.event_id, regional_partner: event.regional_partner_id})
@@ -100,9 +74,7 @@ async function downloadExcel() {
     const response = await axios.get('/admin/usage.xlsx', {
       params: {
         season: seasonId.value,
-        upcoming: upcomingOnly.value ? '1' : '0',
-        programs: activePrograms.value.join(','),
-        levels: activeLevels.value.join(','),
+        ...filters.exportParams(),
       },
       responseType: 'blob',
     })
@@ -176,50 +148,13 @@ onMounted(async () => {
 
     <SeasonChips v-model="seasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
-    <VolunteerStaffingFilterBar>
-      <template #middle>
-        <button
-            v-for="program in programChips"
-            :key="programId(program)"
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': !hiddenPrograms.has(programId(program))}"
-            :aria-pressed="!hiddenPrograms.has(programId(program))"
-            @click="hiddenPrograms = toggled(hiddenPrograms, programId(program))"
-        >
-          <ProgramLogo :program="program" size="chip" decorative class="glass-filter-chip__logo"/>
-          <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
-        </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <button
-            v-for="level in LEVELS"
-            :key="`level-${level}`"
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': !hiddenLevels.has(level)}"
-            :aria-pressed="!hiddenLevels.has(level)"
-            :aria-label="`Level ${level}`"
-            @click="hiddenLevels = toggled(hiddenLevels, level)"
-        >
-          <span class="glass-filter-chip__label">{{ level }}</span>
-        </button>
-      </template>
-      <template #trailing>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <button
-            type="button"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': upcomingOnly}"
-            :aria-pressed="upcomingOnly"
-            @click="upcomingOnly = !upcomingOnly"
-        >
-          <span class="glass-filter-chip__label">Nur Zukunft</span>
-        </button>
-        <span class="vol-toolbar__count vol-staffing-filters__count">
-          {{ filteredEvents.length }} / {{ events.length }}
-        </span>
-      </template>
-    </VolunteerStaffingFilterBar>
+    <AdminEventFilterBar
+        :filters="filters"
+        :shown="filteredEvents.length"
+        :total="events.length"
+        :resettable="filtersActive"
+        @reset="filters.reset"
+    />
 
     <div v-if="loading" class="flex items-center gap-2 text-[var(--color-text-subtle)] text-sm">
       <Spinner size="sm"/> Lade Nutzung…

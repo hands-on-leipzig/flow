@@ -31,9 +31,7 @@ class AdminUsageController extends Controller
         $this->adminOnly($request);
 
         $payload = $this->usage->payload($this->cockpit->resolveSeasonId($request->query('season')));
-        $events = $this->cockpit->filterUpcoming($payload['events'], $request->query('upcoming') === '1');
-        $events = $this->cockpit->filterPrograms($events, $this->ids($request, 'programs'));
-        $events = $this->cockpit->filterLevels($events, $this->ids($request, 'levels'));
+        $events = $this->cockpit->filterByRequest($payload['events'], $request);
 
         return SpreadsheetResponse::download(
             (new AdminUsageSpreadsheetSource($payload['sections'], $payload['metrics'], $events))->document(),
@@ -43,11 +41,5 @@ class AdminUsageController extends Controller
     private function adminOnly(Request $request): void
     {
         abort_unless(FlowAccess::requestIsAdmin($request), 403);
-    }
-
-    /** @return list<int> */
-    private function ids(Request $request, string $key): array
-    {
-        return array_map('intval', explode(',', (string) $request->query($key, '')));
     }
 }
