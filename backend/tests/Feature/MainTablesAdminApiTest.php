@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\KeycloakJwtMiddleware;
+use App\Models\User;
 use App\Services\MainTableSchemaService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -20,6 +21,7 @@ class MainTablesAdminApiTest extends TestCase
     public function test_test_and_production_are_read_only(array $config, string $host): void
     {
         config($config);
+        $this->actingAsFlow(true);
         $this->mock(MainTableSchemaService::class, function ($mock) {
             $mock->shouldReceive('discoverMTables')->andReturn([]);
             $mock->shouldReceive('prepareWritePayload', 'deleteImpact')->never();
@@ -36,6 +38,35 @@ class MainTablesAdminApiTest extends TestCase
                 ->assertForbidden()
                 ->assertJson(['error' => 'm-Tabellen lassen sich nur auf Dev ändern.']);
         }
+    }
+
+    public function test_writes_outside_the_admin_path_need_an_admin(): void
+    {
+        $routes = collect(app('router')->getRoutes()->getRoutes())
+            ->filter(fn ($route) => in_array('main-tables.writable', $route->gatherMiddleware(), true)
+                && ! str_starts_with($route->uri(), 'api/admin'));
+        $this->assertCount(8, $routes);
+
+        foreach ([false, null] as $admin) {
+            if ($admin === false) {
+                $this->actingAsFlow(false);
+            } else {
+                $this->app['auth']->forgetGuards();
+            }
+            foreach ($routes as $route) {
+                $uri = preg_replace('/\{\w+\}/', '1', $route->uri());
+                $this->json($route->methods()[0], "/{$uri}")
+                    ->assertForbidden()
+                    ->assertJson(['error' => 'Forbidden - admin role required']);
+            }
+        }
+    }
+
+    private function actingAsFlow(bool $admin): void
+    {
+        $user = \Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('isFlowAdmin')->andReturn($admin);
+        $this->actingAs($user);
     }
 
     public static function readOnlyTiers(): array

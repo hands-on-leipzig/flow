@@ -519,9 +519,9 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/condition', [ParameterController::class, 'listConditions']);
         Route::get('/lanes-options', [ParameterController::class, 'listLanesOptions']);
         Route::get('/afternoon-programs', [ParameterController::class, 'afternoonPrograms']);
-        Route::post('/condition', [ParameterController::class, 'addCondition'])->middleware('main-tables.writable');
-        Route::put('/condition/{id}', [ParameterController::class, 'updateCondition'])->middleware('main-tables.writable');
-        Route::delete('/condition/{id}', [ParameterController::class, 'deleteCondition'])->middleware('main-tables.writable');
+        Route::post('/condition', [ParameterController::class, 'addCondition'])->middleware(['flow.admin', 'main-tables.writable']);
+        Route::put('/condition/{id}', [ParameterController::class, 'updateCondition'])->middleware(['flow.admin', 'main-tables.writable']);
+        Route::delete('/condition/{id}', [ParameterController::class, 'deleteCondition'])->middleware(['flow.admin', 'main-tables.writable']);
     });
     Route::get('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'blocks']);
     Route::put('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'updateOrder']);
@@ -530,8 +530,8 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('mparams')->group(function () {
         Route::get('/', [MParameterController::class, 'listMparameter']);
-        Route::post('/reorder', [MParameterController::class, 'reorderMparameter'])->middleware('main-tables.writable');  // !!! Reihenfolge in dieser Liste ist wichtig
-        Route::post('/{id}', [MParameterController::class, 'updateMparameter'])->middleware('main-tables.writable');
+        Route::post('/reorder', [MParameterController::class, 'reorderMparameter'])->middleware(['flow.admin', 'main-tables.writable']);  // !!! Reihenfolge in dieser Liste ist wichtig
+        Route::post('/{id}', [MParameterController::class, 'updateMparameter'])->middleware(['flow.admin', 'main-tables.writable']);
     });
 
     Route::get('/admin/scor/events', [ScorAdminController::class, 'events']);
@@ -758,9 +758,9 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/activity-types', [VisibilityController::class, 'getActivityTypes']);
         Route::get('/activity-type-categories', [VisibilityController::class, 'getActivityTypeCategories']);
         Route::get('/matrix', [VisibilityController::class, 'getMatrix']);
-        Route::post('/toggle', [VisibilityController::class, 'toggleVisibility'])->middleware('main-tables.writable');
-        Route::post('/bulk-toggle', [VisibilityController::class, 'bulkToggle'])->middleware('main-tables.writable');
-        Route::post('/roles/reorder', [VisibilityController::class, 'reorderRoles'])->middleware('main-tables.writable');
+        Route::post('/toggle', [VisibilityController::class, 'toggleVisibility'])->middleware(['flow.admin', 'main-tables.writable']);
+        Route::post('/bulk-toggle', [VisibilityController::class, 'bulkToggle'])->middleware(['flow.admin', 'main-tables.writable']);
+        Route::post('/roles/reorder', [VisibilityController::class, 'reorderRoles'])->middleware(['flow.admin', 'main-tables.writable']);
     });
 
     // News controller
