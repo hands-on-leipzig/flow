@@ -9,10 +9,13 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class PrintOverviewSheetApiTest extends TestCase
 {
+    use ActsAsEventUser;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -22,6 +25,7 @@ class PrintOverviewSheetApiTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([7, 99]);
         Schema::dropAllTables();
         Schema::create('plan', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();

@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Http\Middleware\KeycloakJwtMiddleware;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class PrintTeamlisteApiTest extends TestCase
 {
+    use ActsAsEventUser;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -18,6 +21,7 @@ class PrintTeamlisteApiTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([99]);
         Schema::dropAllTables();
         Schema::create('plan', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();

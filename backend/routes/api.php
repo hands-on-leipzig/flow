@@ -236,20 +236,20 @@ Route::middleware(['keycloak'])->group(function () {
         ]);
     });
 
-    Route::get('/print/{eventId}/role-sheets/catalog', [PrintRoleSheetController::class, 'catalog']);
-    Route::get('/print/{eventId}/qr-sheet/logo-layout', [PrintQrSheetController::class, 'logoLayout']);
-    Route::post('/print/{eventId}/role-sheets', [PrintRoleSheetController::class, 'download']);
-    Route::post('/print/{eventId}/staffing-list', [PrintStaffingListController::class, 'download']);
-    Route::post('/print/{eventId}/room-sheets', [PrintRoomSheetController::class, 'download']);
-    Route::post('/print/{eventId}/gesamtplan', [PrintGesamtplanController::class, 'download']);
-    Route::post('/print/{eventId}/teamliste', [PrintTeamlisteController::class, 'download']);
-    Route::post('/print/{eventId}/room-overview', [PrintRoomOverviewController::class, 'download']);
-    Route::post('/print/{eventId}/orders-meals', [PrintOrderListController::class, 'meals']);
-    Route::post('/print/{eventId}/orders-shirts', [PrintOrderListController::class, 'shirts']);
-    Route::post('/print/{eventId}/team-signs', [PrintTeamSignController::class, 'download']);
-    Route::post('/print/{eventId}/match-plan-score', [PrintMatchPlanScoreController::class, 'download']);
-    Route::post('/print/{eventId}/overview-sheet', [PrintOverviewSheetController::class, 'start']);
-    Route::get('/print/{eventId}/overview-sheet/{jobId}', [PrintOverviewSheetController::class, 'show']);
+    Route::get('/print/{eventId}/role-sheets/catalog', [PrintRoleSheetController::class, 'catalog'])->middleware('event.access:event,eventId');
+    Route::get('/print/{eventId}/qr-sheet/logo-layout', [PrintQrSheetController::class, 'logoLayout'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/role-sheets', [PrintRoleSheetController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/staffing-list', [PrintStaffingListController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/room-sheets', [PrintRoomSheetController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/gesamtplan', [PrintGesamtplanController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/teamliste', [PrintTeamlisteController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/room-overview', [PrintRoomOverviewController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/orders-meals', [PrintOrderListController::class, 'meals'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/orders-shirts', [PrintOrderListController::class, 'shirts'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/team-signs', [PrintTeamSignController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/match-plan-score', [PrintMatchPlanScoreController::class, 'download'])->middleware('event.access:event,eventId');
+    Route::post('/print/{eventId}/overview-sheet', [PrintOverviewSheetController::class, 'start'])->middleware('event.access:event,eventId');
+    Route::get('/print/{eventId}/overview-sheet/{jobId}', [PrintOverviewSheetController::class, 'show'])->middleware('event.access:event,eventId');
 
     Route::get('/user', fn (Request $r) => $r->input('keycloak_user'));
     Route::get('/user/me', [UserAccessController::class, 'me']);
@@ -725,13 +725,13 @@ Route::middleware(['keycloak'])->group(function () {
     });
 
     // PowerPoint (FLOW-1627); storing and deleting templates is for admins only
-    Route::get('/events/{eventId}/powerpoint/placeholders', [PowerPointController::class, 'placeholders']);
-    Route::post('/events/{eventId}/powerpoint/fill', [PowerPointController::class, 'fill']);
+    Route::get('/events/{eventId}/powerpoint/placeholders', [PowerPointController::class, 'placeholders'])->middleware('event.access:event,eventId');
+    Route::post('/events/{eventId}/powerpoint/fill', [PowerPointController::class, 'fill'])->middleware('event.access:event,eventId');
     Route::get('/powerpoint/templates', [PowerPointController::class, 'templates']);
     Route::post('/powerpoint/templates', [PowerPointController::class, 'storeTemplate']);
     Route::get('/powerpoint/templates/{name}', [PowerPointController::class, 'downloadTemplate']);
     Route::delete('/powerpoint/templates/{name}', [PowerPointController::class, 'deleteTemplate']);
-    Route::post('/events/{eventId}/powerpoint/templates/{name}/fill', [PowerPointController::class, 'fillTemplate']);
+    Route::post('/events/{eventId}/powerpoint/templates/{name}/fill', [PowerPointController::class, 'fillTemplate'])->middleware('event.access:event,eventId');
 
     // Quality controller
     Route::prefix('quality')->group(function () {
