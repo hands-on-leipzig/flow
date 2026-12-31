@@ -460,8 +460,8 @@ onMounted(async () => {
           <span class="glass-filter-chip__label">Noch ohne Plan</span>
         </button>
         <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Veröffentlichung">
-          <i class="bi bi-globe glass-filter-chip__icon" title="Veröffentlichung" aria-hidden="true"/>
+        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Öffentliche Seite">
+          <i class="bi bi-link-45deg glass-filter-chip__icon" title="Öffentliche Seite" aria-hidden="true"/>
           <button
               v-for="option in PUBLICATION_LEVELS"
               :key="`publication-${option.id}`"
@@ -567,7 +567,7 @@ onMounted(async () => {
                     :class="{'vol-sort--active': sortKey === 'publish'}"
                     @click="toggleSort('publish')"
                 >
-                  Veröffentlichung
+                  Öffentliche Seite
                   <i class="bi" :class="sortIcon('publish')" aria-hidden="true"/>
                 </button>
               </th>

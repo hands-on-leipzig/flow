@@ -29,7 +29,7 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
             new SpreadsheetColumn('c', 'C', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('f8', 'F8', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('generator', 'Letzter Generatorlauf', SpreadsheetColumnType::Date),
-            new SpreadsheetColumn('publish', 'Veröffentlichung', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('publish', 'Öffentliche Seite', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('views', 'Zugriffe', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('plan', 'Ablauf'),
             new SpreadsheetColumn('rooms', 'Räume'),
