@@ -53,12 +53,9 @@ export default defineConfig(({mode}) => {
                     globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf}'],
                     navigateFallback: 'index.html',
                     // Do not rewrite backend/public endpoints to SPA shell.
-                    // This keeps /output/zeitplan.cgi and similar routes working.
                     navigateFallbackDenylist: [
-                        /^\/output\//,
                         /^\/api\//,
                         /^\/schedule\//,
-                        /^\/slug-handler\.php/,
                     ],
                     // Public plan + RP app shell should work when opened from home screen
                     runtimeCaching: [
@@ -139,18 +136,6 @@ export default defineConfig(({mode}) => {
                     changeOrigin: true,
                     timeout: 120_000,
                 },
-                // Slug handler for event routing
-                '^/slug-handler.php': {
-                    target: serverURL,
-                    changeOrigin: true,
-                    timeout: 120_000,
-                },
-                // Output directory (zeitplan.cgi)
-                '^/output/.*': {
-                    target: serverURL,
-                    changeOrigin: true,
-                    timeout: 120_000,
-                },
                 // Public images
                 '^/flow/.*': {
                     target: serverURL,
@@ -163,8 +148,7 @@ export default defineConfig(({mode}) => {
                     changeOrigin: true,
                     timeout: 120_000,
                 },
-                // Event slugs are now handled by Vue Router, not proxied to backend
-                // The backend slug-handler.php is no longer needed for frontend routing
+                // Event slugs are handled by Vue Router, not proxied to backend
             }
         },
         preview: {
