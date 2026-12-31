@@ -27,6 +27,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 
 class TeamController extends Controller
@@ -117,15 +118,15 @@ class TeamController extends Controller
         return response()->json($teams);
     }
 
-    public function update(Request $request, Team $team)
+    public function update(Request $request, Event $event)
     {
         $data = $request->only(['id', 'name', 'noshow']);
 
         if (!isset($data['id'])) {
-            return $this->create($request);
+            return $this->create($request, $event);
         }
 
-        $team = Team::where('id', $data['id'])->first();
+        $team = Team::where('id', $data['id'])->where('event', $event->id)->first();
 
         if (!$team) {
             return response()->json(['error' => 'Team not found'], 404);
@@ -136,27 +137,18 @@ class TeamController extends Controller
             $team->save();
         }
 
-        $eventId = null;
         if (isset($data['noshow'])) {
             // Counts everywhere: schedule, print, stage selection, Check-In and Cockpit
-            $event = Event::find($team->event);
-            if ($event) {
-                $eventId = $event->id;
-                app(NoShowService::class)->setInTeamList($event, (int) $team->id, (bool) $data['noshow']);
-            }
-        } else {
-            $eventId = $team->event;
+            app(NoShowService::class)->setInTeamList($event, (int) $team->id, (bool) $data['noshow']);
         }
 
         // Update attention status after team modification
-        if ($eventId) {
-            app(EventAttentionService::class)->updateEventAttentionStatus($eventId);
-        }
+        app(EventAttentionService::class)->updateEventAttentionStatus($event->id);
 
         return response()->json(['message' => 'Team updated successfully', 'team' => $team]);
     }
 
-    public function create(Request $request)
+    private function create(Request $request, Event $event)
     {
         $program = ProgramCatalog::resolve($request->get('first_program'));
         if (! $program) {
@@ -165,7 +157,7 @@ class TeamController extends Controller
         $team = new Team();
         $team->first_program = $program->id;
         $team->name = $request->get('name');
-        $team->event = $request->get('event');
+        $team->event = $event->id;
         $team->team_number_hot = $request->get('team_number_hot');
         $team->location = $request->get('location');
         $team->organization = $request->get('organization');
@@ -176,17 +168,14 @@ class TeamController extends Controller
         $planController->syncTeamPlanForEvent($team->event);
 
         // Set noshow to false in team_plan for the current event's plan
-        $event = Event::find($team->event);
-        if ($event) {
-            $plan = Plan::where('event', $event->id)->first();
-            if ($plan) {
-                TeamPlan::where('team', $team->id)
-                    ->where('plan', $plan->id)
-                    ->update(['noshow' => false]);
+        $plan = Plan::where('event', $event->id)->first();
+        if ($plan) {
+            TeamPlan::where('team', $team->id)
+                ->where('plan', $plan->id)
+                ->update(['noshow' => false]);
 
-                // Renumber team_plan entries sequentially for this program
-                $this->renumberTeamPlanForProgram($plan->id, $event->id, $program->id);
-            }
+            // Renumber team_plan entries sequentially for this program
+            $this->renumberTeamPlanForProgram($plan->id, $event->id, $program->id);
         }
 
         // Update attention status after creating new team
@@ -231,7 +220,7 @@ class TeamController extends Controller
         $validated = $request->validate([
             'program' => 'required|string',
             'order' => 'required|array',
-            'order.*.team_id' => 'required|integer|exists:team,id',
+            'order.*.team_id' => ['required', 'integer', Rule::exists('team', 'id')->where('event', $event->id)],
             'order.*.order' => 'required|integer|min:1'
         ]);
 

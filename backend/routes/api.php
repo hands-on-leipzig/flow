@@ -413,28 +413,28 @@ Route::middleware(['keycloak'])->group(function () {
     Route::put('/contao/rounds/{eventId}', [ContaoController::class, 'saveRoundsToShow']);
 
     // Team controller
-    Route::post('/events/{event}/teams/sync', [TeamController::class, 'sync']);
-    Route::get('/events/{event}/teams/people/export', [TeamController::class, 'exportPeople']);
-    Route::get('/events/{event}/teams', [TeamController::class, 'index']);
-    Route::put('/events/{event}/teams', [TeamController::class, 'update']);
-    Route::post('/events/{event}/teams/update-order', [TeamController::class, 'updateOrder']);
-    Route::get('/events/{event}/teams/slot-schedule', [TeamController::class, 'slotSchedule']);
-    Route::delete('/teams/{team}', [TeamController::class, 'destroy']);
+    Route::post('/events/{event}/teams/sync', [TeamController::class, 'sync'])->middleware('event.access');
+    Route::get('/events/{event}/teams/people/export', [TeamController::class, 'exportPeople'])->middleware('event.access');
+    Route::get('/events/{event}/teams', [TeamController::class, 'index'])->middleware('event.access');
+    Route::put('/events/{event}/teams', [TeamController::class, 'update'])->middleware('event.access');
+    Route::post('/events/{event}/teams/update-order', [TeamController::class, 'updateOrder'])->middleware('event.access');
+    Route::get('/events/{event}/teams/slot-schedule', [TeamController::class, 'slotSchedule'])->middleware('event.access');
+    Route::delete('/teams/{team}', [TeamController::class, 'destroy'])->middleware('event.access:team,team');
 
-    Route::get('/events/{event}/team-fields', [EventTeamFieldController::class, 'index']);
-    Route::post('/events/{event}/team-fields', [EventTeamFieldController::class, 'store']);
-    Route::put('/events/{event}/team-fields/public-form', [EventTeamFieldController::class, 'replacePublicForm']);
-    Route::put('/events/{event}/team-fields/check-in-show', [EventTeamFieldController::class, 'replaceCheckInShow']);
-    Route::patch('/events/{event}/team-fields/{field}', [EventTeamFieldController::class, 'update']);
-    Route::delete('/events/{event}/team-fields/{field}', [EventTeamFieldController::class, 'destroy']);
-    Route::get('/events/{event}/team-data', [EventTeamDataController::class, 'index']);
-    Route::put('/events/{event}/team-data-deadline', [EventTeamDataController::class, 'updateDeadline']);
-    Route::patch('/events/{event}/teams/{team}/team-data', [EventTeamDataController::class, 'update']);
-    Route::get('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'show']);
-    Route::put('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'update']);
-    Route::put('/events/{event}/teams/{team}/photo-consents', [EventTeamPhotoConsentController::class, 'update']);
-    Route::put('/events/{event}/teams/{team}/name', [EventTeamNameController::class, 'update']);
-    Route::get('/events/{event}/team-data/export', [EventTeamDataController::class, 'exportXlsx']);
+    Route::get('/events/{event}/team-fields', [EventTeamFieldController::class, 'index'])->middleware('event.access');
+    Route::post('/events/{event}/team-fields', [EventTeamFieldController::class, 'store'])->middleware('event.access');
+    Route::put('/events/{event}/team-fields/public-form', [EventTeamFieldController::class, 'replacePublicForm'])->middleware('event.access');
+    Route::put('/events/{event}/team-fields/check-in-show', [EventTeamFieldController::class, 'replaceCheckInShow'])->middleware('event.access');
+    Route::patch('/events/{event}/team-fields/{field}', [EventTeamFieldController::class, 'update'])->middleware('event.access');
+    Route::delete('/events/{event}/team-fields/{field}', [EventTeamFieldController::class, 'destroy'])->middleware('event.access');
+    Route::get('/events/{event}/team-data', [EventTeamDataController::class, 'index'])->middleware('event.access');
+    Route::put('/events/{event}/team-data-deadline', [EventTeamDataController::class, 'updateDeadline'])->middleware('event.access');
+    Route::patch('/events/{event}/teams/{team}/team-data', [EventTeamDataController::class, 'update'])->middleware('event.access');
+    Route::get('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'show'])->middleware('event.access');
+    Route::put('/events/{event}/teams/{team}/players', [EventTeamPlayersController::class, 'update'])->middleware('event.access');
+    Route::put('/events/{event}/teams/{team}/photo-consents', [EventTeamPhotoConsentController::class, 'update'])->middleware('event.access');
+    Route::put('/events/{event}/teams/{team}/name', [EventTeamNameController::class, 'update'])->middleware('event.access');
+    Route::get('/events/{event}/team-data/export', [EventTeamDataController::class, 'exportXlsx'])->middleware('event.access');
 
     Route::post('/events/{event}/ensure-workspace', [EventWorkspaceController::class, 'ensure']);
 
@@ -504,7 +504,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/events/{event}/notices', [NoticeController::class, 'index']);
     Route::post('/events/{event}/notices/restore', [NoticeController::class, 'restore']);
     Route::post('/events/{event}/notices/{notice}/hide', [NoticeController::class, 'hide']);
-    Route::get('/draht/people/{drahtEventId}', [DrahtController::class, 'getPeople']);
+    Route::get('/draht/people/{drahtEventId}', [DrahtController::class, 'getPeople'])->middleware('draht-people.access');
     Route::post('/rooms', [RoomController::class, 'store']);
     Route::put('/rooms/assign-types', [RoomController::class, 'assignRoomType']);
     Route::put('/rooms/assign-teams', [RoomController::class, 'assignTeam']);
@@ -670,7 +670,7 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/pdf_preview/{type}/{eventId}', [PublishController::class, 'preview']);
     });
 
-    Route::prefix('events/{event}/check-in')->group(function () {
+    Route::prefix('events/{event}/check-in')->middleware('event.access')->group(function () {
         Route::get('/settings', [CheckInController::class, 'getSettings']);
         Route::put('/settings', [CheckInController::class, 'updateSettings']);
         Route::post('/reset', [CheckInController::class, 'reset']);
@@ -720,7 +720,8 @@ Route::middleware(['keycloak'])->group(function () {
     Route::prefix('export')->group(function () {
         Route::get('/ready/{eventId}', [PlanExportController::class, 'dataReadiness']);
         Route::get('/match-teams/{planId}/{round}', [PlanExportController::class, 'matchTeams']);
-        Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf']);
+        Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf'])
+            ->middleware('event.access:event,eventId');
     });
 
     // PowerPoint (FLOW-1627); storing and deleting templates is for admins only
