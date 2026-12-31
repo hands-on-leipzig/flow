@@ -94,7 +94,7 @@ async function selectEvent(event: UsageEvent) {
 }
 
 async function downloadExcel() {
-  if (!seasonId.value || exportBusy.value) return
+  if (!seasonId.value || exportBusy.value || !filteredEvents.value.length) return
   exportBusy.value = true
   try {
     const response = await axios.get('/admin/usage.xlsx', {
@@ -114,7 +114,7 @@ async function downloadExcel() {
     window.URL.revokeObjectURL(url)
   } catch (err) {
     console.error(err)
-    showGlassToast('Excel konnte nicht erzeugt werden.', 'error')
+    showGlassToast('Export fehlgeschlagen', 'error')
   } finally {
     exportBusy.value = false
   }
@@ -161,10 +161,16 @@ onMounted(async () => {
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <h2 class="text-xl font-bold">Nutzung</h2>
-      <button type="button" class="glass-btn-secondary" :disabled="exportBusy || loading" @click="downloadExcel">
+      <button
+          type="button"
+          class="glass-btn-secondary vol-upload-trigger"
+          :class="{'vol-upload-trigger--active': exportBusy}"
+          :disabled="loading || exportBusy || !filteredEvents.length"
+          @click="downloadExcel"
+      >
         <Spinner v-if="exportBusy" size="sm"/>
-        <i v-else class="bi bi-file-earmark-excel" aria-hidden="true"/>
-        {{ exportBusy ? 'Erzeuge…' : 'Excel' }}
+        <i v-else class="bi bi-download" aria-hidden="true"/>
+        {{ exportBusy ? 'Erzeuge…' : 'Download' }}
       </button>
     </div>
 
