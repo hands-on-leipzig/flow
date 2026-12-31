@@ -55,7 +55,7 @@ class PublicPlanService
     ) {}
 
     /**
-     * Role picker data (port of zeitplan.cgi get_auswahl).
+     * Role picker data.
      */
     public function getRoles(int $planId): array
     {
@@ -260,7 +260,7 @@ class PublicPlanService
     }
 
     /**
-     * Role-filtered schedule (port of zeitplan.cgi get_detailplan filters).
+     * Role-filtered schedule.
      *
      * $projectOntoEventDay=false compares against the real Berlin date and time,
      * so visitors looking ahead of the event still see every upcoming item.
