@@ -18,6 +18,9 @@ export type UsageEvent = {
   event_date: string | null
   event_level: number
   programs: number[]
+  generator_last_end: string | null
+  publication_level: number | null
+  helferliste_count: number
   /** Only values above zero. */
   values: Record<string, number>
   views: UsageView[]

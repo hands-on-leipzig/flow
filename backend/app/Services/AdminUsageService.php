@@ -121,6 +121,10 @@ class AdminUsageService
                 'event_date' => $row['event_date'],
                 'event_level' => $row['event_level'],
                 'programs' => $row['programs'],
+                // For the filters.
+                'generator_last_end' => $row['generator_last_end'],
+                'publication_level' => $row['publication_level'],
+                'helferliste_count' => $row['helferliste_count'],
                 // Zero is left out, the payload stays small.
                 'values' => (object) array_filter($own),
                 'views' => $views[$eventId] ?? [],

@@ -150,6 +150,31 @@ class AdminUsageApiTest extends TestCase
         }
     }
 
+    public function test_excel_has_the_same_filters_as_the_cockpit(): void
+    {
+        $this->actingAsFlow(true);
+        $counts = [
+            '' => 3,
+            '&publication=4' => 1,
+            '&publication=1' => 1,
+            '&publication=' => 0,
+            '&levels=' => 0,
+            '&without_plan=1' => 1,
+            '&helferliste=empty' => 1,
+            '&helferliste=filled' => 2,
+        ];
+        foreach ($counts as $query => $expected) {
+            $file = tempnam(sys_get_temp_dir(), 'usage');
+            file_put_contents($file, $this->get("/api/admin/usage.xlsx?programs=2,3{$query}")->assertOk()->getContent());
+            try {
+                $heading = IOFactory::load($file)->getSheet(0)->getCell('C1')->getValue();
+                $this->assertSame("Veranstaltungen (von {$expected})", $heading, $query);
+            } finally {
+                @unlink($file);
+            }
+        }
+    }
+
     private function event(int $id): array
     {
         $this->actingAsFlow(true);
