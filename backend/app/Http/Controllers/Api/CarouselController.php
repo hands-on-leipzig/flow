@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\Slide;
 use App\Models\SlideShow;
+use App\Services\PublicScheduleAccess;
 use App\Services\SlideFrameService;
 use App\Services\SlideGeneratorService;
 use App\Services\SlideHostService;
@@ -44,14 +45,17 @@ class CarouselController extends Controller
         return response()->json($slideshows);
     }
 
-    // Public Endpoint
-    public function getPublicSingleSlide($event, $slideId)
+    // Public Endpoint, hidden slides only for organisers
+    public function getPublicSingleSlide(Request $request, PublicScheduleAccess $access, $event, $slideId)
     {
         $slide = Slide::where('id', $slideId)
             ->whereHas('slideshow', function ($query) use ($event) {
                 $query->where('event', $event->id);
             })
             ->firstOrFail();
+        if (! $slide->active && ! $access->isOrganiser($request, (int) $event->id)) {
+            return response()->json(['error' => 'Diese Folie ist ausgeblendet.', 'code' => 'slide_hidden'], 404);
+        }
         $this->liveContent->refresh($event, [$slide]);
 
         return response()->json($slide);
@@ -63,10 +67,12 @@ class CarouselController extends Controller
         return response()->json($frame->forEvent($event));
     }
 
-    /** Public: null unless a slide of the event shows the WLAN. */
-    public function getWifi(Event $event, SlideWifiService $wifi)
+    /** Public: null unless a slide of the event shows the WLAN; a hidden one counts for organisers only. */
+    public function getWifi(Request $request, Event $event, SlideWifiService $wifi, PublicScheduleAccess $access)
     {
-        return response()->json(['wifi' => $wifi->forEvent($event)]);
+        return response()->json([
+            'wifi' => $wifi->forEvent($event) ?? ($access->isOrganiser($request, (int) $event->id) ? $wifi->forEvent($event, true) : null),
+        ]);
     }
 
     private function hasEventAccess($eventId): bool

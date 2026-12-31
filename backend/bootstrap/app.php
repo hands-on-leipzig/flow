@@ -24,9 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.key' => \App\Http\Middleware\ApiKeyMiddleware::class,
             'api.rate_limit' => \App\Http\Middleware\ApiRateLimitMiddleware::class,
             'event.access' => \App\Http\Middleware\EnsureEventAccess::class,
+            'draht-people.access' => \App\Http\Middleware\EnsureDrahtPeopleAccess::class,
             'volunteer.access' => \App\Http\Middleware\EnsureVolunteerPersonAccess::class,
             'flow.admin' => \App\Http\Middleware\EnsureFlowAdmin::class,
             'main-tables.writable' => \App\Http\Middleware\EnsureMainTablesWritable::class,
+            'schedule.published' => \App\Http\Middleware\EnsureSchedulePublished::class,
             'own.apps' => \App\Http\Middleware\OwnAppsOnly::class,
         ]);
         $middleware->append(\Illuminate\Http\Middleware\HandleCors::class);

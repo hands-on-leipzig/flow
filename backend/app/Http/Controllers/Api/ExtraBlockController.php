@@ -19,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class ExtraBlockController extends Controller
 {
@@ -72,7 +73,11 @@ class ExtraBlockController extends Controller
             'duration' => 'nullable|integer|min:0',
             'start' => 'nullable|date',
             'end' => 'nullable|date|after_or_equal:start',
-            'room' => 'nullable|integer|exists:room,id',
+            'room' => [
+                'nullable',
+                'integer',
+                Rule::exists('room', 'id')->where('event', Plan::query()->whereKey($planId)->value('event')),
+            ],
             'active' => 'nullable|boolean',
             'public_time' => 'nullable|boolean',
             'type' => 'nullable|string|in:free,slot',
@@ -83,11 +88,11 @@ class ExtraBlockController extends Controller
         }
 
         if (! empty($validated['id'])) {
-            $existing = ExtraBlock::find($validated['id']);
-            if ($existing && $existing->type === 'slot') {
+            $existing = ExtraBlock::where('plan', $planId)->findOrFail($validated['id']);
+            if ($existing->type === 'slot') {
                 abort(422, 'Slot blocks must be updated via PUT /plans/{plan}/extra-blocks/slot/{id}');
             }
-            if ($existing && $existing->type === 'afternoon') {
+            if ($existing->type === 'afternoon') {
                 abort(422, 'The afternoon block must be updated via PUT /plans/{plan}/afternoon/own-block');
             }
         }

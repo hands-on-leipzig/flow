@@ -10,10 +10,13 @@ use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class NoticeApiTest extends TestCase
 {
+    use ActsAsEventUser;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -23,6 +26,7 @@ class NoticeApiTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([1]);
         DB::statement('PRAGMA foreign_keys = ON');
         $this->createSchema();
         $this->seedCatalog();

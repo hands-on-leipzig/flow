@@ -17,6 +17,8 @@ use App\Services\PdfDownloadRecorder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 
 class RoomController extends Controller
@@ -139,8 +141,8 @@ class RoomController extends Controller
     {
         $validated = $request->validate([
             'type_id' => 'required|integer',
-            'room_id' => 'nullable|exists:room,id',
-            'event' => 'nullable|exists:event,id',
+            'room_id' => ['nullable', 'integer', $this->roomOfEvent($request->input('event'))],
+            'event' => 'required|integer|exists:event,id',
             'extra_block' => 'required|boolean', // 🔹 NEU
         ]);
 
@@ -167,7 +169,9 @@ class RoomController extends Controller
         } 
         else {
             // 🔹 Extra Block → direktes Update in Tabelle `extra_block`
-            $block = \App\Models\ExtraBlock::findOrFail($validated['type_id']);
+            $block = \App\Models\ExtraBlock::query()
+                ->whereIn('plan', Plan::query()->where('event', $validated['event'])->select('id'))
+                ->findOrFail($validated['type_id']);
 
             $block->room = $validated['room_id'] ?? null;
             $block->save();
@@ -176,21 +180,20 @@ class RoomController extends Controller
         }
 
         // Update attention status after room type assignment
-        if ($validated['event']) {
-            app(EventAttentionService::class)->updateEventAttentionStatus($validated['event']);
-        }
+        app(EventAttentionService::class)->updateEventAttentionStatus($validated['event']);
 
         return response()->json(['success' => true]);
     }
 
     public function assignTeam(Request $request)
     {
+        $teamOfEvent = Rule::exists('team', 'id')->where('event', $request->input('event'));
         $validated = $request->validate([
             // Pages opened before an update still send a single team.
-            'team_id' => 'required_without:team_ids|integer|exists:team,id',
+            'team_id' => ['required_without:team_ids', 'integer', $teamOfEvent],
             'team_ids' => 'required_without:team_id|array|min:1',
-            'team_ids.*' => 'integer|exists:team,id',
-            'room_id' => 'nullable|integer|exists:room,id',
+            'team_ids.*' => ['integer', $teamOfEvent],
+            'room_id' => ['nullable', 'integer', $this->roomOfEvent($request->input('event'))],
             'event' => 'required|integer|exists:event,id',
         ]);
 
@@ -239,6 +242,12 @@ class RoomController extends Controller
         });
 
         return response()->json(['success' => true]);
+    }
+
+    /** A room in the request body must belong to the event the account was checked for. */
+    private function roomOfEvent(mixed $eventId): Exists
+    {
+        return Rule::exists('room', 'id')->where('event', $eventId);
     }
 
     /**

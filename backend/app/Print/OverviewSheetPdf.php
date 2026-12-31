@@ -52,11 +52,11 @@ class OverviewSheetPdf
                 // Several days (finale): one sheet per day, in one document
                 $sheets = [];
                 foreach ($days as $day) {
-                    $sheets[] = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper, $day), $paper);
+                    $sheets[] = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper, $day, $id), $paper);
                 }
                 $bytes = $gotenberg->merge($sheets);
             } else {
-                $bytes = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper), $paper);
+                $bytes = $gotenberg->convertUrl($gotenberg->printPageUrl($planId, $roleId, $paper, job: $id), $paper);
             }
             $this->merge($id, [
                 'status' => 'done',

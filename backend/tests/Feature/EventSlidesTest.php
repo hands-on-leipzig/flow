@@ -11,10 +11,13 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use Tests\Support\SignsKeycloakTokens;
 use Tests\TestCase;
 
 class EventSlidesTest extends TestCase
 {
+    use SignsKeycloakTokens;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,6 +54,20 @@ class EventSlidesTest extends TestCase
         $this->addSlide(20, 'QrWifiSlideContent');
 
         $this->getJson('/api/carousel/1/wifi')->assertOk()->assertExactJson(['wifi' => null]);
+    }
+
+    public function test_a_hidden_wifi_slide_keeps_the_password_private_except_for_organisers(): void
+    {
+        $this->addSlide(10, 'QrWifiSlideContent');
+        DB::table('slide')->update(['active' => false]);
+        $admin = $this->bearerFor('admin', ['flow_admin']);
+
+        $this->getJson('/api/carousel/1/wifi')->assertOk()->assertExactJson(['wifi' => null]);
+        $this->getJson('/api/carousel/1/wifi', $admin)->assertOk()->assertJsonPath('wifi.password', 'geheim');
+
+        // Without any slide it stays private for everyone.
+        DB::table('slide')->delete();
+        $this->getJson('/api/carousel/1/wifi', $admin)->assertOk()->assertExactJson(['wifi' => null]);
     }
 
     public function test_open_wifi_has_no_password_and_no_hint(): void
