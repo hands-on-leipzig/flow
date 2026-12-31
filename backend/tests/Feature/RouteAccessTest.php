@@ -41,7 +41,7 @@ class RouteAccessTest extends TestCase
     public function test_guarded_routes_open_for_own_events_and_admins_only(): void
     {
         $routes = $this->guardedRoutes('event.access');
-        $this->assertGreaterThan(80, count($routes));
+        $this->assertGreaterThan(150, count($routes));
         $this->stubControllers($routes);
 
         foreach ($routes as [$route, $arguments]) {
@@ -138,6 +138,38 @@ class RouteAccessTest extends TestCase
 
         $this->assertSame([41 => '31', 42 => null], DB::table('extra_block')->orderBy('id')->pluck('room', 'id')->all());
         $this->assertSame(0, DB::table('team_plan')->whereNotNull('room')->count());
+    }
+
+    public function test_free_blocks_stay_in_their_plan_and_take_rooms_of_the_event_only(): void
+    {
+        $this->actingAsRegionalPartner();
+        $save = fn (array $data) => $this->postJson('/api/plans/11/extra-blocks', $data + ['name' => 'Neu']);
+
+        $save(['id' => 42])->assertNotFound();
+        $save(['id' => 41, 'room' => 32])->assertUnprocessable();
+        $save(['room' => 32])->assertUnprocessable();
+        $this->postJson('/api/plans/12/extra-blocks', ['name' => 'Neu'])->assertForbidden();
+        $this->deleteJson('/api/extra-blocks/42')->assertForbidden();
+
+        $this->assertSame([41 => 'Eigenes', 42 => 'Fremd'], DB::table('extra_block')->orderBy('id')->pluck('name', 'id')->all());
+    }
+
+    public function test_admin_functions_are_closed_to_event_accounts(): void
+    {
+        $routes = $this->guardedRoutes('flow.admin');
+        $this->assertGreaterThan(10, count($routes));
+        $this->stubControllers($routes);
+
+        foreach ($routes as [$route]) {
+            // The write lock for main tables depends on the environment, not on the account.
+            $route->withoutMiddleware('main-tables.writable');
+
+            $this->actingAsRegionalPartner();
+            $this->assertSame(403, $this->statusOf($route, 'event', 'event', self::OWN), $this->label($route));
+
+            $this->actingAsEventUser([], admin: true);
+            $this->assertSame(200, $this->statusOf($route, 'event', 'event', self::OWN), 'admin: '.$this->label($route));
+        }
     }
 
     /** @return list<array{0: RoutingRoute, 1: list<string>}> route and middleware arguments */

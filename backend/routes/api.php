@@ -225,7 +225,7 @@ Route::post('/scor/public/practice/score', [ScorController::class, 'practiceScor
 
 Route::middleware(['keycloak'])->group(function () {
     // For testing: manually trigger round write
-    Route::put('/contao/write-rounds', [ContaoController::class, 'writeRoundsEndpoint']);
+    Route::put('/contao/write-rounds', [ContaoController::class, 'writeRoundsEndpoint'])->middleware('flow.admin');
 
     Route::get('/environment', function () {
         return response()->json([
@@ -336,63 +336,63 @@ Route::middleware(['keycloak'])->group(function () {
 
     // Plan controller (Basis-Funktionen)
     Route::prefix('plans')->group(function () {
-        Route::post('/create', [PlanController::class, 'create']);
-        Route::get('/event/{eventId}', [PlanController::class, 'getOrCreatePlanForEvent']);
-        Route::patch('/{id}/lock', [PlanController::class, 'updateLock']);
-        Route::post('/sync-team-plan/{eventId}', [PlanController::class, 'syncTeamPlanForEvent']);
-        Route::delete('/{id}', [PlanController::class, 'delete']);
-        Route::get('/{planId}/roles', [PlanPreviewController::class, 'planRoles']);
+        Route::post('/create', [PlanController::class, 'create'])->middleware('flow.admin');
+        Route::get('/event/{eventId}', [PlanController::class, 'getOrCreatePlanForEvent'])->middleware('event.access:event,eventId');
+        Route::patch('/{id}/lock', [PlanController::class, 'updateLock'])->middleware('event.access:plan,id');
+        Route::post('/sync-team-plan/{eventId}', [PlanController::class, 'syncTeamPlanForEvent'])->middleware('event.access:event,eventId');
+        Route::delete('/{id}', [PlanController::class, 'delete'])->middleware('event.access:plan,id');
+        Route::get('/{planId}/roles', [PlanPreviewController::class, 'planRoles'])->middleware('event.access:plan,planId');
     });
 
     // Preview controller
     Route::prefix('plans/preview')->group(function () {
-        Route::get('/{planId}/overview', [PlanPreviewController::class, 'previewOverview']);
-        Route::get('/{planId}/roles-grid', [PlanPreviewController::class, 'previewRolesGrid']);
-        Route::get('/{planId}/teams-grid', [PlanPreviewController::class, 'previewTeamsGrid']);
-        Route::get('/{planId}/robot-game', [PlanPreviewController::class, 'previewRobotGame']);
-        Route::get('/{planId}/activities', [PlanPreviewController::class, 'previewActivities']);
+        Route::get('/{planId}/overview', [PlanPreviewController::class, 'previewOverview'])->middleware('event.access:plan,planId');
+        Route::get('/{planId}/roles-grid', [PlanPreviewController::class, 'previewRolesGrid'])->middleware('event.access:plan,planId');
+        Route::get('/{planId}/teams-grid', [PlanPreviewController::class, 'previewTeamsGrid'])->middleware('event.access:plan,planId');
+        Route::get('/{planId}/robot-game', [PlanPreviewController::class, 'previewRobotGame'])->middleware('event.access:plan,planId');
+        Route::get('/{planId}/activities', [PlanPreviewController::class, 'previewActivities'])->middleware('event.access:plan,planId');
     });
 
     // PlanActivity controller
     Route::prefix('plans')->group(function () {
-        Route::get('/{planId}/room-types', [PlanRoomTypeController::class, 'listRoomTypes']);
+        Route::get('/{planId}/room-types', [PlanRoomTypeController::class, 'listRoomTypes'])->middleware('event.access:plan,planId');
     });
 
     // Generator controller
     Route::prefix('plans')->group(function () {
-        Route::post('/{planId}/generate', [PlanGeneratorController::class, 'generate']);
-        Route::get('/{planId}/status', [PlanGeneratorController::class, 'status']);
-        Route::post('/{planId}/generate-lite', [PlanGeneratorController::class, 'generateLite']);
+        Route::post('/{planId}/generate', [PlanGeneratorController::class, 'generate'])->middleware('event.access:plan,planId');
+        Route::get('/{planId}/status', [PlanGeneratorController::class, 'status'])->middleware('event.access:plan,planId');
+        Route::post('/{planId}/generate-lite', [PlanGeneratorController::class, 'generateLite'])->middleware('event.access:plan,planId');
     });
 
     // PlanParameter controller
     // Route::get('/plans/{id}/copy-default', [PlanParameterController::class, 'insertParamsFirst']);
-    Route::get('/plans/{planId}/ceremony-times', [PlanCeremonyTimesController::class, 'show']);
-    Route::get('/plans/{planId}/briefings', [PlanBriefingsController::class, 'show']);
-    Route::get('/plans/{id}/parameters', [PlanParameterController::class, 'getParametersForPlan']);
-    Route::get('/plans/{id}/non-default-parameters', [PlanParameterController::class, 'getNonDefaultParameter']);
-    Route::post('/plans/{id}/parameters', [PlanParameterController::class, 'updateParameter']);
+    Route::get('/plans/{planId}/ceremony-times', [PlanCeremonyTimesController::class, 'show'])->middleware('event.access:plan,planId');
+    Route::get('/plans/{planId}/briefings', [PlanBriefingsController::class, 'show'])->middleware('event.access:plan,planId');
+    Route::get('/plans/{id}/parameters', [PlanParameterController::class, 'getParametersForPlan'])->middleware('event.access:plan,id');
+    Route::get('/plans/{id}/non-default-parameters', [PlanParameterController::class, 'getNonDefaultParameter'])->middleware('event.access:plan,id');
+    Route::post('/plans/{id}/parameters', [PlanParameterController::class, 'updateParameter'])->middleware('event.access:plan,id');
 
     // ExtraBlock controller
-    Route::get('/plans/{id}/extra-blocks', [ExtraBlockController::class, 'getBlocksForPlan']);
-    Route::post('/plans/{id}/extra-blocks', [ExtraBlockController::class, 'storeOrUpdate']);
-    Route::delete('/extra-blocks/{id}', [ExtraBlockController::class, 'delete']);
+    Route::get('/plans/{id}/extra-blocks', [ExtraBlockController::class, 'getBlocksForPlan'])->middleware('event.access:plan,id');
+    Route::post('/plans/{id}/extra-blocks', [ExtraBlockController::class, 'storeOrUpdate'])->middleware('event.access:plan,id');
+    Route::delete('/extra-blocks/{id}', [ExtraBlockController::class, 'delete'])->middleware('event.access:extra_block,id');
 
-    Route::get('/plans/{planId}/extra-blocks/slot', [ExtraBlockController::class, 'slotIndex']);
-    Route::post('/plans/{planId}/extra-blocks/slot', [ExtraBlockController::class, 'slotStore']);
-    Route::get('/plans/{planId}/extra-blocks/slot/{extraBlock}/teams', [ExtraBlockController::class, 'slotTeamAssignments']);
-    Route::patch('/plans/{planId}/extra-blocks/slot/{extraBlock}/teams/{programId}/{teamNumberPlan}', [ExtraBlockController::class, 'slotUpdateTeamStart']);
-    Route::get('/plans/{planId}/extra-blocks/slot/{extraBlock}/teams/{programId}/{teamNumberPlan}/activities', [ExtraBlockController::class, 'slotTeamActivities']);
-    Route::put('/plans/{planId}/extra-blocks/slot/{extraBlock}', [ExtraBlockController::class, 'slotUpdate']);
-    Route::delete('/plans/{planId}/extra-blocks/slot/{extraBlock}', [ExtraBlockController::class, 'slotDestroy']);
+    Route::get('/plans/{planId}/extra-blocks/slot', [ExtraBlockController::class, 'slotIndex'])->middleware('event.access:plan,planId');
+    Route::post('/plans/{planId}/extra-blocks/slot', [ExtraBlockController::class, 'slotStore'])->middleware('event.access:plan,planId');
+    Route::get('/plans/{planId}/extra-blocks/slot/{extraBlock}/teams', [ExtraBlockController::class, 'slotTeamAssignments'])->middleware('event.access:plan,planId');
+    Route::patch('/plans/{planId}/extra-blocks/slot/{extraBlock}/teams/{programId}/{teamNumberPlan}', [ExtraBlockController::class, 'slotUpdateTeamStart'])->middleware('event.access:plan,planId');
+    Route::get('/plans/{planId}/extra-blocks/slot/{extraBlock}/teams/{programId}/{teamNumberPlan}/activities', [ExtraBlockController::class, 'slotTeamActivities'])->middleware('event.access:plan,planId');
+    Route::put('/plans/{planId}/extra-blocks/slot/{extraBlock}', [ExtraBlockController::class, 'slotUpdate'])->middleware('event.access:plan,planId');
+    Route::delete('/plans/{planId}/extra-blocks/slot/{extraBlock}', [ExtraBlockController::class, 'slotDestroy'])->middleware('event.access:plan,planId');
 
     // Event controller
     Route::get('/events/selectable', [EventController::class, 'getSelectableEvents']);
-    Route::get('/events/{eventId}', [EventController::class, 'getEvent']);
-    Route::put('/events/{eventId}', [EventController::class, 'update']);
-    Route::post('/events/{eventId}/check-attention', [EventController::class, 'checkAttention']);
-    Route::get('/table-names/{eventId}', [EventController::class, 'getTableNames']);
-    Route::put('/table-names/{eventId}', [EventController::class, 'updateTableNames']);
+    Route::get('/events/{eventId}', [EventController::class, 'getEvent'])->middleware('event.access:event,eventId');
+    Route::put('/events/{eventId}', [EventController::class, 'update'])->middleware('event.access:event,eventId');
+    Route::post('/events/{eventId}/check-attention', [EventController::class, 'checkAttention'])->middleware('event.access:event,eventId');
+    Route::get('/table-names/{eventId}', [EventController::class, 'getTableNames'])->middleware('event.access:event,eventId');
+    Route::put('/table-names/{eventId}', [EventController::class, 'updateTableNames'])->middleware('event.access:event,eventId');
     Route::get('/table-field-labels', [EventController::class, 'tableFieldLabels']);
 
     // Carousel controller
@@ -436,7 +436,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::put('/events/{event}/teams/{team}/name', [EventTeamNameController::class, 'update'])->middleware('event.access');
     Route::get('/events/{event}/team-data/export', [EventTeamDataController::class, 'exportXlsx'])->middleware('event.access');
 
-    Route::post('/events/{event}/ensure-workspace', [EventWorkspaceController::class, 'ensure']);
+    Route::post('/events/{event}/ensure-workspace', [EventWorkspaceController::class, 'ensure'])->middleware('event.access');
 
     // Volunteer staffing (pool + roster): personal data, only for accounts of the event or its regional partner
     Route::middleware('volunteer.access')->group(function () {
@@ -500,10 +500,10 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/sharepoint/documents-file-link', [SharepointController::class, 'getFileLink']);
     Route::get('/sharepoint/documents-file-stream', [SharepointController::class, 'streamFile']);
 
-    Route::get('/events/{event}/draht-data', [DrahtController::class, 'show']);
-    Route::get('/events/{event}/notices', [NoticeController::class, 'index']);
-    Route::post('/events/{event}/notices/restore', [NoticeController::class, 'restore']);
-    Route::post('/events/{event}/notices/{notice}/hide', [NoticeController::class, 'hide']);
+    Route::get('/events/{event}/draht-data', [DrahtController::class, 'show'])->middleware('event.access');
+    Route::get('/events/{event}/notices', [NoticeController::class, 'index'])->middleware('event.access');
+    Route::post('/events/{event}/notices/restore', [NoticeController::class, 'restore'])->middleware('event.access');
+    Route::post('/events/{event}/notices/{notice}/hide', [NoticeController::class, 'hide'])->middleware('event.access');
     Route::get('/draht/people/{drahtEventId}', [DrahtController::class, 'getPeople'])->middleware('draht-people.access');
     Route::post('/rooms', [RoomController::class, 'store'])->middleware('event.access:input,event');
     Route::put('/rooms/assign-types', [RoomController::class, 'assignRoomType'])->middleware('event.access:input,event');
@@ -523,10 +523,10 @@ Route::middleware(['keycloak'])->group(function () {
         Route::put('/condition/{id}', [ParameterController::class, 'updateCondition'])->middleware(['flow.admin', 'main-tables.writable']);
         Route::delete('/condition/{id}', [ParameterController::class, 'deleteCondition'])->middleware(['flow.admin', 'main-tables.writable']);
     });
-    Route::get('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'blocks']);
-    Route::put('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'updateOrder']);
-    Route::get('/plans/{planId}/afternoon/own-blocks', [AfternoonController::class, 'ownBlocks']);
-    Route::put('/plans/{planId}/afternoon/own-blocks/{code}', [AfternoonController::class, 'updateOwnBlock']);
+    Route::get('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'blocks'])->middleware('event.access:plan,planId');
+    Route::put('/plans/{planId}/afternoon/blocks', [AfternoonController::class, 'updateOrder'])->middleware('event.access:plan,planId');
+    Route::get('/plans/{planId}/afternoon/own-blocks', [AfternoonController::class, 'ownBlocks'])->middleware('event.access:plan,planId');
+    Route::put('/plans/{planId}/afternoon/own-blocks/{code}', [AfternoonController::class, 'updateOwnBlock'])->middleware('event.access:plan,planId');
 
     Route::prefix('mparams')->group(function () {
         Route::get('/', [MParameterController::class, 'listMparameter']);
@@ -638,7 +638,7 @@ Route::middleware(['keycloak'])->group(function () {
         ]);
     });
 
-    Route::get('/draht/events/{eventId}', [DrahtController::class, 'show']);
+    Route::get('/draht/events/{eventId}', [DrahtController::class, 'show'])->middleware('event.access:event,eventId');
     Route::get('/admin/draht/sync-draht-regions', [DrahtController::class, 'getAllRegions']);
     Route::get('/admin/draht/sync-draht-events/{seasonId}', [DrahtController::class, 'getAllEventsAndTeams']);
 
@@ -652,22 +652,22 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/admin/slugs', [SlugRegistryController::class, 'index']); // Übersicht der Slugs und öffentlichen Links einer Saison
 
     Route::prefix('publish')->group(function () {
-        Route::get('/link/{eventId}', [PublishController::class, 'linkAndQRcode']);      // Link und QR-Code holen, ggfs. generieren
-        Route::post('/regenerate/{eventId}', [PublishController::class, 'regenerateLinkAndQRcode']); // Link und QR-Code neu generieren (Admin)
-        Route::put('/slug/{eventId}', [PublishController::class, 'setSlug']);            // Slug von Hand setzen, Link und QR-Code neu bauen
-        Route::post('/regenerate-season/{seasonId}', [PublishController::class, 'regenerateLinksForSeason']); // Links für alle Events einer Saison regenerieren (Admin)
-        Route::post('/information/{eventId}', [PublishController::class, 'scheduleInformation']); // Infos nach Aussen
-        Route::get('/level/{eventId}', [PublishController::class, 'getPublicationLevel']);
-        Route::post('/level/{eventId}', [PublishController::class, 'setPublicationLevel']);
-        Route::post('/preview-level/{eventId}', [PublishController::class, 'setPublicationPreviewLevel']);
-        Route::get('/helper-search/{eventId}', [PublishController::class, 'getPublicHelperSearch']);
-        Route::post('/helper-search/{eventId}', [PublishController::class, 'setPublicHelperSearch']);
-        Route::get('/volunteer-data-entry/{eventId}', [PublishController::class, 'getPublicVolunteerDataEntry']);
-        Route::post('/volunteer-data-entry/{eventId}', [PublishController::class, 'setPublicVolunteerDataEntry']);
-        Route::get('/team-data-entry/{eventId}', [PublishController::class, 'getPublicTeamDataEntry']);
-        Route::post('/team-data-entry/{eventId}', [PublishController::class, 'setPublicTeamDataEntry']);
-        Route::get('/pdf_download/{type}/{eventId}', [PublishController::class, 'download']);
-        Route::get('/pdf_preview/{type}/{eventId}', [PublishController::class, 'preview']);
+        Route::get('/link/{eventId}', [PublishController::class, 'linkAndQRcode'])->middleware('event.access:event,eventId');      // Link und QR-Code holen, ggfs. generieren
+        Route::post('/regenerate/{eventId}', [PublishController::class, 'regenerateLinkAndQRcode'])->middleware('flow.admin'); // Link und QR-Code neu generieren (Admin)
+        Route::put('/slug/{eventId}', [PublishController::class, 'setSlug'])->middleware('event.access:event,eventId');            // Slug von Hand setzen, Link und QR-Code neu bauen
+        Route::post('/regenerate-season/{seasonId}', [PublishController::class, 'regenerateLinksForSeason'])->middleware('flow.admin'); // Links für alle Events einer Saison regenerieren (Admin)
+        Route::post('/information/{eventId}', [PublishController::class, 'scheduleInformation'])->middleware('event.access:event,eventId'); // Infos nach Aussen
+        Route::get('/level/{eventId}', [PublishController::class, 'getPublicationLevel'])->middleware('event.access:event,eventId');
+        Route::post('/level/{eventId}', [PublishController::class, 'setPublicationLevel'])->middleware('event.access:event,eventId');
+        Route::post('/preview-level/{eventId}', [PublishController::class, 'setPublicationPreviewLevel'])->middleware('event.access:event,eventId');
+        Route::get('/helper-search/{eventId}', [PublishController::class, 'getPublicHelperSearch'])->middleware('event.access:event,eventId');
+        Route::post('/helper-search/{eventId}', [PublishController::class, 'setPublicHelperSearch'])->middleware('event.access:event,eventId');
+        Route::get('/volunteer-data-entry/{eventId}', [PublishController::class, 'getPublicVolunteerDataEntry'])->middleware('event.access:event,eventId');
+        Route::post('/volunteer-data-entry/{eventId}', [PublishController::class, 'setPublicVolunteerDataEntry'])->middleware('event.access:event,eventId');
+        Route::get('/team-data-entry/{eventId}', [PublishController::class, 'getPublicTeamDataEntry'])->middleware('event.access:event,eventId');
+        Route::post('/team-data-entry/{eventId}', [PublishController::class, 'setPublicTeamDataEntry'])->middleware('event.access:event,eventId');
+        Route::get('/pdf_download/{type}/{eventId}', [PublishController::class, 'download'])->middleware('event.access:event,eventId');
+        Route::get('/pdf_preview/{type}/{eventId}', [PublishController::class, 'preview'])->middleware('event.access:event,eventId');
     });
 
     Route::prefix('events/{event}/check-in')->middleware('event.access')->group(function () {
@@ -718,8 +718,8 @@ Route::middleware(['keycloak'])->group(function () {
     });
 
     Route::prefix('export')->group(function () {
-        Route::get('/ready/{eventId}', [PlanExportController::class, 'dataReadiness']);
-        Route::get('/match-teams/{planId}/{round}', [PlanExportController::class, 'matchTeams']);
+        Route::get('/ready/{eventId}', [PlanExportController::class, 'dataReadiness'])->middleware('event.access:event,eventId');
+        Route::get('/match-teams/{planId}/{round}', [PlanExportController::class, 'matchTeams'])->middleware('event.access:plan,planId');
         Route::match(['get', 'post'], '/name-tags/{eventId}', [LabelController::class, 'nameTagsPdf'])
             ->middleware('event.access:event,eventId');
     });
@@ -735,22 +735,22 @@ Route::middleware(['keycloak'])->group(function () {
 
     // Quality controller
     Route::prefix('quality')->group(function () {
-        Route::post('/qrun', [QualityController::class, 'startQRun']);                   // Start eines neuen Runs
-        Route::get('/qruns', [QualityController::class, 'listQRuns']);                    // Alle Runs auflisten
-        Route::get('/qplans/{qRunId}', [QualityController::class, 'listQPlans']);          // Alle Pläne zu einem Run
-        Route::get('/details/{qPlanId}', [QualityController::class, 'getQPlanDetails']);  // Einzelplan-Details (by QPlan ID)
-        Route::get('/details-by-plan/{planId}', [QualityController::class, 'getQPlanDetailsByPlan']); // Details mit Auto-Generierung (by Plan ID)
-        Route::post('/rerun', [QualityController::class, 'rerunQPlans']);
-        Route::delete('/delete/{qRunId}', [QualityController::class, 'deleteQRun']);        // Löschen eines Runs und aller zugehörigen Pläne
-        Route::delete('/preview-runs', [QualityController::class, 'deletePreviewQRuns']); // Preview/ReRun (selection null), ohne Event-Pläne
+        Route::post('/qrun', [QualityController::class, 'startQRun'])->middleware('flow.admin');                   // Start eines neuen Runs
+        Route::get('/qruns', [QualityController::class, 'listQRuns'])->middleware('flow.admin');                    // Alle Runs auflisten
+        Route::get('/qplans/{qRunId}', [QualityController::class, 'listQPlans'])->middleware('flow.admin');          // Alle Pläne zu einem Run
+        Route::get('/details/{qPlanId}', [QualityController::class, 'getQPlanDetails'])->middleware('flow.admin');  // Einzelplan-Details (by QPlan ID)
+        Route::get('/details-by-plan/{planId}', [QualityController::class, 'getQPlanDetailsByPlan'])->middleware('event.access:plan,planId'); // Details mit Auto-Generierung (by Plan ID)
+        Route::post('/rerun', [QualityController::class, 'rerunQPlans'])->middleware('flow.admin');
+        Route::delete('/delete/{qRunId}', [QualityController::class, 'deleteQRun'])->middleware('flow.admin');        // Löschen eines Runs und aller zugehörigen Pläne
+        Route::delete('/preview-runs', [QualityController::class, 'deletePreviewQRuns'])->middleware('flow.admin'); // Preview/ReRun (selection null), ohne Event-Pläne
         // compress endpoint removed (no longer needed)
     });
 
     // Statistic controller (Cockpit drill-down modals)
     Route::prefix('stats')->group(function () {
-        Route::get('/one-link-access/{eventId}', [StatisticController::class, 'oneLinkAccessChart']);
-        Route::get('/timeline/{planId}', [StatisticController::class, 'timeline']);
-        Route::get('/extra-blocks/{planId}', [StatisticController::class, 'getExtraBlocksDetails']);
+        Route::get('/one-link-access/{eventId}', [StatisticController::class, 'oneLinkAccessChart'])->middleware('flow.admin');
+        Route::get('/timeline/{planId}', [StatisticController::class, 'timeline'])->middleware('flow.admin');
+        Route::get('/extra-blocks/{planId}', [StatisticController::class, 'getExtraBlocksDetails'])->middleware('flow.admin');
     });
 
     // Visibility controller
