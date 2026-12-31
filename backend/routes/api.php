@@ -493,8 +493,8 @@ Route::middleware(['keycloak'])->group(function () {
         Route::post('/update-sort-order', [LogoController::class, 'updateSortOrder']);
     });
 
-    Route::get('/events/{event}/rooms', [RoomController::class, 'index']);
-    Route::get('/events/{event}/rooms/export', [RoomController::class, 'exportXlsx']);
+    Route::get('/events/{event}/rooms', [RoomController::class, 'index'])->middleware('event.access');
+    Route::get('/events/{event}/rooms/export', [RoomController::class, 'exportXlsx'])->middleware('event.access');
     Route::get('/sharepoint/status', [SharepointController::class, 'status']);
     Route::get('/sharepoint/documents', [SharepointController::class, 'listDocuments']);
     Route::get('/sharepoint/documents-file-link', [SharepointController::class, 'getFileLink']);
@@ -505,14 +505,14 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/events/{event}/notices/restore', [NoticeController::class, 'restore']);
     Route::post('/events/{event}/notices/{notice}/hide', [NoticeController::class, 'hide']);
     Route::get('/draht/people/{drahtEventId}', [DrahtController::class, 'getPeople'])->middleware('draht-people.access');
-    Route::post('/rooms', [RoomController::class, 'store']);
-    Route::put('/rooms/assign-types', [RoomController::class, 'assignRoomType']);
-    Route::put('/rooms/assign-teams', [RoomController::class, 'assignTeam']);
-    Route::put('/rooms/update-sequence', [RoomController::class, 'updateRoomSequence']);
-    Route::put('/rooms/{room}', [RoomController::class, 'update']);
-    Route::delete('/rooms/{room}', [RoomController::class, 'destroy']);
+    Route::post('/rooms', [RoomController::class, 'store'])->middleware('event.access:input,event');
+    Route::put('/rooms/assign-types', [RoomController::class, 'assignRoomType'])->middleware('event.access:input,event');
+    Route::put('/rooms/assign-teams', [RoomController::class, 'assignTeam'])->middleware('event.access:input,event');
+    Route::put('/rooms/update-sequence', [RoomController::class, 'updateRoomSequence'])->middleware('event.access:input,event_id');
+    Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('event.access:room,room');
+    Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->middleware('event.access:room,room');
 
-    Route::get('/room-types/{planId}', [PlanRoomTypeController::class, 'listRoomTypes']);
+    Route::get('/room-types/{planId}', [PlanRoomTypeController::class, 'listRoomTypes'])->middleware('event.access:plan,planId');
 
     Route::prefix('parameter')->group(function () {
         Route::get('/', [ParameterController::class, 'index']);

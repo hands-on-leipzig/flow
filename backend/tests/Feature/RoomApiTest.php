@@ -7,10 +7,13 @@ use App\Services\EventAttentionService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
 class RoomApiTest extends TestCase
 {
+    use ActsAsEventUser;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -20,6 +23,7 @@ class RoomApiTest extends TestCase
         }
 
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->actingAsEventUser([1]);
         $this->mock(EventAttentionService::class)->shouldIgnoreMissing();
         $this->createSchema();
 

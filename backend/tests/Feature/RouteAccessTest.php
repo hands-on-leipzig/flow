@@ -120,6 +120,26 @@ class RouteAccessTest extends TestCase
         $this->assertSame([21 => 'Neu', 22 => 'Fremd'], DB::table('team')->orderBy('id')->pluck('name', 'id')->all());
     }
 
+    public function test_rooms_teams_and_blocks_of_other_events_cannot_be_assigned(): void
+    {
+        $this->actingAsRegionalPartner();
+        DB::table('team_plan')->insert([['plan' => 11, 'team' => 21], ['plan' => 12, 'team' => 22]]);
+
+        $this->putJson('/api/rooms/assign-teams', ['event' => 1, 'team_ids' => [21], 'room_id' => 32])->assertUnprocessable();
+        $this->putJson('/api/rooms/assign-teams', ['event' => 1, 'team_ids' => [22], 'room_id' => 31])->assertUnprocessable();
+        $this->putJson('/api/rooms/assign-teams', ['event' => 1, 'team_id' => 22, 'room_id' => 31])->assertUnprocessable();
+        $this->putJson('/api/rooms/assign-teams', ['event' => [1], 'team_id' => 21, 'room_id' => 31])->assertForbidden();
+
+        $block = fn (int $id, int $room) => $this->putJson('/api/rooms/assign-types', ['event' => 1, 'type_id' => $id, 'room_id' => $room, 'extra_block' => true]);
+        $block(41, 32)->assertUnprocessable();
+        $block(42, 31)->assertNotFound();
+        $block(41, 31)->assertOk();
+        $this->putJson('/api/rooms/assign-types', ['type_id' => 41, 'room_id' => 31, 'extra_block' => true])->assertForbidden();
+
+        $this->assertSame([41 => '31', 42 => null], DB::table('extra_block')->orderBy('id')->pluck('room', 'id')->all());
+        $this->assertSame(0, DB::table('team_plan')->whereNotNull('room')->count());
+    }
+
     /** @return list<array{0: RoutingRoute, 1: list<string>}> route and middleware arguments */
     private function guardedRoutes(string $middleware): array
     {
