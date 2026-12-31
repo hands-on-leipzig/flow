@@ -10,6 +10,7 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\Support\ActsAsEventUser;
 use Tests\TestCase;
 
@@ -25,6 +26,46 @@ class RouteAccessTest extends TestCase
 
     private const FOREIGN = ['event' => 2, 'input' => 2, 'plan' => 12, 'team' => 22, 'room' => 32, 'extra_block' => 42, 'draht' => 52];
 
+    /**
+     * Logged-in routes without a guard at the route, on purpose. A trailing * covers everything below.
+     * Add a route here only if it checks the event itself or returns no event data.
+     */
+    private const UNGUARDED = [
+        // Check it themselves
+        'api/admin/*', // KeycloakJwtMiddleware: admins only
+        'api/scor/*', // ScorController: SCORE has its own rights
+        'api/slideshow/*',
+        'api/slides/*',
+        'api/logos',
+        'api/logos/*',
+        'api/powerpoint/templates', // changes are for admins only
+        'api/powerpoint/templates/*',
+        // The account itself
+        'api/user',
+        'api/user/*',
+        'api/events/selectable',
+        'api/news/*',
+        // The same for every event
+        'api/current-season',
+        'api/environment',
+        'api/help/*',
+        'api/mparams',
+        'api/parameter',
+        'api/parameter/afternoon-programs',
+        'api/parameter/condition',
+        'api/parameter/lanes-options',
+        'api/seasons',
+        'api/sharepoint/*',
+        'api/table-field-labels',
+        'api/visibility/activity-type-categories',
+        'api/visibility/activity-types',
+        'api/visibility/matrix',
+        'api/visibility/roles',
+        'api/website-check',
+    ];
+
+    private const GUARDS = ['event.access', 'draht-people.access', 'volunteer.access', 'flow.admin'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -36,6 +77,29 @@ class RouteAccessTest extends TestCase
         $this->withoutMiddleware(KeycloakJwtMiddleware::class);
         $this->mock(EventAttentionService::class)->shouldIgnoreMissing();
         $this->createSchema();
+    }
+
+    public function test_every_logged_in_route_is_guarded_or_exempt_on_purpose(): void
+    {
+        $guarded = [];
+        foreach (self::GUARDS as $guard) {
+            foreach ($this->guardedRoutes($guard) as [$route]) {
+                $guarded[] = $this->label($route);
+            }
+        }
+
+        $open = [];
+        $used = [];
+        foreach ($this->guardedRoutes('keycloak') as [$route]) {
+            if (in_array($this->label($route), $guarded, true)) {
+                continue;
+            }
+            $entry = collect(self::UNGUARDED)->first(fn (string $pattern) => Str::is($pattern, $route->uri()));
+            $entry === null ? $open[] = $this->label($route) : $used[] = $entry;
+        }
+
+        $this->assertSame([], $open, 'Protect these routes with event.access or flow.admin, see EnsureEventAccess.');
+        $this->assertSame([], array_values(array_diff(self::UNGUARDED, $used)), 'Exemptions without a route.');
     }
 
     public function test_guarded_routes_open_for_own_events_and_admins_only(): void
