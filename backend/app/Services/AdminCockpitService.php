@@ -223,6 +223,23 @@ class AdminCockpitService
     }
 
     /**
+     * What the public page shows: 1 date only, 3 important times, 4 full details.
+     * Level 2 looks like level 1, and so does an event without a plan.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @param  list<int>  $levels
+     * @return list<array<string, mixed>>
+     */
+    public function filterPublication(array $events, array $levels): array
+    {
+        return array_values(array_filter($events, static function (array $row) use ($levels): bool {
+            $level = (int) ($row['publication_level'] ?? 1);
+
+            return in_array($level >= 3 ? $level : 1, $levels, true);
+        }));
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $events
      * @return list<array<string, mixed>>
      */
@@ -284,7 +301,7 @@ class AdminCockpitService
             [$aVal, $bVal] = match ($sort) {
                 'rp' => [$a['regional_partner_name'] ?? null, $b['regional_partner_name'] ?? null],
                 'generator' => [$a['generator_last_end'] ?? null, $b['generator_last_end'] ?? null],
-                'publish' => [$a['publication_level'] ?? null, $b['publication_level'] ?? null],
+                'publish' => [$a['access_count'] ?? 0, $b['access_count'] ?? 0],
                 default => [$a['event_date'] ?? null, $b['event_date'] ?? null],
             };
             $cmp = $sort === 'publish'

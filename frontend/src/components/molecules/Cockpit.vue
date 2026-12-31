@@ -16,6 +16,7 @@ import {useProgramsStore} from '@/stores/programs'
 import {formatDateOnly, formatDateTime} from '@/utils/dateTimeFormat'
 import {programDisplayName, programId, type EventProgramRef} from '@/utils/eventPrograms'
 import {flowFilename} from '@/utils/flowFilename'
+import {PUBLICATION_LEVELS, publicationLevelFromServer, publicationLevelName} from '@/constants/publicationLevels'
 import '@/assets/volunteers.css'
 
 defineOptions({name: 'Cockpit'})
@@ -74,6 +75,7 @@ const helferFilter = ref<HelferFilter>('both')
 const activeProgramFilters = ref<Set<number>>(new Set())
 const programFiltersSeeded = ref(false)
 const activeLevelFilters = ref<Set<EventLevel>>(new Set(EVENT_LEVELS))
+const activePublicationFilters = ref<Set<number>>(new Set(PUBLICATION_LEVELS.map((row) => row.id)))
 const sortKey = ref<SortKey>('date')
 const sortDir = ref<'asc' | 'desc'>('asc')
 const modalMode = ref<ModalMode>(null)
@@ -112,7 +114,7 @@ function todayBerlin(): string {
 function sortValue(row: CockpitEvent): string | number | null {
   if (sortKey.value === 'rp') return row.regional_partner_name
   if (sortKey.value === 'generator') return row.generator_last_end
-  if (sortKey.value === 'publish') return row.publication_level
+  if (sortKey.value === 'publish') return row.access_count
   return row.event_date
 }
 
@@ -148,6 +150,7 @@ const filteredRows = computed(() => {
     rows = rows.filter((row) => row.programs.some((id) => activeProgramFilters.value.has(id)))
   }
   rows = rows.filter((row) => activeLevelFilters.value.has(row.event_level as EventLevel))
+  rows = rows.filter((row) => activePublicationFilters.value.has(publicationFilterId(row)))
   const dir = sortDir.value === 'desc' ? -1 : 1
   rows.sort((a, b) => {
     const aVal = sortValue(a)
@@ -180,6 +183,18 @@ function toggleLevelFilter(level: EventLevel) {
   activeLevelFilters.value = next
 }
 
+/** Without a plan nothing is published yet, the public page then shows the date only. */
+function publicationFilterId(row: CockpitEvent): number {
+  return publicationLevelFromServer(row.publication_level ?? 1)
+}
+
+function togglePublicationFilter(id: number) {
+  const next = new Set(activePublicationFilters.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  activePublicationFilters.value = next
+}
+
 function toggleSort(key: SortKey) {
   if (sortKey.value === key) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -210,10 +225,7 @@ function teamCell(row: CockpitEvent, programIdValue: number): string {
 }
 
 function publishTitle(level: number | null): string {
-  if (level == null) return ''
-  if (level <= 2) return 'Keine'
-  if (level === 3) return 'Nur wichtige Zeiten'
-  return 'Volle Details'
+  return level == null ? '' : publicationLevelName(level)
 }
 
 function paramLabel(row: CockpitEvent): string {
@@ -293,6 +305,10 @@ async function downloadExcel() {
         helferliste: helferFilter.value,
         programs,
         levels,
+        publication: PUBLICATION_LEVELS
+          .filter((row) => activePublicationFilters.value.has(row.id))
+          .map((row) => row.level)
+          .join(','),
         sort: sortKey.value,
         dir: sortDir.value,
       },
@@ -463,6 +479,21 @@ onMounted(async () => {
             <span class="glass-filter-chip__label">{{ option.label }}</span>
           </button>
         </div>
+        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
+        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Veröffentlichung">
+          <i class="bi bi-globe glass-filter-chip__icon" title="Veröffentlichung" aria-hidden="true"/>
+          <button
+              v-for="option in PUBLICATION_LEVELS"
+              :key="`publication-${option.id}`"
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': activePublicationFilters.has(option.id)}"
+              :aria-pressed="activePublicationFilters.has(option.id)"
+              @click="togglePublicationFilter(option.id)"
+          >
+            <span class="glass-filter-chip__label">{{ option.level === 4 ? 'Volle Details' : option.name }}</span>
+          </button>
+        </div>
         <span class="vol-toolbar__count vol-staffing-filters__count">
           {{ filteredRows.length }} / {{ events.length }}
         </span>
@@ -595,7 +626,7 @@ onMounted(async () => {
                       :class="n <= row.publication_level ? 'bg-blue-600' : 'bg-gray-300'"
                   />
                 </div>
-                <div v-if="row.publication_level != null" class="flex items-center gap-1">
+                <div v-if="row.publication_level != null || row.access_count > 0" class="flex items-center gap-1">
                   <span>{{ row.access_count }}</span>
                   <button
                       type="button"

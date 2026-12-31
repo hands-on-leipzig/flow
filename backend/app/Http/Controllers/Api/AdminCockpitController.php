@@ -27,15 +27,18 @@ class AdminCockpitController extends Controller
     {
         $seasonId = $this->cockpit->resolveSeasonId($request->query('season'));
         $payload = $this->cockpit->payload($seasonId);
-        $programIds = $this->programIds($request->query('programs'));
-        $levelsRaw = $request->query('levels');
-        $levels = $levelsRaw === null ? [1, 2, 3] : $this->levels($levelsRaw);
+        $programIds = $this->positiveIds($request->query('programs'));
+        // An empty value arrives as null and means that everything is switched off.
+        $levels = $request->has('levels') ? $this->levels($request->query('levels')) : [1, 2, 3];
         $events = $this->cockpit->filterUpcoming(
             $payload['events'],
             $request->query('upcoming') === '1',
         );
         $events = $this->cockpit->filterPrograms($events, $programIds);
         $events = $this->cockpit->filterLevels($events, $levels);
+        if ($request->has('publication')) {
+            $events = $this->cockpit->filterPublication($events, $this->positiveIds($request->query('publication')));
+        }
         $events = $this->cockpit->filterWithoutPlan(
             $events,
             $request->query('without_plan') === '1',
@@ -58,7 +61,7 @@ class AdminCockpitController extends Controller
     /**
      * @return list<int>
      */
-    private function programIds(mixed $raw): array
+    private function positiveIds(mixed $raw): array
     {
         if (! is_string($raw) || trim($raw) === '') {
             return [];

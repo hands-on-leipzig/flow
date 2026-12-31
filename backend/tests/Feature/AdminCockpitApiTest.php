@@ -144,8 +144,8 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('J1')->getValue());
-            $this->assertSame('—', $sheet->getCell('I2')->getValue());
+            $this->assertSame('Räume', $sheet->getCell('K1')->getValue());
+            $this->assertSame('—', $sheet->getCell('J2')->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
         } finally {
@@ -205,6 +205,31 @@ class AdminCockpitApiTest extends TestCase
         } finally {
             @unlink($filledTmp);
         }
+    }
+
+    public function test_xlsx_filters_by_publication_and_sorts_by_views(): void
+    {
+        // Event 1 shows full details and has 3 views, event 2 has no plan and no views.
+        $names = function (string $query): array {
+            $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+            file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&upcoming=0&programs=2,3,8&{$query}")->assertOk()->getContent());
+            try {
+                $sheet = IOFactory::load($tmp)->getSheet(0);
+                $this->assertSame('Zugriffe', $sheet->getCell('I1')->getValue());
+
+                return array_values(array_filter([$sheet->getCell('I2')->getValue(), $sheet->getCell('I3')->getValue()], static fn ($value) => $value !== null));
+            } finally {
+                @unlink($tmp);
+            }
+        };
+
+        $this->assertEquals([3], $names('publication=4'));
+        $this->assertEquals([0], $names('publication=1'));
+        $this->assertEquals([], $names('publication=3'));
+        $this->assertEquals([], $names('publication='));
+        $this->assertEquals([], $names('levels='));
+        $this->assertEquals([0, 3], $names('publication=1,3,4&sort=publish&dir=asc'));
+        $this->assertEquals([3, 0], $names('sort=publish&dir=desc'));
     }
 
     public function test_xlsx_empty_programs_returns_no_event_rows(): void
