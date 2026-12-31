@@ -64,6 +64,8 @@ function menuGroupIcon(path: string): string | undefined {
   return PLAN_NAV.find((entry) => entry.path === path)?.icon
 }
 
+const ROSTER_ICON = planScreen('/plan/volunteers/roster')?.icon
+
 /** Columns headed by the icon the main menu uses for the same thing. */
 const ICON_COLUMNS = [
   {label: 'Ablauf', icon: menuGroupIcon('/plan/schedule')},
@@ -72,6 +74,7 @@ const ICON_COLUMNS = [
   {label: 'Zuordnung', icon: planScreen('/plan/volunteers/staffing')?.icon},
   {label: 'Veränderte Parameter', icon: planScreen('/plan/schedule/expert')?.icon},
   {label: 'Extra-Blöcke', icon: menuGroupIcon('/plan/schedule/free')},
+  {label: 'Helfer:innenliste', icon: ROSTER_ICON},
 ]
 
 const HELFER_FILTERS: {id: HelferFilter; label: string}[] = [
@@ -548,7 +551,7 @@ onMounted(async () => {
             role="radiogroup"
             aria-label="Helfer:innen"
         >
-          <i class="bi bi-person-heart glass-filter-chip__icon" aria-hidden="true"/>
+          <i class="bi glass-filter-chip__icon" :class="ROSTER_ICON" title="Helfer:innenliste" aria-hidden="true"/>
           <button
               v-for="option in HELFER_FILTERS"
               :key="option.id"
@@ -649,7 +652,6 @@ onMounted(async () => {
                 <i class="bi text-base" :class="column.icon" aria-hidden="true"/>
                 <span class="sr-only">{{ column.label }}</span>
               </th>
-              <th class="px-3 py-2" scope="col">Helfer:innenliste</th>
             </tr>
           </thead>
           <tbody>
@@ -760,7 +762,7 @@ onMounted(async () => {
                   <i class="bi bi-search" aria-hidden="true"/>
                 </button>
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2 text-center">
                 <span class="inline-flex items-center gap-1">
                   {{ row.helferliste_count }}
                   <i
