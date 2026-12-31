@@ -28,14 +28,14 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
             new SpreadsheetColumn('e', 'E', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('c', 'C', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('f8', 'F8', SpreadsheetColumnType::Number),
+            new SpreadsheetColumn('generator', 'Letzter Generatorlauf', SpreadsheetColumnType::Date),
+            new SpreadsheetColumn('publish', 'Veröffentlichung', SpreadsheetColumnType::Number),
             new SpreadsheetColumn('plan', 'Ablauf'),
             new SpreadsheetColumn('rooms', 'Räume'),
             new SpreadsheetColumn('staffing', 'Zuordnung'),
-            new SpreadsheetColumn('generator', 'Letzter Generatorlauf', SpreadsheetColumnType::Date),
             new SpreadsheetColumn('params', 'Veränderte Parameter'),
             new SpreadsheetColumn('blocks', 'Extra-Blöcke'),
             new SpreadsheetColumn('helferliste', 'Helferliste', SpreadsheetColumnType::Number),
-            new SpreadsheetColumn('publish', 'Veröffentlichung', SpreadsheetColumnType::Number),
         ];
 
         $rows = [];
@@ -52,14 +52,14 @@ final class AdminCockpitSpreadsheetSource implements SpreadsheetSource
                 $this->teamCell($event, 2),
                 $this->teamCell($event, 3),
                 $this->teamCell($event, 8),
+                $event['generator_last_end'] ?? '',
+                $event['publication_level'] === null ? '' : (int) $event['publication_level'],
                 $this->liveDot($event['dots']['plan'] ?? null, $ran),
                 $this->liveDot($event['dots']['rooms'] ?? null, $ran),
                 $this->liveDot($event['dots']['staffing'] ?? null, $ran),
-                $event['generator_last_end'] ?? '',
                 $paramCell,
                 $this->extraBlocksCell($event),
                 (int) ($event['helferliste_count'] ?? 0),
-                $event['publication_level'] === null ? '' : (int) $event['publication_level'],
             ];
         }
 

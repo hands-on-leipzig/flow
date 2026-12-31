@@ -4,6 +4,7 @@ import Spinner from '@/components/atoms/Spinner.vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
 import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
+import SeasonChips from '@/components/atoms/SeasonChips.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import StatisticsExpertParametersModal from '@/components/molecules/statistics/StatisticsExpertParametersModal.vue'
 import StatisticsExtraBlocksModal from '@/components/molecules/statistics/StatisticsExtraBlocksModal.vue'
@@ -64,6 +65,7 @@ const HELFER_FILTERS: {id: HelferFilter; label: string}[] = [
 
 const seasons = ref<Season[]>([])
 const selectedSeasonId = ref<number | null>(null)
+const currentSeasonId = ref<number | null>(null)
 const events = ref<CockpitEvent[]>([])
 const loading = ref(true)
 const upcomingOnly = ref(true)
@@ -318,6 +320,7 @@ async function loadSeasons() {
       axios.get('/current-season'),
     ])
     seasons.value = Array.isArray(seasonsResponse.data) ? seasonsResponse.data : []
+    currentSeasonId.value = currentResponse.data?.id ?? null
     selectedSeasonId.value = currentResponse.data?.id ?? seasons.value[0]?.id ?? null
   } catch (err) {
     console.error(err)
@@ -384,21 +387,7 @@ onMounted(async () => {
       </button>
     </div>
 
-    <div class="flex flex-wrap gap-2">
-      <label
-          v-for="season in seasons"
-          :key="season.id"
-          class="cursor-pointer"
-      >
-        <input
-            v-model="selectedSeasonId"
-            type="radio"
-            :value="season.id"
-            class="mr-1"
-        >
-        {{ season.year }} – {{ season.name }}
-      </label>
-    </div>
+    <SeasonChips v-model="selectedSeasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
     <VolunteerStaffingFilterBar>
       <template #middle>
@@ -527,9 +516,6 @@ onMounted(async () => {
                 />
                 <span class="sr-only">{{ programDisplayName(program) }}</span>
               </th>
-              <th class="px-3 py-2 text-center" scope="col">Ablauf</th>
-              <th class="px-3 py-2 text-center" scope="col">Räume</th>
-              <th class="px-3 py-2 text-center" scope="col">Zuordnung</th>
               <th class="px-3 py-2" scope="col">
                 <button
                     type="button"
@@ -541,9 +527,6 @@ onMounted(async () => {
                   <i class="bi" :class="sortIcon('generator')" aria-hidden="true"/>
                 </button>
               </th>
-              <th class="px-3 py-2" scope="col">Veränderte Parameter</th>
-              <th class="px-3 py-2" scope="col">Extra-Blöcke</th>
-              <th class="px-3 py-2" scope="col">Helfer:innenliste</th>
               <th class="px-3 py-2" scope="col">
                 <button
                     type="button"
@@ -555,6 +538,12 @@ onMounted(async () => {
                   <i class="bi" :class="sortIcon('publish')" aria-hidden="true"/>
                 </button>
               </th>
+              <th class="px-3 py-2 text-center" scope="col">Ablauf</th>
+              <th class="px-3 py-2 text-center" scope="col">Räume</th>
+              <th class="px-3 py-2 text-center" scope="col">Zuordnung</th>
+              <th class="px-3 py-2" scope="col">Veränderte Parameter</th>
+              <th class="px-3 py-2" scope="col">Extra-Blöcke</th>
+              <th class="px-3 py-2" scope="col">Helfer:innenliste</th>
             </tr>
           </thead>
           <tbody>
@@ -583,15 +572,6 @@ onMounted(async () => {
               >
                 {{ teamCell(row, programId(program)) }}
               </td>
-              <td class="px-3 py-2 text-center">
-                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.plan)"/>
-              </td>
-              <td class="px-3 py-2 text-center">
-                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.rooms)"/>
-              </td>
-              <td class="px-3 py-2 text-center">
-                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.staffing)"/>
-              </td>
               <td class="px-3 py-2">
                 <div v-if="row.generator_last_end">{{ formatDateTime(row.generator_last_end) }}</div>
                 <div v-if="row.plan_id && generatorRan(row)" class="flex items-center gap-1">
@@ -605,6 +585,36 @@ onMounted(async () => {
                     <i class="bi bi-graph-up" aria-hidden="true"/>
                   </button>
                 </div>
+              </td>
+              <td class="px-3 py-2" :title="publishTitle(row.publication_level)">
+                <div v-if="row.publication_level != null" class="inline-flex">
+                  <span
+                      v-for="n in 4"
+                      :key="n"
+                      class="w-3 h-3 rounded-full mx-0.5"
+                      :class="n <= row.publication_level ? 'bg-blue-600' : 'bg-gray-300'"
+                  />
+                </div>
+                <div v-if="row.publication_level != null" class="flex items-center gap-1">
+                  <span>{{ row.access_count }}</span>
+                  <button
+                      type="button"
+                      class="text-[var(--color-accent)]"
+                      title="Zugriffe anzeigen"
+                      @click="openAccess(row.event_id)"
+                  >
+                    <i class="bi bi-graph-up" aria-hidden="true"/>
+                  </button>
+                </div>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.plan)"/>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.rooms)"/>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="cockpit-dot" :class="liveDotClass(row, row.dots.staffing)"/>
               </td>
               <td class="px-3 py-2">
                 <span v-if="row.param_changes">{{ paramLabel(row) }}</span>
@@ -640,27 +650,6 @@ onMounted(async () => {
                       aria-label="Suche nach Helfer:innen"
                   />
                 </span>
-              </td>
-              <td class="px-3 py-2" :title="publishTitle(row.publication_level)">
-                <div v-if="row.publication_level != null" class="inline-flex">
-                  <span
-                      v-for="n in 4"
-                      :key="n"
-                      class="w-3 h-3 rounded-full mx-0.5"
-                      :class="n <= row.publication_level ? 'bg-blue-600' : 'bg-gray-300'"
-                  />
-                </div>
-                <div v-if="row.publication_level != null" class="flex items-center gap-1">
-                  <span>{{ row.access_count }}</span>
-                  <button
-                      type="button"
-                      class="text-[var(--color-accent)]"
-                      title="Zugriffe anzeigen"
-                      @click="openAccess(row.event_id)"
-                  >
-                    <i class="bi bi-graph-up" aria-hidden="true"/>
-                  </button>
-                </div>
               </td>
             </tr>
           </tbody>

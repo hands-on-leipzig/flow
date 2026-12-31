@@ -3,6 +3,7 @@ import {computed, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
 import Spinner from '@/components/atoms/Spinner.vue'
+import SeasonChips from '@/components/atoms/SeasonChips.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import VolunteerStaffingFilterBar from '@/components/molecules/VolunteerStaffingFilterBar.vue'
 import UsageDetailModal from '@/components/molecules/statistics/UsageDetailModal.vue'
@@ -26,6 +27,7 @@ const programsStore = useProgramsStore()
 
 const seasons = ref<Season[]>([])
 const seasonId = ref<number | null>(null)
+const currentSeasonId = ref<number | null>(null)
 const sections = ref<Record<string, string>>({})
 const metrics = ref<UsageMetric[]>([])
 const events = ref<UsageEvent[]>([])
@@ -144,6 +146,7 @@ onMounted(async () => {
     await programsStore.ensureLoaded()
     const [all, current] = await Promise.all([axios.get('/seasons'), axios.get('/current-season')])
     seasons.value = Array.isArray(all.data) ? all.data : []
+    currentSeasonId.value = current.data?.id ?? null
     seasonId.value = current.data?.id ?? seasons.value[0]?.id ?? null
     if (seasonId.value == null) loading.value = false
   } catch (err) {
@@ -165,12 +168,7 @@ onMounted(async () => {
       </button>
     </div>
 
-    <div class="flex flex-wrap gap-2">
-      <label v-for="season in seasons" :key="season.id" class="cursor-pointer">
-        <input v-model="seasonId" type="radio" :value="season.id" class="mr-1">
-        {{ season.year }} – {{ season.name }}
-      </label>
-    </div>
+    <SeasonChips v-model="seasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
 
     <VolunteerStaffingFilterBar>
       <template #middle>

@@ -144,8 +144,8 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('H1')->getValue());
-            $this->assertSame('—', $sheet->getCell('G2')->getValue());
+            $this->assertSame('Räume', $sheet->getCell('J1')->getValue());
+            $this->assertSame('—', $sheet->getCell('I2')->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
         } finally {
@@ -201,7 +201,7 @@ class AdminCockpitApiTest extends TestCase
             // The day has no time, team counts are numbers, the generator run is a real date.
             $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4}$/', $sheet->getCell('B2')->getFormattedValue());
             $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('D2')->getDataType());
-            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $sheet->getCell('J2')->getFormattedValue());
+            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $sheet->getCell('G2')->getFormattedValue());
         } finally {
             @unlink($filledTmp);
         }
