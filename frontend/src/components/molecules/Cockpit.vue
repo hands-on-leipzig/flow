@@ -10,6 +10,7 @@ import StatisticsExpertParametersModal from '@/components/molecules/statistics/S
 import StatisticsExtraBlocksModal from '@/components/molecules/statistics/StatisticsExtraBlocksModal.vue'
 import StatisticsGeneratorChartModal from '@/components/molecules/statistics/StatisticsGeneratorChartModal.vue'
 import StatisticsAccessChartModal from '@/components/molecules/statistics/StatisticsAccessChartModal.vue'
+import StatisticsPrintsModal from '@/components/molecules/statistics/StatisticsPrintsModal.vue'
 import StatisticsSlideshowModal from '@/components/molecules/statistics/StatisticsSlideshowModal.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {useEventStore} from '@/stores/event'
@@ -58,7 +59,7 @@ type CockpitEvent = {
 }
 
 type SortKey = 'rp' | 'date' | 'generator' | 'publish' | 'slideshow'
-type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | 'slideshow' | null
+type ModalMode = 'params' | 'blocks' | 'timeline' | 'access' | 'prints' | 'slideshow' | null
 type HelferFilter = 'empty' | 'filled' | 'both'
 type EventLevel = 1 | 2 | 3
 
@@ -355,11 +356,11 @@ function openAccess(eventId: number) {
   modalMode.value = 'access'
 }
 
-function openSlideshow(row: CockpitEvent) {
+function openEventModal(mode: 'prints' | 'slideshow', row: CockpitEvent) {
   modalPlanId.value = null
   modalEventId.value = row.event_id
   modalEventName.value = row.event_name
-  modalMode.value = 'slideshow'
+  modalMode.value = mode
 }
 
 function closeModal() {
@@ -815,7 +816,18 @@ onMounted(async () => {
                   />
                 </span>
               </td>
-              <td class="px-3 py-2 text-center">{{ row.print_count }}</td>
+              <td class="px-3 py-2 text-center whitespace-nowrap">
+                {{ row.print_count }}
+                <button
+                    v-if="row.print_count > 0"
+                    type="button"
+                    class="ml-1 text-[var(--color-accent)]"
+                    title="Drucksachen anzeigen"
+                    @click="openEventModal('prints', row)"
+                >
+                  <i class="bi bi-search" aria-hidden="true"/>
+                </button>
+              </td>
               <td class="px-3 py-2 whitespace-nowrap">
                 <div v-if="row.slideshow_count > 0 || row.slideshow_minutes > 0">{{ row.slideshow_count }}</div>
                 <div v-if="row.slideshow_minutes > 0" class="flex items-center gap-1">
@@ -824,7 +836,7 @@ onMounted(async () => {
                       type="button"
                       class="text-[var(--color-accent)]"
                       title="Laufzeit je Tag anzeigen"
-                      @click="openSlideshow(row)"
+                      @click="openEventModal('slideshow', row)"
                   >
                     <i class="bi bi-graph-up" aria-hidden="true"/>
                   </button>
@@ -860,6 +872,12 @@ onMounted(async () => {
       <StatisticsAccessChartModal
           v-if="modalMode === 'access' && modalEventId"
           :event-id="modalEventId"
+          @close="closeModal"
+      />
+      <StatisticsPrintsModal
+          v-if="modalMode === 'prints' && modalEventId"
+          :event-id="modalEventId"
+          :event-name="modalEventName"
           @close="closeModal"
       />
       <StatisticsSlideshowModal

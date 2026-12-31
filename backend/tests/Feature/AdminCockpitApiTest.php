@@ -7,8 +7,10 @@ use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Tests\TestCase;
 
 class AdminCockpitApiTest extends TestCase
@@ -144,8 +146,7 @@ class AdminCockpitApiTest extends TestCase
 
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Räume', $sheet->getCell('L1')->getValue());
-            $this->assertSame('—', $sheet->getCell('J2')->getValue());
+            $this->assertSame('—', $this->cell($sheet, 'Ablauf', 2)->getValue());
             $this->assertNotSame('', (string) $sheet->getCell('C2')->getValue());
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
         } finally {
@@ -200,8 +201,8 @@ class AdminCockpitApiTest extends TestCase
             $this->assertSame('', (string) $sheet->getCell('C3')->getValue());
             // The day has no time, team counts are numbers, the generator run is a real date.
             $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4}$/', $sheet->getCell('B2')->getFormattedValue());
-            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('D2')->getDataType());
-            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $sheet->getCell('G2')->getFormattedValue());
+            $this->assertSame(DataType::TYPE_NUMERIC, $this->cell($sheet, 'Explore', 2)->getDataType());
+            $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $this->cell($sheet, 'Letzter Generatorlauf', 2)->getFormattedValue());
         } finally {
             @unlink($filledTmp);
         }
@@ -215,9 +216,7 @@ class AdminCockpitApiTest extends TestCase
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&upcoming=0&programs=2,3,8&{$query}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame('Zugriffe', $sheet->getCell('I1')->getValue());
-
-                return array_values(array_filter([$sheet->getCell('I2')->getValue(), $sheet->getCell('I3')->getValue()], static fn ($value) => $value !== null));
+                return array_values(array_filter([$this->cell($sheet, 'Zugriffe', 2)->getValue(), $this->cell($sheet, 'Zugriffe', 3)->getValue()], static fn ($value) => $value !== null));
             } finally {
                 @unlink($tmp);
             }
@@ -232,25 +231,48 @@ class AdminCockpitApiTest extends TestCase
         $this->assertEquals([3, 0], $names('sort=publish&dir=desc'));
     }
 
+    public function test_xlsx_has_the_columns_of_the_page_in_the_same_order(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
+        file_put_contents($tmp, $this->get('/api/admin/cockpit.xlsx?season=1&programs=2,3')->assertOk()->getContent());
+        try {
+            $sheet = IOFactory::load($tmp)->getSheet(0);
+            // Future 8+ occurs in no event of the season, so it has no column here either.
+            $this->assertSame([
+                'RP', 'Datum', 'Event', 'Explore', 'Challenge', 'Letzter Generatorlauf', 'Generatorläufe',
+                'Öffentliche Seite', 'Zugriffe', 'Ablauf', 'Teams', 'Räume', 'Helfer:innen', 'Veränderte Parameter',
+                'Extra-Blöcke', 'Helfer:innenliste', 'Suche nach Helfer:innen', 'Drucksachen', 'Slideshows', 'Laufzeit (Min.)',
+            ], $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0]);
+            $this->assertSame('ja', $this->cell($sheet, 'Suche nach Helfer:innen', 2)->getValue());
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
     public function test_print_count_leaves_out_excel_and_powerpoint(): void
     {
         DB::table('s_pdf_download')->insert([
-            ['event' => 1, 'kind' => 'overview_sheet'],
-            ['event' => 1, 'kind' => 'overview_sheet'],
-            ['event' => 1, 'kind' => 'orders-meals'],
-            ['event' => 1, 'kind' => 'excel_rooms'],
-            ['event' => 1, 'kind' => 'powerpoint'],
+            ['event' => 1, 'kind' => 'overview_sheet', 'created' => '2026-10-02 08:00:00'],
+            ['event' => 1, 'kind' => 'overview_sheet', 'created' => '2026-10-01 08:00:00'],
+            ['event' => 1, 'kind' => 'orders-meals', 'created' => '2026-10-03 08:00:00'],
+            ['event' => 1, 'kind' => 'excel_rooms', 'created' => '2026-10-04 08:00:00'],
+            ['event' => 1, 'kind' => 'powerpoint', 'created' => '2026-10-04 08:00:00'],
         ]);
 
         $this->assertSame(3, $this->eventRow(1)['print_count']);
         $this->assertSame(0, $this->eventRow(2)['print_count']);
 
+        $this->assertSame([
+            ['kind' => 'overview_sheet', 'label' => 'Übersichtsplan', 'count' => 2, 'last' => '2026-10-02 08:00:00'],
+            ['kind' => 'orders-meals', 'label' => 'Bestellliste Essen', 'count' => 1, 'last' => '2026-10-03 08:00:00'],
+        ], $this->getJson('/api/admin/cockpit/events/1/prints')->assertOk()->json('kinds'));
+        $this->assertSame([], $this->getJson('/api/admin/cockpit/events/2/prints')->assertOk()->json('kinds'));
+
         $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
         file_put_contents($tmp, $this->get('/api/admin/cockpit.xlsx?season=1&programs=2,3,8')->assertOk()->getContent());
         try {
             $sheet = IOFactory::load($tmp)->getSheet(0);
-            $this->assertSame('Drucksachen', $sheet->getCell('Q1')->getValue());
-            $this->assertSame(3, (int) $sheet->getCell('Q2')->getValue());
+            $this->assertSame(3, (int) $this->cell($sheet, 'Drucksachen', 2)->getValue());
         } finally {
             @unlink($tmp);
         }
@@ -282,8 +304,7 @@ class AdminCockpitApiTest extends TestCase
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&sort=slideshow&dir={$dir}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame(['Slideshows', 'Laufzeit (Min.)'], [$sheet->getCell('R1')->getValue(), $sheet->getCell('S1')->getValue()]);
-                $this->assertSame($expected, [(int) $sheet->getCell('S2')->getValue(), (int) $sheet->getCell('S3')->getValue()], $dir);
+                $this->assertSame($expected, [(int) $this->cell($sheet, 'Laufzeit (Min.)', 2)->getValue(), (int) $this->cell($sheet, 'Laufzeit (Min.)', 3)->getValue()], $dir);
             } finally {
                 @unlink($tmp);
             }
@@ -292,13 +313,12 @@ class AdminCockpitApiTest extends TestCase
 
     public function test_xlsx_shows_the_team_dots_the_page_has_loaded(): void
     {
-        foreach (['teams_red=1' => 'ja', 'teams_ok=1' => 'nein', 'teams_red=2' => '?'] as $query => $expected) {
+        foreach (['teams_red=1' => 'rot', 'teams_ok=1' => 'ok', 'teams_red=2' => '?'] as $query => $expected) {
             $tmp = tempnam(sys_get_temp_dir(), 'cockpit-xlsx-');
             file_put_contents($tmp, $this->get("/api/admin/cockpit.xlsx?season=1&programs=2,3,8&publication=4&{$query}")->assertOk()->getContent());
             try {
                 $sheet = IOFactory::load($tmp)->getSheet(0);
-                $this->assertSame('Teams', $sheet->getCell('K1')->getValue());
-                $this->assertSame($expected, $sheet->getCell('K2')->getValue(), $query);
+                $this->assertSame($expected, $this->cell($sheet, 'Teams', 2)->getValue(), $query);
             } finally {
                 @unlink($tmp);
             }
@@ -426,6 +446,16 @@ class AdminCockpitApiTest extends TestCase
         ]);
     }
 
+    /** The cell below the given heading, so that a new column does not shift every test. */
+    private function cell(Worksheet $sheet, string $heading, int $row): Cell
+    {
+        $headings = $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0];
+        $index = array_search($heading, $headings, true);
+        $this->assertNotFalse($index, "No column {$heading}");
+
+        return $sheet->getCell([$index + 1, $row]);
+    }
+
     private function createSchema(): void
     {
         $this->table('m_season', function (Blueprint $table) {
@@ -508,6 +538,7 @@ class AdminCockpitApiTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('event');
             $table->string('kind');
+            $table->dateTime('created')->nullable();
         });
         $this->table('slideshow', function (Blueprint $table) {
             $table->increments('id');

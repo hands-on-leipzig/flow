@@ -37,6 +37,11 @@ class AdminCockpitController extends Controller
         return response()->json(['days' => $usage->byDay($event)]);
     }
 
+    public function prints(Event $event): JsonResponse
+    {
+        return response()->json(['kinds' => $this->cockpit->prints($event->id)]);
+    }
+
     public function spreadsheet(Request $request): Response
     {
         $seasonId = $this->cockpit->resolveSeasonId($request->query('season'));
@@ -52,6 +57,7 @@ class AdminCockpitController extends Controller
             $event['dots']['team'] = isset($red[$id]) ? true : (isset($ok[$id]) ? false : null);
         }
         unset($event);
+        $programColumns = $this->cockpit->programColumns($payload['events']);
         $events = $this->cockpit->filterUpcoming(
             $payload['events'],
             $request->query('upcoming') === '1',
@@ -76,7 +82,7 @@ class AdminCockpitController extends Controller
         );
 
         return SpreadsheetResponse::download(
-            (new AdminCockpitSpreadsheetSource($events))->document(),
+            (new AdminCockpitSpreadsheetSource($events, $programColumns))->document(),
         );
     }
 

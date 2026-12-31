@@ -338,6 +338,51 @@ class AdminCockpitService
     }
 
     /**
+     * Which printed matter was downloaded for one event, most often first.
+     *
+     * @return list<array{kind: string, label: string, count: int, last: ?string}>
+     */
+    public function prints(int $eventId): array
+    {
+        $labels = AdminUsageService::printLabels();
+
+        return DB::table('s_pdf_download')
+            ->where('event', $eventId)
+            ->whereIn('kind', array_keys($labels))
+            ->groupBy('kind')
+            ->selectRaw('kind, COUNT(*) as n, MAX(created) as last')
+            ->orderByDesc('n')
+            ->orderBy('kind')
+            ->get()
+            ->map(static fn (object $row) => [
+                'kind' => $row->kind,
+                'label' => $labels[$row->kind],
+                'count' => (int) $row->n,
+                'last' => $row->last,
+            ])
+            ->all();
+    }
+
+    /**
+     * Programs that occur in these events, in the order of the page.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return array<int, string> id => display name
+     */
+    public function programColumns(array $events): array
+    {
+        $ids = array_unique(array_merge([], ...array_column($events, 'programs')));
+
+        return DB::table('m_first_program')
+            ->whereIn('id', $ids)
+            ->orderBy('sequence')
+            ->orderBy('id')
+            ->get(['id', 'name', 'display_name'])
+            ->mapWithKeys(static fn (object $row) => [(int) $row->id => (string) ($row->display_name ?: $row->name)])
+            ->all();
+    }
+
+    /**
      * Downloads of printed matter since September 2026, the same kinds as on the Nutzung page.
      *
      * @param  list<int>  $eventIds
@@ -347,7 +392,7 @@ class AdminCockpitService
     {
         return DB::table('s_pdf_download')
             ->whereIn('event', $eventIds)
-            ->whereIn('kind', AdminUsageService::printKinds())
+            ->whereIn('kind', array_keys(AdminUsageService::printLabels()))
             ->groupBy('event')
             ->selectRaw('event, COUNT(*) as n')
             ->pluck('n', 'event')

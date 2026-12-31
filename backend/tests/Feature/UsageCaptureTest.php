@@ -129,7 +129,7 @@ class UsageCaptureTest extends TestCase
     /** Otherwise a download is dropped silently, or counted but never shown. */
     public function test_every_printed_kind_on_the_usage_page_is_recorded(): void
     {
-        $kinds = AdminUsageService::printKinds();
+        $kinds = array_keys(AdminUsageService::printLabels());
         foreach ($kinds as $kind) {
             app(PdfDownloadRecorder::class)->record(self::EVENT_ID, $kind);
         }

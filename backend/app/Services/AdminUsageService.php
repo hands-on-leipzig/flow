@@ -72,10 +72,13 @@ class AdminUsageService
 
     public function __construct(private readonly AdminCockpitService $cockpit) {}
 
-    /** @return list<string> kinds in s_pdf_download that count as Drucksachen, without Excel and PowerPoint */
-    public static function printKinds(): array
+    /** @return array<string, string> kinds in s_pdf_download that count as Drucksachen (no Excel, no PowerPoint) => label */
+    public static function printLabels(): array
     {
-        return array_keys(array_filter(self::METRICS, static fn (array $metric) => $metric[3] === 'prints'));
+        return array_map(
+            static fn (array $metric) => $metric[1],
+            array_filter(self::METRICS, static fn (array $metric) => $metric[3] === 'prints'),
+        );
     }
 
     /**
