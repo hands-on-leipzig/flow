@@ -473,7 +473,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="cockpit">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <h2 class="text-xl font-bold">Cockpit</h2>
       <button
@@ -591,10 +591,10 @@ onMounted(async () => {
       Lade Events…
     </div>
 
-    <div v-else class="glass-card liquid-surface-inner overflow-hidden">
-      <div class="max-h-[70vh] overflow-auto">
+    <div v-else class="glass-card liquid-surface-inner cockpit-card">
+      <div class="cockpit-scroll">
         <table class="min-w-full text-sm">
-          <thead class="bg-[var(--color-bg-muted)] text-left sticky top-0 z-10">
+          <thead class="cockpit-head text-left">
             <tr>
               <th class="px-3 py-2" scope="col">
                 <button
@@ -856,6 +856,50 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* Fills the admin area, so the list is the only thing that scrolls and its horizontal bar stays in view. */
+.cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  /* Room for the shadow of the card, which overflow would cut off. */
+  margin: -1rem;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.cockpit > * {
+  flex-shrink: 0;
+}
+
+.cockpit > .cockpit-card {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 16rem;
+  overflow: hidden;
+}
+
+.cockpit-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* Must stay opaque: Glass --color-bg-muted is translucent and lets scrolled rows show through. */
+.cockpit-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #f4f6f9;
+}
+
+:root[data-theme='dark'] .cockpit-scroll {
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] .cockpit-head {
+  background: #292524;
+}
+
 .cockpit-dot {
   display: inline-block;
   width: 0.7rem;

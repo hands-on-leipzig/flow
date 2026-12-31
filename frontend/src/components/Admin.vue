@@ -127,7 +127,7 @@ onMounted(() => {
       <SystemNews/>
     </div>
 
-    <div v-else-if="activeTab === 'cockpit'">
+    <div v-else-if="activeTab === 'cockpit'" class="admin-shell__fill-child">
       <Cockpit/>
     </div>
 
