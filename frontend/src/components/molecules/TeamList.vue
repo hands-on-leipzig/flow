@@ -207,7 +207,7 @@ async function reloadPeople() {
 onMounted(async () => {
   try {
     try {
-      const planRes = await axios.get(`/plans/public/${event.value?.id}`)
+      const planRes = await axios.get(`/plans/event/${event.value?.id}`)
       const planId = planRes.data?.id
       if (planId) {
         const paramsRes = await axios.get(`/plans/${planId}/parameters`)

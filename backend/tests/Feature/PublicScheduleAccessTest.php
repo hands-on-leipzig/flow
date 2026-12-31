@@ -43,6 +43,9 @@ class PublicScheduleAccessTest extends TestCase
         $this->createSchema();
         // Only the guard counts here; the controllers have their own tests.
         foreach ($this->planRoutes() as $route) {
+            if (! isset(self::ROUTES[$route->uri()])) {
+                continue;
+            }
             $route->setAction(['uses' => fn () => response()->json(['data' => 'Zeitplan'])] + $route->getAction());
         }
     }
@@ -118,6 +121,28 @@ class PublicScheduleAccessTest extends TestCase
         $this->getJson('/api/plans/11/visitor/roles?print=job-1')->assertForbidden();
     }
 
+    public function test_the_public_plan_lookup_follows_the_level_and_never_creates_a_plan(): void
+    {
+        DB::table('event')->insert(['id' => 3, 'name' => 'C', 'regional_partner' => 61]);
+        $rp = $this->bearerFor('rp');
+
+        $this->getJson('/api/plans/public/1')->assertForbidden()->assertJsonPath('code', 'not_published');
+        $this->getJson('/api/plans/public/2', $rp)->assertForbidden();
+        $plan = ['id' => 11, 'existing' => false, 'last_change' => null, 'locked' => false];
+        $this->getJson('/api/plans/public/1', $rp)->assertOk()->assertExactJson($plan);
+
+        $this->publish(1, 4);
+        $this->publish(3, 4);
+        DB::table('activity_group')->insert(['plan' => 11]);
+        $this->getJson('/api/plans/public/1')->assertOk()->assertExactJson(['existing' => true] + $plan);
+
+        // No plan: not found, also for the organiser and for an event that does not exist.
+        $this->getJson('/api/plans/public/3')->assertNotFound();
+        $this->getJson('/api/plans/public/3', $rp)->assertNotFound();
+        $this->getJson('/api/plans/public/99', $this->bearerFor('admin', ['flow_admin']))->assertNotFound();
+        $this->assertSame([11, 12], DB::table('plan')->orderBy('id')->pluck('id')->all());
+    }
+
     public function test_the_preview_level_counts_for_accounts_of_the_event_only(): void
     {
         $this->mock(DrahtController::class)->shouldReceive('show')->andReturn(response()->json([]));
@@ -160,7 +185,7 @@ class PublicScheduleAccessTest extends TestCase
     {
         return array_values(array_filter(
             Route::getRoutes()->getRoutes(),
-            fn (RoutingRoute $route) => preg_match('#^api/plans/.*\{planId\}#', $route->uri())
+            fn (RoutingRoute $route) => str_starts_with($route->uri(), 'api/plans/')
                 && ! in_array('keycloak', $route->gatherMiddleware(), true),
         ));
     }

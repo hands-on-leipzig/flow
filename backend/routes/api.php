@@ -132,7 +132,7 @@ Route::get('/public/sharepoint/documents', [SharepointController::class, 'listDo
 Route::get('/public/sharepoint/documents-file-link', [SharepointController::class, 'getFileLink']);
 Route::get('/public/sharepoint/documents-file-stream', [SharepointController::class, 'streamFile']);
 Route::get('/public/event-links', [PublicEventLinkController::class, 'index']); // JOIN: public links of a season, addressed with DRAHT ids
-Route::get('/plans/public/{eventId}', [PlanController::class, 'getOrCreatePlanForEvent']); // Public plan lookup by event ID
+Route::get('/plans/public/{eventId}', [PlanController::class, 'getPublicPlanForEvent'])->middleware('schedule.published:event,eventId'); // Public plan lookup by event ID, read only
 Route::get('/events/{eventId}/logos', [LogoController::class, 'getEventLogos']); // Public logos for event
 // Public geocoding for the maps of FLOW, HERO and JOIN (glass venue map); other websites are turned away.
 Route::middleware(['own.apps', 'throttle:60,1'])->group(function () {
