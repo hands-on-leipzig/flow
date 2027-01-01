@@ -11,6 +11,7 @@ import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
 import PublicFormFieldsDialog from '@/components/molecules/PublicFormFieldsDialog.vue'
 import PublicLinkStrip from '@/components/molecules/PublicLinkStrip.vue'
+import CalendarSubscribeTile from '@/components/publish/CalendarSubscribeTile.vue'
 import SavingToast from '@/components/atoms/SavingToast.vue'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
@@ -431,6 +432,7 @@ onMounted(async () => {
               </div>
             </section>
 
+            <CalendarSubscribeTile/>
             </div>
           </div>
         </section>

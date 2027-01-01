@@ -165,10 +165,6 @@ class VolunteerPublicFormTest extends TestCase
         $this->assertSame(1, $loaded->getData(true)['level']);
         $this->assertSame(3, $loaded->getData(true)['preview_level']);
 
-        $this->mock(\App\Services\CalendarFeedService::class, function ($mock) {
-            $mock->shouldReceive('tryRebuildOne')->once()->andReturn('skipped');
-        });
-
         $applied = $controller->setPublicationLevel(1, Request::create('/', 'POST', ['level' => 3]));
         $this->assertSame(200, $applied->getStatusCode());
         $this->assertNull(DB::table('event')->where('id', 1)->value('publication_preview_level'));

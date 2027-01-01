@@ -3,7 +3,9 @@ import {computed, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
 import Spinner from '@/components/atoms/Spinner.vue'
+import ShareBar from '@/components/atoms/ShareBar.vue'
 import SeasonChips from '@/components/atoms/SeasonChips.vue'
+import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import AdminEventFilterBar from '@/components/molecules/AdminEventFilterBar.vue'
 import UsageDetailModal from '@/components/molecules/statistics/UsageDetailModal.vue'
 import {useAdminEventFilters} from '@/composables/useAdminEventFilters'
@@ -13,6 +15,7 @@ import {useProgramsStore} from '@/stores/programs'
 import {flowFilename} from '@/utils/flowFilename'
 import {formatUsageTotal, type UsageEvent, type UsageMetric, type UsageRow} from '@/utils/usageNumbers'
 import '@/assets/volunteers.css'
+import '@/assets/usage-table.css'
 
 defineOptions({name: 'Usage'})
 
@@ -185,12 +188,7 @@ onMounted(async () => {
                 <span v-else class="text-[var(--color-text-subtle)]">{{ row.metric.label }}</span>
               </td>
               <td>
-                <div class="usage-bar">
-                  <span class="usage-bar__track" aria-hidden="true">
-                    <span class="usage-bar__fill" :style="{width: `${row.share}%`}"/>
-                  </span>
-                  <span class="usage-bar__label">{{ row.share }} %</span>
-                </div>
+                <ShareBar :share="row.share"/>
               </td>
               <td class="usage-table__number">{{ row.events.length }}</td>
               <td class="usage-table__number">{{ formatUsageTotal(row.total, row.metric) }}</td>
@@ -203,6 +201,7 @@ onMounted(async () => {
         Aufrufe sind geöffnete Seiten, keine Personen. Apps, Formulare, Drucksachen und Slideshows zählen seit
         September 2026, Excel, PowerPoint, Bestelllisten sowie direkt geöffnete Zeitpläne und Ergebnisse erst seit
         der Version nach 2.2.
+        Die Kalender zum Abonnieren gelten für alle Veranstaltungen, ihre Zahlen stehen unter <ScreenLink to="/plan/admin/calendar"/>.
       </p>
     </template>
 
@@ -217,72 +216,3 @@ onMounted(async () => {
       @close="openKey = null"
   />
 </template>
-
-<style scoped>
-.usage-table {
-  width: 100%;
-  font-size: 0.875rem;
-}
-
-.usage-table th {
-  background: var(--color-bg-muted);
-  text-align: left;
-}
-
-.usage-table th,
-.usage-table td {
-  padding: 0.5rem 0.75rem;
-}
-
-.usage-table tbody tr {
-  border-top: 1px solid var(--color-border);
-}
-
-.usage-table__bar-head {
-  width: 40%;
-}
-
-.usage-table th.usage-table__number,
-.usage-table__number {
-  width: 9rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-table__link {
-  color: var(--color-accent);
-  text-align: left;
-}
-
-.usage-table__link:hover {
-  text-decoration: underline;
-}
-
-.usage-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.usage-bar__track {
-  flex: 1;
-  min-width: 4rem;
-  height: 0.5rem;
-  border-radius: 4px;
-  background: var(--color-bg-muted);
-  overflow: hidden;
-}
-
-.usage-bar__fill {
-  display: block;
-  height: 100%;
-  border-radius: 0 4px 4px 0;
-  background: #338ced;
-}
-
-.usage-bar__label {
-  width: 3rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-</style>

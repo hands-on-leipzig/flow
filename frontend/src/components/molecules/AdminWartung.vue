@@ -18,7 +18,6 @@ const emptySeason = ref(null)
 const regenerateSeason = ref(null)
 const regeneratingLinks = ref(false)
 const cleaningLogos = ref(false)
-const rebuildingCalendar = ref(false)
 const syncingRegions = ref(false)
 const syncingEvents = ref(false)
 const updatingMatchSchedule = ref(false)
@@ -140,36 +139,6 @@ async function runCleanupLogos() {
   }
 }
 
-async function runRebuildCalendar() {
-  rebuildingCalendar.value = true
-  try {
-    const response = await axios.post('/admin/calendar/rebuild', null, {timeout: 60000})
-    const data = response.data
-    if (data.success) {
-      const remaining = data.remaining ?? 0
-      const rebuilt = data.rebuilt ?? 0
-      let message =
-        remaining < 1
-          ? 'Kalender aktualisiert. Keine veralteten Einträge mehr.'
-          : `Kalender: ${rebuilt} Eintrag neu gebaut, ${remaining} veraltet übrig.`
-      if (data.removed) {
-        message += `\n${data.removed} Einträge außerhalb des Fensters entfernt.`
-      }
-      if (data.errors?.length) {
-        showGlassToast(message + `\n\nFehler:\n${data.errors.join('\n')}`, 'error')
-      } else {
-        showGlassToast(message, 'success')
-      }
-    } else {
-      showGlassToast('Fehler: ' + (data.message || data.error || 'Unbekannter Fehler'), 'error')
-    }
-  } catch (error) {
-    showGlassToast('Fehler beim Aktualisieren der Kalender-Einträge: ' + (error.response?.data?.message || error.message), 'error')
-  } finally {
-    rebuildingCalendar.value = false
-  }
-}
-
 async function runUpdateMatchSchedule() {
   updatingMatchSchedule.value = true
   try {
@@ -232,17 +201,6 @@ function confirmCleanupLogos() {
     type: 'danger',
     confirmText: 'Bereinigen',
     action: runCleanupLogos,
-  })
-}
-
-function confirmRebuildCalendar() {
-  openConfirm({
-    title: 'Kalender-Einträge aktualisieren?',
-    message:
-      'Aktualisiert höchstens einen veralteten Kalender-Eintrag. Es läuft nie mehr als ein Rebuild gleichzeitig. Weitere Einträge folgen beim nächsten Klick oder wenn der Kalender-Feed abgerufen wird.',
-    type: 'warning',
-    confirmText: 'Aktualisieren',
-    action: runRebuildCalendar,
   })
 }
 
@@ -635,24 +593,6 @@ async function runRegenerateSeasonPlans(seasonId) {
         >
           <i class="bi bi-arrow-repeat" aria-hidden="true"/>
           {{ regeneratingSeasonPlans ? 'Regeneriere…' : 'Alle Pläne regenerieren' }}
-        </button>
-      </div>
-
-      <div class="wartung-tile glass-card liquid-surface-inner">
-        <h3 class="glass-card__title !mb-0">Kalender-Einträge aktualisieren</h3>
-        <p class="wartung-tile__body text-sm text-[var(--color-text-muted)]">
-          Aktualisiert höchstens einen veralteten iCalendar-Eintrag (Zukunft plus 90 Tage zurück).
-          Weitere folgen beim nächsten Klick oder wenn der Kalender-Feed abgerufen wird.
-          Die Vorschau unter Kalender-Feeds zeigt das Ergebnis sofort.
-        </p>
-        <button
-            type="button"
-            class="wartung-tile__btn glass-btn-accent"
-            :disabled="rebuildingCalendar"
-            @click="confirmRebuildCalendar"
-        >
-          <i class="bi bi-calendar3" aria-hidden="true"/>
-          {{ rebuildingCalendar ? 'Aktualisiere…' : 'Kalender aktualisieren' }}
         </button>
       </div>
 

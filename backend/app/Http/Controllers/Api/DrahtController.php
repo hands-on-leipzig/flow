@@ -13,6 +13,7 @@ use App\Services\DrahtPlanFollowUp;
 use App\Services\DrahtProgramDetachService;
 use App\Services\DrahtTeamEnrichmentService;
 use App\Services\PlanGeneratorService;
+use App\Services\EventPublicInfoService;
 use App\Services\GeocodeService;
 use App\Support\CountryCode;
 use App\Support\DrahtScheduleData;
@@ -87,6 +88,7 @@ class DrahtController extends Controller
         $attempted = 0;
         $succeeded = 0;
         $detachedAny = false;
+        $failedPrograms = [];
         $detachService = app(DrahtProgramDetachService::class);
 
         foreach ($event->programs as $row) {
@@ -137,6 +139,8 @@ class DrahtController extends Controller
                 }
                 $mergedData['contact'] ??= $this->formatContactData($payload['contact'] ?? null);
                 $mergedData['information'] ??= $payload['information'] ?? null;
+            } else {
+                $failedPrograms[] = (int) $row->first_program;
             }
 
             $mergedData['programs'][] = [
@@ -158,6 +162,10 @@ class DrahtController extends Controller
             $event,
             CountryCode::normalize($mergedData['country']) ?? CountryCode::fromVenue($mergedData['address'], $event->name)
         );
+
+        if ($attempted > count($failedPrograms)) {
+            app(EventPublicInfoService::class)->remember((int) $event->id, $mergedData, $failedPrograms);
+        }
 
         return [
             'ok' => $attempted === 0 || $succeeded > 0,
@@ -417,9 +425,9 @@ class DrahtController extends Controller
 
                             // A higher level that joins after the link exists has to rebuild it.
                             if ($replacedHeader && $hadLink) {
-                                $publishController->regenerateLinkAndQRcode($event->id, tryCalendarRebuild: false);
+                                $publishController->regenerateLinkAndQRcode($event->id);
                             } else {
-                                $publishController->linkAndQRcode($event->id, tryCalendarRebuild: false);
+                                $publishController->linkAndQRcode($event->id);
                             }
 
                             if ($hadLink) {
@@ -916,7 +924,6 @@ class DrahtController extends Controller
     private function recalculateTouchedEventLinks(array $eventIds): void
     {
         $publish = app(PublishController::class);
-        $calendar = app(\App\Services\CalendarFeedService::class);
 
         foreach (array_unique($eventIds) as $eventId) {
             $eventId = (int) $eventId;
@@ -925,7 +932,7 @@ class DrahtController extends Controller
             }
 
             try {
-                $response = $publish->regenerateLinkAndQRcode($eventId, false);
+                $response = $publish->regenerateLinkAndQRcode($eventId);
                 if ($response->getStatusCode() >= 400) {
                     Log::error('Failed to recalculate public link after DRAHT regroup', [
                         'event_id' => $eventId,
@@ -939,8 +946,6 @@ class DrahtController extends Controller
                     'error' => $e->getMessage(),
                 ]);
             }
-
-            $calendar->markStale($eventId);
         }
     }
 

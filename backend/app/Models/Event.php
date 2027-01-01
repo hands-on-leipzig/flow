@@ -46,7 +46,6 @@ class Event extends Model
         'wifi_qrcode',
         'needs_attention',
         'needs_attention_checked_at',
-        'calendar_stale',
     ];
 
     protected $casts = [
@@ -64,7 +63,6 @@ class Event extends Model
         'check_in_show_helper_t_shirt' => 'boolean',
         'cockpit_enabled' => 'boolean',
         'results_auto_release' => 'boolean',
-        'calendar_stale' => 'boolean',
     ];
 
     /** Whether the last day has passed. Events without a date yet have none or one in 1970. */
@@ -131,11 +129,6 @@ class Event extends Model
     public function slideshows()
     {
         return $this->hasMany(SlideShow::class, 'event');
-    }
-
-    public function calendar()
-    {
-        return $this->hasOne(EventCalendar::class, 'event');
     }
 
     public function volunteerRoster()

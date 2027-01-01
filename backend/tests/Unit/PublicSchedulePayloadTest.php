@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Models\Event;
+use App\Models\EventProgram;
 use App\Support\PublicSchedulePayload;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -25,8 +26,8 @@ class PublicSchedulePayloadTest extends TestCase
             'enddate' => null,
         ]);
         $event->setRelation('programs', collect([
-            (object) ['first_program' => 1, 'name' => 'EXPLORE', 'sequence' => 1],
-            (object) ['first_program' => 2, 'name' => 'CHALLENGE', 'sequence' => 2],
+            new EventProgram(['first_program' => 1]),
+            new EventProgram(['first_program' => 2]),
         ]));
 
         Schema::getConnection()->table('m_first_program')->insert([
@@ -103,8 +104,8 @@ class PublicSchedulePayloadTest extends TestCase
             'enddate' => null,
         ]);
         $event->setRelation('programs', collect([
-            (object) ['first_program' => 1, 'name' => 'EXPLORE', 'sequence' => 1],
-            (object) ['first_program' => 8, 'name' => 'FUTURE_8', 'sequence' => 3],
+            new EventProgram(['first_program' => 1]),
+            new EventProgram(['first_program' => 8]),
         ]));
 
         Schema::getConnection()->table('m_first_program')->insert([
@@ -143,8 +144,8 @@ class PublicSchedulePayloadTest extends TestCase
             'enddate' => null,
         ]);
         $event->setRelation('programs', collect([
-            (object) ['first_program' => 1, 'name' => 'EXPLORE', 'sequence' => 1],
-            (object) ['first_program' => 2, 'name' => 'CHALLENGE', 'sequence' => 2],
+            new EventProgram(['first_program' => 1]),
+            new EventProgram(['first_program' => 2]),
         ]));
 
         Schema::getConnection()->table('m_first_program')->insert([

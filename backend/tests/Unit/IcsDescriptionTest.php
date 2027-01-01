@@ -48,141 +48,62 @@ class IcsDescriptionTest extends TestCase
         ]);
     }
 
-    public function test_contact_only(): void
+    public function test_level_1_shows_everything_but_times_and_emails(): void
     {
-        $text = IcsDescription::fromPublicPayload([
-            'level' => 1,
-            'contact' => [
-                [
-                    'contact' => 'Ada Lovelace',
-                    'contact_email' => 'ada@example.org',
-                    'contact_infos' => 'RP West',
-                ],
-            ],
-            'teams' => ['explore' => ['list' => []], 'challenge' => ['list' => []]],
-        ]);
-
         $this->assertSame(
-            'Kontakt: Ada Lovelace, ada@example.org, RP West',
-            $text
+            "Programme: FIRST LEGO League Explore, FIRST LEGO League Challenge\n"
+            ."Kontakt: Ada Lovelace, RP West oder\n"
+            ."Kontakt: Grace Hopper\n\n"
+            ."Qualifikation\nChallenge: 2 Plätze für Qualifikation Köln\n\n"
+            ."Angemeldete Teams\nFIRST LEGO League Challenge (1 von 16)\n1234 · Robo · Schule A · Köln\n\n"
+            .'Weitere Informationen: https://handson.tools/aachen',
+            $this->text(1)
         );
+        $this->assertSame($this->text(1), $this->text(2));
     }
 
-    public function test_first_contact_only_on_one_line(): void
+    public function test_level_3_adds_times_and_level_4_names_the_online_schedule(): void
     {
-        $text = IcsDescription::fromPublicPayload([
+        $times = "Wichtige Zeiten\nFIRST LEGO League Challenge\n09:00 · Eröffnung\n16:30 · Ende ca.\n\nQualifikation";
+
+        $this->assertStringContainsString($times, $this->text(3));
+        $this->assertStringContainsString('Weitere Informationen: https://', $this->text(3));
+        $this->assertStringContainsString($times, $this->text(4));
+        $this->assertStringContainsString('Online-Zeitplan: https://', $this->text(4));
+    }
+
+    public function test_two_day_events_name_the_day(): void
+    {
+        $this->assertStringContainsString('Sa. 30.01. 09:00 · Eröffnung', str_replace('Sa 30', 'Sa. 30', $this->text(3, ['days' => 2])));
+    }
+
+    public function test_empty_payload(): void
+    {
+        $this->assertSame('', IcsDescription::fromPublicPayload(['level' => 4]));
+    }
+
+    /** @param array<string, mixed> $override */
+    private function text(int $level, array $override = []): string
+    {
+        $official = '<i>FIRST</i> LEGO League Challenge';
+
+        return IcsDescription::fromPublicPayload($override + [
+            'level' => $level,
+            'days' => 1,
             'contact' => [
-                [
-                    'contact' => "Ada\nLovelace",
-                    'contact_email' => 'ada@example.org',
-                    'contact_infos' => 'RP  West',
-                ],
-                [
-                    'contact' => 'Grace Hopper',
-                    'contact_email' => 'grace@example.org',
-                ],
+                ['contact' => "Ada\nLovelace", 'contact_email' => 'ada@example.org', 'contact_infos' => 'RP  West oder ada@example.org'],
+                ['contact' => 'Grace Hopper'],
             ],
-        ]);
-
-        $this->assertSame('Kontakt: Ada Lovelace, ada@example.org, RP West', $text);
-        $this->assertStringNotContainsString('Grace', $text);
-        $this->assertStringNotContainsString("\nAda", $text);
-    }
-
-    public function test_programmes_then_contact_then_zeitplan_url(): void
-    {
-        $text = IcsDescription::fromPublicPayload(
-            [
-                'level' => 4,
-                'contact' => [['contact' => 'Ada']],
-                'plan' => [
-                    'challenge' => [
-                        ['label' => 'Eröffnung', 'value' => '2026-03-15 09:00:00'],
-                    ],
-                ],
-            ],
-            'https://flow.hands-on-technology.org/aachen',
-            ['Explore', 'Challenge']
-        );
-
-        $this->assertSame(
-            "Programme: FIRST LEGO League Explore, FIRST LEGO League Challenge\nKontakt: Ada\n\nZeitplan: https://flow.hands-on-technology.org/aachen",
-            $text
-        );
-        $this->assertStringNotContainsString('Eröffnung', $text);
-        $this->assertStringNotContainsString('Vollständiger Zeitplan', $text);
-    }
-
-    public function test_teams_lanes_format(): void
-    {
-        $text = IcsDescription::fromPublicPayload([
-            'teams' => [
-                'lanes' => [
-                    [
-                        'name' => 'Explore',
-                        'official_name' => '<i>FIRST</i> LEGO League Explore',
-                        'teams' => [
-                            ['ref' => '1234', 'name' => 'Robo', 'organization' => 'Schule A', 'location' => 'Köln'],
-                        ],
-                    ],
-                ],
-            ],
-        ]);
-
-        $this->assertStringContainsString("FIRST LEGO League Explore\n1234 · Robo · Schule A · Köln", $text);
-    }
-
-    public function test_teams_follow_payload_keys_including_unknown_programs(): void
-    {
-        $text = IcsDescription::fromPublicPayload([
-            'level' => 1,
-            'contact' => [],
-            'teams' => [
-                'explore' => [
-                    'list' => [[
-                        'team_number_hot' => '1234',
-                        'name' => 'Robo',
-                        'organization' => 'Schule A',
-                        'location' => 'Köln',
-                    ]],
-                ],
-                'future_8' => [
-                    'list' => [[
-                        'team_number_hot' => '9',
-                        'name' => 'Glow',
-                    ]],
-                ],
-            ],
-        ]);
-
-        $this->assertStringContainsString("FIRST LEGO League Explore\n1234 · Robo · Schule A · Köln", $text);
-        $this->assertStringContainsString("FIRST LEGO League Future 8+\n9 · Glow", $text);
-        $this->assertStringStartsWith('Angemeldete Teams', $text);
-    }
-
-    public function test_plan_in_payload_is_ignored(): void
-    {
-        $text = IcsDescription::fromPublicPayload([
-            'level' => 3,
-            'contact' => [['contact' => 'Ada']],
-            'plan' => [
-                'explore' => [
-                    ['label' => 'Eröffnung', 'value' => '2026-03-15 09:00:00'],
-                ],
-            ],
-        ]);
-
-        $this->assertSame('Kontakt: Ada', $text);
-    }
-
-    public function test_empty_url_omits_zeitplan_line(): void
-    {
-        $text = IcsDescription::fromPublicPayload(
-            ['level' => 4, 'contact' => [['contact' => 'Ada']]],
-            ''
-        );
-
-        $this->assertSame('Kontakt: Ada', $text);
-        $this->assertStringNotContainsString('Zeitplan', $text);
+            'qualification' => [['name' => 'Challenge', 'spots' => 2, 'qualifies_to' => ['name' => 'Qualifikation Köln']]],
+            'teams' => ['lanes' => [[
+                'name' => 'Challenge', 'official_name' => $official, 'capacity' => 16,
+                'teams' => [['ref' => '1234', 'name' => 'Robo', 'organization' => 'Schule A', 'location' => 'Köln']],
+            ]]],
+            // Level 1 must not show them even if they were passed in.
+            'plan' => ['lanes' => [['name' => 'Challenge', 'official_name' => $official, 'times' => [
+                ['label' => 'Eröffnung', 'value' => '2027-01-30 09:00:00'],
+                ['label' => 'Ende ca.', 'value' => '2027-01-30 16:30:00'],
+            ]]]],
+        ], 'https://handson.tools/aachen', ['<i>FIRST</i> LEGO League Explore', '<i>FIRST</i> LEGO League Challenge']);
     }
 }

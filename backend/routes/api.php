@@ -142,9 +142,9 @@ Route::middleware(['own.apps', 'throttle:60,1'])->group(function () {
 Route::post('/one-link-access', [PublishController::class, 'logOneLinkAccess']); // Public one-link access logging
 Route::post('/surface-access', [UsageCaptureController::class, 'surface']);
 Route::post('/display-heartbeat', [UsageCaptureController::class, 'heartbeat']);
-Route::get('/calendar.ics', [CalendarFeedController::class, 'all']); // Public ICS subscription (all events in window)
-Route::get('/calendar/{postfix}.ics', [CalendarFeedController::class, 'postfix'])
-    ->where('postfix', '[A-Za-z0-9_]+');
+Route::get('/calendar.ics', [CalendarFeedController::class, 'ics']); // Public ICS subscription (all events in window)
+Route::get('/calendar/{key}.ics', [CalendarFeedController::class, 'ics'])
+    ->where('key', '[A-Za-z0-9_]+');
 
 // Check-In reception (PIN session; public)
 Route::prefix('check-in/{slug}')->group(function () {
@@ -642,12 +642,10 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/admin/draht/sync-draht-regions', [DrahtController::class, 'getAllRegions']);
     Route::get('/admin/draht/sync-draht-events/{seasonId}', [DrahtController::class, 'getAllEventsAndTeams']);
 
-    Route::prefix('admin/calendar')->group(function () {
-        Route::get('/feeds', [CalendarFeedController::class, 'feeds']);
-        Route::post('/rebuild', [CalendarFeedController::class, 'rebuildWindow']);
-        Route::get('/feeds/{key}', [CalendarFeedController::class, 'preview'])
-            ->where('key', '[A-Za-z0-9_]+');
-    });
+    Route::get('/calendar-feeds', [CalendarFeedController::class, 'feeds']); // Kalender zum Abonnieren
+    Route::post('/calendar-feeds/{key}/link', [CalendarFeedController::class, 'subscribe'])
+        ->where('key', '[A-Za-z0-9_]+')->middleware('throttle:30,1');
+    Route::get('/admin/calendar', [CalendarFeedController::class, 'overview'])->middleware('flow.admin');
 
     Route::get('/admin/slugs', [SlugRegistryController::class, 'index']); // Übersicht der Slugs und öffentlichen Links einer Saison
 

@@ -39,6 +39,28 @@ class IcsTextTest extends TestCase
         $this->assertLessThanOrEqual(75, strlen($parts[1]));
     }
 
+    public function test_fold_never_splits_a_character_at_any_offset(): void
+    {
+        foreach (['ä', '·', '€', '😀'] as $char) {
+            for ($offset = 0; $offset <= 80; $offset++) {
+                $line = str_repeat('a', $offset).str_repeat($char, 60);
+                $folded = IcsText::foldLine($line);
+
+                foreach (explode("\r\n", $folded) as $part) {
+                    $this->assertTrue(mb_check_encoding($part, 'UTF-8'));
+                    $this->assertLessThanOrEqual(75, strlen($part));
+                }
+                $this->assertSame($line, str_replace("\r\n ", '', $folded));
+            }
+        }
+    }
+
+    public function test_control_characters_and_broken_utf8_are_cleaned(): void
+    {
+        $this->assertSame('AB\\nC', IcsText::escapeText("A\x07B\r\nC"));
+        $this->assertTrue(mb_check_encoding(IcsText::escapeText("M\xC3"), 'UTF-8'));
+    }
+
     public function test_environment_prefix_skips_prod(): void
     {
         $this->assertSame('Hello', IcsText::withEnvironmentPrefix(null, 'Hello'));

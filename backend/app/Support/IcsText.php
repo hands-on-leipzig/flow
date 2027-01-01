@@ -13,6 +13,9 @@ final class IcsText
 {
     public const PRODID = '-//HANDS on TECHNOLOGY//FLOW//DE';
 
+    /** A hint how often apps should look for news; most apps use their own rhythm. */
+    public const REFRESH = 'PT4H';
+
     public const CALNAME_ALL = 'HANDS on TECHNOLOGY Veranstaltungen';
 
     /**
@@ -81,7 +84,7 @@ final class IcsText
 
     public static function escapeText(string $text): string
     {
-        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $text = self::clean($text);
         $text = str_replace('\\', '\\\\', $text);
         $text = str_replace("\n", '\\n', $text);
         $text = str_replace(',', '\\,', $text);
@@ -90,20 +93,31 @@ final class IcsText
         return $text;
     }
 
+    /** Valid UTF-8 with \n line breaks and without the control characters RFC 5545 forbids. */
+    private static function clean(string $text): string
+    {
+        $text = mb_scrub(str_replace(["\r\n", "\r"], "\n", $text), 'UTF-8');
+
+        return preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', $text) ?? $text;
+    }
+
+    /**
+     * At most 75 octets per line, and never a break inside a multi-byte character: half an
+     * umlaut is invalid UTF-8, which MySQL refuses and calendar apps show as garbage.
+     */
     public static function foldLine(string $line): string
     {
-        if (strlen($line) <= 75) {
-            return $line;
+        $chunks = [];
+        $limit = 75;
+        while (strlen($line) > $limit) {
+            $chunk = mb_strcut($line, 0, $limit, 'UTF-8');
+            $chunks[] = $chunk;
+            $line = substr($line, strlen($chunk));
+            $limit = 74; // the leading space counts
         }
+        $chunks[] = $line;
 
-        $chunks = [substr($line, 0, 75)];
-        $rest = substr($line, 75);
-        while ($rest !== '') {
-            $chunks[] = ' '.substr($rest, 0, 74);
-            $rest = substr($rest, 74);
-        }
-
-        return implode("\r\n", $chunks);
+        return implode("\r\n ", $chunks);
     }
 
     /**
@@ -163,9 +177,13 @@ final class IcsText
         }
 
         if (! $cancelled && ! empty($event['url'])) {
-            $lines[] = 'URL:'.self::escapeText((string) $event['url']);
+            // A URI, not TEXT: no escaping.
+            $lines[] = 'URL:'.preg_replace('/\s+/', '', self::clean((string) $event['url']));
         }
 
+        // All-day entries would otherwise mark subscribers as busy for the whole day.
+        $lines[] = 'TRANSP:TRANSPARENT';
+        $lines[] = 'X-MICROSOFT-CDO-BUSYSTATUS:FREE';
         $lines[] = 'END:VEVENT';
 
         $folded = array_map(self::foldLine(...), $lines);
@@ -186,6 +204,8 @@ final class IcsText
             'CALSCALE:GREGORIAN',
             'METHOD:PUBLISH',
             'X-WR-CALNAME:'.self::escapeText($name),
+            'REFRESH-INTERVAL;VALUE=DURATION:'.self::REFRESH,
+            'X-PUBLISHED-TTL:'.self::REFRESH,
         ];
 
         $head = implode("\r\n", array_map(self::foldLine(...), $lines));
