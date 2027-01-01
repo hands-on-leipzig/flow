@@ -1,279 +1,341 @@
-<script setup>
-import {ref, watch, onMounted} from 'vue'
+<script setup lang="ts">
+import {computed, onMounted, ref} from 'vue'
+import {useRouter} from 'vue-router'
 import axios from 'axios'
-import dayjs from 'dayjs'
-import {showGlassToast} from '@/composables/useGlassToast'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import ShareBar from '@/components/atoms/ShareBar.vue'
+import Spinner from '@/components/atoms/Spinner.vue'
+import WeekBarsChart from '@/components/molecules/statistics/WeekBarsChart.vue'
+import {publicationLevelName} from '@/constants/publicationLevels'
+import {showGlassToast} from '@/composables/useGlassToast'
+import {useEventStore} from '@/stores/event'
+import {formatDateOnly, formatDateTime} from '@/utils/dateTimeFormat'
+import '@/assets/usage-table.css'
 
 defineOptions({name: 'CalendarFeedsAdmin'})
 
-const feeds = ref([])
+type FeedUsage = {
+  subscriptions: number
+  requests: number
+  requests_without_token: number
+  weeks: {week: string; new: number; requests: Record<string, number>}[]
+}
+type Feed = {
+  key: string
+  type: 'all' | 'program' | 'country'
+  name: string
+  url: string
+  event_ids: number[]
+  usage: FeedUsage | null
+}
+type Entry = {
+  event_id: number
+  regional_partner_id: number | null
+  title: string
+  date: string
+  days: number
+  location: string | null
+  country: string | null
+  level: number | null
+  description: string
+  changed_at: string
+  fetched_at: string | null
+  vevent: string
+}
+
+const APPS = [
+  {key: 'apple', name: 'Apple', color: '#338ced'},
+  {key: 'google', name: 'Google', color: '#e07b00'},
+  {key: 'outlook', name: 'Outlook', color: '#7a5cc9'},
+  {key: 'browser', name: 'Browser', color: '#2a9d78'},
+  {key: 'other', name: 'Sonstige', color: '#8a8f98'},
+]
+
+const GAPS: {key: string; label: string; has: (entry: Entry) => boolean}[] = [
+  {key: 'location', label: 'Ohne Ort', has: (entry) => !entry.location},
+  {key: 'country', label: 'Ohne Land', has: (entry) => !entry.country},
+  {key: 'draht', label: 'Ohne DRAHT-Stand', has: (entry) => !entry.fetched_at},
+]
+
+const router = useRouter()
+const eventStore = useEventStore()
+
+const feeds = ref<Feed[]>([])
+const entries = ref<Entry[]>([])
+const loading = ref(true)
 const selectedKey = ref('all')
-const preview = ref(null)
-const loadingFeeds = ref(false)
-const loadingPreview = ref(false)
-const error = ref(null)
-let previewSeq = 0
+const search = ref('')
+const gapKey = ref<string | null>(null)
+const openId = ref<number | null>(null)
 
-const loadFeeds = async () => {
-  loadingFeeds.value = true
-  error.value = null
-  try {
-    const {data} = await axios.get('/admin/calendar/feeds')
-    feeds.value = Array.isArray(data) ? data : []
-    if (!feeds.value.some((feed) => feed.key === selectedKey.value)) {
-      selectedKey.value = feeds.value[0]?.key || 'all'
-    }
-  } catch (err) {
-    error.value = err.response?.data?.error || 'Kalender-Feeds konnten nicht geladen werden.'
-    feeds.value = []
-  } finally {
-    loadingFeeds.value = false
-  }
-}
+const selected = computed(() => feeds.value.find((feed) => feed.key === selectedKey.value) ?? null)
+const maxSubscriptions = computed(() => Math.max(1, ...feeds.value.map((feed) => feed.usage?.subscriptions ?? 0)))
 
-const loadPreview = async () => {
-  const key = selectedKey.value
-  if (!key) {
-    preview.value = null
-    return
-  }
-  const seq = ++previewSeq
-  loadingPreview.value = true
-  error.value = null
-  try {
-    const {data} = await axios.get(`/admin/calendar/feeds/${key}`)
-    if (seq !== previewSeq) return
-    preview.value = data
-  } catch (err) {
-    if (seq !== previewSeq) return
-    preview.value = null
-    error.value = err.response?.status === 404
-      ? 'Unbekannter Kalender-Feed'
-      : (err.response?.data?.error || 'Vorschau konnte nicht geladen werden.')
-  } finally {
-    if (seq === previewSeq) {
-      loadingPreview.value = false
-    }
-  }
-}
+const weeks = computed(() => selected.value?.usage?.weeks ?? [])
+const weekStarts = computed(() => weeks.value.map((week) => week.week))
+const requestSeries = computed(() => APPS
+    .map((app) => ({...app, data: weeks.value.map((week) => week.requests[app.key] ?? 0)}))
+    .filter((app) => app.data.some((count) => count > 0)))
+const newSeries = computed(() => [{key: 'new', name: 'Neue Abos', color: '#338ced', data: weeks.value.map((week) => week.new)}])
 
-const copyUrl = async () => {
-  const url = preview.value?.url
-  if (!url) return
-  try {
-    await navigator.clipboard.writeText(url)
-    showGlassToast('Abo-URL kopiert', 'success')
-  } catch {
-    showGlassToast('URL konnte nicht kopiert werden', 'error')
-  }
-}
-
-const openIcs = () => {
-  const url = preview.value?.url
-  if (url) window.open(url, '_blank', 'noopener')
-}
-
-const ICS_PRODID = '-//HANDS on TECHNOLOGY//FLOW//DE'
-
-const toCrlf = (text) => String(text).replace(/\r\n/g, '\n').replace(/\n/g, '\r\n')
-
-const wrapOneEventIcs = (calName, vevent) => {
-  const block = toCrlf(String(vevent).trim())
-  const name = String(calName || 'HANDS on TECHNOLOGY Veranstaltungen')
-      .replace(/\\/g, '\\\\')
-      .replace(/;/g, '\\;')
-      .replace(/,/g, '\\,')
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    `PRODID:${ICS_PRODID}`,
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    `X-WR-CALNAME:${name}`,
-    block,
-    'END:VCALENDAR',
-  ].join('\r\n') + '\r\n'
-}
-
-const openEventIcs = (event) => {
-  const vevent = event?.vevent
-  if (!vevent) {
-    showGlassToast('Kein ICS-Eintrag vorhanden', 'info')
-    return
-  }
-  const ics = wrapOneEventIcs(preview.value?.label, vevent)
-  const blob = new Blob([ics], {type: 'text/calendar;charset=utf-8'})
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `event-${event.event_id || 'event'}.ics`
-  link.rel = 'noopener'
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-const isCancelled = (event) => String(event?.status || '').toUpperCase() === 'CANCELLED'
-
-const hasLocationProperty = (event) => event?.location !== null && event?.location !== undefined
-
-const formatBuiltAt = (iso) => {
-  if (!iso) return ''
-  const parsed = dayjs(iso)
-  return parsed.isValid() ? parsed.format('DD.MM.YYYY HH:mm') : iso
-}
-
-watch(selectedKey, () => {
-  void loadPreview()
-}, {immediate: true})
-
-onMounted(() => {
-  void loadFeeds()
+const feedEntries = computed(() => {
+  const ids = new Set(selected.value?.event_ids ?? [])
+  return entries.value.filter((entry) => ids.has(entry.event_id))
 })
+const gaps = computed(() => GAPS
+    .map((gap) => ({...gap, count: feedEntries.value.filter(gap.has).length}))
+    .filter((gap) => gap.count > 0 || gap.key === gapKey.value))
+const shownEntries = computed(() => {
+  const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const gap = GAPS.find((item) => item.key === gapKey.value)
+  return feedEntries.value.filter((entry) => {
+    const text = `${entry.title} ${entry.location ?? ''} ${entry.description}`.toLowerCase()
+    return words.every((word) => text.includes(word)) && (!gap || gap.has(entry))
+  })
+})
+
+const count = (value: number | undefined) => (value ?? 0).toLocaleString('de-DE')
+
+function dateText(entry: Entry) {
+  if (entry.days < 2) return formatDateOnly(entry.date)
+  const last = new Date(`${entry.date}T12:00:00`)
+  last.setDate(last.getDate() + entry.days - 1)
+  return `${formatDateOnly(entry.date)} – ${formatDateOnly(last)}`
+}
+
+async function copyUrl(feed: Feed) {
+  try {
+    await navigator.clipboard.writeText(feed.url)
+    showGlassToast('Link kopiert', 'success')
+  } catch {
+    showGlassToast('Link konnte nicht kopiert werden', 'error')
+  }
+}
+
+async function goToEvent(entry: Entry) {
+  if (!entry.regional_partner_id) return
+  await axios.post('/user/select-event', {event: entry.event_id, regional_partner: entry.regional_partner_id})
+  await eventStore.fetchSelectedEvent()
+  await router.push('/plan/publish')
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const {data} = await axios.get('/admin/calendar')
+    feeds.value = data.feeds
+    entries.value = data.entries
+  } catch (err) {
+    console.error(err)
+    showGlassToast('Kalender-Feeds konnten nicht geladen werden.', 'error')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <div>
-      <h2 class="text-xl font-bold mb-2">Kalender-Feeds</h2>
+      <h2 class="text-xl font-bold mb-1">Kalender-Feeds</h2>
       <p class="text-sm text-[var(--color-text-muted)]">
-        Vorschau der gespeicherten iCalendar-Einträge. Die Abo-URL kann in Kalender-Apps abonniert werden.
-        Kalender-Apps holen den Feed oft erst Stunden später. Neue Texte erscheinen hier sofort nach einem Rebuild —
-        einzeln über Plan, Öffentliche Seite oder DRAHT, oder gesammelt unter
-        <ScreenLink to="/plan/admin/wartung"/>.
+        Kalender zum Abonnieren, mit allen kommenden Veranstaltungen und denen der letzten 90 Tage. Veranstalter finden sie unter
+        <ScreenLink to="/plan/publish"/>. Die Termine zeigen den Stand der öffentlichen Seite und sind höchstens 10 Minuten alt.
       </p>
     </div>
 
-    <div class="glass-surface-lg border border-[var(--color-border)] space-y-4">
-      <div class="flex flex-wrap items-end gap-4">
-        <label class="block min-w-[16rem] flex-1">
-          <span class="block text-sm font-medium text-[var(--color-text-muted)] mb-1">Feed</span>
-          <select
-              v-model="selectedKey"
-              class="w-full px-4 py-2 border border-[var(--color-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              :disabled="loadingFeeds || feeds.length === 0"
-          >
-            <option
-                v-for="feed in feeds"
-                :key="feed.key"
-                :value="feed.key"
-            >
-              {{ feed.label }}
-            </option>
-          </select>
-        </label>
-      </div>
+    <div v-if="loading" class="flex items-center gap-2 text-[var(--color-text-subtle)] text-sm">
+      <Spinner size="sm"/> Lade Kalender…
+    </div>
 
-      <div>
-        <span class="block text-sm font-medium text-[var(--color-text-muted)] mb-1">Abo-URL</span>
-        <div class="flex flex-wrap items-center gap-2">
-          <input
-              type="text"
-              readonly
-              :value="preview?.url || ''"
-              class="flex-1 min-w-[16rem] px-3 py-2 border border-[var(--color-border)] rounded-md bg-[var(--color-bg-muted)] text-sm"
-              placeholder="Wird geladen…"
+    <template v-else-if="selected">
+      <section class="glass-card liquid-surface-inner overflow-x-auto">
+        <table class="usage-table">
+          <thead>
+            <tr>
+              <th scope="col">Kalender</th>
+              <th scope="col" class="calendar-feeds__subscriptions">Aktive Abos (mindestens)</th>
+              <th scope="col" class="usage-table__number">Abrufe in 30 Tagen</th>
+              <th scope="col" class="usage-table__number">davon ohne Kennung</th>
+              <th scope="col" class="usage-table__number">Termine</th>
+              <th scope="col"><span class="sr-only">Link</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="feed in feeds" :key="feed.key" :class="{'calendar-feeds__row--active': feed.key === selectedKey}">
+              <td>
+                <button
+                    type="button"
+                    class="usage-table__link"
+                    :aria-pressed="feed.key === selectedKey"
+                    @click="selectedKey = feed.key"
+                >
+                  {{ feed.name }}
+                </button>
+              </td>
+              <td>
+                <ShareBar
+                    :share="Math.round((feed.usage?.subscriptions ?? 0) / maxSubscriptions * 100)"
+                    :label="count(feed.usage?.subscriptions)"
+                />
+              </td>
+              <td class="usage-table__number">{{ count(feed.usage?.requests) }}</td>
+              <td class="usage-table__number">{{ count(feed.usage?.requests_without_token) }}</td>
+              <td class="usage-table__number">{{ count(feed.event_ids.length) }}</td>
+              <td class="text-right">
+                <button
+                    type="button"
+                    class="glass-btn-secondary calendar-feeds__icon-btn"
+                    :aria-label="`Link von ${feed.name} kopieren`"
+                    title="Link ohne Kennung kopieren"
+                    @click="copyUrl(feed)"
+                >
+                  <i class="bi bi-clipboard" aria-hidden="true"/>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <p class="text-sm text-[var(--color-text-subtle)]">
+        Ein Abo zählt, wenn sein Link an mindestens zwei Tagen abgerufen wurde, zuletzt in den letzten 30 Tagen. Geteilte
+        Links zählen einmal. Abos mit der alten Adresse haben keine Kennung und stecken nur in den Abrufen. Abrufe sind
+        keine Personen, denn Kalender-Apps fragen mehrmals am Tag nach.
+      </p>
+
+      <section class="glass-card liquid-surface-inner space-y-4">
+        <h3 class="glass-card__title !mb-0">{{ selected.name }}: Verlauf</h3>
+        <p v-if="!requestSeries.length" class="text-sm text-[var(--color-text-subtle)]">Noch keine Abrufe gezählt.</p>
+        <div v-else class="calendar-feeds__charts">
+          <WeekBarsChart
+              caption="Abrufe je Woche, nach Kalender-App"
+              label="Abrufe je Woche und Kalender-App"
+              :weeks="weekStarts"
+              :series="requestSeries"
           />
-          <button
-              type="button"
-              class="px-4 py-2 rounded bg-blue-500 text-white hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="!preview?.url"
-              @click="copyUrl"
-          >
-            <i class="bi bi-clipboard mr-1" aria-hidden="true"/>
-            Kopieren
-          </button>
-          <button
-              type="button"
-              class="px-4 py-2 rounded border border-[var(--color-border)] hover:bg-[var(--color-bg-hover)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="!preview?.url"
-              @click="openIcs"
-          >
-            <i class="bi bi-box-arrow-up-right mr-1" aria-hidden="true"/>
-            ICS öffnen
-          </button>
+          <WeekBarsChart
+              caption="Neue Abos je Woche"
+              label="Neue Abos je Woche"
+              :weeks="weekStarts"
+              :series="newSeries"
+          />
         </div>
-      </div>
-    </div>
+      </section>
 
-    <p v-if="loadingPreview" class="text-[var(--color-text-subtle)]">Lade Vorschau…</p>
-    <p v-else-if="error" class="text-sm text-red-600">{{ error }}</p>
-    <p
-        v-else-if="preview && preview.events.length === 0"
-        class="text-[var(--color-text-subtle)]"
-    >
-      Keine Einträge in diesem Feed.
-    </p>
-
-    <div v-else-if="preview" class="space-y-3">
-      <p class="text-sm text-[var(--color-text-muted)]">
-        {{ preview.events.length }}
-        {{ preview.events.length === 1 ? 'Eintrag' : 'Einträge' }}
-      </p>
-      <article
-          v-for="event in preview.events"
-          :key="event.uid || event.event_id"
-          class="glass-card liquid-surface-inner"
-          :class="isCancelled(event) ? 'border-l-4 border-l-red-500' : ''"
-      >
-        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
-          <p v-if="isCancelled(event)" class="text-xs font-semibold uppercase tracking-wide px-2 py-0.5 rounded bg-red-100 text-red-800">
-            STATUS: CANCELLED
-          </p>
+      <section class="glass-card liquid-surface-inner space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="glass-card__title !mb-0 mr-auto">
+            {{ selected.name }}: {{ shownEntries.length }} {{ shownEntries.length === 1 ? 'Termin' : 'Termine' }}
+          </h3>
           <button
+              v-for="gap in gaps"
+              :key="gap.key"
               type="button"
-              class="shrink-0 ml-auto px-3 py-1.5 rounded border border-[var(--color-border)] hover:bg-[var(--color-bg-hover)] transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="!event.vevent"
-              title="Einen .ics für diesen Eintrag herunterladen und in der Kalender-App öffnen"
-              @click="openEventIcs(event)"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': gapKey === gap.key}"
+              :aria-pressed="gapKey === gap.key"
+              @click="gapKey = gapKey === gap.key ? null : gap.key"
           >
-            <i class="bi bi-calendar-plus mr-1" aria-hidden="true"/>
-            In Kalender öffnen
+            <span class="glass-filter-chip__label">{{ gap.label }} ({{ gap.count }})</span>
           </button>
+          <input
+              v-model="search"
+              type="search"
+              class="glass-input liquid-surface-control !px-3 !py-2"
+              placeholder="Titel, Ort, Team …"
+              aria-label="Termine durchsuchen"
+          />
         </div>
 
-        <dl class="grid gap-3 text-sm">
-          <div>
-            <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">SUMMARY</dt>
-            <dd class="whitespace-pre-wrap break-words">{{ event.summary || '' }}</dd>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">DTSTART</dt>
-              <dd class="break-all">{{ event.dtstart || '' }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">DTEND</dt>
-              <dd class="break-all">{{ event.dtend || '' }}</dd>
-            </div>
-          </div>
-          <div v-if="hasLocationProperty(event)">
-            <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">LOCATION</dt>
-            <dd class="whitespace-pre-wrap break-words">{{ event.location }}</dd>
-          </div>
-          <div v-if="event.url">
-            <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">URL</dt>
-            <dd class="break-all">{{ event.url }}</dd>
-          </div>
-          <div v-if="event.description">
-            <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">DESCRIPTION</dt>
-            <dd class="whitespace-pre-wrap break-words">{{ event.description }}</dd>
-          </div>
-          <div v-if="event.uid">
-            <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">UID</dt>
-            <dd class="break-all">{{ event.uid }}</dd>
-          </div>
-          <div v-if="event.sequence != null">
-            <dt class="text-xs font-medium uppercase tracking-wide text-[var(--color-text-subtle)]">SEQUENCE</dt>
-            <dd>{{ event.sequence }}</dd>
-          </div>
-        </dl>
-        <p v-if="event.built_at" class="mt-3 text-xs text-[var(--color-text-subtle)]">
-          event_calendar.built_at {{ formatBuiltAt(event.built_at) }}
-        </p>
-      </article>
-    </div>
+        <p v-if="!shownEntries.length" class="text-sm text-[var(--color-text-subtle)]">Keine Termine in dieser Auswahl.</p>
+        <div v-else class="overflow-x-auto">
+          <table class="usage-table">
+            <thead>
+              <tr>
+                <th scope="col">Datum</th>
+                <th scope="col">Termin</th>
+                <th scope="col">Ort</th>
+                <th scope="col">Veröffentlicht</th>
+                <th scope="col">Geändert</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="entry in shownEntries" :key="entry.event_id">
+                <tr class="align-top">
+                  <td class="whitespace-nowrap">{{ dateText(entry) }}</td>
+                  <td>
+                    <button
+                        type="button"
+                        class="usage-table__link"
+                        :aria-expanded="openId === entry.event_id"
+                        @click="openId = openId === entry.event_id ? null : entry.event_id"
+                    >
+                      {{ entry.title }}
+                    </button>
+                  </td>
+                  <td>{{ entry.location || '–' }}</td>
+                  <td>{{ entry.level == null ? 'Fehler beim Erzeugen' : publicationLevelName(entry.level) }}</td>
+                  <td class="whitespace-nowrap">{{ formatDateTime(entry.changed_at) }}</td>
+                </tr>
+                <tr v-if="openId === entry.event_id" class="calendar-feeds__detail">
+                  <td colspan="5" class="space-y-3">
+                    <p class="whitespace-pre-wrap break-words">{{ entry.description }}</p>
+                    <p class="text-[var(--color-text-subtle)]">
+                      {{ entry.fetched_at ? `Letzte Antwort von DRAHT: ${formatDateTime(entry.fetched_at)}` : 'Von DRAHT liegt noch keine Antwort vor.' }}
+                    </p>
+                    <button
+                        v-if="entry.regional_partner_id"
+                        type="button"
+                        class="glass-btn-secondary"
+                        @click="goToEvent(entry)"
+                    >
+                      Veranstaltung öffnen
+                    </button>
+                    <details>
+                      <summary class="cursor-pointer text-[var(--color-text-muted)]">Rohdaten</summary>
+                      <pre class="calendar-feeds__raw">{{ entry.vevent }}</pre>
+                    </details>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.calendar-feeds__subscriptions {
+  width: 28%;
+}
+
+.calendar-feeds__row--active {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+.calendar-feeds__icon-btn {
+  padding: 0.3rem 0.45rem !important;
+  line-height: 1;
+}
+
+.calendar-feeds__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.5rem;
+}
+
+.calendar-feeds__detail {
+  background: var(--color-bg-muted);
+}
+
+.calendar-feeds__raw {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
