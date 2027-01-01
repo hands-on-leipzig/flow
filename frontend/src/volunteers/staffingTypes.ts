@@ -21,6 +21,8 @@ export type StaffingRole = {
   label: string
   group_label: string | null
   grouped: boolean
+  /** Explore leads with two Explore groups on one day: 1 morning, 2 afternoon. */
+  explore_group?: 1 | 2 | null
   surplus: boolean
   first_program: number | null
   min: number

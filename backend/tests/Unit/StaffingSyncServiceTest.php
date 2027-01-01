@@ -766,6 +766,7 @@ class StaffingSyncServiceTest extends TestCase
         $this->assertArrayHasKey(32, $roles);
         $this->assertSame('Leitung (Nachmittag)', $roles[38]['label']);
         $this->assertSame([], $roles[38]['groups']);
+        $this->assertSame([32 => 1, 38 => 2, 4 => null], [32 => $roles[32]['explore_group'], 38 => $roles[38]['explore_group'], 4 => $roles[4]['explore_group'] ?? null]);
 
         // The same person may lead in the morning and in the afternoon.
         DB::table('event_volunteer_roster')->insert(['event' => 1, 'volunteer_person' => 1]);
@@ -788,6 +789,7 @@ class StaffingSyncServiceTest extends TestCase
         $roles = $this->staffingRoles();
         $this->assertSame([null, null], array_column($roles[9]['groups'], 'explore_group'));
         $this->assertArrayHasKey(32, $roles);
+        $this->assertNull($roles[32]['explore_group']);
         $this->assertArrayNotHasKey(38, $roles);
     }
 

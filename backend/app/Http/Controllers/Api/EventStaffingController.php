@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
 
 class EventStaffingController extends Controller
 {
+    /** Explore lead roles (m_role) => Explore group; the afternoon lead is only staffed with two groups. */
+    private const EXPLORE_LEADS = [32 => 1, 38 => 2];
+
     public function __construct(
         private StaffingSyncService $sync,
     ) {}
@@ -80,6 +83,7 @@ class EventStaffingController extends Controller
                 'label' => $role->label ?: ($role->catalogRole?->name ?? 'Rolle'),
                 'group_label' => $role->group_label,
                 'grouped' => $grouped,
+                'explore_group' => $this->leadExploreGroup($role, $params),
                 'surplus' => (bool) $role->surplus,
                 'first_program' => $role->catalogRole?->first_program,
                 'min' => $role->min,
@@ -118,6 +122,15 @@ class EventStaffingController extends Controller
         }
 
         return $group->group_index <= (int) $params->get('e1_lanes', 0) ? 1 : 2;
+    }
+
+    private function leadExploreGroup(EventStaffingRole $role, ?PlanParameter $params): ?int
+    {
+        if ($params === null || $role->surplus || ! ExploreGroupColor::twoGroups($params)) {
+            return null;
+        }
+
+        return self::EXPLORE_LEADS[(int) $role->m_role] ?? null;
     }
 
     private function peoplePayload($people)

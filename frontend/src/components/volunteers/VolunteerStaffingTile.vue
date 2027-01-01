@@ -26,7 +26,7 @@ const props = defineProps<{
   dragOverKey: string | null
 }>()
 
-const exploreGroup = computed(() => props.tile.group?.explore_group ?? null)
+const exploreGroup = computed(() => (props.tile.group ?? props.tile.role).explore_group ?? null)
 const roleSubtitle = computed(() => staffingTileRoleSubtitle(props.tile))
 const deleteLabel = computed(() => tilePeople(props.tile).length > 0
   ? 'Löschen nicht möglich: Der Rolle sind noch Personen zugeordnet'
