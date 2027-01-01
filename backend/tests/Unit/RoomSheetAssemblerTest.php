@@ -6,6 +6,7 @@ use App\Print\RoomSheetAssembler;
 use App\Services\ActivityFetcherService;
 use App\Services\EventTitleService;
 use App\Services\PracticeTables;
+use App\Support\ExploreGroupColor;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -327,6 +328,85 @@ class RoomSheetAssemblerTest extends TestCase
 
         $this->assertSame('Briefing', $row['action']);
         $this->assertTrue($row['private']);
+    }
+
+    public function test_two_explore_groups_in_one_room_are_split_and_coloured(): void
+    {
+        $this->seedEvent();
+        $this->setExploreParams(1, 2, 1);
+        $this->attachProgram(2, 'EXPLORE', 'Explore', 1);
+        $this->insertRoom(10, 'Aula', 1);
+        $this->insertTeam(1, 2, 'Alpha', 1, 10, 1);
+        $this->insertTeam(2, 2, 'Beta', 2, 10, 2);
+        $this->insertTeam(3, 2, 'Gamma', 3, 10, 3);
+
+        $fetcher = Mockery::mock(ActivityFetcherService::class);
+        $fetcher->shouldReceive('fetchActivities')->once()->andReturn(collect([
+            $this->inGroup($this->activity(1, 10, '10:30:00', '10:45:00', 'Begutachtung', 'e_briefing_judge', 2), 1),
+            $this->inGroup($this->activity(2, 10, '15:30:00', '15:45:00', 'Begutachtung', 'e_briefing_judge', 2), 2),
+            $this->inGroup($this->activity(3, 10, '15:00:00', '15:15:00', 'Eröffnung Explore (Nachmittag)', 'e2_opening', 2), 2),
+        ]));
+
+        $section = (new RoomSheetAssembler($fetcher, new EventTitleService, $this->practice()))->assemble(1)['sections'][0];
+
+        $teams = $section['team_columns'][0]['teams'];
+        $this->assertSame('Vormittag', $teams[0]['heading']);
+        $this->assertSame(ExploreGroupColor::MORNING, $teams[0]['color']);
+        $this->assertSame('Alpha (0001)', $teams[1]['label']);
+        $this->assertSame(ExploreGroupColor::MORNING, $teams[1]['color']);
+        $this->assertSame('Nachmittag', $teams[2]['heading']);
+        $this->assertSame(['Beta (0002)', 'Gamma (0003)'], [$teams[3]['label'], $teams[4]['label']]);
+        $this->assertSame(ExploreGroupColor::AFTERNOON, $teams[4]['color']);
+
+        $actions = array_column($section['activities'], 'action');
+        $this->assertSame(['Begutachtung (Vormittag)', 'Eröffnung Explore (Nachmittag)', 'Begutachtung (Nachmittag)'], $actions);
+        $this->assertSame([ExploreGroupColor::MORNING, ExploreGroupColor::AFTERNOON, ExploreGroupColor::AFTERNOON], array_column($section['activities'], 'group_color'));
+    }
+
+    public function test_one_explore_group_changes_nothing(): void
+    {
+        $this->seedEvent();
+        $this->setExploreParams(3, 0, 1);
+        $this->attachProgram(2, 'EXPLORE', 'Explore', 1);
+        $this->insertRoom(10, 'Aula', 1);
+        $this->insertTeam(1, 2, 'Alpha', 1, 10, 1);
+
+        $fetcher = Mockery::mock(ActivityFetcherService::class);
+        $fetcher->shouldReceive('fetchActivities')->once()->andReturn(collect([
+            $this->inGroup($this->activity(1, 10, '10:30:00', '10:45:00', 'Begutachtung', 'e_briefing_judge', 2), 1),
+        ]));
+
+        $section = (new RoomSheetAssembler($fetcher, new EventTitleService, $this->practice()))->assemble(1)['sections'][0];
+
+        $this->assertSame([['color' => null, 'label' => 'Alpha (0001)', 'noshow' => false]], $section['team_columns'][0]['teams']);
+        $this->assertSame('Begutachtung', $section['activities'][0]['action']);
+        $this->assertNull($section['activities'][0]['group_color']);
+    }
+
+    private function inGroup(object $activity, int $group): object
+    {
+        $activity->group_explore_group = $group;
+
+        return $activity;
+    }
+
+    private function setExploreParams(int $firstTeams, int $secondTeams, int $firstLanes): void
+    {
+        Schema::create('m_parameter', function (Blueprint $table) {
+            $table->unsignedInteger('id')->primary();
+            $table->string('name');
+            $table->string('value')->nullable();
+        });
+        Schema::create('plan_param_value', function (Blueprint $table) {
+            $table->unsignedInteger('plan');
+            $table->unsignedInteger('parameter');
+            $table->string('set_value')->nullable();
+        });
+        DB::table('m_parameter')->insert([
+            ['id' => 1, 'name' => 'e1_teams', 'value' => (string) $firstTeams],
+            ['id' => 2, 'name' => 'e2_teams', 'value' => (string) $secondTeams],
+            ['id' => 3, 'name' => 'e1_lanes', 'value' => (string) $firstLanes],
+        ]);
     }
 
     private function seedEvent(): void

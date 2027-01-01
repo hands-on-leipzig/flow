@@ -21,6 +21,21 @@ class StaffingListTest extends TestCase
             $t->integer('level')->nullable();
             $t->date('date')->nullable();
         });
+        Schema::create('plan', function (Blueprint $t) {
+            $t->integer('id')->primary();
+            $t->integer('event');
+        });
+        Schema::create('m_parameter', function (Blueprint $t) {
+            $t->integer('id')->primary();
+            $t->string('name');
+            $t->string('value')->nullable();
+        });
+        Schema::create('plan_param_value', function (Blueprint $t) {
+            $t->integer('plan');
+            $t->integer('parameter');
+            $t->string('set_value')->nullable();
+        });
+        DB::table('plan')->insert(['id' => 1, 'event' => 1]);
         Schema::create('m_first_program', function (Blueprint $t) {
             $t->integer('id')->primary();
             $t->string('name');
@@ -137,6 +152,26 @@ class StaffingListTest extends TestCase
         // The jury lead stands on the jury page (Cem called off); the experts have no lead yet
         $this->assertSame(['label' => 'Jury-Verantwortliche:r', 'names' => ['Anna Zander']], $document['pages'][1]['leaders']);
         $this->assertSame(['label' => 'Gutachter:innen-Verantwortliche:r', 'names' => []], $document['pages'][0]['leaders']);
+    }
+
+    public function test_two_explore_groups_name_the_judge_groups_morning_and_afternoon(): void
+    {
+        DB::table('m_parameter')->insert([
+            ['id' => 1, 'name' => 'e1_teams', 'value' => '1'],
+            ['id' => 2, 'name' => 'e2_teams', 'value' => '1'],
+            ['id' => 3, 'name' => 'e1_lanes', 'value' => '1'],
+        ]);
+        DB::table('event_staffing_group')->insert(['id' => 6, 'event_staffing_role' => 3, 'group_index' => 2, 'surplus' => false]);
+        DB::table('event_staffing_assignment')->insert(['event_staffing_group' => 6, 'volunteer_person' => 1]);
+
+        $event = new \App\Models\Event;
+        $event->id = 1;
+        $document = app(StaffingListAssembler::class)->assemble($event);
+
+        $explore = $document['pages'][0]['columns'];
+        $this->assertSame(['Gutachter:innen-Gruppe 1 (Vormittag)', 'Gutachter:innen-Gruppe 2 (Nachmittag)'], array_column($explore, 'head'));
+        // The jury of the Challenge is not split
+        $this->assertSame('Jury-Gruppe 1', $document['pages'][1]['columns'][0]['head']);
     }
 
     public function test_renders_a_pdf(): void

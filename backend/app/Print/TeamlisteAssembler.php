@@ -89,6 +89,7 @@ final class TeamlisteAssembler
                 : 'Jury-Gruppe';
 
             $printed = [];
+            $groups = ($kind?->isExplore() ?? false) ? ExploreGroups::forPlan($planId) : null;
             foreach ($rows as $team) {
                 $teamId = (int) $team->team_id;
                 $peopleRow = $people[$teamId] ?? [
@@ -109,11 +110,17 @@ final class TeamlisteAssembler
                     'noshow' => (bool) ($team->noshow ?? false),
                     'room' => $room !== '' ? $room : '–',
                     'group' => $group,
+                    'half' => $groups?->ofTeam($planNo),
                     'coaches' => (string) ($peopleRow['coach_names'] ?? ''),
                     'phone' => (string) ($peopleRow['first_phone'] ?? ''),
                     'coach_count' => $peopleRow['coaches'] === null ? '' : (string) $peopleRow['coaches'],
                     'player_count' => $peopleRow['players'] === null ? '' : (string) $peopleRow['players'],
                 ];
+            }
+
+            if ($groups?->active()) {
+                // Two Explore groups: morning first, then afternoon, each in its own block (stable: names stay in order)
+                usort($printed, fn (array $a, array $b): int => ($a['half'] ?? 0) <=> ($b['half'] ?? 0));
             }
 
             $sections[] = [

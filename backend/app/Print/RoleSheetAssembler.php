@@ -181,11 +181,16 @@ final class RoleSheetAssembler
         if ($roleName === 'Robot-Checker:in' && $optionLabel !== '') {
             return 'Robot-Check für '.$optionLabel;
         }
+        // Two Explore groups: the judge groups say whether they work in the morning or in the afternoon
+        $section = trim((string) ($option['section'] ?? ''));
+        $suffix = ($option['parameter'] ?? '') === 'lane' && $section !== '' && ! str_contains($optionLabel, $section)
+            ? ' ('.$section.')'
+            : '';
         if (trim((string) ($role['group_label'] ?? '')) !== '') {
-            return $optionLabel !== '' ? $optionLabel : $roleName;
+            return ($optionLabel !== '' ? $optionLabel : $roleName).$suffix;
         }
 
-        return $optionLabel !== '' ? $roleName.': '.$optionLabel : $roleName;
+        return ($optionLabel !== '' ? $roleName.': '.$optionLabel : $roleName).$suffix;
     }
 
     /**

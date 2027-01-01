@@ -140,9 +140,21 @@ final class TeamlisteTcpdfRenderer
         $rows = $section['rows'] ?? [];
         $this->columnHeaders($pdf, $usable, $widths, $headers);
 
+        $lastHalf = null;
         foreach ($rows as $index => $row) {
             if (! is_array($row)) {
                 continue;
+            }
+            $half = isset($row['half']) ? (int) $row['half'] : null;
+            if ($half !== null && $half !== $lastHalf) {
+                // Two Explore groups: heading per group, in the colour of the group
+                $lastHalf = $half;
+                if ($pdf->overflows(6.0 + 6.0)) {
+                    $pdf->AddPage();
+                    $this->programHeading($pdf, $section);
+                    $this->columnHeaders($pdf, $usable, $widths, $headers);
+                }
+                $this->groupHeading($pdf, $usable, $half);
             }
             $cells = [
                 (string) ($row['number'] ?? ''),
@@ -182,6 +194,11 @@ final class TeamlisteTcpdfRenderer
                 $pdf->SetFillColor(245, 246, 248);
                 $pdf->Rect(EventPrintPdf::MARGIN, $startY, $usable, $h, 'F');
             }
+            if ($half !== null) {
+                [$r, $g, $b] = EventPrintPdf::rgb(ExploreGroups::color($half));
+                $pdf->SetFillColor($r, $g, $b);
+                $pdf->Rect(EventPrintPdf::MARGIN - 2.2, $startY, 1.2, $h, 'F');
+            }
 
             $x = EventPrintPdf::MARGIN;
             foreach ($cells as $i => $text) {
@@ -207,6 +224,18 @@ final class TeamlisteTcpdfRenderer
             }
             $pdf->SetY($startY + $h);
         }
+    }
+
+    private function groupHeading(EventPrintPdf $pdf, float $usable, int $half): void
+    {
+        $y = $pdf->GetY();
+        [$r, $g, $b] = EventPrintPdf::rgb(ExploreGroups::color($half));
+        $pdf->SetFillColor($r, $g, $b);
+        $pdf->Rect(EventPrintPdf::MARGIN - 2.2, $y + 0.5, 1.2, 5.0, 'F');
+        $pdf->SetFont($pdf->boldFont, '', 9);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetXY(EventPrintPdf::MARGIN, $y);
+        $pdf->Cell($usable, 6.0, ExploreGroups::label($half), 0, 1, 'L');
     }
 
     /**

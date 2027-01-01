@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Print;
 
+use App\Enums\FirstProgram;
 use App\Models\Event;
 use App\Services\EventTitleService;
 use App\Support\StaffingAssignmentLabel;
@@ -41,6 +42,8 @@ final class StaffingListAssembler
     public function assemble(Event $event): array
     {
         $maps = StaffingAssignmentLabel::placeMapsForEvent((int) $event->id);
+        $planId = (int) (DB::table('plan')->where('event', $event->id)->value('id') ?? 0);
+        $exploreGroups = $planId > 0 ? ExploreGroups::forPlan($planId) : null;
 
         $roles = DB::table('event_staffing_role as r')
             ->join('m_role as mr', 'mr.id', '=', 'r.m_role')
@@ -71,8 +74,14 @@ final class StaffingListAssembler
                 }
                 $index = (int) $group->group_index;
                 $place = StaffingAssignmentLabel::placeLabelForGroup($groupLabel, $roleLabel, (int) $role->first_program, $index, $maps);
+                $head = StaffingAssignmentLabel::containerTitle($groupLabel, $index, $roleLabel, $place);
+                // Two Explore groups: the judge groups are counted over both, the first ones work in the morning
+                $half = (int) $role->first_program === FirstProgram::EXPLORE->value ? $exploreGroups?->ofLane($index) : null;
+                if ($half !== null) {
+                    $head .= ' ('.ExploreGroups::label($half).')';
+                }
                 $columns[] = [
-                    'head' => StaffingAssignmentLabel::containerTitle($groupLabel, $index, $roleLabel, $place),
+                    'head' => $head,
                     'names' => $names,
                 ];
                 $total += count($names);
