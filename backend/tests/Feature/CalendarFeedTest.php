@@ -136,6 +136,31 @@ class CalendarFeedTest extends TestCase
         $this->assertStringNotContainsString('Wien', $this->freshIcs());
     }
 
+    public function test_the_same_draht_event_in_two_seasons_is_listed_once_from_the_newer_season(): void
+    {
+        $this->addEvent(3, 'Leipzig', '2027-01-09', [2, 3], 'de');
+        $this->addEvent(4, 'Leipzig', '2027-01-09', [2, 3], 'de');
+        $this->addEvent(5, 'Kiel', '2027-01-30', [2, 3], 'de');
+        DB::table('event')->where('id', 4)->update(['season' => 2]);
+        foreach ([3, 4] as $event) {
+            DB::table('event_program')->where(['event' => $event, 'first_program' => 2])->update(['draht_id' => 716]);
+            DB::table('event_program')->where(['event' => $event, 'first_program' => 3])->update(['draht_id' => 683]);
+        }
+        // One program of its own is enough to stay.
+        DB::table('event_program')->where(['event' => 5, 'first_program' => 2])->update(['draht_id' => 716]);
+        DB::table('event_program')->where(['event' => 5, 'first_program' => 3])->update(['draht_id' => 999]);
+
+        $ics = $this->ics();
+        $this->assertStringNotContainsString('UID:event-3@', $ics);
+        foreach ([1, 2, 4, 5] as $event) {
+            $this->assertStringContainsString("UID:event-{$event}@", $ics);
+        }
+
+        // Without a link the newer one cannot be listed, so the older one stays.
+        DB::table('event')->where('id', 4)->update(['slug' => null]);
+        $this->assertStringContainsString('UID:event-3@', $this->freshIcs());
+    }
+
     public function test_event_without_stored_draht_state_is_listed_and_no_row_is_created(): void
     {
         DB::table('event_public_info')->where('event', 1)->delete();
