@@ -450,6 +450,36 @@ class SharepointService
         $config->save();
     }
 
+    /**
+     * Preview picture of a file behind a SharePoint link, or null if FLOW cannot get one
+     * (not set up, foreign link, no permission). Never throws: the picture is optional.
+     */
+    public function fetchThumbnail(string $url): ?string
+    {
+        $config = SharepointConfig::instance();
+        if (! $config->is_enabled || blank($config->tenant_id) || blank($config->client_id) || blank($config->client_secret)) {
+            return null;
+        }
+
+        try {
+            $response = Http::withToken($this->getAccessToken($config))
+                ->timeout(10)
+                ->get(self::GRAPH_BASE.'/shares/'.$this->encodeShareUrl($url).'/driveItem/thumbnails/0/large/content');
+
+            if (! $response->successful() || ! str_starts_with((string) $response->header('Content-Type'), 'image/')) {
+                Log::info('SharePoint thumbnail not available', ['status' => $response->status()]);
+
+                return null;
+            }
+
+            return $response->body();
+        } catch (\Throwable $e) {
+            Log::info('SharePoint thumbnail failed', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
     private function encodeShareUrl(string $url): string
     {
         $base64 = base64_encode($url);

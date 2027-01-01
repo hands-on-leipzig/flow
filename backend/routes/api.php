@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\EventVolunteerRosterController;
 use App\Http\Controllers\Api\EventWorkspaceController;
 use App\Http\Controllers\Api\ExtraBlockController;
 use App\Http\Controllers\Api\HelpController;
+use App\Http\Controllers\Api\HelpVideoController;
 use App\Http\Controllers\Api\LabelController;
 use App\Http\Controllers\Api\LogoController;
 use App\Http\Controllers\Api\MailController;
@@ -773,9 +774,16 @@ Route::middleware(['keycloak'])->group(function () {
         Route::get('/screens/{key}', [HelpController::class, 'show']);
         Route::post('/actions/{id}/open', [HelpController::class, 'open']);
         Route::post('/actions/{id}/feedback', [HelpController::class, 'feedback']);
+        Route::get('/videos', [HelpVideoController::class, 'index']);
     });
 
     Route::prefix('admin/help')->group(function () {
+        Route::post('/videos', [HelpVideoController::class, 'store']);
+        Route::post('/videos/reorder', [HelpVideoController::class, 'reorder']);
+        Route::put('/videos/{id}', [HelpVideoController::class, 'update'])->whereNumber('id');
+        Route::delete('/videos/{id}', [HelpVideoController::class, 'destroy'])->whereNumber('id');
+        Route::post('/videos/{id}/image', [HelpVideoController::class, 'uploadImage'])->whereNumber('id');
+
         Route::get('/topics', [AdminHelpController::class, 'topics']);
         Route::post('/topics', [AdminHelpController::class, 'storeTopic'])->middleware('main-tables.writable');
         Route::post('/topics/reorder', [AdminHelpController::class, 'reorderTopics'])->middleware('main-tables.writable');
