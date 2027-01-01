@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Api\DrahtController;
+use App\Http\Middleware\EnsureFlowAdmin;
+use App\Http\Middleware\KeycloakJwtMiddleware;
 use App\Services\CalendarFeedService;
+use App\Services\CalendarUsageService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -169,6 +172,106 @@ class CalendarFeedTest extends TestCase
         $this->assertSame('http://localhost:8000', CalendarFeedService::subscriptionBase('http://localhost:8000/'));
     }
 
+    public function test_a_subscription_counts_from_the_second_day_until_it_falls_silent(): void
+    {
+        $usage = app(CalendarUsageService::class);
+        $token = $usage->createToken('challenge');
+        $active = fn (string $feed): int => $usage->numbers()[$feed]['subscriptions'] ?? 0;
+
+        $usage->record('challenge', $token, 'iOS/18.0 dataaccessd/1.0');
+        $usage->record('challenge', $token, 'iOS/18.0 dataaccessd/1.0');
+        $this->assertSame(0, $active('challenge'));
+
+        Carbon::setTestNow('2027-01-02 10:00:00');
+        $usage->record('challenge', $token, 'iOS/18.0 dataaccessd/1.0');
+        $this->assertSame(1, $active('challenge'));
+        $this->assertSame(0, $active('explore'));
+        $this->assertSame(1, array_sum(array_column($usage->numbers()['challenge']['weeks'], 'new')));
+
+        Carbon::setTestNow('2027-01-31 10:00:00');
+        $this->assertSame(1, $active('challenge'));
+        Carbon::setTestNow('2027-02-01 10:00:00');
+        $this->assertSame(0, $active('challenge'));
+
+        Carbon::setTestNow('2028-01-03 10:00:00');
+        $usage->createToken('all');
+        $this->assertSame(0, DB::table('s_calendar_subscription')->where('token', $token)->count());
+    }
+
+    public function test_requests_add_up_per_day_feed_and_app(): void
+    {
+        $usage = app(CalendarUsageService::class);
+        $token = $usage->createToken('challenge');
+        $usage->record('all', null, 'Google-Calendar-Importer');
+        $usage->record('all', 'invented', 'Google-Calendar-Importer');
+        // Right token, wrong calendar.
+        $usage->record('all', $token, 'Google-Calendar-Importer');
+        $usage->record('challenge', $token, 'Google-Calendar-Importer');
+
+        $this->assertSame(3, (int) DB::table('s_calendar_access')->where('feed', 'all')->value('count'));
+        $numbers = $usage->numbers();
+        $this->assertSame([3, 3], [$numbers['all']['requests'], $numbers['all']['requests_without_token']]);
+        $this->assertSame([1, 0], [$numbers['challenge']['requests'], $numbers['challenge']['requests_without_token']]);
+        $this->assertCount(12, $numbers['all']['weeks']);
+        $this->assertSame(['google' => 3], (array) $numbers['all']['weeks'][11]['requests']);
+    }
+
+    public function test_apps_are_told_apart(): void
+    {
+        foreach ([
+            'Google-Calendar-Importer' => 'google',
+            'Mozilla/5.0 (compatible; Google-Calendar)' => 'google',
+            'Microsoft Office/16.0 (Windows NT 10.0; Microsoft Outlook 16.0; Pro)' => 'outlook',
+            'macOS/15.1 (24B83) dataaccessd/1.0' => 'apple',
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130 Safari/537.36' => 'browser',
+            'curl/8.0' => 'other',
+            '' => 'other',
+        ] as $agent => $app) {
+            $this->assertSame($app, CalendarUsageService::app($agent), $agent);
+        }
+    }
+
+    public function test_requests_are_counted_also_when_not_modified_and_never_disturb_the_calendar(): void
+    {
+        $token = app(CalendarUsageService::class)->createToken('all');
+        $plain = $this->get('/api/calendar.ics');
+        $this->assertSame(1, (int) DB::table('s_calendar_access')->sum('count'));
+        $this->get('/api/calendar.ics?abo='.$token, ['If-None-Match' => $plain->headers->get('ETag')])->assertStatus(304);
+        $this->assertSame(1, (int) DB::table('s_calendar_access')->where('with_token', true)->sum('count'));
+        $this->get('/api/calendar.ics?abo[]=x')->assertOk();
+
+        Schema::drop('s_calendar_access');
+        $this->get('/api/calendar.ics')->assertOk();
+    }
+
+    public function test_usage_tables_hold_nothing_personal(): void
+    {
+        $this->assertSame(['id', 'access_date', 'feed', 'app', 'with_token', 'count'], Schema::getColumnListing('s_calendar_access'));
+        $this->assertSame(['id', 'token', 'feed', 'app', 'created_on', 'last_seen_on', 'days_seen'], Schema::getColumnListing('s_calendar_subscription'));
+    }
+
+    public function test_links_are_for_accounts_and_numbers_for_admins(): void
+    {
+        $this->getJson('/api/calendar-feeds')->assertUnauthorized();
+        $this->postJson('/api/calendar-feeds/all/link')->assertUnauthorized();
+        $this->getJson('/api/admin/calendar')->assertUnauthorized();
+
+        $this->withoutMiddleware(KeycloakJwtMiddleware::class);
+        $this->getJson('/api/admin/calendar')->assertForbidden();
+        $this->assertSame(
+            ['all', 'explore', 'challenge', 'de', 'at', 'ch'],
+            array_column($this->getJson('/api/calendar-feeds')->assertOk()->json(), 'key')
+        );
+        $url = $this->postJson('/api/calendar-feeds/challenge/link')->assertOk()->json('url');
+        $this->assertMatchesRegularExpression('#^https://handson\.tools/api/calendar/challenge\.ics\?abo=[A-Za-z0-9]{24}$#', $url);
+        $this->postJson('/api/calendar-feeds/unknown/link')->assertNotFound();
+
+        $this->withoutMiddleware(EnsureFlowAdmin::class);
+        $data = $this->getJson('/api/admin/calendar')->assertOk()->json();
+        $this->assertSame([1, 2], $data['feeds'][0]['event_ids']);
+        $this->assertSame('Challenge Event Aachen', $data['entries'][0]['title']);
+    }
+
     /** Unfolded, with plain line breaks. */
     private function ics(string $path = ''): string
     {
@@ -300,5 +403,6 @@ class CalendarFeedTest extends TestCase
             $table->dateTime('end');
         });
         (require database_path('migrations/2027_01_01_100000_create_event_public_info_table.php'))->up();
+        (require database_path('migrations/2027_01_01_110000_create_calendar_usage_tables.php'))->up();
     }
 }

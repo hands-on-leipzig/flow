@@ -46,6 +46,8 @@ class RouteAccessTest extends TestCase
         'api/events/selectable',
         'api/news/*',
         // The same for every event
+        'api/calendar-feeds',
+        'api/calendar-feeds/*',
         'api/current-season',
         'api/environment',
         'api/help/*',

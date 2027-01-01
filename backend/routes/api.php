@@ -642,9 +642,10 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/admin/draht/sync-draht-regions', [DrahtController::class, 'getAllRegions']);
     Route::get('/admin/draht/sync-draht-events/{seasonId}', [DrahtController::class, 'getAllEventsAndTeams']);
 
-    Route::prefix('admin/calendar')->group(function () {
-        Route::get('/feeds', [CalendarFeedController::class, 'feeds']);
-    });
+    Route::get('/calendar-feeds', [CalendarFeedController::class, 'feeds']); // Kalender zum Abonnieren
+    Route::post('/calendar-feeds/{key}/link', [CalendarFeedController::class, 'subscribe'])
+        ->where('key', '[A-Za-z0-9_]+')->middleware('throttle:30,1');
+    Route::get('/admin/calendar', [CalendarFeedController::class, 'overview'])->middleware('flow.admin');
 
     Route::get('/admin/slugs', [SlugRegistryController::class, 'index']); // Übersicht der Slugs und öffentlichen Links einer Saison
 
