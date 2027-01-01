@@ -128,70 +128,69 @@ watch(
       <span>{{ errorMessage }}</span>
     </p>
 
-    <p
-        v-for="warning in catalogIncomplete ? [] : warnings"
-        :key="warning"
-        class="glass-alert-warning shrink-0 flex items-start gap-2"
-    >
-      <i class="bi bi-exclamation-triangle mt-0.5 shrink-0" aria-hidden="true"/>
-      <span>{{ warning }}</span>
-    </p>
-
     <p v-if="!catalogIncomplete && loading && ceremonies.length === 0" class="text-sm text-[var(--color-text-muted)]">
       Zeremonien werden geladen…
     </p>
 
-    <section
-        v-for="row in ceremonies"
-        :key="row.activity_id"
-        class="times-card glass-card liquid-surface-inner"
-    >
-      <div class="times-card__header">
-        <ProgramLogo
-            v-for="program in row.programs"
-            :key="`${row.code}-${program.id}`"
-            :program="program"
-            size="md"
-        />
-        <span class="text-sm font-medium text-[var(--color-text-muted)]">{{ row.label }}</span>
-      </div>
+    <template v-for="row in ceremonies" :key="row.activity_id">
+      <!-- FLOW-937: the warning sits right above the opening of Explore group 2, where it is fixed. -->
+      <p
+          v-for="warning in row.code === 'e2_opening' ? warnings : []"
+          :key="warning"
+          class="glass-alert-warning shrink-0 flex items-start gap-2"
+      >
+        <i class="bi bi-exclamation-triangle mt-0.5 shrink-0" aria-hidden="true"/>
+        <span>{{ warning }}</span>
+      </p>
 
-      <div class="times-card__controls">
-        <ParameterField
-            v-if="showEditableStart(row)"
-            :disabled="rowDisabled(startParam(row))"
-            :horizontal="false"
-            :with-label="false"
-            :compact="true"
-            :show-info="false"
-            :param="startParam(row)"
-            class="times-card__start-field"
-            @update="updateParam"
-        />
-        <div v-else class="times-card__start-readonly">
-          <input
-              type="time"
-              class="ceremony-time-input glass-input glass-input--sm liquid-surface-control opacity-50 cursor-not-allowed"
-              :value="formatPlanTime(row.start)"
-              disabled
-              aria-label="Startzeit"
-          >
-          <span class="times-card__default-slot" aria-hidden="true"/>
+      <section class="times-card glass-card liquid-surface-inner">
+        <div class="times-card__header">
+          <ProgramLogo
+              v-for="program in row.programs"
+              :key="`${row.code}-${program.id}`"
+              :program="program"
+              size="md"
+          />
+          <span class="text-sm font-medium text-[var(--color-text-muted)]">{{ row.label }}</span>
         </div>
 
-        <ParameterField
-            v-if="durationParam(row)"
-            :disabled="rowDisabled(durationParam(row))"
-            :horizontal="false"
-            :with-label="false"
-            :compact="true"
-            :show-info="true"
-            :param="durationParam(row)"
-            class="times-card__duration-field"
-            @update="updateParam"
-        />
-      </div>
-    </section>
+        <div class="times-card__controls">
+          <ParameterField
+              v-if="showEditableStart(row)"
+              :disabled="rowDisabled(startParam(row))"
+              :horizontal="false"
+              :with-label="false"
+              :compact="true"
+              :show-info="false"
+              :param="startParam(row)"
+              class="times-card__start-field"
+              @update="updateParam"
+          />
+          <div v-else class="times-card__start-readonly">
+            <input
+                type="time"
+                class="ceremony-time-input glass-input glass-input--sm liquid-surface-control opacity-50 cursor-not-allowed"
+                :value="formatPlanTime(row.start)"
+                disabled
+                aria-label="Startzeit"
+            >
+            <span class="times-card__default-slot" aria-hidden="true"/>
+          </div>
+
+          <ParameterField
+              v-if="durationParam(row)"
+              :disabled="rowDisabled(durationParam(row))"
+              :horizontal="false"
+              :with-label="false"
+              :compact="true"
+              :show-info="true"
+              :param="durationParam(row)"
+              class="times-card__duration-field"
+              @update="updateParam"
+          />
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 
