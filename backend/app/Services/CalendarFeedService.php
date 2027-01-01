@@ -25,6 +25,9 @@ class CalendarFeedService
 
     public const ALL = 'all';
 
+    /** Names in the short addresses ({vanity host}/kalender/{name}) where the key would not read well. */
+    private const SHORT_NAMES = [self::ALL => 'alle', 'de' => 'deutschland', 'at' => 'oesterreich', 'ch' => 'schweiz'];
+
     private const COUNTRIES = ['de' => 'Deutschland', 'at' => 'Österreich', 'ch' => 'Schweiz'];
 
     public function __construct(
@@ -40,8 +43,7 @@ class CalendarFeedService
      */
     public function listFeeds(string $baseUrl): array
     {
-        $base = rtrim($baseUrl, '/').'/api/calendar';
-        $feeds = [['key' => self::ALL, 'type' => 'all', 'name' => 'Alle Veranstaltungen', 'program_id' => null, 'url' => $base.'.ics']];
+        $feeds = [['key' => self::ALL, 'type' => 'all', 'name' => 'Alle Veranstaltungen', 'program_id' => null, 'url' => self::feedUrl($baseUrl, self::ALL)]];
 
         $programs = DB::table('m_first_program')->orderBy('sequence')->orderBy('id')
             ->get(['id', 'ics_postfix', 'display_name', 'name']);
@@ -55,22 +57,45 @@ class CalendarFeedService
                 'type' => 'program',
                 'name' => trim((string) ($program->display_name ?: $program->name)),
                 'program_id' => (int) $program->id,
-                'url' => $base.'/'.$key.'.ics',
+                'url' => self::feedUrl($baseUrl, $key),
             ];
         }
         foreach (self::COUNTRIES as $key => $name) {
-            $feeds[] = ['key' => $key, 'type' => 'country', 'name' => $name, 'program_id' => null, 'url' => $base.'/'.$key.'.ics'];
+            $feeds[] = ['key' => $key, 'type' => 'country', 'name' => $name, 'program_id' => null, 'url' => self::feedUrl($baseUrl, $key)];
         }
 
         return $feeds;
     }
 
-    /** @return array{key: string, type: string, name: string, program_id: ?int, url: string}|null */
+    /**
+     * The handson.tools gateway forwards /kalender/{name} to /api/calendar/{name}.ics.
+     * Without the gateway (laptop) the address is the API route itself.
+     */
+    private static function feedUrl(string $baseUrl, string $key): string
+    {
+        $base = rtrim($baseUrl, '/');
+        if ($base !== '' && $base === self::vanityBase()) {
+            return $base.'/kalender/'.self::shortName($key);
+        }
+
+        return $base.'/api/calendar'.($key === self::ALL ? '' : '/'.$key).'.ics';
+    }
+
+    private static function shortName(string $key): string
+    {
+        return self::SHORT_NAMES[$key] ?? str_replace('_', '', $key);
+    }
+
+    /**
+     * By key (future_8, de) or by the name in the short address (future8, deutschland).
+     *
+     * @return array{key: string, type: string, name: string, program_id: ?int, url: string}|null
+     */
     public function findFeed(string $key, string $baseUrl = ''): ?array
     {
         $key = strtolower(trim($key));
         foreach ($this->listFeeds($baseUrl) as $feed) {
-            if ($feed['key'] === $key) {
+            if ($feed['key'] === $key || self::shortName($feed['key']) === $key) {
                 return $feed;
             }
         }

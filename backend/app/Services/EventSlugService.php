@@ -40,7 +40,7 @@ class EventSlugService
      * and the shortener do not collide with event slugs.
      */
     private const RESERVED_SHORTENER = [
-        'auth', 'dev', 'flow', 'jury', 'pfand', 'rg', 's', 'test',
+        'auth', 'dev', 'flow', 'jury', 'kalender', 'pfand', 'rg', 's', 'test',
     ];
 
     /** @var array<int, int|null> */

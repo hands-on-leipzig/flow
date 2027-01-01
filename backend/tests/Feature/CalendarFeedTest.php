@@ -173,6 +173,31 @@ class CalendarFeedTest extends TestCase
         $this->assertStringNotContainsString('@localhost', $dev);
     }
 
+    public function test_short_addresses_on_the_vanity_host_and_the_api_route_without_it(): void
+    {
+        DB::table('m_first_program')->insert(['id' => 8, 'name' => 'FUTURE_8', 'display_name' => 'Future 8+', 'ics_postfix' => 'future_8', 'sequence' => 3]);
+        $service = app(CalendarFeedService::class);
+        foreach (['https://handson.tools', 'https://test.handson.tools', 'https://dev.handson.tools'] as $host) {
+            config(['app.public_url' => $host]);
+            $urls = array_column($service->listFeeds($host), 'url', 'key');
+            $this->assertSame($host.'/kalender/alle', $urls['all']);
+            $this->assertSame($host.'/kalender/oesterreich', $urls['at']);
+
+            // What the gateway makes of an address has to lead back to the same calendar.
+            foreach ($urls as $key => $url) {
+                $this->assertSame($key, $service->findFeed(basename($url))['key'] ?? null);
+                $this->get('/api/calendar/'.basename($url).'.ics')->assertOk();
+            }
+        }
+        $this->assertSame('future_8', $service->findFeed('future8')['key'] ?? null);
+        $this->assertSame('future_8', $service->findFeed('future_8')['key'] ?? null);
+
+        config(['app.public_url' => 'http://localhost:5173']);
+        $urls = array_column($service->listFeeds('http://localhost:8000'), 'url', 'key');
+        $this->assertSame('http://localhost:8000/api/calendar.ics', $urls['all']);
+        $this->assertSame('http://localhost:8000/api/calendar/at.ics', $urls['at']);
+    }
+
     public function test_environment_label_and_subscription_base(): void
     {
         $this->assertNull(CalendarFeedService::environmentLabel());
@@ -274,7 +299,7 @@ class CalendarFeedTest extends TestCase
             array_column($this->getJson('/api/calendar-feeds')->assertOk()->json(), 'key')
         );
         $url = $this->postJson('/api/calendar-feeds/challenge/link')->assertOk()->json('url');
-        $this->assertMatchesRegularExpression('#^https://handson\.tools/api/calendar/challenge\.ics\?abo=[A-Za-z0-9]{24}$#', $url);
+        $this->assertMatchesRegularExpression('#^https://handson\.tools/kalender/challenge\?abo=[A-Za-z0-9]{24}$#', $url);
         $this->postJson('/api/calendar-feeds/unknown/link')->assertNotFound();
 
         $this->withoutMiddleware(EnsureFlowAdmin::class);
