@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\EventStaffingAssignmentController;
+use App\Http\Controllers\Api\EventStaffingController;
 use App\Models\Event;
 use App\Models\EventStaffingAssignment;
 use App\Models\EventStaffingGroup;
@@ -752,6 +753,87 @@ class StaffingSyncServiceTest extends TestCase
         $this->assertNull(
             EventStaffingRole::query()->where('event', 1)->where('m_role', 11)->first()
         );
+    }
+
+    public function test_two_explore_groups_have_their_own_judge_groups_and_an_afternoon_lead(): void
+    {
+        $this->seedExploreEvent(['e_teams' => 12, 'e_mode' => 5, 'e1_teams' => 7, 'e1_lanes' => 2, 'e2_teams' => 5, 'e2_lanes' => 1], briefings: [109, 110]);
+
+        $this->sync->syncForEvent(1);
+
+        $roles = $this->staffingRoles();
+        $this->assertSame([1, 1, 2], array_column($roles[9]['groups'], 'explore_group'));
+        $this->assertArrayHasKey(32, $roles);
+        $this->assertSame('Leitung (Nachmittag)', $roles[38]['label']);
+        $this->assertSame([], $roles[38]['groups']);
+
+        // The same person may lead in the morning and in the afternoon.
+        DB::table('event_volunteer_roster')->insert(['event' => 1, 'volunteer_person' => 1]);
+        foreach ([32, 38] as $mRole) {
+            $response = app(EventStaffingAssignmentController::class)->storeOnRole(
+                Request::create('/', 'POST', ['volunteer_person' => 1]),
+                Event::findOrFail(1),
+                EventStaffingRole::query()->where('m_role', $mRole)->firstOrFail(),
+            );
+            $this->assertSame(201, $response->getStatusCode());
+        }
+    }
+
+    public function test_one_explore_group_has_no_afternoon_lead_and_no_half_day(): void
+    {
+        $this->seedExploreEvent(['e_teams' => 7, 'e_mode' => 3, 'e1_teams' => 7, 'e1_lanes' => 2, 'e2_teams' => 0, 'e2_lanes' => 0], briefings: [39]);
+
+        $this->sync->syncForEvent(1);
+
+        $roles = $this->staffingRoles();
+        $this->assertSame([null, null], array_column($roles[9]['groups'], 'explore_group'));
+        $this->assertArrayHasKey(32, $roles);
+        $this->assertArrayNotHasKey(38, $roles);
+    }
+
+    /** @return array<int, array<string, mixed>> m_role => role as the Zuordnung page gets it */
+    private function staffingRoles(): array
+    {
+        $data = app(EventStaffingController::class)->index(Event::findOrFail(1))->getData(true);
+
+        return array_column($data['roles'], null, 'm_role');
+    }
+
+    /**
+     * @param  array<string, int>  $params
+     * @param  list<int>  $briefings  activity types on the plan: 39 one group, 109 and 110 two groups
+     */
+    private function seedExploreEvent(array $params, array $briefings): void
+    {
+        $this->seedChallengeEvent(lanes: 1);
+        $explore = FirstProgram::EXPLORE->value;
+        DB::table('event_program')->insert(['event' => 1, 'first_program' => $explore]);
+
+        $ids = ['e_teams' => 6, 'e_mode' => 7, 'e1_teams' => 301, 'e1_lanes' => 302, 'e2_teams' => 303, 'e2_lanes' => 304];
+        foreach ($params as $name => $value) {
+            if ($ids[$name] > 300) {
+                DB::table('m_parameter')->insert(['id' => $ids[$name], 'name' => $name, 'value' => '0', 'first_program' => $explore]);
+            }
+            DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => $ids[$name], 'set_value' => (string) $value]);
+        }
+
+        foreach ([[9, 'Gutachter:in', 'lane', 'Gutachter-Gruppe'], [32, 'Leitung', null, null], [38, 'Leitung (Nachmittag)', null, null]] as [$id, $name, $diff, $group]) {
+            DB::table('m_role')->insert([
+                'id' => $id, 'name' => $name, 'sequence' => 10, 'first_program' => $explore,
+                'differentiation_parameter' => $diff, 'staffable' => 1, 'group_label' => $group,
+            ]);
+            DB::table('m_staffing_rule')->insert(['m_role' => $id, 'min' => 1, 'best' => 1]);
+        }
+        foreach ([40 => 9, 39 => 32, 109 => 32, 110 => 38] as $type => $role) {
+            DB::table('m_activity_type_detail')->insert(['id' => $type, 'name' => 'T'.$type, 'role' => $role]);
+        }
+        foreach ([40, ...$briefings] as $type) {
+            DB::table('activity_group')->insert(['id' => $type, 'activity_type_detail' => $type, 'plan' => 1]);
+            DB::table('activity')->insert([
+                'id' => $type, 'activity_group' => $type, 'activity_type_detail' => $type,
+                'start' => '2026-01-01 10:00:00', 'end' => '2026-01-01 10:30:00',
+            ]);
+        }
     }
 
     private function insertUngroupedChallengeRole(): void

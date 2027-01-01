@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\FirstProgram;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\EventStaffingGroup;
 use App\Models\EventStaffingRole;
 use App\Services\StaffingSyncService;
+use App\Support\ExploreGroupColor;
+use App\Support\PlanParameter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -40,10 +44,12 @@ class EventStaffingController extends Controller
             ->orderBy('id')
             ->get();
 
-        $payload = $roles->map(function (EventStaffingRole $role) {
+        $params = $planId > 0 ? PlanParameter::load($planId) : null;
+
+        $payload = $roles->map(function (EventStaffingRole $role) use ($params) {
             $grouped = $role->isGrouped();
             $groups = $grouped
-                ? $role->groups->map(function ($group) use ($role) {
+                ? $role->groups->map(function ($group) use ($role, $params) {
                     $people = $this->peoplePayload($group->assignments->map(fn ($a) => $a->person));
                     $filled = $people->count();
                     $label = trim((string) $role->group_label);
@@ -52,6 +58,7 @@ class EventStaffingController extends Controller
                         'id' => $group->id,
                         'group_index' => $group->group_index,
                         'name' => $label === '' ? (string) $role->label : $label.' '.$group->group_index,
+                        'explore_group' => $this->exploreGroup($role, $group, $params),
                         'surplus' => (bool) $group->surplus,
                         'filled' => $filled,
                         'min' => $role->min,
@@ -99,6 +106,18 @@ class EventStaffingController extends Controller
             'ok' => true,
             'stats' => $stats,
         ]);
+    }
+
+    /** With two Explore groups on one day: 1 for a judge group of the morning, 2 for the afternoon. */
+    private function exploreGroup(EventStaffingRole $role, EventStaffingGroup $group, ?PlanParameter $params): ?int
+    {
+        if ($params === null || $group->surplus
+            || (int) $role->catalogRole?->first_program !== FirstProgram::EXPLORE->value
+            || ! ExploreGroupColor::twoGroups($params)) {
+            return null;
+        }
+
+        return $group->group_index <= (int) $params->get('e1_lanes', 0) ? 1 : 2;
     }
 
     private function peoplePayload($people)
