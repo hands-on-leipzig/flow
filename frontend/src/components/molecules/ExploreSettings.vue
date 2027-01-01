@@ -93,13 +93,34 @@ function matchingPlanFor(teams: number, lanes: number) {
   )
 }
 
-function snapLanes(param: 'e1_lanes' | 'e2_lanes', teams: number) {
+// Two groups share the day: suggest the most judge groups, so that neither group runs too long.
+const bothGroups = computed(() => e1Teams.value > 0 && e2Teams.value > 0)
+
+function suggestedLanes(allowed: number[]): number {
+  return bothGroups.value ? allowed[allowed.length - 1] : allowed[0]
+}
+
+function snapLanes(param: 'e1_lanes' | 'e2_lanes', teams: number, force = false) {
   if (!teams) return
   const allowed = allowedLanesFor(teams)
   if (!allowed.length) return
   const cur = Number(paramMapByName.value[param]?.value || 0)
-  if (!allowed.includes(cur)) updateByName(param, allowed[0])
+  if (force || !allowed.includes(cur)) {
+    const next = suggestedLanes(allowed)
+    if (next !== cur) updateByName(param, next)
+  }
 }
+
+// Switching from one to two groups: suggest the most judge groups for both once. The planner may lower them again.
+// null until the parameters are loaded, so that opening a saved plan never counts as a switch.
+const bothGroupsLoaded = computed(() =>
+    paramMapByName.value['e1_teams'] && paramMapByName.value['e2_teams'] ? bothGroups.value : null)
+
+watch(bothGroupsLoaded, (both, before) => {
+  if (both !== true || before !== false) return
+  snapLanes('e1_lanes', e1Teams.value, true)
+  snapLanes('e2_lanes', e2Teams.value, true)
+})
 
 watch(
     [e1Teams, e2Teams, exploreIndex],
