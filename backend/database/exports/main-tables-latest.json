@@ -1785,6 +1785,78 @@
             "link_text": null,
             "activity_type": 20,
             "role": 29
+        },
+        {
+            "id": 107,
+            "name": "Coaches-Briefing",
+            "code": "e1_briefing_coach",
+            "presence": "punctual",
+            "public_time": 1,
+            "name_preview": "Briefing",
+            "sequence": 15,
+            "first_program": 2,
+            "afternoon_chain": null,
+            "afternoon_default": null,
+            "afternoon_parameter": null,
+            "description": "Im Coaches-Briefing wir der Zeitplan besprochen und offene Fragen beantwortet",
+            "link": "",
+            "link_text": null,
+            "activity_type": 7,
+            "role": 31
+        },
+        {
+            "id": 108,
+            "name": "Coaches-Briefing (Nachmittag)",
+            "code": "e2_briefing_coach",
+            "presence": "punctual",
+            "public_time": 1,
+            "name_preview": "Briefing",
+            "sequence": 15,
+            "first_program": 2,
+            "afternoon_chain": null,
+            "afternoon_default": null,
+            "afternoon_parameter": null,
+            "description": "Im Coaches-Briefing wir der Zeitplan besprochen und offene Fragen beantwortet",
+            "link": "",
+            "link_text": null,
+            "activity_type": 7,
+            "role": 31
+        },
+        {
+            "id": 109,
+            "name": "Gutachter:innen-Briefing",
+            "code": "e1_briefing_judge",
+            "presence": "punctual",
+            "public_time": 1,
+            "name_preview": "Briefing",
+            "sequence": 21,
+            "first_program": 2,
+            "afternoon_chain": null,
+            "afternoon_default": null,
+            "afternoon_parameter": null,
+            "description": "Das Gutachter:innen-Briefing sorgt daf\u00fcr, dass alle nach den selben Kriterien bewerten",
+            "link": "https:\/\/www.first-lego-league.org\/de\/saison-2026-27\/explore-ressourcen",
+            "link_text": null,
+            "activity_type": 3,
+            "role": 32
+        },
+        {
+            "id": 110,
+            "name": "Gutachter:innen-Briefing (Nachmittag)",
+            "code": "e2_briefing_judge",
+            "presence": "punctual",
+            "public_time": 1,
+            "name_preview": "Briefing",
+            "sequence": 21,
+            "first_program": 2,
+            "afternoon_chain": null,
+            "afternoon_default": null,
+            "afternoon_parameter": null,
+            "description": "Das Gutachter:innen-Briefing sorgt daf\u00fcr, dass alle nach den selben Kriterien bewerten",
+            "link": "https:\/\/www.first-lego-league.org\/de\/saison-2026-27\/explore-ressourcen",
+            "link_text": null,
+            "activity_type": 3,
+            "role": 38
         }
     ],
     "m_ceremonies": [
@@ -2072,7 +2144,7 @@
             "help_topic": 4,
             "title": "Was hei\u00dft Explore Vormittag\/Nachmittag?",
             "sort_order": 43,
-            "body": "Viele Explore-Teams kannst du in zwei Gruppen teilen. Jede hat eine eigene Er\u00f6ffnung und Preisverleihung."
+            "body": "Viele Explore-Teams kannst du in zwei Gruppen teilen. Jede Gruppe hat eine eigene Er\u00f6ffnung, Preisverleihung und eigene Briefings. Bei zwei Gruppen schl\u00e4gt FLOW die gr\u00f6\u00dfte erlaubte Zahl Gutachter:innen-Gruppen vor."
         },
         {
             "id": 47,
@@ -2317,7 +2389,7 @@
             "help_topic": 2,
             "title": "Wie zeige ich eine Folie nur manchmal?",
             "sort_order": 106,
-            "body": "Schreibe eine Bedingung auf die Folie: {{?Explore}} beh\u00e4lt sie nur mit Explore, {{?!Explore}} nur ohne. Auch Zahlen gehen: {{?Challenge.Teams.Anzahl<10}}."
+            "body": "Schreibe eine Bedingung auf die Folie: {{?Explore}} beh\u00e4lt sie nur mit Explore, {{?!Explore}} nur ohne. Auch Zahlen gehen: {{?Challenge.Teams.Anzahl<10}}. Mit {{?Explore.Nachmittag}} bleibt eine Folie nur, wenn Explore in zwei Gruppen l\u00e4uft."
         },
         {
             "id": 106,
@@ -2528,6 +2600,13 @@
             "title": "Wie \u00fcbernehme ich \u00c4nderungen der Anmeldung?",
             "sort_order": 78,
             "body": "Unter Teamdaten auf \u201eAbgleichen\u201c klicken. Danach Reihenfolge, R\u00e4ume und Slots pr\u00fcfen."
+        },
+        {
+            "id": 158,
+            "help_topic": 4,
+            "title": "Warum steht bei Explore (Nachmittag) eine Warnung?",
+            "sort_order": 114,
+            "body": "Die Er\u00f6ffnung von Gruppe 2 beginnt, bevor Gruppe 1 mit der Preisverleihung fertig ist, plus Puffer. Beide Gruppen nutzen meist dieselbe B\u00fchne. Den Puffer stellst du bei den Expertenparametern ein: \u201ePuffer zwischen Explore-Gruppen\u201c, Standard 30 Minuten. Bei \u201eintegriert\u201c bleibt die Warnung oft stehen. Das ist in Ordnung."
         }
     ],
     "m_help_action_screen": [
@@ -3295,6 +3374,16 @@
             "id": 214,
             "help_action": 157,
             "help_screen": 3
+        },
+        {
+            "id": 245,
+            "help_action": 158,
+            "help_screen": 14
+        },
+        {
+            "id": 246,
+            "help_action": 158,
+            "help_screen": 16
         }
     ],
     "m_help_screen": [
@@ -133232,7 +133321,7 @@
             "context": "input",
             "level": 1,
             "type": "time",
-            "value": "13:00",
+            "value": "14:10",
             "min": "11:00",
             "max": "15:00",
             "step": "5",
@@ -135895,6 +135984,21 @@
             "sequence": 200,
             "ui_label": "Anzahl \u00dcbungsmatten",
             "ui_description": "Anzahl der Matten (2 pro Tisch), auf denen die Teams au\u00dferhalb der Matches \u00fcben k\u00f6nnen. Jede \u00dcbungsmatte wird auf der Seite \u201eR\u00e4ume\u201c einem Raum zugeordnet. Der Ablauf \u00e4ndert sich dadurch nicht."
+        },
+        {
+            "id": 222,
+            "name": "e_ready_next_group",
+            "context": "expert",
+            "level": 1,
+            "type": "integer",
+            "value": "30",
+            "min": "0",
+            "max": "120",
+            "step": "5",
+            "first_program": 2,
+            "sequence": 87,
+            "ui_label": "Puffer zwischen Explore-Gruppen",
+            "ui_description": "Zeit zwischen dem Ende der Preisverleihung von Explore Gruppe 1 und der Er\u00f6ffnung von Gruppe 2, weil beide meist dieselbe B\u00fchne nutzen. Beginnt Gruppe 2 fr\u00fcher, erscheint unter Zeiten eine Warnung."
         }
     ],
     "m_parameter_condition": [],
@@ -136298,6 +136402,20 @@
             "sequence": 30,
             "first_program": 8,
             "description": "Verantwortlich f\u00fcr die Future-Aktivit\u00e4t Tag 1",
+            "differentiation_parameter": null,
+            "preview_matrix": 0,
+            "pdf_export": 0,
+            "public_plan": 0,
+            "staffable": 1,
+            "group_label": null
+        },
+        {
+            "id": 38,
+            "name": "Gutachter:innen-Verantwortliche:r (Nachmittag)",
+            "name_short": null,
+            "sequence": 10,
+            "first_program": 2,
+            "description": "E Chef Nachmittag, nur bei zwei Explore-Gruppen",
             "differentiation_parameter": null,
             "preview_matrix": 0,
             "pdf_export": 0,
@@ -137390,6 +137508,13 @@
             "min": 1,
             "best": 1,
             "ui_description": null
+        },
+        {
+            "id": 23,
+            "m_role": 38,
+            "min": 1,
+            "best": 1,
+            "ui_description": "Kann dieselbe Person sein wie am Vormittag."
         }
     ],
     "m_supported_plan": [
@@ -140826,6 +140951,11 @@
             "role": 35
         },
         {
+            "id": 1395,
+            "activity_type_detail": 7,
+            "role": 38
+        },
+        {
             "id": 72,
             "activity_type_detail": 8,
             "role": 2
@@ -141456,6 +141586,11 @@
             "role": 35
         },
         {
+            "id": 1399,
+            "activity_type_detail": 34,
+            "role": 38
+        },
+        {
             "id": 341,
             "activity_type_detail": 35,
             "role": 3
@@ -141724,6 +141859,11 @@
             "id": 1126,
             "activity_type_detail": 50,
             "role": 34
+        },
+        {
+            "id": 1396,
+            "activity_type_detail": 50,
+            "role": 38
         },
         {
             "id": 727,
@@ -142911,6 +143051,11 @@
             "role": 32
         },
         {
+            "id": 1397,
+            "activity_type_detail": 86,
+            "role": 38
+        },
+        {
             "id": 1248,
             "activity_type_detail": 87,
             "role": 2
@@ -142949,6 +143094,11 @@
             "id": 1253,
             "activity_type_detail": 87,
             "role": 32
+        },
+        {
+            "id": 1398,
+            "activity_type_detail": 87,
+            "role": 38
         },
         {
             "id": 1088,
@@ -143281,6 +143431,11 @@
             "role": 34
         },
         {
+            "id": 1400,
+            "activity_type_detail": 92,
+            "role": 38
+        },
+        {
             "id": 1217,
             "activity_type_detail": 93,
             "role": 2
@@ -143374,6 +143529,11 @@
             "id": 1305,
             "activity_type_detail": 93,
             "role": 34
+        },
+        {
+            "id": 1401,
+            "activity_type_detail": 93,
+            "role": 38
         },
         {
             "id": 1313,
@@ -143504,6 +143664,11 @@
             "id": 1338,
             "activity_type_detail": 94,
             "role": 34
+        },
+        {
+            "id": 1402,
+            "activity_type_detail": 94,
+            "role": 38
         },
         {
             "id": 1339,
@@ -143694,10 +143859,40 @@
             "id": 1376,
             "activity_type_detail": 106,
             "role": 22
+        },
+        {
+            "id": 1389,
+            "activity_type_detail": 107,
+            "role": 8
+        },
+        {
+            "id": 1390,
+            "activity_type_detail": 107,
+            "role": 31
+        },
+        {
+            "id": 1391,
+            "activity_type_detail": 108,
+            "role": 8
+        },
+        {
+            "id": 1392,
+            "activity_type_detail": 108,
+            "role": 31
+        },
+        {
+            "id": 1393,
+            "activity_type_detail": 109,
+            "role": 9
+        },
+        {
+            "id": 1394,
+            "activity_type_detail": 110,
+            "role": 9
         }
     ],
     "_metadata": {
-        "exported_at": "2027-01-01T12:39:20.410696Z",
+        "exported_at": "2027-01-01T15:43:23.469304Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
