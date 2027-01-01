@@ -181,6 +181,44 @@ class CockpitRoomSearchTest extends TestCase
     }
 
     /** @return list<array<string, mixed>> */
+    public function test_two_explore_groups_are_told_apart(): void
+    {
+        $explore = FirstProgram::EXPLORE->value;
+        DB::table('m_first_program')->insert(['id' => $explore, 'name' => 'EXPLORE', 'logo_stem' => 'fll_explore']);
+        DB::table('event_program')->insert(['event' => 1, 'first_program' => $explore]);
+        foreach (['e_mode' => 5, 'e1_teams' => 1, 'e2_teams' => 1, 'e1_lanes' => 1] as $name => $value) {
+            $parameter = DB::table('m_parameter')->insertGetId(['name' => $name, 'first_program' => $explore]);
+            DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => $parameter, 'set_value' => $value]);
+        }
+        DB::table('m_activity_type_detail')->insert(['id' => 21, 'name' => 'Begutachtung', 'code' => 'code_21', 'first_program' => $explore]);
+        DB::table('room_type_room')->insert(['room_type' => 21, 'room' => self::JURY, 'event' => 1]);
+        foreach ([9, 32] as $role) {
+            DB::table('m_visibility')->insert(['activity_type_detail' => 21, 'role' => $role]);
+        }
+        foreach ([1 => 'Frueh', 2 => 'Spaet'] as $number => $name) {
+            DB::table('team')->insert(['id' => 20 + $number, 'name' => $name, 'event' => 1, 'first_program' => $explore]);
+            DB::table('team_plan')->insert(['team' => 20 + $number, 'plan' => 1, 'team_number_plan' => $number]);
+            $this->activity(21, $number === 1 ? '10:00' : '15:00', $number === 1 ? '10:30' : '15:30', [
+                'jury_lane' => $number, 'jury_team' => $number, 'explore_group' => $number,
+            ]);
+        }
+        $this->role(9, 'Gutachter:in', 'lane', 'Gruppe', [[1, false, 'Gerda Eins'], [2, false, 'Gero Zwei']], $explore);
+        $this->role(32, 'Leitung', null, null, [[null, false, 'Lea Leitung']], $explore);
+
+        $sections = $this->sections('A13');
+
+        $this->assertSame([
+            ['Gero Zwei', 'Gutachter:in (Gruppe 2, Nachmittag)', null], ['Spaet', null, 2],
+        ], array_map(fn (array $entry) => [$entry['name'], $entry['role'], $entry['explore_group'] ?? null], $sections['later']));
+        $this->assertEqualsCanonicalizing([
+            ['Gerda Eins', 'Gutachter:in (Gruppe 1, Vormittag)', null], ['Lea Leitung', 'Leitung (Vormittag)', null], ['Frueh', null, 1],
+        ], array_map(fn (array $entry) => [$entry['name'], $entry['role'], $entry['explore_group'] ?? null], $sections['now']));
+
+        // In the afternoon the morning lead is not in the room any more.
+        $afternoon = $this->sections('A13', Carbon::parse('2026-11-14 15:05', 'Europe/Berlin'));
+        $this->assertNotContains('Lea Leitung', array_column($afternoon['now'], 'name'));
+    }
+
     private function search(string $query, ?Carbon $pivot = null): array
     {
         return app(CockpitRoomSearchService::class)->search(Event::query()->findOrFail(1), $query, $pivot);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\FirstProgram;
 use App\Http\Controllers\Api\DrahtController;
 use App\Models\CheckIn;
 use App\Models\Event;
@@ -11,6 +12,7 @@ use App\Models\EventVolunteerField;
 use App\Models\EventVolunteerFieldValue;
 use App\Models\EventVolunteerRoster;
 use App\Models\Plan;
+use App\Print\ExploreGroups;
 use App\Support\PhotoConsentStatus;
 use App\Support\ProgramCatalog;
 use App\Support\StaffingAssignmentLabel;
@@ -31,6 +33,9 @@ use Illuminate\Support\Facades\Log;
 class CheckInService
 {
     public const ORGANIZER_M_ROLE = 31;
+
+    /** Morning, afternoon, teams without a place in the plan; null = nothing to split. */
+    private const EXPLORE_GROUP_ORDER = [null, ExploreGroups::MORNING, ExploreGroups::AFTERNOON, 0];
 
     /** Input of a status change in Check-In and Cockpit. */
     public const STATUS_RULES = [
@@ -316,6 +321,7 @@ class CheckInService
                 'name' => $contact['name'],
                 'subtitle' => $contact['subtitle'],
                 'logo_stem' => $contact['logo_stem'],
+                'explore_group' => $contact['explore_group'],
                 'scope_kind' => $contact['scope_kind'],
                 'mobile' => $contact['mobile'],
                 'status' => $status['status'],
@@ -371,6 +377,7 @@ class CheckInService
     private function phonebookCoachContacts(Event $event): array
     {
         $peopleByHot = $this->drahtPeopleByHotNumber($event);
+        $halfDays = $this->exploreHalfDays($event);
         $teams = DB::table('team')
             ->leftJoin('m_first_program as fp', 'fp.id', '=', 'team.first_program')
             ->where('team.event', $event->id)
@@ -435,6 +442,7 @@ class CheckInService
                     'name' => $name,
                     'subtitle' => $subtitle,
                     'logo_stem' => $logoStem,
+                    'explore_group' => $halfDays[(int) $team->id] ?? null,
                     'scope_kind' => $scopeKind,
                     'mobile' => $mobileOrNull,
                     'haystack' => $haystack,
@@ -512,6 +520,7 @@ class CheckInService
     {
         $plan = Plan::query()->where('event', $event->id)->orderBy('id')->first();
         $coachHits = $this->coachTeamIdsMatching($event, $q);
+        $halfDays = $this->exploreHalfDays($event);
 
         $rows = DB::table('team')
             ->leftJoin('team_plan', function ($join) use ($plan) {
@@ -560,6 +569,7 @@ class CheckInService
                 'program_id' => $row->first_program !== null ? (int) $row->first_program : null,
                 'program_name' => $row->program_name,
                 'logo_stem' => $row->logo_stem ?: null,
+                'explore_group' => $halfDays[(int) $row->id] ?? null,
             ];
         }
 
@@ -717,6 +727,7 @@ class CheckInService
         $rows = $this->staffedHelpersQuery($eventId)->get();
         $byPerson = [];
         $maps = StaffingAssignmentLabel::placeMapsForEvent($eventId);
+        $exploreGroups = $this->exploreGroups($eventId);
 
         foreach ($rows as $row) {
             $id = (int) $row->id;
@@ -756,6 +767,7 @@ class CheckInService
                 $groupIndex,
                 $placeLabel,
             );
+            $caption = $exploreGroups->roleCaption($caption, (int) $row->m_role, $groupIndex);
             if (! in_array($caption, $byPerson[$id]->role_labels, true)) {
                 $byPerson[$id]->role_labels[] = $caption;
             }
@@ -780,6 +792,37 @@ class CheckInService
 
             return $person;
         });
+    }
+
+    private function exploreGroups(int $eventId): ExploreGroups
+    {
+        return ExploreGroups::forPlan((int) Plan::query()->where('event', $eventId)->orderBy('id')->value('id'));
+    }
+
+    /**
+     * With two Explore groups: 1 (morning), 2 (afternoon) or 0 (no place in the plan yet) by team id.
+     * Empty with one group, so nothing is split or labelled.
+     *
+     * @return array<int, int>
+     */
+    private function exploreHalfDays(Event $event): array
+    {
+        $groups = $this->exploreGroups((int) $event->id);
+        if (! $groups->active()) {
+            return [];
+        }
+
+        return DB::table('team')
+            ->leftJoin('team_plan as tp', fn ($join) => $join->on('tp.team', '=', 'team.id')->where(
+                'tp.plan',
+                '=',
+                Plan::query()->where('event', $event->id)->orderBy('id')->value('id'),
+            ))
+            ->where('team.event', $event->id)
+            ->where('team.first_program', FirstProgram::EXPLORE->value)
+            ->pluck('tp.team_number_plan', 'team.id')
+            ->map(fn ($number) => $groups->ofTeam((int) $number) ?? 0)
+            ->all();
     }
 
     private function helperScopeKind(object $row): string
@@ -868,6 +911,7 @@ class CheckInService
             'program_id' => $row->first_program !== null ? (int) $row->first_program : null,
             'program_name' => $row->program_name,
             'logo_stem' => $row->logo_stem ?: null,
+            'explore_group' => $this->exploreHalfDays($event)[(int) $row->id] ?? null,
             'room' => $row->room_name ?: null,
             'coaches_count' => $peopleBreakdown['coaches'] ?? null,
             'players_count' => $peopleBreakdown['players'] ?? null,
@@ -1382,7 +1426,7 @@ class CheckInService
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        $teamLines = $this->teamOverviewLines($teams, $teamRecords);
+        $teamLines = $this->teamOverviewLines($teams, $teamRecords, $this->exploreHalfDays($event));
         $helperLines = $this->helperOverviewLines($helpers, $helperRecords);
 
         return [
@@ -1443,6 +1487,7 @@ class CheckInService
             return $key;
         };
 
+        $halfDays = $this->exploreHalfDays($event);
         $teamRows = DB::table('team')
             ->leftJoin('m_first_program as fp', 'fp.id', '=', 'team.first_program')
             ->where('team.event', $event->id)
@@ -1492,6 +1537,7 @@ class CheckInService
                 'label' => $name,
                 'subtitle' => null,
                 'logo_stem' => null,
+                'explore_group' => $halfDays[(int) $row->id] ?? null,
                 'status' => $status['status'],
                 'checked_in_at' => $status['checked_in_at'],
                 'no_show_reason' => $status['no_show_reason'],
@@ -1554,7 +1600,7 @@ class CheckInService
                     'people' => $people,
                 ];
             }
-            usort($buckets, fn (array $a, array $b) => strcasecmp($a['label'], $b['label']));
+            usort($buckets, fn (array $a, array $b) => ExploreGroups::compareText($a['label'], $b['label']));
             $scope['helper_buckets'] = $buckets;
             unset($scope['_helper_map']);
         }
@@ -1607,7 +1653,7 @@ class CheckInService
      * Teams or Helfer:innen of the event by status.
      * Status sections first; within each, same program/scope order as overview.
      *
-     * @return array{scope: string, sections: list<array{key: string, label: string, groups: list<array{kind: string, program_id: ?int, logo_stem: ?string, items: list<array<string, mixed>>}>}>}
+     * @return array{scope: string, sections: list<array{key: string, label: string, groups: list<array{kind: string, program_id: ?int, explore_group: ?int, logo_stem: ?string, items: list<array<string, mixed>>}>}>}
      */
     public function roster(Event $event, string $scope): array
     {
@@ -1673,6 +1719,7 @@ class CheckInService
             ->orderBy('fp.sequence')
             ->orderBy('team.name')
             ->get();
+        $halfDays = $this->exploreHalfDays($event);
 
         $items = [];
         foreach ($rows as $row) {
@@ -1690,6 +1737,7 @@ class CheckInService
                 'program_sequence' => $row->program_sequence !== null ? (int) $row->program_sequence : null,
                 'logo_stem' => $row->logo_stem ?: null,
                 'scope_kind' => $row->first_program === null ? 'cross' : 'program',
+                'explore_group' => $halfDays[$id] ?? null,
             ], $this->recordStatusPayload($record));
         }
 
@@ -1729,7 +1777,7 @@ class CheckInService
 
     /**
      * @param  list<array<string, mixed>>  $items
-     * @return list<array{kind: string, program_id: ?int, logo_stem: ?string, items: list<array<string, mixed>>}>
+     * @return list<array{kind: string, program_id: ?int, explore_group: ?int, logo_stem: ?string, items: list<array<string, mixed>>}>
      */
     private function rosterGroups(array $items, string $scope): array
     {
@@ -1737,11 +1785,13 @@ class CheckInService
         foreach ($items as $item) {
             $kind = (string) ($item['scope_kind'] ?? 'program');
             $programId = $item['program_id'] ?? null;
-            $key = $kind === 'program' ? 'program:'.(int) $programId : $kind;
+            $exploreGroup = $item['explore_group'] ?? null;
+            $key = $kind === 'program' ? 'program:'.(int) $programId.':'.$exploreGroup : $kind;
             if (! isset($buckets[$key])) {
                 $buckets[$key] = [
                     'kind' => $kind,
                     'program_id' => $kind === 'program' ? ($programId !== null ? (int) $programId : null) : null,
+                    'explore_group' => $exploreGroup,
                     'program_sequence' => $item['program_sequence'] ?? null,
                     'logo_stem' => $item['logo_stem'] ?? null,
                     'items' => [],
@@ -1777,7 +1827,8 @@ class CheckInService
                 return $sa <=> $sb;
             }
 
-            return ($buckets[$a]['program_id'] ?? 0) <=> ($buckets[$b]['program_id'] ?? 0);
+            return [$buckets[$a]['program_id'] ?? 0, array_search($buckets[$a]['explore_group'], self::EXPLORE_GROUP_ORDER, true)]
+                <=> [$buckets[$b]['program_id'] ?? 0, array_search($buckets[$b]['explore_group'], self::EXPLORE_GROUP_ORDER, true)];
         });
         foreach ($programKeys as $key) {
             $orderedKeys[] = $key;
@@ -1808,9 +1859,10 @@ class CheckInService
      *
      * @param  \Illuminate\Support\Collection<int, object>  $teams
      * @param  list<int>  $checkedIds
+     * @param  array<int, int>  $halfDays  see exploreHalfDays(); splits Explore into one line each
      * @return list<array{kind: string, program_id: ?int, program_name: string, logo_stem: ?string, checked_in: int, total: int}>
      */
-    private function teamOverviewLines(Collection $teams, array $checkedIds): array
+    private function teamOverviewLines(Collection $teams, array $checkedIds, array $halfDays = []): array
     {
         $allIds = $teams->pluck('id')->map(fn ($id) => (int) $id)->all();
         $lines = [[
@@ -1841,9 +1893,19 @@ class CheckInService
             }
 
             $sequence = $group->first()->program_sequence ?? null;
-            $programLines[] = array_merge(['kind' => 'program'], $payload, [
-                '_sequence' => $sequence !== null ? (int) $sequence : PHP_INT_MAX,
-            ]);
+            $parts = array_intersect_key($halfDays, array_flip($ids));
+            foreach ($parts === [] ? [null] : array_slice(self::EXPLORE_GROUP_ORDER, 1) as $exploreGroup) {
+                $partIds = $exploreGroup === null ? $ids : array_keys($parts, $exploreGroup, true);
+                if ($partIds === []) {
+                    continue;
+                }
+                $programLines[] = array_merge(['kind' => 'program'], $payload, [
+                    'explore_group' => $exploreGroup,
+                    'checked_in' => count(array_intersect($partIds, $checkedIds)),
+                    'total' => count($partIds),
+                    '_sequence' => $sequence !== null ? (int) $sequence : PHP_INT_MAX,
+                ]);
+            }
         }
 
         usort($programLines, function (array $a, array $b): int {

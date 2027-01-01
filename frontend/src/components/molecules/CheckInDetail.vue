@@ -1,10 +1,14 @@
 <script lang="ts">
+import type {ExploreHalfDay} from '@/utils/exploreGroups'
+
 export type CheckInHit = {
   subject_type: 'team' | 'volunteer'
   subject_id: number
   label: string
   subtitle?: string | null
   logo_stem?: string | null
+  /** Explore team on a day with two groups: morning or afternoon. */
+  explore_group?: ExploreHalfDay
   scope_kind?: 'cross' | 'program' | 'local' | string | null
   status: 'checked_in' | 'no_show' | null
   checked_in_at?: string | null
@@ -29,6 +33,7 @@ import {
   statusTitle,
   type AttendanceStatus,
 } from '@/utils/attendanceStatus'
+import ExploreHalfDayTag from '@/components/atoms/ExploreHalfDayTag.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import NoShowFields from '@/components/molecules/NoShowFields.vue'
 
@@ -332,8 +337,11 @@ onUnmounted(() => {
               :class="scopeIcon(detail.scope_kind)"
               aria-hidden="true"
           />
-          <span v-if="subtitle" class="ci-hit__sub">
-            {{ subtitle }}
+          <span class="ci-detail__texts">
+            <ExploreHalfDayTag class="ci-detail__half-day" :group="detail.explore_group"/>
+            <span v-if="subtitle" class="ci-hit__sub">
+              {{ subtitle }}
+            </span>
           </span>
         </div>
         <div
@@ -747,6 +755,17 @@ onUnmounted(() => {
   height: 1.15rem;
   object-fit: contain;
   flex-shrink: 0;
+}
+
+.ci-detail__texts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ci-detail__half-day {
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .ci-hit__sub {

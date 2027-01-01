@@ -1,9 +1,13 @@
+import type {ExploreHalfDay} from '@/utils/exploreGroups'
+
 export type CockpitScheduleItem = {
   id: number
   name: string
   program_id: number | null
   program_name: string | null
   logo_stem: string | null
+  /** With two Explore groups: which one; its name is part of `name`. */
+  explore_group?: ExploreHalfDay
   start: string
   end: string
   rooms: string[]

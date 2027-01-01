@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import {programLogoSrc} from '@/utils/images'
+import ExploreHalfDayTag from '@/components/atoms/ExploreHalfDayTag.vue'
+import type {ExploreHalfDay} from '@/utils/exploreGroups'
 import {statusIcon} from '@/utils/attendanceStatus'
 
 const props = withDefaults(defineProps<{
   label: string
   subtitle?: string | null
   logoStem?: string | null
+  /** Explore team on a day with two groups: morning or afternoon. */
+  exploreGroup?: ExploreHalfDay
   /** Bootstrap icon class for non-program scopes (cross / local). */
   scopeIcon?: string | null
   status?: string | null
@@ -20,6 +24,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   subtitle: null,
   logoStem: null,
+  exploreGroup: null,
   scopeIcon: null,
   status: null,
   statusTitle: '',
@@ -95,7 +100,10 @@ function telHref(mobile: string) {
           :class="scopeIcon"
           aria-hidden="true"
       />
-      <span v-if="subtitle" class="ci-hit__sub">{{ subtitle }}</span>
+      <span class="ci-hit__texts">
+        <ExploreHalfDayTag class="ci-hit__half-day" :group="exploreGroup"/>
+        <span v-if="subtitle" class="ci-hit__sub">{{ subtitle }}</span>
+      </span>
     </span>
   </component>
 </template>
@@ -169,6 +177,17 @@ function telHref(mobile: string) {
   font-size: 1rem;
   line-height: 1;
   color: var(--color-text-muted);
+}
+
+.ci-hit__texts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ci-hit__half-day {
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .ci-hit__sub {

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\Publication;
+use App\Print\ExploreGroups;
 use App\Support\EventDayClock;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -41,19 +42,20 @@ class CockpitScheduleService
             'has_plan' => $planId !== null,
             'public_level' => Publication::levelOf((int) $event->id),
             'clock' => $this->clock($event, $pivot),
-            ...$this->nowAndNext($rows, $this->programs((int) $event->id), $pivot),
+            ...$this->nowAndNext($rows, $this->programs((int) $event->id), $pivot, ExploreGroups::forPlan((int) $planId)),
         ];
     }
 
     /**
      * @param  Collection<int, object>  $rows  Activity rows with group meta and rooms.
      * @param  array<int, array{name: ?string, logo_stem: ?string, sequence: int}>  $programs  Programs of the event by id.
+     * @param  ExploreGroups|null  $halfDays  With two Explore groups the names say which one is meant.
      * @return array{now: list<array<string, mixed>>, next: list<array<string, mixed>>}
      */
-    public function nowAndNext(Collection $rows, array $programs, Carbon $pivot): array
+    public function nowAndNext(Collection $rows, array $programs, Carbon $pivot, ?ExploreGroups $halfDays = null): array
     {
         $at = $pivot->format('Y-m-d H:i');
-        $groups = $this->groupsOfDay($rows, $programs, $pivot->format('Y-m-d'));
+        $groups = $this->groupsOfDay($rows, $programs, $pivot->format('Y-m-d'), $halfDays);
 
         // A group without duration (e.g. "Ende der Veranstaltung ca.") runs for its one minute.
         $now = array_filter($groups, fn (array $g) => $g['start'] <= $at && ($g['end'] > $at || $g['start'] === $at));
@@ -77,7 +79,7 @@ class CockpitScheduleService
      * @param  array<int, array{name: ?string, logo_stem: ?string, sequence: int}>  $programs
      * @return array<int, array<string, mixed>>
      */
-    private function groupsOfDay(Collection $rows, array $programs, string $day): array
+    private function groupsOfDay(Collection $rows, array $programs, string $day, ?ExploreGroups $halfDays): array
     {
         $groups = [];
         foreach ($rows as $row) {
@@ -92,9 +94,11 @@ class CockpitScheduleService
             $id = (int) $row->activity_group_id;
             $start = substr((string) $row->start_time, 0, 16);
             $end = substr((string) $row->end_time, 0, 16);
+            $exploreGroup = $halfDays?->ofActivity($row->group_explore_group ?? null);
             $groups[$id] ??= [
                 'id' => $id,
-                'name' => (string) ($row->group_atd_name ?? ''),
+                'name' => ExploreGroups::withLabel((string) ($row->group_atd_name ?? ''), $exploreGroup),
+                'explore_group' => $exploreGroup,
                 'program_id' => $programId,
                 'start' => $start,
                 'end' => $end,
@@ -139,6 +143,7 @@ class CockpitScheduleService
                 'program_id' => $g['program_id'],
                 'program_name' => $program['name'] ?? null,
                 'logo_stem' => $program['logo_stem'] ?? null,
+                'explore_group' => $g['explore_group'],
                 'start' => substr($g['start'], 11),
                 'end' => substr($g['end'], 11),
                 'rooms' => array_map('strval', array_keys($g['rooms'])),

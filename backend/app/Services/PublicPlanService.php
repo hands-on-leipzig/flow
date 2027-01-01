@@ -6,6 +6,7 @@ use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
 use App\Models\Event;
 use App\Models\Publication;
+use App\Print\ExploreGroups;
 use App\Support\EventDayClock;
 use App\Support\PlanParameter;
 use App\Support\ProgramCatalog;
@@ -833,7 +834,7 @@ class PublicPlanService
         array $params,
         Collection $exploreGroups,
     ): bool {
-        if (! in_array($role, [8, 9], true)) {
+        if (! in_array($role, [8, 9, ExploreGroups::JUDGE_LEAD_ROLE], true)) {
             return true;
         }
 
@@ -848,7 +849,12 @@ class PublicPlanService
         }
 
         $expected = 1;
-        if ($role === 8) {
+        if ($role === ExploreGroups::JUDGE_LEAD_ROLE) {
+            // Only with teams in both groups there is a second person for the afternoon.
+            if ((int) ($params['e1_teams'] ?? 0) <= 0 || (int) ($params['e2_teams'] ?? 0) <= 0) {
+                return true;
+            }
+        } elseif ($role === 8) {
             $e1Teams = (int) ($params['e1_teams'] ?? 0);
             if ($team !== null && $team > $e1Teams) {
                 $expected = 2;

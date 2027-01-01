@@ -19,6 +19,12 @@ final class ExploreGroups
 
     public const AFTERNOON = 2;
 
+    /** m_role „Gutachter:in“, one group per lane */
+    public const JUDGE_ROLE = 9;
+
+    /** m_role „Gutachter:innen-Verantwortliche:r“: with two groups the morning, role 38 has the afternoon */
+    public const JUDGE_LEAD_ROLE = 32;
+
     private function __construct(
         private readonly bool $two,
         private readonly int $firstTeams,
@@ -68,6 +74,38 @@ final class ExploreGroups
         $n = (int) $group;
 
         return $this->two && ($n === self::MORNING || $n === self::AFTERNOON) ? $n : null;
+    }
+
+    /** "Gutachter:in (Gutachter:innen-Gruppe 2, Nachmittag)"; unchanged for other roles and with one group. */
+    public function roleCaption(string $caption, int $role, ?int $lane): string
+    {
+        $group = match ($role) {
+            self::JUDGE_ROLE => $this->ofLane((int) $lane),
+            self::JUDGE_LEAD_ROLE => $this->two ? self::MORNING : null,
+            default => null,
+        };
+
+        return self::withLabel($caption, $group);
+    }
+
+    /** Adds the half of the day, unless the text says it already: "Beratung (alle, Nachmittag)". */
+    public static function withLabel(string $text, ?int $group): string
+    {
+        if ($group === null || str_contains($text, self::label($group))) {
+            return $text;
+        }
+
+        return str_ends_with($text, ')')
+            ? substr($text, 0, -1).', '.self::label($group).')'
+            : $text.' ('.self::label($group).')';
+    }
+
+    /** For alphabetical lists: morning before afternoon. */
+    public static function compareText(string $a, string $b): int
+    {
+        $key = fn (string $text) => str_replace(['Vormittag', 'Nachmittag'], ['1', '2'], $text);
+
+        return strcasecmp($key($a), $key($b));
     }
 
     public static function label(int $group): string

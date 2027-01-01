@@ -33,3 +33,18 @@ export function exploreGroupLabel(label: string, code: string, twoGroups: boolea
   if (!twoGroups || exploreGroupOfCode(code) !== 1 || label.includes('Vormittag')) return label
   return `${label} (Vormittag)`
 }
+
+/** As the cockpit and check-in endpoints send it: 0 = Explore team without a place in the plan, null = one group only. */
+export type ExploreHalfDay = 0 | 1 | 2 | null | undefined
+
+/** Word for a team of two Explore groups, '' when nothing needs telling apart. */
+export function exploreHalfDayLabel(group: ExploreHalfDay): string {
+  if (group === 0) return 'Noch nicht eingeteilt'
+  if (group === 1) return 'Vormittag'
+  return group === 2 ? 'Nachmittag' : ''
+}
+
+/** Color of the stripe; teams without a place in the plan have none. */
+export function exploreHalfDayColor(group: ExploreHalfDay): string | undefined {
+  return group === 1 || group === 2 ? EXPLORE_GROUP_COLOR[group] : undefined
+}
