@@ -189,7 +189,7 @@ onMounted(load)
                     type="button"
                     class="glass-btn-secondary calendar-feeds__icon-btn"
                     :aria-label="`Link von ${feed.name} kopieren`"
-                    title="Link ohne Kennung kopieren"
+                    :title="`Link kopieren: ${feed.url}`"
                     @click="copyUrl(feed)"
                 >
                   <i class="bi bi-clipboard" aria-hidden="true"/>

@@ -162,6 +162,17 @@ class CalendarFeedTest extends TestCase
         $this->get('/api/calendar.ics', ['If-None-Match' => $first->headers->get('ETag')])->assertStatus(304);
     }
 
+    public function test_installations_sharing_the_cache_keep_their_own_entries(): void
+    {
+        config(['app.url' => 'http://localhost:5666']);
+        $this->assertStringContainsString('@localhost', $this->ics());
+
+        config(['app.url' => 'https://dev.flow.hands-on-technology.org']);
+        $dev = $this->ics();
+        $this->assertStringContainsString('@dev.flow.hands-on-technology.org', $dev);
+        $this->assertStringNotContainsString('@localhost', $dev);
+    }
+
     public function test_environment_label_and_subscription_base(): void
     {
         $this->assertNull(CalendarFeedService::environmentLabel());

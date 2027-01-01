@@ -110,7 +110,13 @@ class CalendarFeedService
      */
     public function entries(): array
     {
-        return Cache::remember(self::CACHE_KEY, now()->addMinutes(self::CACHE_MINUTES), fn (): array => $this->build());
+        return Cache::remember(self::cacheKey(), now()->addMinutes(self::CACHE_MINUTES), fn (): array => $this->build());
+    }
+
+    /** Entries carry host and links, and installations can share the cache table (laptop and Dev). */
+    public static function cacheKey(): string
+    {
+        return self::CACHE_KEY.':'.sha1(implode('|', [self::uidHost(), self::vanityBase(), self::environmentLabel()]));
     }
 
     /** @return list<array<string, mixed>> */
