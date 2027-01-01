@@ -1,0 +1,39 @@
+/* Tables with numbers on the admin pages Nutzung and Kalender-Feeds. */
+.usage-table {
+  width: 100%;
+  font-size: 0.875rem;
+}
+
+.usage-table th {
+  background: var(--color-bg-muted);
+  text-align: left;
+}
+
+.usage-table th,
+.usage-table td {
+  padding: 0.5rem 0.75rem;
+}
+
+.usage-table tbody tr {
+  border-top: 1px solid var(--color-border);
+}
+
+.usage-table__bar-head {
+  width: 40%;
+}
+
+.usage-table th.usage-table__number,
+.usage-table__number {
+  width: 9rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-table__link {
+  color: var(--color-accent);
+  text-align: left;
+}
+
+.usage-table__link:hover {
+  text-decoration: underline;
+}
