@@ -6,6 +6,8 @@ export type TeamLaneTeam = {
     name?: string | null;
     organization?: string | null;
     location?: string | null;
+    /** Two Explore groups on one day: 1 morning, 2 afternoon. Missing otherwise. */
+    explore_group?: 1 | 2 | null;
 };
 
 export type TeamLane = {

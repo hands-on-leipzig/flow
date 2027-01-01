@@ -20,6 +20,7 @@ use App\Models\Plan;
 use App\Http\Controllers\Api\PlanController;
 use App\Services\EventAttentionService;
 use App\Services\NoShowService;
+use App\Services\PublicScheduleAccess;
 use App\Services\StagePresentationPlanSync;
 use App\Services\TeamJuryAssignmentService;
 use App\Services\TeamSyncService;
@@ -408,8 +409,11 @@ class TeamController extends Controller
         Log::info("Renumbered team_plan entries for plan $planId, program $programId - new sequential order 1-" . count($teamPlanEntries));
     }
 
-    public function publicLanes(Event $event)
+    public function publicLanes(Request $request, Event $event, PublicScheduleAccess $access)
     {
+        // The half day of a team is part of the schedule, so guests get it under the same rule as the schedule slides.
+        $halfDays = $access->allowsOnScreen($request, $event) ? $this->exploreHalfDays((int) $event->id) : [];
+
         $rows = Team::query()
             ->where('team.event', $event->id)
             ->join('m_first_program', 'm_first_program.id', '=', 'team.first_program')
@@ -417,6 +421,7 @@ class TeamController extends Controller
             ->orderBy('m_first_program.id')
             ->orderBy('team.name')
             ->get([
+                'team.id',
                 'team.first_program',
                 'team.team_number_hot',
                 'team.name',
@@ -441,9 +446,44 @@ class TeamController extends Controller
                 'name' => $row->name,
                 'organization' => $row->organization,
                 'location' => $row->location,
+                'explore_group' => $programId === FirstProgram::EXPLORE->value ? ($halfDays[(int) $row->id] ?? null) : null,
             ];
         }
 
         return response()->json(['lanes' => array_values($lanes)]);
+    }
+
+    /**
+     * Team id => 1 (morning) or 2 (afternoon); empty unless both Explore groups have teams.
+     * Reads the two counts itself: loading PlanParameter cleans up plan data, which a public GET must not do.
+     *
+     * @return array<int, int>
+     */
+    private function exploreHalfDays(int $eventId): array
+    {
+        $planId = DB::table('plan')->where('event', $eventId)->min('id');
+        if ($planId === null) {
+            return [];
+        }
+
+        $counts = DB::table('m_parameter')
+            ->leftJoin('plan_param_value', function ($join) use ($planId) {
+                $join->on('plan_param_value.parameter', '=', 'm_parameter.id')->where('plan_param_value.plan', $planId);
+            })
+            ->whereIn('m_parameter.name', ['e1_teams', 'e2_teams'])
+            ->get(['m_parameter.name', 'm_parameter.value', 'plan_param_value.set_value'])
+            ->mapWithKeys(fn ($row) => [$row->name => (int) ($row->set_value ?? $row->value)]);
+        $morning = $counts['e1_teams'] ?? 0;
+        $afternoon = $counts['e2_teams'] ?? 0;
+        if ($morning < 1 || $afternoon < 1) {
+            return [];
+        }
+
+        return DB::table('team_plan')
+            ->where('plan', $planId)
+            ->whereBetween('team_number_plan', [1, $morning + $afternoon])
+            ->pluck('team_number_plan', 'team')
+            ->map(fn ($number) => (int) $number <= $morning ? 1 : 2)
+            ->all();
     }
 }

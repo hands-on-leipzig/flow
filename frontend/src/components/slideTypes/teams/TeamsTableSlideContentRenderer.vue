@@ -4,7 +4,8 @@ import {TeamsTableSlideContent} from "../../../models/teamsTableSlideContent";
 import ProgramOfficialName from "@/components/atoms/ProgramOfficialName.vue";
 import {programLogoAlt, programLogoSrc} from "../../../utils/images";
 import {programId, programOfficialHtml, type EventProgramRef} from "@/utils/eventPrograms";
-import {loadEventPrograms, loadTeamLanes, programForLane, selectedLanes} from "./teamLanes";
+import {EXPLORE_GROUP_COLOR} from "@/utils/exploreGroups";
+import {loadEventPrograms, loadTeamLanes, programForLane, selectedLanes, type TeamLaneTeam} from "./teamLanes";
 import {slidesPaused, useHeldByEnter} from "../slidePause";
 import {useScrollThenHold} from "../useScrollThenHold";
 
@@ -26,7 +27,10 @@ type TeamRow = {
 }
 
 type LaneCard = {
+  key: string,
   program: EventProgramRef,
+  /** Vormittag or Nachmittag, with two Explore groups on one day. */
+  halfDay: string,
   color: string,
   teams: TeamRow[],
 }
@@ -84,23 +88,34 @@ function laneColor(program: EventProgramRef): string {
   return program.color_hex ? `#${String(program.color_hex).replace(/^#/, '')}` : '#334155';
 }
 
+const HALF_DAY = {1: 'Vormittag', 2: 'Nachmittag'} as const;
+
+/** One card per Explore group. Teams without a place in the plan yet get their own, after these. */
+function splitByHalfDay(teams: TeamLaneTeam[]) {
+  return ([1, 2, null] as const).map((group) => ({
+    group,
+    teams: teams.filter((team) => (team?.explore_group ?? null) === group),
+  }));
+}
+
 async function fetchTeams() {
   try {
     const [laneRows, eventProgramRows] = await Promise.all([
       loadTeamLanes(props.eventId),
       loadEventPrograms(props.eventId),
     ]);
-    const cards = selectedLanes(laneRows, props.content.programs).map((lane) => {
+    const cards = selectedLanes(laneRows, props.content.programs).flatMap((lane) => {
       const program = programForLane(lane, eventProgramRows);
-      const list = Array.isArray(lane.teams) ? lane.teams : [];
-      return {
+      return splitByHalfDay(Array.isArray(lane.teams) ? lane.teams : []).map(({group, teams}) => ({
+        key: `${programId(program)}-${group ?? 0}`,
         program,
-        color: laneColor(program),
-        teams: list.map((team) => ({
+        halfDay: group ? HALF_DAY[group] : '',
+        color: group ? EXPLORE_GROUP_COLOR[group] : laneColor(program),
+        teams: teams.map((team) => ({
           name: team?.name || '–',
           meta: [team?.ref, team?.organization, team?.location].filter(Boolean).join(' · '),
         })),
-      };
+      }));
     });
     lanes.value = cards.filter((lane) => lane.teams.length > 0);
     loaded.value = true;
@@ -130,7 +145,7 @@ onUnmounted(() => clearInterval(refreshTimer));
           <div v-if="loaded && !lanes.length" class="teams-empty">Keine Teams vorhanden</div>
           <article
             v-for="lane in lanes"
-            :key="programId(lane.program)"
+            :key="lane.key"
             class="teams-lane"
             :style="{ '--lane-color': lane.color }"
           >
@@ -142,6 +157,7 @@ onUnmounted(() => clearInterval(refreshTimer));
               />
               <h3 class="teams-lane__title">
                 <ProgramOfficialName :html="programOfficialHtml(lane.program)"/>
+                <span v-if="lane.halfDay" class="teams-lane__half-day">{{ lane.halfDay }}</span>
               </h3>
             </header>
             <div class="teams-lane__viewport">
@@ -218,6 +234,13 @@ onUnmounted(() => clearInterval(refreshTimer));
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.3;
+}
+
+.teams-lane__half-day {
+  display: block;
+  font-size: 0.9em;
+  font-weight: 400;
+  color: #475569;
 }
 
 .teams-lane__list {
