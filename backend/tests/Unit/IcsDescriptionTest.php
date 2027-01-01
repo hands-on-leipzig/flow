@@ -104,6 +104,6 @@ class IcsDescriptionTest extends TestCase
                 ['label' => 'Eröffnung', 'value' => '2027-01-30 09:00:00'],
                 ['label' => 'Ende ca.', 'value' => '2027-01-30 16:30:00'],
             ]]]],
-        ], 'https://handson.tools/aachen', ['Explore', 'Challenge']);
+        ], 'https://handson.tools/aachen', ['<i>FIRST</i> LEGO League Explore', '<i>FIRST</i> LEGO League Challenge']);
     }
 }

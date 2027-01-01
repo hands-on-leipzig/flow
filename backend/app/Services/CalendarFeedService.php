@@ -151,7 +151,7 @@ class CalendarFeedService
             $plan = isset($plan['error']) ? null : $plan;
         }
         $payload = PublicSchedulePayload::from($event, $data, $level, $plan);
-        $names = $event->programs->map(fn ($program) => (string) ($program->display_name ?: $program->name))->all();
+        $names = $event->programs->map(fn ($program) => (string) ($program->official_name ?: $program->display_name ?: $program->name))->all();
         $url = $this->publicEventUrl($event);
         $description = IcsDescription::fromPublicPayload($payload, $url, $names);
         $title = $this->titles->getEventTitleLong($event);

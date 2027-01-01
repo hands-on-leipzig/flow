@@ -13,7 +13,7 @@ final class IcsDescription
 {
     /**
      * @param  array<string, mixed>  $payload  PublicSchedulePayload::from
-     * @param  list<string>  $programNames  program labels at the event, catalog order
+     * @param  list<string>  $programNames  official names of the event's programs, catalog order
      */
     public static function fromPublicPayload(array $payload, ?string $pageUrl = null, array $programNames = []): string
     {
@@ -136,13 +136,7 @@ final class IcsDescription
 
     private static function programName(mixed $value): string
     {
-        $label = self::oneLine($value);
-        if ($label === '') {
-            return '';
-        }
-        $plain = ProgramCatalog::plainFromOfficialHtml($label);
-
-        return ProgramCatalog::officialNamePlain($plain, $plain);
+        return ProgramCatalog::plainFromOfficialHtml(self::oneLine($value));
     }
 
     /** Every text of an entry passes here, so no e-mail address gets through. */
