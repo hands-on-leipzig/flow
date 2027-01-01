@@ -7,6 +7,7 @@ use App\Support\IcsDescription;
 use App\Support\IcsText;
 use App\Support\PublicSchedulePayload;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -119,6 +120,30 @@ class CalendarFeedService
         return self::CACHE_KEY.':'.sha1(implode('|', [self::uidHost(), self::vanityBase(), self::environmentLabel()]));
     }
 
+    /**
+     * A DRAHT sync run with the wrong season stores the same DRAHT events once more under that season.
+     * Only the newest season counts, so an event goes when all its DRAHT ids exist in a newer one.
+     *
+     * @param  Collection<int, Event>  $events
+     * @return Collection<int, Event>
+     */
+    private function withoutOlderCopies(Collection $events): Collection
+    {
+        $drahtIds = fn (Event $event) => $event->programs->pluck('draht_id')->filter();
+        $newest = DB::table('event_program')->join('event', 'event.id', '=', 'event_program.event')
+            ->whereIn('event_program.draht_id', $events->flatMap($drahtIds)->unique()->values()->all())
+            ->whereNotNull('event.slug')->where('event.slug', '!=', '')
+            ->groupBy('event_program.draht_id')
+            ->selectRaw('event_program.draht_id, max(event.season) as season')
+            ->pluck('season', 'draht_id');
+
+        return $events->reject(function (Event $event) use ($drahtIds, $newest): bool {
+            $ids = $drahtIds($event);
+
+            return $ids->isNotEmpty() && $ids->every(fn ($id): bool => (int) $newest[$id] > (int) $event->season);
+        })->values();
+    }
+
     /** @return list<array<string, mixed>> */
     private function build(): array
     {
@@ -127,6 +152,7 @@ class CalendarFeedService
             ->where('date', '>=', Carbon::today()->subDays(self::WINDOW_DAYS)->toDateString())
             ->orderBy('date')->orderBy('id')
             ->get();
+        $events = $this->withoutOlderCopies($events);
         $ids = $events->modelKeys();
         $infos = DB::table('event_public_info')->whereIn('event', $ids)->get()->keyBy('event');
         // The last row per event wins, as in Publication::levelOf.
