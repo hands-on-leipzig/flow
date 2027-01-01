@@ -64,12 +64,13 @@ watch(() => [selectedPlanId.value, previewReload.value], reload)
   border-radius: var(--radius);
 }
 
-.opening-card--explore-group {
-  border-left: 4px solid var(--explore-group-color);
-}
-
 .opening-card--open {
   border-color: var(--color-accent);
   box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* After --open, so that the open card keeps its group color on the left. */
+.opening-card--explore-group {
+  border-left: 4px solid var(--explore-group-color);
 }
 </style>
