@@ -58,6 +58,7 @@ class StaffingListTest extends TestCase
             $t->integer('m_role')->nullable();
             $t->string('label')->nullable();
             $t->string('group_label')->nullable();
+            $t->boolean('surplus')->default(false);
         });
         Schema::create('event_staffing_group', function (Blueprint $t) {
             $t->integer('id')->primary();
@@ -150,8 +151,8 @@ class StaffingListTest extends TestCase
         $this->assertSame(['Bea Berg'], $jury[1]['names']);
 
         // The jury lead stands on the jury page (Cem called off); the experts have no lead yet
-        $this->assertSame(['label' => 'Jury-Verantwortliche:r', 'names' => ['Anna Zander']], $document['pages'][1]['leaders']);
-        $this->assertSame(['label' => 'Gutachter:innen-Verantwortliche:r', 'names' => []], $document['pages'][0]['leaders']);
+        $this->assertSame([['label' => 'Jury-Verantwortliche:r', 'names' => ['Anna Zander']]], $document['pages'][1]['leaders']);
+        $this->assertSame([['label' => 'Gutachter:innen-Verantwortliche:r', 'names' => []]], $document['pages'][0]['leaders']);
     }
 
     public function test_two_explore_groups_name_the_judge_groups_morning_and_afternoon(): void
@@ -163,6 +164,9 @@ class StaffingListTest extends TestCase
         ]);
         DB::table('event_staffing_group')->insert(['id' => 6, 'event_staffing_role' => 3, 'group_index' => 2, 'surplus' => false]);
         DB::table('event_staffing_assignment')->insert(['event_staffing_group' => 6, 'volunteer_person' => 1]);
+        DB::table('m_role')->insert(['id' => 38, 'name' => 'Gutachter:innen-Verantwortliche:r (Nachmittag)', 'first_program' => 2, 'sequence' => 11]);
+        DB::table('event_staffing_role')->insert(['id' => 7, 'event' => 1, 'm_role' => 38, 'label' => 'Gutachter:innen-Verantwortliche:r (Nachmittag)', 'group_label' => null]);
+        DB::table('event_staffing_assignment')->insert(['event_staffing_role' => 7, 'volunteer_person' => 1]);
 
         $event = new \App\Models\Event;
         $event->id = 1;
@@ -170,6 +174,11 @@ class StaffingListTest extends TestCase
 
         $explore = $document['pages'][0]['columns'];
         $this->assertSame(['Gutachter:innen-Gruppe 1 (Vormittag)', 'Gutachter:innen-Gruppe 2 (Nachmittag)'], array_column($explore, 'head'));
+        // Two leads for Explore: the morning one and the one for the afternoon
+        $this->assertSame(
+            [['label' => 'Gutachter:innen-Verantwortliche:r (Vormittag)', 'names' => []], ['label' => 'Gutachter:innen-Verantwortliche:r (Nachmittag)', 'names' => ['Zoe Adam']]],
+            $document['pages'][0]['leaders'],
+        );
         // The jury of the Challenge is not split
         $this->assertSame('Jury-Gruppe 1', $document['pages'][1]['columns'][0]['head']);
     }
