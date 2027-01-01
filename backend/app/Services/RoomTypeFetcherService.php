@@ -26,9 +26,11 @@ class RoomTypeFetcherService
             'rt.name as type_name',
             'rt.sequence as type_seq',
             'rt.first_program',
-            DB::raw("'room_type' as item_type")
+            DB::raw("'room_type' as item_type"),
+            // Explore group 1 (morning) or 2 (afternoon), null when shared or not Explore.
+            DB::raw('case when min(coalesce(ag.explore_group, 0)) = max(coalesce(ag.explore_group, 0)) then max(ag.explore_group) end as explore_group')
         )
-        ->distinct()
+        ->groupBy('rg.id', 'rg.name', 'rg.sequence', 'rt.id', 'rt.name', 'rt.sequence', 'rt.first_program')
         ->orderBy('rt.sequence')
         ->get();
 
@@ -80,6 +82,7 @@ class RoomTypeFetcherService
                             'type_name' => $r->type_name,
                             'first_program' => (int) ($r->first_program ?? 0),
                             'item_type' => $r->item_type ?? 'room_type', // 'room_type' or 'extra_block'
+                            'explore_group' => ((int) ($r->explore_group ?? 0)) ?: null,
                         ])
                         ->values()
                         ->all(),

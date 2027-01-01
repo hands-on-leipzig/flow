@@ -575,6 +575,7 @@ class AdminCockpitApiTest extends TestCase
         $this->table('activity_group', function (Blueprint $table) {
             $table->increments('id');
             $table->unsignedInteger('plan');
+            $table->unsignedInteger('explore_group')->nullable();
         });
         $this->table('activity', function (Blueprint $table) {
             $table->increments('id');
