@@ -10,6 +10,7 @@ import {programLogoAlt, programLogoSrc} from '@/utils/images'
 import {logSurfaceAccess} from '@/utils/usageCapture'
 import {sameOriginSrc} from '@/utils/sameOriginSrc'
 import EventMap from '@/components/molecules/EventMap.vue'
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
@@ -1627,7 +1628,7 @@ async function scrollToNow() {
 
 /** The same two blues that tell the Explore groups apart in Teams > Reihenfolge. */
 function sectionColor(section: string): string {
-  return section === 'Vormittag' ? '#1e40af' : '#93c5fd'
+  return EXPLORE_GROUP_COLOR[section === 'Vormittag' ? 1 : 2]
 }
 
 function filteredOptions(role: Role): RoleOption[] {

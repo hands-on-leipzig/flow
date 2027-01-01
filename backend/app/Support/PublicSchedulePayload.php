@@ -51,6 +51,7 @@ final class PublicSchedulePayload
         $catalogRows = self::catalogRows($event);
 
         $lanes = [];
+        $halfDays = null;
         foreach ($catalogRows as $catalog) {
             $programId = (int) $catalog->id;
             $rawTeams = $drahtByProgram[$programId]['teams'] ?? [];
@@ -61,6 +62,18 @@ final class PublicSchedulePayload
             $teams = $level >= 1 ? self::normalizeTeams($rawTeams) : [];
             if ($teams === []) {
                 continue;
+            }
+
+            // The half day of a team belongs to the schedule: from the level that shows the times.
+            if ($level >= 3 && $programId === \App\Enums\FirstProgram::EXPLORE->value) {
+                $halfDays = $halfDays ?? ExploreHalfDays::byRef((int) $event->id, $programId);
+                foreach ($teams as &$team) {
+                    $group = $team['ref'] !== null ? ($halfDays[$team['ref']] ?? null) : null;
+                    if ($group !== null) {
+                        $team['group'] = $group === 1 ? 'Vormittag' : 'Nachmittag';
+                    }
+                }
+                unset($team);
             }
 
             $lanes[] = [

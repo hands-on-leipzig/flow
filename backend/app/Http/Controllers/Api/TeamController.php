@@ -412,7 +412,7 @@ class TeamController extends Controller
     public function publicLanes(Request $request, Event $event, PublicScheduleAccess $access)
     {
         // The half day of a team is part of the schedule, so guests get it under the same rule as the schedule slides.
-        $halfDays = $access->allowsOnScreen($request, $event) ? $this->exploreHalfDays((int) $event->id) : [];
+        $halfDays = $access->allowsOnScreen($request, $event) ? \App\Support\ExploreHalfDays::byTeamId((int) $event->id) : [];
 
         $rows = Team::query()
             ->where('team.event', $event->id)
@@ -451,39 +451,5 @@ class TeamController extends Controller
         }
 
         return response()->json(['lanes' => array_values($lanes)]);
-    }
-
-    /**
-     * Team id => 1 (morning) or 2 (afternoon); empty unless both Explore groups have teams.
-     * Reads the two counts itself: loading PlanParameter cleans up plan data, which a public GET must not do.
-     *
-     * @return array<int, int>
-     */
-    private function exploreHalfDays(int $eventId): array
-    {
-        $planId = DB::table('plan')->where('event', $eventId)->min('id');
-        if ($planId === null) {
-            return [];
-        }
-
-        $counts = DB::table('m_parameter')
-            ->leftJoin('plan_param_value', function ($join) use ($planId) {
-                $join->on('plan_param_value.parameter', '=', 'm_parameter.id')->where('plan_param_value.plan', $planId);
-            })
-            ->whereIn('m_parameter.name', ['e1_teams', 'e2_teams'])
-            ->get(['m_parameter.name', 'm_parameter.value', 'plan_param_value.set_value'])
-            ->mapWithKeys(fn ($row) => [$row->name => (int) ($row->set_value ?? $row->value)]);
-        $morning = $counts['e1_teams'] ?? 0;
-        $afternoon = $counts['e2_teams'] ?? 0;
-        if ($morning < 1 || $afternoon < 1) {
-            return [];
-        }
-
-        return DB::table('team_plan')
-            ->where('plan', $planId)
-            ->whereBetween('team_number_plan', [1, $morning + $afternoon])
-            ->pluck('team_number_plan', 'team')
-            ->map(fn ($number) => (int) $number <= $morning ? 1 : 2)
-            ->all();
     }
 }
