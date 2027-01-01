@@ -2,6 +2,7 @@
 
 namespace App\Pptx;
 
+use App\Enums\FirstProgram;
 use App\Models\Event;
 use App\Models\EventVolunteerRoster;
 use App\Services\EventTitleService;
@@ -73,6 +74,7 @@ final class PptxEventData
             'e2_opening' => 'Eröffnung.Nachmittag',
             'e2_awards' => 'Preisverleihung.Nachmittag',
             'e_with_team' => 'Begutachtung',
+            'e_with_team@2' => 'Begutachtung.Nachmittag',
         ],
         3 => [
             'c_opening' => 'Eröffnung',
@@ -96,6 +98,7 @@ final class PptxEventData
         'Jury' => 'Beginn Jury-Runde 1',
         'Testrunde' => 'Beginn Testrunde',
         'Begutachtung' => 'Beginn Begutachtung',
+        'Begutachtung.Nachmittag' => 'Beginn Begutachtung (Nachmittag)',
     ];
 
     /** Program id => [catalog role id => [list name, title]] for the group lists. */
@@ -189,10 +192,19 @@ final class PptxEventData
         $programNames = array_column($programs, 'name', 'id');
         $teams = $this->teams((int) $event->id, $programNames);
 
-        $lists = [$this->list('Alle Teams', 'Team', self::TEAM_FIELDS, $teams)];
+        $lists = [$this->list('Alle Teams', 'Team', self::TEAM_FIELDS, array_values($teams))];
         foreach ($programs as $program) {
             $own = array_values(array_filter($teams, fn ($team) => $team['Programm'] === $program['name']));
             $lists[] = $this->list("Teams {$program['name']}", "{$program['key']}.Team", self::TEAM_FIELDS, $own);
+            // Offered with one group too, then empty, so one template fits both kinds of day.
+            if ($program['id'] === FirstProgram::EXPLORE->value) {
+                $split = $this->exploreSplit((int) $event->id);
+                foreach ([1 => 'Vormittag', 2 => 'Nachmittag'] as $half => $label) {
+                    $ids = array_keys(array_filter($split['teams'] ?? [], fn ($group) => $group === $half));
+                    $items = array_values(array_filter(array_map(fn ($id) => $teams[$id] ?? null, $ids)));
+                    $lists[] = $this->list("Teams {$program['name']} {$label}", "{$program['key']}.{$label}.Team", self::TEAM_FIELDS, $items);
+                }
+            }
         }
 
         $lists[] = $this->list('Räume', 'Raum', self::ROOM_FIELDS, $this->rooms((int) $event->id));
@@ -257,14 +269,19 @@ final class PptxEventData
                     ->sortBy(fn ($p) => [mb_strtolower((string) $p->last_name), mb_strtolower((string) $p->first_name)])
                     ->groupBy('event_staffing_group');
 
+                $split = $program['id'] === FirstProgram::EXPLORE->value ? $this->exploreSplit($eventId) : null;
                 $items = [];
                 foreach ($groups as $group) {
                     $roleLabel = trim((string) ($group->label ?: ($group->catalog_name ?: $title)));
                     $index = (int) $group->group_index;
                     $groupLabel = $group->group_label !== null && $group->group_label !== '' ? (string) $group->group_label : null;
                     $place = StaffingAssignmentLabel::placeLabelForGroup($groupLabel, $roleLabel, $program['id'], $index, $maps);
+                    $caption = StaffingAssignmentLabel::containerTitle($groupLabel, $index, $roleLabel, $place);
+                    if ($split !== null) {
+                        $caption .= $index <= $split['lanes'] ? ' (Vormittag)' : ' (Nachmittag)';
+                    }
                     $items[] = [
-                        'Gruppe' => StaffingAssignmentLabel::containerTitle($groupLabel, $index, $roleLabel, $place),
+                        'Gruppe' => $caption,
                         'Name' => ($members[$group->id] ?? collect())
                             ->map(fn ($p) => trim(trim((string) $p->first_name).' '.trim((string) $p->last_name)))
                             ->values()
@@ -342,6 +359,13 @@ final class PptxEventData
             'label' => 'Gemeinsame Preisverleihung',
             'holds' => $this->firstMoment($moments, array_keys(self::JOINT_MOMENTS, 'Preisverleihung', true)) !== null,
         ];
+        if (in_array(FirstProgram::EXPLORE->value, $attached, true)) {
+            $conditions[] = [
+                'key' => 'Explore.Nachmittag',
+                'label' => 'Explore in zwei Gruppen, am Vormittag und am Nachmittag',
+                'holds' => $this->exploreSplit((int) $event->id) !== null,
+            ];
+        }
         $conditions[] = [
             'key' => 'WLAN',
             'label' => 'WLAN-Name ist eingetragen',
@@ -473,7 +497,7 @@ final class PptxEventData
 
     /**
      * @param  array<int, string>  $programNames
-     * @return list<array<string, string>>
+     * @return array<int, array<string, string>> team id => fields
      */
     private function teams(int $eventId, array $programNames): array
     {
@@ -481,8 +505,9 @@ final class PptxEventData
 
         return DB::table('team')
             ->where('event', $eventId)
-            ->get(['name', 'team_number_hot', 'organization', 'location', 'first_program'])
+            ->get(['id', 'name', 'team_number_hot', 'organization', 'location', 'first_program'])
             ->sortBy(fn ($team) => [$order[(int) $team->first_program] ?? 99, (int) $team->team_number_hot, mb_strtolower((string) $team->name)])
+            ->keyBy('id')
             ->map(fn ($team) => [
                 'Name' => (string) $team->name,
                 'Nummer' => (string) ($team->team_number_hot ?? ''),
@@ -490,7 +515,6 @@ final class PptxEventData
                 'Ort' => (string) ($team->location ?? ''),
                 'Programm' => (string) ($programNames[(int) $team->first_program] ?? ''),
             ])
-            ->values()
             ->all();
     }
 
@@ -576,6 +600,53 @@ final class PptxEventData
             ->all();
     }
 
+    /** @var array<int, array{lanes: int, teams: array<int, int>}|null> */
+    private array $exploreSplits = [];
+
+    /**
+     * Two Explore groups on one day: the judge groups of the morning and team id => 1 (morning)
+     * or 2 (afternoon) in plan order, as the slideshows split them. Null unless both groups have teams.
+     * Reads the counts itself, because loading PlanParameter tidies up plan data.
+     *
+     * @return array{lanes: int, teams: array<int, int>}|null
+     */
+    private function exploreSplit(int $eventId): ?array
+    {
+        if (array_key_exists($eventId, $this->exploreSplits)) {
+            return $this->exploreSplits[$eventId];
+        }
+
+        $split = null;
+        $planId = DB::table('plan')->where('event', $eventId)->min('id');
+        if ($planId !== null) {
+            $counts = DB::table('m_parameter')
+                ->leftJoin('plan_param_value', function ($join) use ($planId) {
+                    $join->on('plan_param_value.parameter', '=', 'm_parameter.id')->where('plan_param_value.plan', $planId);
+                })
+                ->whereIn('m_parameter.name', ['e1_teams', 'e2_teams', 'e1_lanes'])
+                ->get(['m_parameter.name', 'm_parameter.value', 'plan_param_value.set_value'])
+                ->mapWithKeys(fn ($row) => [$row->name => (int) ($row->set_value ?? $row->value)]);
+            $morning = $counts['e1_teams'] ?? 0;
+            $afternoon = $counts['e2_teams'] ?? 0;
+            if ($morning > 0 && $afternoon > 0) {
+                $split = [
+                    'lanes' => $counts['e1_lanes'] ?? 0,
+                    'teams' => DB::table('team_plan')
+                        ->join('team', 'team.id', '=', 'team_plan.team')
+                        ->where('team_plan.plan', $planId)
+                        ->where('team.first_program', FirstProgram::EXPLORE->value)
+                        ->whereBetween('team_plan.team_number_plan', [1, $morning + $afternoon])
+                        ->orderBy('team_plan.team_number_plan')
+                        ->pluck('team_plan.team_number_plan', 'team_plan.team')
+                        ->map(fn ($number) => (int) $number <= $morning ? 1 : 2)
+                        ->all(),
+                ];
+            }
+        }
+
+        return $this->exploreSplits[$eventId] = $split;
+    }
+
     /**
      * Earliest start per moment code (activity or its group) with the rooms used then.
      *
@@ -588,7 +659,9 @@ final class PptxEventData
             return [];
         }
 
-        $codes = array_merge(array_keys(self::JOINT_MOMENTS), ...array_map('array_keys', self::PROGRAM_MOMENTS));
+        // "code@2" is the same code in the afternoon Explore group.
+        $keys = array_merge(array_keys(self::JOINT_MOMENTS), ...array_map('array_keys', self::PROGRAM_MOMENTS));
+        $codes = array_values(array_filter($keys, fn ($key) => ! str_contains($key, '@')));
         $rows = DB::table('activity as a')
             ->join('activity_group as ag', 'ag.id', '=', 'a.activity_group')
             ->leftJoin('m_activity_type_detail as atd', 'atd.id', '=', 'a.activity_type_detail')
@@ -599,17 +672,23 @@ final class PptxEventData
             ->leftJoin('room as r', 'r.id', '=', 'rtr.room')
             ->where('ag.plan', $planId)
             ->where(fn ($q) => $q->whereIn('atd.code', $codes)->orWhereIn('gtd.code', $codes))
-            ->get(['a.start', 'atd.code as code', 'gtd.code as group_code', 'r.name as room']);
+            ->get(['a.start', 'atd.code as code', 'gtd.code as group_code', 'r.name as room', 'ag.explore_group']);
 
         $found = [];
         foreach ($rows as $row) {
             $code = in_array($row->code, $codes, true) ? $row->code : $row->group_code;
-            $start = (string) $row->start;
-            if (! isset($found[$code]) || $start < $found[$code]['start']) {
-                $found[$code] = ['start' => $start, 'rooms' => []];
+            $targets = [$code];
+            if ((int) ($row->explore_group ?? 0) === 2 && in_array("{$code}@2", $keys, true)) {
+                $targets[] = "{$code}@2";
             }
-            if ($start === $found[$code]['start'] && $row->room !== null && $row->room !== '') {
-                $found[$code]['rooms'][(string) $row->room] = true;
+            $start = (string) $row->start;
+            foreach ($targets as $target) {
+                if (! isset($found[$target]) || $start < $found[$target]['start']) {
+                    $found[$target] = ['start' => $start, 'rooms' => []];
+                }
+                if ($start === $found[$target]['start'] && $row->room !== null && $row->room !== '') {
+                    $found[$target]['rooms'][(string) $row->room] = true;
+                }
             }
         }
 
