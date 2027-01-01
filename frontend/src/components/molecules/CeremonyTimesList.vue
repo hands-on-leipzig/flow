@@ -4,6 +4,7 @@ import axios from 'axios'
 import ParameterField from '@/components/molecules/ParameterField.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import type { Parameter } from '@/models/Parameter'
+import { exploreGroupLabel, exploreGroupStyle, hasTwoExploreGroups } from '@/utils/exploreGroups'
 
 const props = defineProps<{
   planId: number | null
@@ -44,6 +45,8 @@ const errorMessage = ref<string | null>(null)
 const ceremonies = ref<CeremonyRow[]>([])
 const warnings = ref<string[]>([])
 const loading = ref(false)
+
+const twoGroups = computed(() => hasTwoExploreGroups(props.parameters))
 
 const paramById = computed<Record<number, Parameter>>(() => {
   const map: Record<number, Parameter> = {}
@@ -143,7 +146,11 @@ watch(
         <span>{{ warning }}</span>
       </p>
 
-      <section class="times-card glass-card liquid-surface-inner">
+      <section
+          class="times-card glass-card liquid-surface-inner"
+          :class="{ 'times-card--explore-group': exploreGroupStyle(row.code, twoGroups) }"
+          :style="exploreGroupStyle(row.code, twoGroups)"
+      >
         <div class="times-card__header">
           <ProgramLogo
               v-for="program in row.programs"
@@ -151,7 +158,7 @@ watch(
               :program="program"
               size="md"
           />
-          <span class="text-sm font-medium text-[var(--color-text-muted)]">{{ row.label }}</span>
+          <span class="text-sm font-medium text-[var(--color-text-muted)]">{{ exploreGroupLabel(row.label, row.code, twoGroups) }}</span>
         </div>
 
         <div class="times-card__controls">
@@ -195,6 +202,10 @@ watch(
 </template>
 
 <style scoped>
+.times-card--explore-group {
+  border-left: 4px solid var(--explore-group-color);
+}
+
 .times-card {
   display: flex;
   flex-direction: column;

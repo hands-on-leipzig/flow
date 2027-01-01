@@ -5,8 +5,13 @@ namespace Tests\Feature;
 use App\Core\PlanGeneratorCore;
 use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
+use App\Services\RolesPreviewGridService;
+use App\Services\TeamsPreviewGridService;
+use App\Support\ExploreGroupColor;
 use Illuminate\Support\Collection;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\GeneratorSchema;
 use Tests\TestCase;
@@ -111,6 +116,50 @@ class TwoExploreGroupsTest extends TestCase
             if (preg_match('/^e[12]?_/', $row->code)) {
                 $this->assertContains((int) $row->explore_group, [1, 2], $row->code);
             }
+        }
+    }
+
+    /** The preview marks the Explore columns of each group in its blue. */
+    public function test_preview_columns_carry_the_group_colors(): void
+    {
+        $this->addPreviewTables();
+        $plan = GeneratorSchema::plan([self::E], self::E1 + self::E2 + ['e_teams' => 13, 'e_mode' => ExploreMode::DECOUPLED_BOTH->value]);
+        PlanGeneratorCore::generate($plan);
+
+        $colors = fn (array $grid) => collect($grid['programs'])->firstWhere('id', self::E)['columns'];
+
+        $teams = collect($colors(app(TeamsPreviewGridService::class)->build($plan)));
+        $this->assertSame(array_fill(0, 8, ExploreGroupColor::MORNING), $teams->take(8)->pluck('group_color')->all());
+        $this->assertSame(array_fill(0, 5, ExploreGroupColor::AFTERNOON), $teams->slice(8)->pluck('group_color')->values()->all());
+
+        $lanes = collect($colors(app(RolesPreviewGridService::class)->build($plan)))->whereNotNull('group_color');
+        $this->assertSame([ExploreGroupColor::MORNING, ExploreGroupColor::MORNING, ExploreGroupColor::AFTERNOON], $lanes->pluck('group_color')->values()->all());
+    }
+
+    public function test_one_group_has_no_group_colors(): void
+    {
+        $this->addPreviewTables();
+        $plan = GeneratorSchema::plan([self::E], self::E1 + ['e_teams' => 8, 'e2_teams' => 0, 'e_mode' => ExploreMode::DECOUPLED_MORNING->value]);
+        PlanGeneratorCore::generate($plan);
+
+        $teams = collect(app(TeamsPreviewGridService::class)->build($plan)['programs'])->firstWhere('id', self::E)['columns'];
+        $this->assertSame([], collect($teams)->whereNotNull('group_color')->all());
+    }
+
+    /** The tables the preview reads beside the generator ones. */
+    private function addPreviewTables(): void
+    {
+        foreach ([
+            'table_event' => ['event', 'first_program', 'table_number', 'table_name'],
+            'room' => ['event', 'name', 'navigation_instruction', 'is_accessible', 'sequence'],
+            'room_type_room' => ['event', 'room_type', 'room'],
+        ] as $name => $columns) {
+            Schema::create($name, function (Blueprint $table) use ($columns) {
+                $table->id();
+                foreach ($columns as $column) {
+                    $table->string($column)->nullable();
+                }
+            });
         }
     }
 

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\FirstProgram;
 use App\Support\OverviewPlanStyle;
+use App\Support\ExploreGroupColor;
 use App\Support\PlanParameter;
 use App\Support\PreviewGridOverlapResolver;
 use App\Support\PreviewTeamLabels;
@@ -210,6 +211,7 @@ class RolesPreviewGridService
                 }
 
                 $base = (string) ($role->name_short ?: $role->name);
+                $exploreLanes = $programId === FirstProgram::EXPLORE->value && $role->differentiation_parameter === 'lane';
                 for ($i = 1; $i <= $count; $i++) {
                     $columns[] = [
                         'key' => $this->columnKey((int) $role->id, $i),
@@ -218,6 +220,7 @@ class RolesPreviewGridService
                         'program_id' => $programId,
                         'role_id' => (int) $role->id,
                         'index' => $i,
+                        'group_color' => $exploreLanes ? ExploreGroupColor::forLane($params, $i) : null,
                     ];
                 }
             }

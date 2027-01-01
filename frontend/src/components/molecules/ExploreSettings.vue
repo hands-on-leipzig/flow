@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 import {computed, onDeactivated, ref, watch, type UnwrapRef} from 'vue'
 import {RadioGroup, RadioGroupOption} from '@headlessui/vue'
 import type {LanesIndex} from '@/utils/lanesIndex'
@@ -335,6 +336,8 @@ watch(
         :id="parameterAnchorAttr(paramMapByName[group.param])"
         :key="group.key"
         class="flex flex-col gap-1.5"
+        :class="{ 'explore-group-row': bothGroups }"
+        :style="bothGroups ? {'--explore-group-color': EXPLORE_GROUP_COLOR[group.param === 'e1_lanes' ? 1 : 2]} : undefined"
     >
       <div class="flex items-center gap-1 min-w-0">
         <span class="glass-settings-label">{{ group.label }}</span>
@@ -399,6 +402,11 @@ watch(
 </template>
 
 <style scoped>
+.explore-group-row {
+  padding-left: 0.65rem;
+  border-left: 4px solid var(--explore-group-color);
+}
+
 .program-note {
   display: flex;
   align-items: flex-start;
