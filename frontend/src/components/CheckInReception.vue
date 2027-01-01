@@ -15,6 +15,8 @@ import {
 import CheckInDetail, {type CheckInHit} from '@/components/molecules/CheckInDetail.vue'
 import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 import PersonListHit from '@/components/molecules/PersonListHit.vue'
+import ExploreHalfDayTag from '@/components/atoms/ExploreHalfDayTag.vue'
+import type {ExploreHalfDay} from '@/utils/exploreGroups'
 
 defineOptions({name: 'CheckInReception'})
 
@@ -31,6 +33,7 @@ type OverviewLine = {
   program_id?: number | null
   program_name?: string
   logo_stem?: string | null
+  explore_group?: ExploreHalfDay
   checked_in: number
   total: number
 }
@@ -50,6 +53,7 @@ type RosterGroup = {
   kind: 'cross' | 'program' | 'local' | string
   program_id?: number | null
   logo_stem?: string | null
+  explore_group?: ExploreHalfDay
   items: CheckInHit[]
 }
 
@@ -511,6 +515,7 @@ onMounted(async () => {
                   :label="hit.label"
                   :subtitle="hit.subtitle"
                   :logo-stem="hit.logo_stem"
+                  :explore-group="hit.explore_group"
                   :scope-icon="hitScopeIcon(hit)"
                   :status="hit.status"
                   :status-title="statusLabel(hit)"
@@ -556,7 +561,10 @@ onMounted(async () => {
                         :class="statsIcon(line)"
                         aria-hidden="true"
                     />
-                    <span class="ci-stats__count">{{ line.checked_in }} von {{ line.total }}</span>
+                    <span class="ci-stats__value">
+                      <ExploreHalfDayTag class="ci-stats__half-day" :group="line.explore_group"/>
+                      <span class="ci-stats__count">{{ line.checked_in }} von {{ line.total }}</span>
+                    </span>
                   </template>
                 </li>
               </ul>
@@ -623,25 +631,30 @@ onMounted(async () => {
                 class="ci-roster__section"
             >
               <h2 class="ci-roster__heading">{{ section.label }}</h2>
-              <ul
+              <div
                   v-for="(group, gi) in section.groups"
-                  :key="`${section.key}-${group.kind}-${group.program_id ?? gi}`"
-                  class="ci-list ci-roster__group"
+                  :key="`${section.key}-${group.kind}-${group.program_id ?? gi}-${group.explore_group ?? ''}`"
+                  class="ci-roster__group"
               >
-                <li v-for="hit in group.items" :key="`${hit.subject_type}-${hit.subject_id}`">
-                  <PersonListHit
-                      interactive
-                      :label="hit.label"
-                      :subtitle="hit.subtitle"
-                      :logo-stem="rosterHitLogoStem(hit, group)"
-                      :scope-icon="rosterHitScopeIcon(hit, group)"
-                      :status="hit.status"
-                      :status-title="statusLabel(hit)"
-                      :time="checkInTime(hit)"
-                      @select="openDetail(hit)"
-                  />
-                </li>
-              </ul>
+                <h3 v-if="group.explore_group != null" class="ci-roster__half-day">
+                  <ExploreHalfDayTag :group="group.explore_group"/>
+                </h3>
+                <ul class="ci-list">
+                  <li v-for="hit in group.items" :key="`${hit.subject_type}-${hit.subject_id}`">
+                    <PersonListHit
+                        interactive
+                        :label="hit.label"
+                        :subtitle="hit.subtitle"
+                        :logo-stem="rosterHitLogoStem(hit, group)"
+                        :scope-icon="rosterHitScopeIcon(hit, group)"
+                        :status="hit.status"
+                        :status-title="statusLabel(hit)"
+                        :time="checkInTime(hit)"
+                        @select="openDetail(hit)"
+                    />
+                  </li>
+                </ul>
+              </div>
             </section>
           </template>
         </div>
@@ -837,7 +850,8 @@ onMounted(async () => {
 }
 
 .ci-stats__box--btn {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   text-align: left;
   cursor: pointer;
@@ -920,6 +934,23 @@ onMounted(async () => {
   justify-content: center;
   font-size: 1.25rem;
   color: var(--color-text-muted);
+}
+
+.ci-stats__value {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ci-stats__half-day {
+  font-size: 0.85rem;
+}
+
+.ci-roster__half-day {
+  margin: 0.25rem 0 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .ci-stats__count {

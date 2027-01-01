@@ -42,6 +42,7 @@ final class GeneratorSchema
         self::addDeliberationsLead();
         self::addProgramEndRows();
         self::addBriefingDistances();
+        self::addExploreGroupBriefingRows();
         self::addReducedTransfer();
 
         self::table('event', ['name', 'date', 'level', 'days', 'needs_attention', 'needs_attention_checked_at']);
@@ -165,6 +166,26 @@ final class GeneratorSchema
             ->get(['d.code', 'a.start', 'a.end', 'a.jury_lane', 'a.jury_team', 'a.table_1', 'a.table_1_team', 'a.table_2', 'a.table_2_team'])
             ->map(fn ($row) => implode(' ', (array) $row))
             ->all();
+    }
+
+    /** One briefing entry per Explore group, for as long as the export in the repo lacks them. */
+    private static function addExploreGroupBriefingRows(): void
+    {
+        foreach (['coach', 'judge'] as $kind) {
+            $source = (array) DB::table('m_activity_type_detail')->where('code', "e_briefing_{$kind}")->first();
+            unset($source['id']);
+            foreach ([1, 2] as $group) {
+                $code = "e{$group}_briefing_{$kind}";
+                if (DB::table('m_activity_type_detail')->where('code', $code)->exists()) {
+                    continue;
+                }
+                DB::table('m_activity_type_detail')->insert([
+                    ...$source,
+                    'code' => $code,
+                    'name' => $source['name'].($group === 2 ? ' (Nachmittag)' : ''),
+                ]);
+            }
+        }
     }
 
     /** The rows of the planner's own block, for as long as the export in the repo lacks them. */

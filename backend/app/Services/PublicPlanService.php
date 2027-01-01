@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\ExploreMode;
 use App\Enums\FirstProgram;
 use App\Models\Event;
 use App\Models\Publication;
+use App\Print\ExploreGroups;
 use App\Support\EventDayClock;
 use App\Support\PlanParameter;
 use App\Support\ProgramCatalog;
@@ -564,6 +566,16 @@ class PublicPlanService
         if (in_array($parameter, ['lane', 'table', 'team'], true)) {
             $options = [];
             $groupLabel = trim((string) ($role->group_label ?? ''));
+            // Two Explore groups on one day: the picker tells teams and judge lanes apart by half day.
+            $firstGroupSize = null;
+            if ($firstProgram === FirstProgram::EXPLORE->value
+                && in_array((int) $params->get('e_mode', 0), [ExploreMode::DECOUPLED_BOTH->value, ExploreMode::HYBRID_BOTH->value], true)) {
+                $firstGroupSize = match ($parameter) {
+                    'team' => max(0, (int) $params->get('e1_teams', 0)),
+                    'lane' => max(0, (int) $params->get('e1_lanes', 0)),
+                    default => null,
+                };
+            }
             for ($i = 1; $i <= $count; $i++) {
                 $label = "{$role->name} {$i}";
                 $noshow = false;
@@ -593,6 +605,9 @@ class PublicPlanService
                     'parameter' => $parameter ?: 'team',
                     'noshow' => $noshow,
                 ];
+                if ($firstGroupSize !== null && $firstGroupSize > 0) {
+                    $option['section'] = $i <= $firstGroupSize ? 'Vormittag' : 'Nachmittag';
+                }
                 if ($parameter === 'team') {
                     $org = trim((string) ($team['organization'] ?? ''));
                     $loc = trim((string) ($team['location'] ?? ''));
@@ -819,7 +834,7 @@ class PublicPlanService
         array $params,
         Collection $exploreGroups,
     ): bool {
-        if (! in_array($role, [8, 9], true)) {
+        if (! in_array($role, [8, 9, ExploreGroups::JUDGE_LEAD_ROLE], true)) {
             return true;
         }
 
@@ -834,7 +849,12 @@ class PublicPlanService
         }
 
         $expected = 1;
-        if ($role === 8) {
+        if ($role === ExploreGroups::JUDGE_LEAD_ROLE) {
+            // Only with teams in both groups there is a second person for the afternoon.
+            if ((int) ($params['e1_teams'] ?? 0) <= 0 || (int) ($params['e2_teams'] ?? 0) <= 0) {
+                return true;
+            }
+        } elseif ($role === 8) {
             $e1Teams = (int) ($params['e1_teams'] ?? 0);
             if ($team !== null && $team > $e1Teams) {
                 $expected = 2;

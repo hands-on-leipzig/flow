@@ -14,6 +14,7 @@ import PublicSchedule from '@/components/PublicSchedule.vue'
 import ScorPublished from '@/components/scor/ScorPublished.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import {logOneLinkAccess} from '@/utils/usageCapture'
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 
 const route = useRoute()
 const router = useRouter()
@@ -178,6 +179,18 @@ function laneTimelineItems(lane) {
     lastDay = day
     return {...item, dayHeading: heading}
   })
+}
+
+/** With two Explore groups the teams come in two parts, morning first; teams without a half day come last. */
+function teamRows(lane) {
+  const teams = Array.isArray(lane?.teams) ? lane.teams : []
+  const rank = (team) => (team.group === 'Vormittag' ? 0 : team.group === 'Nachmittag' ? 1 : 2)
+  if (!teams.some((team) => team.group)) return teams
+  return teams.map((team, index) => ({team, index})).sort((a, b) => rank(a.team) - rank(b.team) || a.index - b.index).map((row) => row.team)
+}
+
+function groupColor(group) {
+  return group === 'Vormittag' ? EXPLORE_GROUP_COLOR[1] : EXPLORE_GROUP_COLOR[2]
 }
 
 function teamMeta(team) {
@@ -869,10 +882,18 @@ onMounted(async () => {
             </div>
 
             <ol class="pe-lane-list">
-              <li
-                  v-for="(team, index) in lane.teams"
+              <template
+                  v-for="(team, index) in teamRows(lane)"
                   :key="`${lane.program_id}-${team.ref ?? index}`"
+              >
+              <li v-if="team.group && team.group !== teamRows(lane)[index - 1]?.group" class="pe-lane-group">
+                <span class="pe-lane-group__dot" :style="{background: groupColor(team.group)}" aria-hidden="true"/>
+                {{ team.group }}
+              </li>
+              <li
                   class="pe-lane-item"
+                  :class="{'pe-lane-item--group': team.group}"
+                  :style="team.group ? {'--pe-group-color': groupColor(team.group)} : undefined"
               >
                 <!--<span class="pe-lane-item__key">{{ team.name || '–' }}</span>-->
                 <span class="pe-lane-item__body">
@@ -880,6 +901,7 @@ onMounted(async () => {
                   <span v-if="team.organization || team.location" class="pe-lane-item__meta">{{ teamMeta(team) }}</span>
                 </span>
               </li>
+              </template>
             </ol>
           </article>
         </div>
@@ -1622,6 +1644,34 @@ onMounted(async () => {
 
 .pe-lane-list > .pe-lane-day:first-child {
   margin-top: 0;
+}
+
+.pe-lane-group {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.6rem 0 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.pe-lane-group:first-child {
+  margin-top: 0;
+}
+
+.pe-lane-group__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.pe-lane-item--group {
+  border-left: 4px solid var(--pe-group-color);
+  padding-left: 0.6rem;
 }
 
 .pe-lane-item {

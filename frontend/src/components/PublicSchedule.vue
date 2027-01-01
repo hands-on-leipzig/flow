@@ -10,6 +10,7 @@ import {programLogoAlt, programLogoSrc} from '@/utils/images'
 import {logSurfaceAccess} from '@/utils/usageCapture'
 import {sameOriginSrc} from '@/utils/sameOriginSrc'
 import EventMap from '@/components/molecules/EventMap.vue'
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 import DayAppQrPanel from '@/components/molecules/DayAppQrPanel.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import ProgramOfficialName from '@/components/atoms/ProgramOfficialName.vue'
@@ -42,6 +43,7 @@ type RoleOption = {
   organization?: string | null
   location?: string | null
   room?: RoomHint | null
+  section?: string | null
 }
 
 type VisitorProgram = {
@@ -1624,6 +1626,11 @@ async function scrollToNow() {
   })
 }
 
+/** The same two blues that tell the Explore groups apart in Teams > Reihenfolge. */
+function sectionColor(section: string): string {
+  return EXPLORE_GROUP_COLOR[section === 'Vormittag' ? 1 : 2]
+}
+
 function filteredOptions(role: Role): RoleOption[] {
   const q = roleFilter.value.trim().toLowerCase()
   if (!q) return role.options
@@ -2908,11 +2915,26 @@ watch(
                         :aria-label="`${pickerRole.name} suchen`"
                     />
                   </div>
-                  <button
+                  <template
                       v-for="(option, idx) in filteredOptions(pickerRole)"
                       :key="`${pickerRole.id}-${idx}-${option.value}`"
+                  >
+                  <div
+                      v-if="option.section && option.section !== filteredOptions(pickerRole)[idx - 1]?.section"
+                      class="public-schedule__option-section"
+                  >
+                    <span
+                        class="public-schedule__option-section-dot"
+                        :style="{background: sectionColor(option.section)}"
+                        aria-hidden="true"
+                    />
+                    {{ option.section }}
+                  </div>
+                  <button
                       type="button"
                       class="public-schedule__option-btn"
+                      :class="{'public-schedule__option-btn--section': option.section}"
+                      :style="option.section ? {'--section-color': sectionColor(option.section)} : undefined"
                       @click="pickerRole && selectOption(pickerRole, option)"
                   >
                     <img
@@ -2929,6 +2951,7 @@ watch(
                     </span>
                     <i class="bi bi-chevron-right opacity-40" aria-hidden="true"/>
                   </button>
+                  </template>
                   <p v-if="filteredOptions(pickerRole).length === 0" class="public-schedule__empty-filter">
                     Keine Treffer.
                   </p>
@@ -3813,6 +3836,30 @@ watch(
 .public-schedule__option-label {
   flex: 1;
   min-width: 0;
+}
+
+.public-schedule__option-section {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 1rem 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b7280;
+  border-top: 1px solid #eef2f7;
+}
+
+.public-schedule__option-section-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.public-schedule__option-btn--section {
+  border-left: 4px solid var(--section-color);
 }
 
 .public-schedule__option-org {

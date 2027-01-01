@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { onActivated, onMounted, watch } from 'vue'
+import { computed, onActivated, onMounted, watch } from 'vue'
 import { clockTime, minutesOfDay, useBriefingDialog } from '@/composables/useBriefingDialog'
 import { useScheduleWorkspace } from '@/composables/useScheduleWorkspace'
+import { exploreGroupLabel, exploreGroupStyle, hasTwoExploreGroups } from '@/utils/exploreGroups'
 
 defineOptions({ name: 'ScheduleBriefings' })
 
-const { selectedPlanId, previewReload } = useScheduleWorkspace()
+const { selectedPlanId, previewReload, parameters } = useScheduleWorkspace()
 const { openings, openCode, errorMessage, loading, loadOpenings } = useBriefingDialog()
+
+const twoGroups = computed(() => hasTwoExploreGroups(parameters.value))
 
 function reload() {
   void loadOpenings(selectedPlanId.value)
@@ -29,10 +32,14 @@ watch(() => [selectedPlanId.value, previewReload.value], reload)
         v-for="opening in openings"
         :key="opening.code"
         class="opening-card"
-        :class="{ 'opening-card--open': openCode === opening.code }"
+        :class="{
+          'opening-card--open': openCode === opening.code,
+          'opening-card--explore-group': exploreGroupStyle(opening.code, twoGroups),
+        }"
+        :style="exploreGroupStyle(opening.code, twoGroups)"
     >
       <div class="min-w-0">
-        <h3 class="m-0 text-base font-semibold text-[var(--color-text)]">{{ opening.label }}</h3>
+        <h3 class="m-0 text-base font-semibold text-[var(--color-text)]">{{ exploreGroupLabel(opening.label, opening.code, twoGroups) }}</h3>
         <p class="m-0 text-sm text-[var(--color-text-muted)] tabular-nums">
           {{ clockTime(minutesOfDay(opening.start)) }} Uhr · {{ opening.duration_min }} Min
         </p>
@@ -60,5 +67,10 @@ watch(() => [selectedPlanId.value, previewReload.value], reload)
 .opening-card--open {
   border-color: var(--color-accent);
   box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* After --open, so that the open card keeps its group color on the left. */
+.opening-card--explore-group {
+  border-left: 4px solid var(--explore-group-color);
 }
 </style>

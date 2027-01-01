@@ -62,6 +62,27 @@ class TeamlisteTcpdfRendererTest extends TestCase
         $this->assertStringContainsString('Check-In App', $with);
     }
 
+    public function test_two_explore_groups_get_a_heading_each(): void
+    {
+        $row = fn (string $name, int $half): array => [
+            'number' => '0001', 'name' => $name, 'noshow' => false, 'room' => '–', 'group' => '1',
+            'half' => $half, 'coaches' => 'Ada', 'phone' => '', 'coach_count' => '1', 'player_count' => '4',
+        ];
+        $pdf = (new TeamlisteTcpdfRenderer)->render([
+            'title_long' => 'Explore Event Test',
+            'created_at' => '18.09.2026 16:20',
+            'sections' => [[
+                'display_name' => 'Explore', 'official_name' => 'Explore', 'logo_stem' => null,
+                'group_header' => 'Gutachter:innen-Gruppe',
+                'rows' => [$row('Alpha', 1), $row('Beta', 2)],
+            ]],
+        ]);
+
+        $text = self::pdfText($pdf);
+        $this->assertStringContainsString('Vormittag', $text);
+        $this->assertStringContainsString('Nachmittag', $text);
+    }
+
     public function test_institution_and_place_stand_under_the_team_name(): void
     {
         $section = [

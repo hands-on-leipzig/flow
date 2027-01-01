@@ -20,6 +20,7 @@ use App\Models\Plan;
 use App\Http\Controllers\Api\PlanController;
 use App\Services\EventAttentionService;
 use App\Services\NoShowService;
+use App\Services\PublicScheduleAccess;
 use App\Services\StagePresentationPlanSync;
 use App\Services\TeamJuryAssignmentService;
 use App\Services\TeamSyncService;
@@ -408,8 +409,11 @@ class TeamController extends Controller
         Log::info("Renumbered team_plan entries for plan $planId, program $programId - new sequential order 1-" . count($teamPlanEntries));
     }
 
-    public function publicLanes(Event $event)
+    public function publicLanes(Request $request, Event $event, PublicScheduleAccess $access)
     {
+        // The half day of a team is part of the schedule, so guests get it under the same rule as the schedule slides.
+        $halfDays = $access->allowsOnScreen($request, $event) ? \App\Support\ExploreHalfDays::byTeamId((int) $event->id) : [];
+
         $rows = Team::query()
             ->where('team.event', $event->id)
             ->join('m_first_program', 'm_first_program.id', '=', 'team.first_program')
@@ -417,6 +421,7 @@ class TeamController extends Controller
             ->orderBy('m_first_program.id')
             ->orderBy('team.name')
             ->get([
+                'team.id',
                 'team.first_program',
                 'team.team_number_hot',
                 'team.name',
@@ -441,6 +446,7 @@ class TeamController extends Controller
                 'name' => $row->name,
                 'organization' => $row->organization,
                 'location' => $row->location,
+                'explore_group' => $programId === FirstProgram::EXPLORE->value ? ($halfDays[(int) $row->id] ?? null) : null,
             ];
         }
 

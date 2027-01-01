@@ -23,6 +23,8 @@ class PlanPreviewController extends Controller
     private const OVERVIEW_COACH_BRIEFING_CODES = [
         'c_briefing',
         'e_briefing_coach',
+        'e1_briefing_coach',
+        'e2_briefing_coach',
         'f8_briefing',
     ];
 

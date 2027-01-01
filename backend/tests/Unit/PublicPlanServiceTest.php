@@ -66,6 +66,52 @@ class PublicPlanServiceTest extends TestCase
         $this->assertSame(['Jury-Gruppe 1', 'Jury-Gruppe 2', 'Jury-Gruppe 3'], $labels);
     }
 
+    /** @return array<string, array{int, ?string}> */
+    public static function exploreModes(): array
+    {
+        return [
+            'decoupled, both' => [5, true],
+            'hybrid, both' => [8, true],
+            'one group (afternoon)' => [4, false],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('exploreModes')]
+    public function test_explore_teams_and_lanes_are_split_by_half_day_with_two_groups(int $mode, bool $split): void
+    {
+        DB::table('m_first_program')->insert([
+            'id' => 2, 'name' => 'EXPLORE', 'display_name' => 'Explore', 'sequence' => 1,
+            'color_hex' => '00a651', 'logo_stem' => 'fll_explore', 'logo_white' => 'explore.png',
+        ]);
+        DB::table('event_program')->insert(['id' => 5, 'event' => 1, 'first_program' => 2]);
+        foreach (['e_mode' => $mode, 'e_teams' => 13, 'e1_teams' => 8, 'e2_teams' => 5, 'e1_lanes' => 2, 'e2_lanes' => 1] as $name => $value) {
+            $id = 300 + (int) DB::table('m_parameter')->where('id', '>=', 300)->count();
+            DB::table('m_parameter')->insert(['id' => $id, 'name' => $name, 'type' => 'integer', 'value' => '0', 'first_program' => 2]);
+            DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => $id, 'set_value' => (string) $value]);
+        }
+        $this->bindRoles([
+            $this->roleRow(8, publicPlan: 1, name: 'Team', differentiationParameter: 'team', firstProgram: 2),
+            $this->roleRow(9, publicPlan: 1, name: 'Gutachter:in', differentiationParameter: 'lane', firstProgram: 2),
+        ]);
+
+        $roles = collect(app(PublicPlanService::class)->getRoles(1)['roles'])->keyBy('id');
+        $sections = fn (int $role): array => collect($roles[$role]['options'])->pluck('section', 'value')->all();
+
+        if (! $split) {
+            $this->assertSame([], array_filter($sections(8)));
+            $this->assertSame([], array_filter($sections(9)));
+
+            return;
+        }
+        $teams = $sections(8);
+        $this->assertCount(13, $teams);
+        $this->assertSame('Vormittag', $teams[1]);
+        $this->assertSame('Vormittag', $teams[8]);
+        $this->assertSame('Nachmittag', $teams[9]);
+        $this->assertSame('Nachmittag', $teams[13]);
+        $this->assertSame([1 => 'Vormittag', 2 => 'Vormittag', 3 => 'Nachmittag'], $sections(9));
+    }
+
     public function test_get_roles_lists_practice_rooms_and_leaves_out_programs_with_a_table_without_room(): void
     {
         $this->bindRoles([$this->roleRow(4, publicPlan: 1, name: 'Juror:in')]);

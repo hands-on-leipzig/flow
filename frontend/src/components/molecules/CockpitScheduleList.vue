@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
+import {exploreHalfDayColor} from '@/utils/exploreGroups'
 import type {CockpitScheduleItem} from '@/types/cockpitSchedule'
 
 defineOptions({name: 'CockpitScheduleList'})
@@ -26,6 +27,12 @@ function timeLabel(item: CockpitScheduleItem): string {
           :alt="programLogoAlt({logo_stem: item.logo_stem, name: item.program_name})"
       >
       <i v-else class="bi bi-intersect cp-schedule__joint" role="img" aria-label="Übergreifend" title="Übergreifend"/>
+      <span
+          v-if="exploreHalfDayColor(item.explore_group)"
+          class="cp-schedule__stripe"
+          :style="{background: exploreHalfDayColor(item.explore_group)}"
+          aria-hidden="true"
+      />
       <div class="cp-schedule__text">
         <div class="cp-schedule__line">
           <span class="cp-schedule__name">{{ item.name }}</span>
@@ -72,6 +79,13 @@ function timeLabel(item: CockpitScheduleItem): string {
   font-size: 1.1rem;
   line-height: 1.5rem;
   color: var(--color-text-muted);
+}
+
+.cp-schedule__stripe {
+  align-self: stretch;
+  width: 0.25rem;
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
 .cp-schedule__text {

@@ -6,6 +6,7 @@ import InfoPopover from '@/components/atoms/InfoPopover.vue'
 import ItemCard from '@/components/molecules/ItemCard.vue'
 import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.vue'
 import {volunteerDisplayName, type VolunteerPersonRef} from '@/utils/volunteerPerson'
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 import {staffingTileRoleSubtitle} from '@/volunteers/staffingLabel'
 import {
   boundsLabel,
@@ -25,6 +26,7 @@ const props = defineProps<{
   dragOverKey: string | null
 }>()
 
+const exploreGroup = computed(() => (props.tile.group ?? props.tile.role).explore_group ?? null)
 const roleSubtitle = computed(() => staffingTileRoleSubtitle(props.tile))
 const deleteLabel = computed(() => tilePeople(props.tile).length > 0
   ? 'Löschen nicht möglich: Der Rolle sind noch Personen zugeordnet'
@@ -70,7 +72,9 @@ function slotIconClass(tile: StaffingTile, pos: number) {
       :class="{
         'staffing-tile--surplus': tileSurplus(tile),
         'staffing-tile--has-subtitle': !!roleSubtitle,
+        'staffing-tile--explore-group': exploreGroup,
       }"
+      :style="exploreGroup ? {'--explore-group-color': EXPLORE_GROUP_COLOR[exploreGroup]} : undefined"
   >
     <template #leading>
       <StaffingScopeLeading :role="tile.role" size="base"/>
@@ -200,6 +204,10 @@ function slotIconClass(tile: StaffingTile, pos: number) {
 </template>
 
 <style scoped>
+.staffing-tile--explore-group {
+  border-left: 4px solid var(--explore-group-color);
+}
+
 .staffing-tile--has-subtitle :deep(.item-card__chrome) {
   align-items: flex-start;
 }

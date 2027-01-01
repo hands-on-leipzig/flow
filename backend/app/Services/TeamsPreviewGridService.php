@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\FirstProgram;
 use App\Support\OverviewPlanStyle;
+use App\Support\ExploreGroupColor;
 use App\Support\PlanParameter;
 use App\Support\PreviewGridOverlapResolver;
 use App\Support\PreviewTeamLabels;
@@ -212,6 +213,7 @@ class TeamsPreviewGridService
                     'style_column' => $styleColumn,
                     'program_id' => $programId,
                     'index' => $i,
+                    'group_color' => $programId === FirstProgram::EXPLORE->value ? ExploreGroupColor::forTeam($params, $i) : null,
                 ];
                 $tooltip = PreviewTeamLabels::tooltipFor($programId, $i, $teamNames);
                 if ($tooltip !== null) {
