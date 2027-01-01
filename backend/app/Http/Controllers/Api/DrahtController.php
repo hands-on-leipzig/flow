@@ -13,6 +13,7 @@ use App\Services\DrahtPlanFollowUp;
 use App\Services\DrahtProgramDetachService;
 use App\Services\DrahtTeamEnrichmentService;
 use App\Services\PlanGeneratorService;
+use App\Services\EventPublicInfoService;
 use App\Services\GeocodeService;
 use App\Support\CountryCode;
 use App\Support\DrahtScheduleData;
@@ -87,6 +88,7 @@ class DrahtController extends Controller
         $attempted = 0;
         $succeeded = 0;
         $detachedAny = false;
+        $failedPrograms = [];
         $detachService = app(DrahtProgramDetachService::class);
 
         foreach ($event->programs as $row) {
@@ -137,6 +139,8 @@ class DrahtController extends Controller
                 }
                 $mergedData['contact'] ??= $this->formatContactData($payload['contact'] ?? null);
                 $mergedData['information'] ??= $payload['information'] ?? null;
+            } else {
+                $failedPrograms[] = (int) $row->first_program;
             }
 
             $mergedData['programs'][] = [
@@ -158,6 +162,10 @@ class DrahtController extends Controller
             $event,
             CountryCode::normalize($mergedData['country']) ?? CountryCode::fromVenue($mergedData['address'], $event->name)
         );
+
+        if ($attempted > count($failedPrograms)) {
+            app(EventPublicInfoService::class)->remember((int) $event->id, $mergedData, $failedPrograms);
+        }
 
         return [
             'ok' => $attempted === 0 || $succeeded > 0,
