@@ -2,228 +2,152 @@
 
 namespace App\Support;
 
+use App\Services\EventPublicInfoService;
+use Carbon\Carbon;
+
 /**
- * Plain-text ICS DESCRIPTION. Always the public basis block; publication
- * level is ignored. Times and the interactive plan stay behind Zeitplan: URL.
+ * Plain-text ICS DESCRIPTION with the content of the public page at the published level
+ * (PublicSchedulePayload), but without e-mail addresses.
  */
 final class IcsDescription
 {
-    /** @var array<string, string> */
-    private const LEGACY_PROGRAM_KEYS = [
-        'explore' => 'EXPLORE',
-        'explore_morning' => 'EXPLORE',
-        'explore_afternoon' => 'EXPLORE',
-        'challenge' => 'CHALLENGE',
-        'future_8' => 'FUTURE_8',
-        'future_5' => 'FUTURE_5',
-        'discover' => 'DISCOVER',
-    ];
-
     /**
-     * @param  array<string, mixed>  $payload  scheduleInformation JSON
+     * @param  array<string, mixed>  $payload  PublicSchedulePayload::from
      * @param  list<string>  $programNames  program labels at the event, catalog order
      */
-    public static function fromPublicPayload(array $payload, ?string $planUrl = null, array $programNames = []): string
+    public static function fromPublicPayload(array $payload, ?string $pageUrl = null, array $programNames = []): string
     {
-        $header = [];
+        $level = (int) ($payload['level'] ?? 1);
+        $blocks = [
+            self::header($programNames, $payload['contact'] ?? []),
+            $level >= 3 ? self::times($payload['plan']['lanes'] ?? [], (int) ($payload['days'] ?? 1) > 1) : '',
+            self::qualification($payload['qualification'] ?? []),
+            self::teams($payload['teams']['lanes'] ?? []),
+        ];
+        $text = implode("\n\n", array_filter($blocks));
 
-        $programs = self::formatProgramNames($programNames);
-        if ($programs !== '') {
-            $header[] = 'Programme: '.$programs;
+        if ($pageUrl !== null && $pageUrl !== '') {
+            $text .= ($text === '' ? '' : "\n\n").($level >= 4 ? 'Online-Zeitplan: ' : 'Weitere Informationen: ').$pageUrl;
         }
 
-        $contact = self::formatContacts($payload['contact'] ?? null);
-        if ($contact !== '') {
-            $header[] = 'Kontakt: '.$contact;
-        }
-
-        $blocks = [];
-        if ($header !== []) {
-            $blocks[] = implode("\n", $header);
-        }
-
-        $teams = self::formatTeams($payload['teams'] ?? null);
-        if ($teams !== '') {
-            $blocks[] = "Angemeldete Teams\n".$teams;
-        }
-
-        if (is_string($planUrl) && $planUrl !== '') {
-            $blocks[] = 'Zeitplan: '.$planUrl;
-        }
-
-        return implode("\n\n", $blocks);
+        return $text;
     }
 
     /**
-     * @param  list<mixed>  $names
+     * @param  list<mixed>  $programNames
      */
-    private static function formatProgramNames(array $names): string
+    private static function header(array $programNames, mixed $contacts): string
     {
-        $clean = [];
-        foreach ($names as $name) {
-            $label = self::officialPlain($name);
-            if ($label !== '') {
-                $clean[] = $label;
-            }
+        $lines = [];
+        $names = array_filter(array_map(self::programName(...), $programNames));
+        if ($names !== []) {
+            $lines[] = 'Programme: '.implode(', ', $names);
         }
-
-        return implode(', ', $clean);
-    }
-
-    private static function formatContacts(mixed $contacts): string
-    {
-        if (! is_array($contacts) || $contacts === []) {
-            return '';
-        }
-
-        foreach ($contacts as $row) {
-            if (! is_array($row)) {
+        foreach (is_array($contacts) ? $contacts : [] as $contact) {
+            if (! is_array($contact)) {
                 continue;
             }
-            $parts = array_filter([
-                self::oneLine($row['contact'] ?? null),
-                self::oneLine($row['contact_email'] ?? $row['email'] ?? $row['mail'] ?? null),
-                self::oneLine($row['contact_infos'] ?? null),
-            ], fn ($p) => $p !== '');
+            $parts = array_filter([self::oneLine($contact['contact'] ?? null), self::oneLine($contact['contact_infos'] ?? null)]);
             if ($parts !== []) {
-                return implode(', ', $parts);
+                $lines[] = 'Kontakt: '.implode(', ', $parts);
             }
         }
 
-        return '';
-    }
-
-    private static function formatTeams(mixed $teams): string
-    {
-        if (! is_array($teams) || $teams === []) {
-            return '';
-        }
-
-        if (isset($teams['lanes']) && is_array($teams['lanes'])) {
-            return self::formatTeamSections($teams['lanes'], true);
-        }
-
-        $legacy = [];
-        foreach ($teams as $key => $group) {
-            if (! is_array($group)) {
-                continue;
-            }
-            $list = $group['list'] ?? null;
-            if (! is_array($list) || $list === []) {
-                continue;
-            }
-            $legacy[] = [
-                'name' => self::legacyHeading((string) $key),
-                'teams' => $list,
-            ];
-        }
-
-        return self::formatTeamSections($legacy, false);
+        return implode("\n", $lines);
     }
 
     /**
-     * @param  list<array<string, mixed>>  $sections
+     * @param  list<array<string, mixed>>  $lanes  ImportantTimesService lanes
      */
-    private static function formatTeamSections(array $sections, bool $useLaneTeamsKey): string
+    private static function times(array $lanes, bool $multiDay): string
     {
         $blocks = [];
-        foreach ($sections as $section) {
-            if (! is_array($section)) {
-                continue;
-            }
-            $list = $useLaneTeamsKey ? ($section['teams'] ?? null) : ($section['teams'] ?? $section['list'] ?? null);
-            if (! is_array($list) || $list === []) {
-                continue;
-            }
-            $heading = self::officialPlain($section['official_name'] ?? $section['name'] ?? null);
-            if ($heading === '') {
-                $heading = 'Programm';
-            }
+        foreach ($lanes as $lane) {
             $lines = [];
-            foreach ($list as $team) {
-                if (! is_array($team)) {
-                    continue;
-                }
-                $line = self::formatTeamLine($team);
-                if ($line !== '') {
-                    $lines[] = $line;
-                }
+            foreach ($lane['times'] ?? [] as $time) {
+                // Plan times are stored as local wall-clock time.
+                $at = Carbon::parse((string) $time['value'])->locale('de');
+                $lines[] = ($multiDay ? $at->isoFormat('dd DD.MM.').' ' : '')
+                    .$at->format('H:i').' · '.self::oneLine($time['label'] ?? null);
             }
             if ($lines !== []) {
-                $blocks[] = $heading."\n".implode("\n", $lines);
+                $blocks[] = self::laneName($lane)."\n".implode("\n", $lines);
             }
         }
 
-        return implode("\n\n", $blocks);
+        return $blocks === [] ? '' : "Wichtige Zeiten\n".implode("\n\n", $blocks);
     }
 
     /**
-     * @param  array<string, mixed>  $team
+     * Same wording as qualificationText() in the frontend.
+     *
+     * @param  list<array<string, mixed>>  $rows
      */
-    private static function formatTeamLine(array $team): string
+    private static function qualification(array $rows): string
     {
-        $number = self::string($team['ref'] ?? $team['team_number_hot'] ?? null);
-        $name = self::string($team['name'] ?? null);
-        $org = self::string($team['organization'] ?? null);
-        $place = self::string($team['location'] ?? null);
-        $parts = array_values(array_filter([$number, $name, $org, $place], fn ($p) => $p !== ''));
-
-        return implode(' · ', $parts);
-    }
-
-    private static function legacyHeading(string $key): string
-    {
-        $catalog = self::LEGACY_PROGRAM_KEYS[$key] ?? null;
-        if ($catalog !== null) {
-            $plain = ProgramCatalog::officialNamePlain($catalog);
-            if ($key === 'explore_morning') {
-                return $plain.' Vormittag';
+        $lines = [];
+        foreach ($rows as $row) {
+            $spots = (int) ($row['spots'] ?? 0);
+            $target = self::oneLine($row['qualifies_to']['name'] ?? null);
+            $text = match (true) {
+                $spots > 0 && $target !== '' => ($spots === 1 ? '1 Platz' : $spots.' Plätze').' für '.$target,
+                $spots > 0 => $spots === 1 ? '1 Quali-Platz' : $spots.' Quali-Plätze',
+                $target !== '' => 'Qualifikation für '.$target,
+                default => '',
+            };
+            if ($text !== '') {
+                $lines[] = self::oneLine($row['name'] ?? null).': '.$text;
             }
-            if ($key === 'explore_afternoon') {
-                return $plain.' Nachmittag';
-            }
-
-            return $plain;
         }
 
-        return self::headingFromKey($key);
+        return $lines === [] ? '' : "Qualifikation\n".implode("\n", $lines);
     }
 
-    private static function officialPlain(mixed $value): string
+    /**
+     * @param  list<array<string, mixed>>  $lanes
+     */
+    private static function teams(array $lanes): string
+    {
+        $blocks = [];
+        foreach ($lanes as $lane) {
+            $lines = [];
+            foreach ($lane['teams'] ?? [] as $team) {
+                $lines[] = implode(' · ', array_filter(
+                    array_map(self::oneLine(...), [$team['ref'] ?? null, $team['name'] ?? null, $team['organization'] ?? null, $team['location'] ?? null]),
+                    fn (string $part) => $part !== ''
+                ));
+            }
+            $lines = array_filter($lines);
+            if ($lines !== []) {
+                $capacity = (int) ($lane['capacity'] ?? 0);
+                $blocks[] = self::laneName($lane).($capacity > 0 ? ' ('.count($lines).' von '.$capacity.')' : '')
+                    ."\n".implode("\n", $lines);
+            }
+        }
+
+        return $blocks === [] ? '' : "Angemeldete Teams\n".implode("\n\n", $blocks);
+    }
+
+    /** @param array<string, mixed> $lane */
+    private static function laneName(array $lane): string
+    {
+        return self::programName($lane['official_name'] ?? $lane['name'] ?? null) ?: 'Programm';
+    }
+
+    private static function programName(mixed $value): string
     {
         $label = self::oneLine($value);
         if ($label === '') {
             return '';
         }
+        $plain = ProgramCatalog::plainFromOfficialHtml($label);
 
-        $stripped = ProgramCatalog::plainFromOfficialHtml($label);
-
-        return ProgramCatalog::officialNamePlain($stripped, $stripped);
+        return ProgramCatalog::officialNamePlain($plain, $plain);
     }
 
-    private static function headingFromKey(string $key): string
-    {
-        $key = str_replace('_', ' ', $key);
-
-        return $key === '' ? 'Programm' : ucwords($key);
-    }
-
+    /** Every text of an entry passes here, so no e-mail address gets through. */
     private static function oneLine(mixed $value): string
     {
-        $text = self::string($value);
-        if ($text === '') {
-            return '';
-        }
-
-        return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
-    }
-
-    private static function string(mixed $value): string
-    {
-        if ($value === null || $value === false) {
-            return '';
-        }
-
-        return trim((string) $value);
+        return is_scalar($value) ? trim(preg_replace('/\s+/u', ' ', EventPublicInfoService::withoutEmails((string) $value)) ?? '') : '';
     }
 }

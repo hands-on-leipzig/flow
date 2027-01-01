@@ -171,7 +171,6 @@ class SeasonPlanBulkServiceTest extends TestCase
             $table->id();
             $table->unsignedInteger('season');
             $table->string('name')->nullable();
-            $table->boolean('calendar_stale')->default(true);
         });
 
         Schema::create('plan', function (Blueprint $table) {

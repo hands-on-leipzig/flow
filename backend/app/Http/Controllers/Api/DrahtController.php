@@ -425,9 +425,9 @@ class DrahtController extends Controller
 
                             // A higher level that joins after the link exists has to rebuild it.
                             if ($replacedHeader && $hadLink) {
-                                $publishController->regenerateLinkAndQRcode($event->id, tryCalendarRebuild: false);
+                                $publishController->regenerateLinkAndQRcode($event->id);
                             } else {
-                                $publishController->linkAndQRcode($event->id, tryCalendarRebuild: false);
+                                $publishController->linkAndQRcode($event->id);
                             }
 
                             if ($hadLink) {
@@ -924,7 +924,6 @@ class DrahtController extends Controller
     private function recalculateTouchedEventLinks(array $eventIds): void
     {
         $publish = app(PublishController::class);
-        $calendar = app(\App\Services\CalendarFeedService::class);
 
         foreach (array_unique($eventIds) as $eventId) {
             $eventId = (int) $eventId;
@@ -933,7 +932,7 @@ class DrahtController extends Controller
             }
 
             try {
-                $response = $publish->regenerateLinkAndQRcode($eventId, false);
+                $response = $publish->regenerateLinkAndQRcode($eventId);
                 if ($response->getStatusCode() >= 400) {
                     Log::error('Failed to recalculate public link after DRAHT regroup', [
                         'event_id' => $eventId,
@@ -947,8 +946,6 @@ class DrahtController extends Controller
                     'error' => $e->getMessage(),
                 ]);
             }
-
-            $calendar->markStale($eventId);
         }
     }
 

@@ -30,7 +30,7 @@ class PublishController extends Controller
 {
     public function __construct(private readonly EventSlugService $slugs) {}
 
-    public function linkAndQRcode(int $eventId, bool $tryCalendarRebuild = true): JsonResponse
+    public function linkAndQRcode(int $eventId): JsonResponse
     {
         $event = Event::find($eventId);
 
@@ -111,10 +111,6 @@ class PublishController extends Controller
             }
         }
 
-        if ($tryCalendarRebuild) {
-            app(\App\Services\CalendarFeedService::class)->tryRebuildOne((int) $event->id);
-        }
-
         return response()->json([
             'link' => $displayLink,
             'slug' => $slug,
@@ -168,7 +164,7 @@ class PublishController extends Controller
     /**
      * Regenerate link and QR code for an event (admin only)
      */
-    public function regenerateLinkAndQRcode(int $eventId, bool $tryCalendarRebuild = true): JsonResponse
+    public function regenerateLinkAndQRcode(int $eventId): JsonResponse
     {
         // Event direkt laden
         $event = DB::table('event')
@@ -189,7 +185,7 @@ class PublishController extends Controller
             ]);
 
         // Now call the existing method to regenerate
-        return $this->linkAndQRcode($eventId, $tryCalendarRebuild);
+        return $this->linkAndQRcode($eventId);
     }
 
     /**
@@ -241,8 +237,7 @@ class PublishController extends Controller
                         ]);
 
                     // Regenerate link and QR code
-                    $this->linkAndQRcode($event->id, tryCalendarRebuild: false);
-                    app(\App\Services\CalendarFeedService::class)->markStale((int) $event->id);
+                    $this->linkAndQRcode($event->id);
                     $regenerated++;
 
                     // Log progress every 10 events or on last event
@@ -252,7 +247,6 @@ class PublishController extends Controller
                         Log::info("Regenerated link for event {$event->id} ({$event->name})");
                     }
                 } catch (\Exception $e) {
-                    app(\App\Services\CalendarFeedService::class)->markStale((int) $event->id);
                     $failed++;
                     $errorMsg = "Failed to regenerate link for event {$event->id} ({$event->name}): ".$e->getMessage();
                     $errors[] = $errorMsg;
@@ -519,7 +513,6 @@ class PublishController extends Controller
                 // Not part of the level: whether outputs name the teams that play without being scored.
                 'volunteer_public' => (bool) ($latest->volunteer_public ?? false),
             ]);
-            app(\App\Services\CalendarFeedService::class)->tryRebuildOne($eventId);
         }
 
         DB::table('event')->where('id', $eventId)->update([
