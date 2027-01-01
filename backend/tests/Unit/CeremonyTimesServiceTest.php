@@ -124,6 +124,57 @@ class CeremonyTimesServiceTest extends TestCase
         $this->assertCount(2, $opening['programs']);
     }
 
+    /** FLOW-937: group 2 opens too early for the stage. */
+    public function test_warns_when_explore_group_2_opens_before_group_1_is_done(): void
+    {
+        $planId = $this->seedTwoExploreGroups('13:00');
+
+        $warnings = $this->service->forPlan($planId)['warnings'];
+
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('um 13:00', $warnings[0]);
+        $this->assertStringContainsString('um 13:40 mit der Preisverleihung fertig', $warnings[0]);
+        $this->assertStringContainsString('frühestens um 14:10', $warnings[0]);
+    }
+
+    public function test_no_warning_when_group_2_opens_right_after_the_buffer(): void
+    {
+        $planId = $this->seedTwoExploreGroups('14:10');
+
+        $this->assertSame([], $this->service->forPlan($planId)['warnings']);
+    }
+
+    public function test_buffer_comes_from_the_expert_parameter(): void
+    {
+        $planId = $this->seedTwoExploreGroups('13:50');
+        DB::table('m_parameter')->insert(['id' => 1013, 'name' => 'e_ready_next_group', 'type' => 'integer', 'value' => '30', 'min' => '0', 'max' => '120', 'step' => 5]);
+        DB::table('plan_param_value')->insert(['plan' => $planId, 'parameter' => 1013, 'set_value' => '10']);
+
+        $this->assertSame([], $this->service->forPlan($planId)['warnings']);
+    }
+
+    public function test_no_warning_with_one_explore_group(): void
+    {
+        $planId = $this->seedPlan(eMode: ExploreMode::DECOUPLED_MORNING->value, withExplore: true);
+        $this->seedCeremonyCatalog();
+        $this->seedPlanParams($planId, eMode: ExploreMode::DECOUPLED_MORNING->value);
+        $this->insertCeremonyActivity($planId, 206, '2026-03-15 13:10:00', '2026-03-15 13:40:00', exploreGroup: 1);
+
+        $this->assertSame([], $this->service->forPlan($planId)['warnings']);
+    }
+
+    private function seedTwoExploreGroups(string $opening2): int
+    {
+        $planId = $this->seedPlan(eMode: ExploreMode::DECOUPLED_BOTH->value, withExplore: true);
+        $this->seedCeremonyCatalog();
+        $this->seedPlanParams($planId, eMode: ExploreMode::DECOUPLED_BOTH->value);
+        $this->insertCeremonyActivity($planId, 206, '2026-03-15 13:10:00', '2026-03-15 13:40:00', exploreGroup: 1);
+        $end = date('H:i', strtotime("2026-03-15 {$opening2}") + 30 * 60);
+        $this->insertCeremonyActivity($planId, 205, "2026-03-15 {$opening2}:00", "2026-03-15 {$end}:00", exploreGroup: 2);
+
+        return $planId;
+    }
+
     private function createSchema(): void
     {
         Schema::dropAllTables();
@@ -266,6 +317,7 @@ class CeremonyTimesServiceTest extends TestCase
             ['id' => 203, 'code' => 'c_awards', 'name' => 'Challenge awards', 'first_program' => FirstProgram::CHALLENGE->value],
             ['id' => 204, 'code' => 'e1_opening', 'name' => 'Explore 1 opening', 'first_program' => FirstProgram::EXPLORE->value],
             ['id' => 205, 'code' => 'e2_opening', 'name' => 'Explore 2 opening', 'first_program' => FirstProgram::EXPLORE->value],
+            ['id' => 206, 'code' => 'e1_awards', 'name' => 'Explore 1 awards', 'first_program' => FirstProgram::EXPLORE->value],
         ]);
 
         DB::table('m_parameter')->insert([
@@ -292,6 +344,7 @@ class CeremonyTimesServiceTest extends TestCase
             ['activity_type_detail' => 202, 'kind' => 'opening', 'start_parameter' => 1004, 'duration_parameter' => 1005],
             ['activity_type_detail' => 203, 'kind' => 'awards', 'start_parameter' => null, 'duration_parameter' => 1003],
             ['activity_type_detail' => 204, 'kind' => 'opening', 'start_parameter' => 1007, 'duration_parameter' => 1008],
+            ['activity_type_detail' => 206, 'kind' => 'awards', 'start_parameter' => null, 'duration_parameter' => 1009],
         ];
         if ($includeE2Opening) {
             $ceremonies[] = ['activity_type_detail' => 205, 'kind' => 'opening', 'start_parameter' => 1010, 'duration_parameter' => 1011];

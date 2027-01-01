@@ -22,6 +22,9 @@ import {
   type AttendanceFilter,
   type AttendanceStatus,
 } from '@/utils/attendanceStatus'
+import ExploreHalfDayTag from '@/components/atoms/ExploreHalfDayTag.vue'
+import type {ExploreHalfDay} from '@/utils/exploreGroups'
+import {exploreHalfDayLabel} from '@/utils/exploreGroups'
 import type {CockpitTestClockQuery} from '@/composables/useCockpitSchedule'
 
 defineOptions({name: 'CockpitPeopleBox'})
@@ -31,6 +34,7 @@ type Scope = 'teams' | 'helpers'
 type StatLine = {
   kind: string
   logo_stem: string | null
+  explore_group?: ExploreHalfDay
   checked_in: number
   total: number
 }
@@ -41,6 +45,8 @@ type Entry = {
   id: number | null
   label: string
   subtitle: string | null
+  /** Explore team on a day with two groups, where the list itself does not say it. */
+  halfDay: ExploreHalfDay
   /** Who a no-show concerns: a coach found by the search stands for the team. */
   subject: string
   status: string | null
@@ -55,7 +61,7 @@ type Group = {
   title: string
   isProgram: boolean
   icon: {logo: string | null, bi: string}
-  sections: {label: string, entries: Entry[]}[]
+  sections: {label: string, halfDay?: ExploreHalfDay, entries: Entry[]}[]
 }
 
 type Room = {
@@ -120,6 +126,7 @@ function listEntry(leaf: any): Entry {
     id: leaf.id,
     label: leaf.label,
     subtitle: null,
+    halfDay: null,
     subject: leaf.label,
     status: leaf.status,
     noShow: noShowSummary(leaf.no_show_reason, leaf.no_show_source),
@@ -128,11 +135,21 @@ function listEntry(leaf: any): Entry {
   }
 }
 
+/** One section, or with two Explore groups one for each half of the day. */
+function teamSections(teams: any[]): {label: string, halfDay?: ExploreHalfDay, people: any[]}[] {
+  if (!teams.some((team) => team.explore_group != null)) return [{label: '', people: teams}]
+  return ([1, 2, 0] as const).map((half) => ({
+    label: exploreHalfDayLabel(half),
+    halfDay: half,
+    people: teams.filter((team) => team.explore_group === half),
+  }))
+}
+
 const groups = computed<Group[]>(() => {
   if (!scope.value) return []
   return scopes.value.map((item, index) => {
-    const raw: {label: string, people: any[]}[] = scope.value === 'teams'
-      ? [{label: '', people: item.teams ?? []}]
+    const raw: {label: string, halfDay?: ExploreHalfDay, people: any[]}[] = scope.value === 'teams'
+      ? teamSections(item.teams ?? [])
       : (item.helper_buckets ?? [])
     return {
       key: `${item.kind}-${item.program_id ?? index}`,
@@ -142,6 +159,7 @@ const groups = computed<Group[]>(() => {
       sections: raw
         .map((bucket) => ({
           label: bucket.label,
+          halfDay: bucket.halfDay,
           entries: bucket.people.filter((leaf) => matchesAttendanceFilter(filter.value, leaf.status)).map(listEntry),
         }))
         .filter((section) => section.entries.length),
@@ -155,6 +173,7 @@ const searchEntries = computed<Entry[]>(() => hits.value.map((hit) => ({
   id: hit.subject_id,
   label: hit.name,
   subtitle: hit.subtitle,
+  halfDay: hit.explore_group,
   subject: hit.subject_label,
   status: hit.status,
   noShow: noShowSummary(hit.no_show_reason, hit.no_show_source),
@@ -171,6 +190,7 @@ function roomEntry(leaf: any): Entry {
     id: leaf.subject_id,
     label: leaf.name ?? 'nicht besetzt',
     subtitle: [leaf.role, when].filter(Boolean).join(' · ') || null,
+    halfDay: leaf.explore_group,
     subject: leaf.name ?? '',
     status: leaf.status,
     noShow: noShowSummary(leaf.no_show_reason, leaf.no_show_source),
@@ -415,7 +435,10 @@ onUnmounted(() => {
           <span v-if="line.kind === 'global'">Gesamt</span>
           <img v-else-if="line.logo_stem" class="cp-people__logo" :src="programLogoSrc({logo_stem: line.logo_stem})" alt="">
           <i v-else class="bi cp-people__icon" :class="iconFor(line.kind, null).bi" aria-hidden="true"/>
-          <span>{{ line.checked_in }} von {{ line.total }}</span>
+          <span class="cp-people__value">
+            <ExploreHalfDayTag class="cp-people__half-day" :group="line.explore_group"/>
+            <span>{{ line.checked_in }} von {{ line.total }}</span>
+          </span>
         </span>
       </button>
     </div>
@@ -450,7 +473,10 @@ onUnmounted(() => {
         </h4>
         <p v-if="!group.sections.length" class="cp-people__hint">Laut Zeitplan ist hier heute niemand eingeplant.</p>
         <template v-for="section in group.sections" :key="section.label">
-          <h5 v-if="section.label" class="cp-people__role">{{ section.label }}</h5>
+          <h5 v-if="section.label" class="cp-people__role">
+            <ExploreHalfDayTag v-if="section.halfDay != null" :group="section.halfDay"/>
+            <template v-else>{{ section.label }}</template>
+          </h5>
           <ul class="cp-people__list">
             <li v-for="entry in section.entries" :key="entry.key" class="cp-people__entry">
               <div v-if="entry.id === null" class="cp-people__row cp-people__row--vacant">
@@ -472,6 +498,7 @@ onUnmounted(() => {
                 <i v-else-if="entry.icon.bi" class="bi cp-people__icon" :class="entry.icon.bi" aria-hidden="true"/>
                 <span class="cp-people__name">
                   {{ entry.label }}
+                  <ExploreHalfDayTag class="cp-people__sub cp-people__sub--half-day" :group="entry.halfDay"/>
                   <span v-if="entry.subtitle" class="cp-people__sub">{{ entry.subtitle }}</span>
                   <span
                       v-if="entry.noShow"
@@ -625,6 +652,17 @@ onUnmounted(() => {
   color: var(--color-text-muted);
 }
 
+.cp-people__value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.cp-people__half-day {
+  font-size: 0.85em;
+}
+
 .cp-people__bar {
   display: flex;
   align-items: center;
@@ -732,6 +770,10 @@ onUnmounted(() => {
   display: block;
   font-size: 0.8rem;
   color: var(--color-text-muted);
+}
+
+.cp-people__sub.cp-people__sub--half-day {
+  display: flex;
 }
 
 /* One line while the entry is closed. */

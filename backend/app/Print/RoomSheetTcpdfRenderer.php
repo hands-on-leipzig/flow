@@ -8,6 +8,8 @@ use App\Support\ProgramCatalog;
 
 final class RoomSheetTcpdfRenderer
 {
+    private const BAR_TEXT_GAP = 2.6;
+
     private bool $dayBands = false;
 
     public const PRIVATE_MARK = 'Nicht öffentlich';
@@ -92,7 +94,7 @@ final class RoomSheetTcpdfRenderer
         $firstH = 6.0;
         if ($rowCount > 0) {
             foreach ($columns as $column) {
-                $label = (string) ($column['teams'][0]['label'] ?? '');
+                $label = self::entryLabel($column['teams'][0] ?? []);
                 $firstH = max($firstH, $pdf->getStringHeight($colW, $label, false, true, '', 1));
             }
         }
@@ -102,9 +104,11 @@ final class RoomSheetTcpdfRenderer
             $labels = [];
             $height = 6.0;
             foreach ($columns as $column) {
-                $label = (string) ($column['teams'][$i]['label'] ?? '');
+                $entry = $column['teams'][$i] ?? [];
+                $label = self::entryLabel($entry);
                 $labels[] = $label;
-                $height = max($height, $pdf->getStringHeight($colW, $label, false, true, '', 1));
+                $width = $colW - (! empty($entry['color']) ? self::BAR_TEXT_GAP : 0.0);
+                $height = max($height, $pdf->getStringHeight($width, $label, false, true, '', 1));
             }
             if ($pdf->overflows($height)) {
                 $pdf->AddPage();
@@ -115,21 +119,42 @@ final class RoomSheetTcpdfRenderer
                 $pdf->SetFillColor(245, 246, 248);
                 $pdf->Rect($margin, $startY, $usable, $height, 'F');
             }
-            $pdf->SetFont($pdf->regularFont, '', 9);
             foreach ($columns as $c => $column) {
                 $x = $margin + ($c * $colW);
                 $label = $labels[$c];
-                $pdf->SetXY($x, $startY);
-                $pdf->MultiCell($colW, $height, $label, 0, 'L', false, 0);
-                if (! empty($column['teams'][$i]['noshow']) && $label !== '') {
+                $entry = $column['teams'][$i] ?? [];
+                $textX = $x;
+                $textW = $colW;
+                if (! empty($entry['color']) && $label !== '') {
+                    // Colour bar of the Explore group (morning dark blue, afternoon light blue)
+                    [$r, $g, $b] = EventPrintPdf::rgb((string) $entry['color']);
+                    $pdf->SetFillColor($r, $g, $b);
+                    $pdf->Rect($x, $startY + 0.6, 1.2, $height - 1.2, 'F');
+                    $textX = $x + self::BAR_TEXT_GAP;
+                    $textW = $colW - self::BAR_TEXT_GAP;
+                }
+                $isHeading = isset($entry['heading']);
+                $pdf->SetFont($isHeading ? $pdf->boldFont : $pdf->regularFont, '', $isHeading ? 8.5 : 9);
+                $pdf->SetTextColor(0, 0, 0);
+                $pdf->SetXY($textX, $startY);
+                $pdf->MultiCell($textW, $height, $label, 0, 'L', false, 0);
+                if (! empty($entry['noshow']) && $label !== '') {
                     $mid = $startY + ($height / 2);
                     $pdf->SetLineWidth(0.4);
-                    $pdf->Line($x, $mid, $x + min($pdf->GetStringWidth($label), $colW), $mid);
+                    $pdf->Line($textX, $mid, $textX + min($pdf->GetStringWidth($label), $textW), $mid);
                     $pdf->SetLineWidth(0.2);
                 }
             }
             $pdf->SetY($startY + $height);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    private static function entryLabel(array $entry): string
+    {
+        return (string) ($entry['label'] ?? $entry['heading'] ?? '');
     }
 
     /**
@@ -210,6 +235,12 @@ final class RoomSheetTcpdfRenderer
                 $pdf->Rect($margin, $startY, $usable, $h, 'F');
             }
             $x = $margin;
+            if (! empty($row['group_color'])) {
+                // Two Explore groups: bar in the margin, in the colour of the group
+                [$r, $g, $b] = EventPrintPdf::rgb((string) $row['group_color']);
+                $pdf->SetFillColor($r, $g, $b);
+                $pdf->Rect($margin - 2.2, $startY, 1.2, $h, 'F');
+            }
             if ($showLogos) {
                 $programId = isset($row['program_id']) ? (int) $row['program_id'] : 0;
                 $logo = self::programLogoFile($programId, null);

@@ -31,7 +31,7 @@ class PracticeTablesTest extends TestCase
             'm_room_type' => ['code', 'name', 'sequence', 'room_type_group', 'first_program'],
             'room' => ['event', 'name', 'navigation_instruction', 'is_accessible'],
             'room_type_room' => ['room_type', 'room', 'event'],
-            'activity_group' => ['plan'],
+            'activity_group' => ['plan', 'explore_group'],
             'activity' => ['activity_group', 'room_type', 'extra_block'],
             'extra_block' => ['plan', 'name', 'first_program', 'room', 'start'],
         ];
@@ -112,7 +112,7 @@ class PracticeTablesTest extends TestCase
 
         $this->assertSame(['FLL Future 8+', 'FLL Challenge'], array_column($groups, 'name'));
         $this->assertSame(
-            ['type_id' => 101, 'type_name' => 'Übungstisch 1', 'first_program' => 3, 'item_type' => 'room_type'],
+            ['type_id' => 101, 'type_name' => 'Übungstisch 1', 'first_program' => 3, 'item_type' => 'room_type', 'explore_group' => null],
             $groups[1]['room_types'][0],
         );
     }

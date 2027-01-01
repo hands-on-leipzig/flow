@@ -53,6 +53,7 @@ foreach ($programs as $program) {
                                 <th
                                     class="roles-grid-role-header"
                                     data-program-id="{{ $col['program_id'] }}"
+                                    @if(! empty($col['group_color'])) style="box-shadow: inset 0 -4px 0 {{ $col['group_color'] }};" @endif
                                 >{{ $col['title'] }}</th>
                             @endforeach
                         </tr>

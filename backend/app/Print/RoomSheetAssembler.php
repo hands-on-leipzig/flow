@@ -67,7 +67,8 @@ final class RoomSheetAssembler
         $teams = $this->planTeams($planId);
         $teamLookup = $this->teamLookup($teams);
         $publicAtds = $this->publicAtdIds(array_column($programs, 'id'));
-        $activitiesByRoom = $this->activitiesByRoom(StagePresentationBlock::mergeRows($rows), $teamLookup, $publicAtds);
+        $groups = ExploreGroups::forPlan($planId);
+        $activitiesByRoom = $this->activitiesByRoom(StagePresentationBlock::mergeRows($rows), $teamLookup, $publicAtds, $groups);
         foreach ($this->practiceRowsByRoom($planId) as $roomId => $practiceRows) {
             $activitiesByRoom[$roomId] = [...$practiceRows, ...($activitiesByRoom[$roomId] ?? [])];
         }
@@ -109,7 +110,7 @@ final class RoomSheetAssembler
                 'activities' => $activities,
             ];
             if ($roomTeams !== []) {
-                $section['team_columns'] = $this->teamColumns($programs, $roomTeams);
+                $section['team_columns'] = $this->teamColumns($programs, $roomTeams, $groups);
             }
             $sections[] = $section;
         }
@@ -201,7 +202,7 @@ final class RoomSheetAssembler
      * @param  array<int, true>  $publicAtds
      * @return array<int, list<array{start:string,end:string,program_id:?int,action:string,strike:list<string>,private:bool}>>
      */
-    private function activitiesByRoom(Collection $rows, array $teamLookup, array $publicAtds): array
+    private function activitiesByRoom(Collection $rows, array $teamLookup, array $publicAtds, ExploreGroups $groups): array
     {
         $seen = [];
         $byRoom = [];
@@ -223,6 +224,12 @@ final class RoomSheetAssembler
             $activity = $this->activityArray($row, $teamLookup);
             $action = RoomSheetCells::action($activity);
             $atdId = (int) ($row->activity_type_detail_id ?? 0);
+            // Two Explore groups: the group stays visible when both use the same room
+            $half = self::programId($row) === FirstProgram::EXPLORE->value ? $groups->ofActivity($row->group_explore_group ?? null) : null;
+            $text = $action['text'];
+            if ($half !== null && ! str_contains($text, ExploreGroups::label($half))) {
+                $text .= ' ('.ExploreGroups::label($half).')';
+            }
             $sortable[$roomId][] = [
                 'start_sort' => (string) ($row->start_time ?? ''),
                 'end_sort' => (string) ($row->end_time ?? ''),
@@ -231,10 +238,11 @@ final class RoomSheetAssembler
                     'start' => self::clock($row->start_time ?? null),
                     'end' => self::clock($row->end_time ?? null),
                     'program_id' => self::programId($row),
-                    'action' => $action['text'],
+                    'action' => $text,
                     'strike' => $action['strike'],
                     'volunteer' => RoleSheetCells::volunteerLabels($activity),
                     'private' => $atdId < 1 || ! isset($publicAtds[$atdId]),
+                    'group_color' => $half !== null ? ExploreGroups::color($half) : null,
                 ],
             ];
         }
@@ -321,7 +329,7 @@ final class RoomSheetAssembler
      * @param  list<object>  $roomTeams
      * @return list<array{program_id:int,display_name:string,logo_stem:?string,teams:list<array{label:string,noshow:bool}>}>
      */
-    private function teamColumns(array $programs, array $roomTeams): array
+    private function teamColumns(array $programs, array $roomTeams, ExploreGroups $groups): array
     {
         $byProgram = [];
         foreach ($roomTeams as $team) {
@@ -333,8 +341,16 @@ final class RoomSheetAssembler
             $list = $byProgram[$id] ?? [];
             usort($list, fn (object $a, object $b): int => ((int) $a->team_number_plan) <=> ((int) $b->team_number_plan));
             $teams = [];
+            $lastHalf = null;
             foreach ($list as $team) {
+                // Two Explore groups in one room: a heading and a colour bar per group
+                $half = $id === FirstProgram::EXPLORE->value ? $groups->ofTeam((int) $team->team_number_plan) : null;
+                if ($half !== null && $half !== $lastHalf) {
+                    $teams[] = ['heading' => ExploreGroups::label($half), 'color' => ExploreGroups::color($half)];
+                    $lastHalf = $half;
+                }
                 $teams[] = [
+                    'color' => $half !== null ? ExploreGroups::color($half) : null,
                     'label' => RoleSheetCells::teamLabel(
                         (string) ($team->name ?? ''),
                         $team->team_number_plan,

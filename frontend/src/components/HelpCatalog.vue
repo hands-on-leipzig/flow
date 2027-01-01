@@ -7,6 +7,7 @@ import {useEventStore} from '@/stores/event'
 import {helpJumpPath} from '@/utils/helpRoutes'
 import NoticePane from '@/components/molecules/NoticePane.vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import HelpVideos from '@/components/molecules/HelpVideos.vue'
 
 defineOptions({name: 'HelpCatalog'})
 
@@ -194,82 +195,97 @@ function escapeHtml(value: string): string {
 </script>
 
 <template>
-  <div class="p-4 lg:p-6 max-w-3xl">
-    <h1 class="text-2xl font-bold mb-4">Hilfe</h1>
+  <div class="p-4 lg:p-6 help-catalog">
+    <div class="help-catalog__main">
+      <h1 class="text-2xl font-bold mb-4">Hilfe</h1>
 
-    <NoticePane/>
+      <NoticePane/>
 
-    <input
-        v-model="query"
-        type="search"
-        class="w-full px-3 py-2 mb-6 border border-[var(--color-border)] rounded-lg bg-white text-[var(--color-text)]"
-        placeholder="Suche über alle Bereiche von FLOW…"
-    />
+      <input
+          v-model="query"
+          type="search"
+          class="w-full px-3 py-2 mb-6 border border-[var(--color-border)] rounded-lg bg-white text-[var(--color-text)]"
+          placeholder="Suche über alle Bereiche von FLOW…"
+      />
 
-    <RouterLink to="/plan/help/generator" class="glass-card liquid-surface-inner help-catalog__feature">
-      <i class="bi bi-diagram-3" aria-hidden="true"/>
-      <span>
-        <strong>So funktioniert der Generator</strong>
-        <span class="help-catalog__feature-sub">Wie der Ablauf entsteht und wo die Grenzen sind</span>
-      </span>
-      <i class="bi bi-arrow-right help-catalog__feature-arrow" aria-hidden="true"/>
-    </RouterLink>
+      <RouterLink to="/plan/help/generator" class="glass-card liquid-surface-inner help-catalog__feature">
+        <i class="bi bi-diagram-3" aria-hidden="true"/>
+        <span>
+          <strong>So funktioniert der Generator</strong>
+          <span class="help-catalog__feature-sub">Wie der Ablauf entsteht und wo die Grenzen sind</span>
+        </span>
+        <i class="bi bi-arrow-right help-catalog__feature-arrow" aria-hidden="true"/>
+      </RouterLink>
 
-    <h2 v-if="showTypicalHeading" class="text-xl font-semibold mb-3">Typische Aufgaben</h2>
+      <h2 v-if="showTypicalHeading" class="text-xl font-semibold mb-3">Typische Aufgaben</h2>
 
-    <div v-if="listEmpty" class="help-catalog__missing" role="status">
-      <p class="help-catalog__missing-text">
-        <template v-if="missingQuery">
-          Die Aufgabe „{{ missingQuery }}“ ist in der Hilfe noch nicht beschrieben.
-        </template>
-        <template v-else>
-          Diese Aufgabe ist in der Hilfe noch nicht beschrieben.
-        </template>
-        Schreib uns an
-        <a :href="mailto" class="help-catalog__missing-mail">flow@hands-on-technology.org</a>,
-        dann ergänzen wir sie.
-      </p>
-    </div>
+      <div v-if="listEmpty" class="help-catalog__missing" role="status">
+        <p class="help-catalog__missing-text">
+          <template v-if="missingQuery">
+            Die Aufgabe „{{ missingQuery }}“ ist in der Hilfe noch nicht beschrieben.
+          </template>
+          <template v-else>
+            Diese Aufgabe ist in der Hilfe noch nicht beschrieben.
+          </template>
+          Schreib uns an
+          <a :href="mailto" class="help-catalog__missing-mail">flow@hands-on-technology.org</a>,
+          dann ergänzen wir sie.
+        </p>
+      </div>
 
-    <div v-else-if="hasActionHits" class="space-y-6">
-      <section v-for="group in grouped" :key="group.topic.id">
-        <h3 class="text-lg font-semibold mb-2">{{ group.topic.name }}</h3>
+      <div v-else-if="hasActionHits" class="space-y-6">
+        <section v-for="group in grouped" :key="group.topic.id">
+          <h3 class="text-lg font-semibold mb-2">{{ group.topic.name }}</h3>
+          <details
+              v-for="action in group.actions"
+              :key="action.id"
+              class="glass-card liquid-surface-inner p-3 mb-2"
+              @toggle="onToggle($event, action.id)"
+          >
+            <summary class="help-catalog__action-title" v-html="highlight(action.title)"/>
+            <p class="help-catalog__action-body">{{ action.body }}</p>
+            <div class="help-catalog__action-feedback">
+              <HelpActionFeedback :action-id="action.id"/>
+            </div>
+            <div v-if="jumpScreens(action).length" class="help-catalog__pages">
+              <ScreenLink v-for="row in jumpScreens(action)" :key="row.screen.id" :to="row.to" icon/>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <section v-if="hasParameterHits" class="help-catalog__parameters" :class="{'mt-6': hasActionHits}">
+        <h2 class="text-xl font-semibold mb-3">Parameter</h2>
         <details
-            v-for="action in group.actions"
-            :key="action.id"
+            v-for="param in matchingParameters"
+            :key="param.id"
             class="glass-card liquid-surface-inner p-3 mb-2"
-            @toggle="onToggle($event, action.id)"
         >
-          <summary class="help-catalog__action-title" v-html="highlight(action.title)"/>
-          <p class="help-catalog__action-body">{{ action.body }}</p>
-          <div class="help-catalog__action-feedback">
-            <HelpActionFeedback :action-id="action.id"/>
-          </div>
-          <div v-if="jumpScreens(action).length" class="help-catalog__pages">
-            <ScreenLink v-for="row in jumpScreens(action)" :key="row.screen.id" :to="row.to" icon/>
+          <summary class="help-catalog__action-title" v-html="highlight(param.ui_label || 'Parameter')"/>
+          <p v-if="param.ui_description" class="help-catalog__action-body">{{ param.ui_description }}</p>
+          <div class="help-catalog__pages">
+            <ScreenLink :to="parameterJump(param)" icon/>
           </div>
         </details>
       </section>
     </div>
 
-    <section v-if="hasParameterHits" class="help-catalog__parameters" :class="{'mt-6': hasActionHits}">
-      <h2 class="text-xl font-semibold mb-3">Parameter</h2>
-      <details
-          v-for="param in matchingParameters"
-          :key="param.id"
-          class="glass-card liquid-surface-inner p-3 mb-2"
-      >
-        <summary class="help-catalog__action-title" v-html="highlight(param.ui_label || 'Parameter')"/>
-        <p v-if="param.ui_description" class="help-catalog__action-body">{{ param.ui_description }}</p>
-        <div class="help-catalog__pages">
-          <ScreenLink :to="parameterJump(param)" icon/>
-        </div>
-      </details>
-    </section>
+    <HelpVideos class="help-catalog__videos"/>
   </div>
 </template>
 
 <style scoped>
+.help-catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 48rem);
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .help-catalog {
+    grid-template-columns: minmax(0, 48rem) 16rem;
+  }
+}
 .help-catalog__feature {
   display: flex;
   align-items: center;

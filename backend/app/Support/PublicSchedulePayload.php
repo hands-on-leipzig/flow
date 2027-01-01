@@ -3,7 +3,8 @@
 namespace App\Support;
 
 use App\Models\Event;
-use Illuminate\Support\Facades\DB;
+use App\Models\EventProgram;
+use App\Models\FirstProgram;
 
 /**
  * Public scheduleInformation JSON from already-fetched DRAHT data and optional plan times.
@@ -50,6 +51,7 @@ final class PublicSchedulePayload
         $catalogRows = self::catalogRows($event);
 
         $lanes = [];
+        $halfDays = null;
         foreach ($catalogRows as $catalog) {
             $programId = (int) $catalog->id;
             $rawTeams = $drahtByProgram[$programId]['teams'] ?? [];
@@ -62,13 +64,22 @@ final class PublicSchedulePayload
                 continue;
             }
 
+            // The half day of a team belongs to the schedule: from the level that shows the times.
+            if ($level >= 3 && $programId === \App\Enums\FirstProgram::EXPLORE->value) {
+                $halfDays = $halfDays ?? ExploreHalfDays::byRef((int) $event->id, $programId);
+                foreach ($teams as &$team) {
+                    $group = $team['ref'] !== null ? ($halfDays[$team['ref']] ?? null) : null;
+                    if ($group !== null) {
+                        $team['group'] = $group === 1 ? 'Vormittag' : 'Nachmittag';
+                    }
+                }
+                unset($team);
+            }
+
             $lanes[] = [
                 'program_id' => $programId,
                 'name' => (string) ($catalog->display_name ?: $catalog->name),
-                'official_name' => ProgramCatalog::officialNameHtml(
-                    $programId,
-                    (string) ($catalog->display_name ?: $catalog->name)
-                ),
+                'official_name' => (string) ($catalog->official_name ?: $catalog->display_name ?: $catalog->name),
                 'sequence' => (int) $catalog->sequence,
                 'color_hex' => $catalog->color_hex !== null
                     ? (string) $catalog->color_hex
@@ -154,22 +165,11 @@ final class PublicSchedulePayload
     {
         $event->loadMissing('programs');
 
-        $programIds = $event->programs
-            ->pluck('first_program')
-            ->map(fn ($id) => (int) $id)
-            ->filter(fn ($id) => $id > 0)
-            ->values()
-            ->all();
-
-        if ($programIds === []) {
-            return collect();
-        }
-
-        return DB::table('m_first_program')
-            ->whereIn('id', $programIds)
-            ->orderBy('sequence')
-            ->orderBy('id')
-            ->get(['id', 'name', 'display_name', 'sequence', 'color_hex']);
+        // The relation is in catalog order and brings the catalog row along, so no extra query per event.
+        return $event->programs
+            ->map(fn (EventProgram $row) => $row->firstProgram)
+            ->filter(fn (?FirstProgram $program) => $program !== null && (int) $program->id > 0)
+            ->values();
     }
 
     /**

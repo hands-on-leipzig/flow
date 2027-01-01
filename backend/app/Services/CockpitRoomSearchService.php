@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\FirstProgram;
 use App\Models\CheckIn;
 use App\Models\Event;
+use App\Print\ExploreGroups;
 use App\Support\EventDayClock;
 use App\Support\RoleScheduleSlice;
 use App\Support\StaffingAssignmentLabel;
@@ -21,8 +22,6 @@ use Illuminate\Support\Facades\DB;
 class CockpitRoomSearchService
 {
     private const SECTIONS = ['now' => 'Jetzt hier', 'later' => 'Später hier', 'earlier' => 'War hier'];
-
-    private const GUTACHTER_ROLE = 9;
 
     public function __construct(
         private ActivityFetcherService $activities,
@@ -125,7 +124,7 @@ class CockpitRoomSearchService
             ->get(['activity_type_detail', 'role']) as $visibility) {
             $visibleTo[(int) $visibility->activity_type_detail][(int) $visibility->role] = true;
         }
-        $slots = $this->roleSlots((int) $event->id);
+        $slots = $this->roleSlots((int) $event->id, ExploreGroups::forPlan($planId));
         $params = $this->publicPlan->planParameters($planId);
         $exploreGroups = DB::table('activity')->whereIn('id', $rows->pluck('activity_id')->all())->pluck('explore_group', 'id');
 
@@ -217,7 +216,7 @@ class CockpitRoomSearchService
 
                 return $byTime
                     ?: ($a['subject_type'] === CheckIn::SUBJECT_TEAM) <=> ($b['subject_type'] === CheckIn::SUBJECT_TEAM)
-                    ?: strcasecmp((string) $a['role'], (string) $b['role'])
+                    ?: ExploreGroups::compareText((string) $a['role'], (string) $b['role'])
                     ?: strcasecmp((string) $a['name'], (string) $b['name']);
             });
             $sections[] = ['key' => $key, 'label' => $label, 'entries' => $entries];
@@ -250,14 +249,15 @@ class CockpitRoomSearchService
     {
         $index = $slot->group_index;
         if ($index === null) {
-            return true;
+            return $slot->m_role !== ExploreGroups::JUDGE_LEAD_ROLE
+                || $this->publicPlan->matchesExploreHalfDay($row, $slot->m_role, null, null, $params, $exploreGroups);
         }
         $lane = $slot->differentiation === 'lane' ? $index : null;
         $table = $slot->differentiation === 'table' ? $index : null;
         $tablePair = $slot->differentiation === 'table_pair' ? $index : null;
 
         return RoleScheduleSlice::matches($row, $lane, $table, null, fn () => true, $tablePair)
-            && ($slot->m_role !== self::GUTACHTER_ROLE
+            && ($slot->m_role !== ExploreGroups::JUDGE_ROLE
                 || $this->publicPlan->matchesExploreHalfDay($row, $slot->m_role, null, $lane, $params, $exploreGroups));
     }
 
@@ -266,7 +266,7 @@ class CockpitRoomSearchService
      *
      * @return list<object>
      */
-    private function roleSlots(int $eventId): array
+    private function roleSlots(int $eventId, ExploreGroups $halfDays): array
     {
         $maps = StaffingAssignmentLabel::placeMapsForEvent($eventId);
         $rows = DB::table('event_staffing_role as r')
@@ -298,7 +298,11 @@ class CockpitRoomSearchService
             $place = StaffingAssignmentLabel::placeLabelForGroup($groupLabel, $roleLabel, $programId, $index, $maps);
             $base = [
                 'subject_type' => CheckIn::SUBJECT_VOLUNTEER,
-                'role' => StaffingAssignmentLabel::assignmentCaption($roleLabel, $groupLabel, $index, $place),
+                'role' => $halfDays->roleCaption(
+                    StaffingAssignmentLabel::assignmentCaption($roleLabel, $groupLabel, $index, $place),
+                    (int) $row->m_role,
+                    $index,
+                ),
                 'logo_stem' => $row->logo_stem ?: null,
                 'scope_kind' => $programId === null ? 'cross' : 'program',
             ];
@@ -353,6 +357,8 @@ class CockpitRoomSearchService
     /** @return Collection<int, object> */
     private function teams(int $planId): Collection
     {
+        $halfDays = ExploreGroups::forPlan($planId);
+
         return DB::table('team_plan as tp')
             ->join('plan as p', 'p.id', '=', 'tp.plan')
             ->join('team as t', function ($join) {
@@ -360,7 +366,10 @@ class CockpitRoomSearchService
             })
             ->leftJoin('m_first_program as fp', 'fp.id', '=', 't.first_program')
             ->where('tp.plan', $planId)
-            ->get(['t.id', 't.name', 't.first_program', 'tp.team_number_plan', 'tp.room', 'fp.logo_stem']);
+            ->get(['t.id', 't.name', 't.first_program', 'tp.team_number_plan', 'tp.room', 'fp.logo_stem'])
+            ->each(fn (object $team) => $team->explore_group = (int) $team->first_program === FirstProgram::EXPLORE->value
+                ? $halfDays->ofTeam((int) $team->team_number_plan)
+                : null);
     }
 
     /**
@@ -398,6 +407,7 @@ class CockpitRoomSearchService
             'name' => $name !== '' ? $name : 'Team '.$team->id,
             'role' => null,
             'logo_stem' => $team->logo_stem ?: null,
+            'explore_group' => $team->explore_group,
             'scope_kind' => 'program',
         ];
     }

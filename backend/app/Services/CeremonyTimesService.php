@@ -14,6 +14,9 @@ final class CeremonyTimesService
     public const CATALOG_INCOMPLETE_MESSAGE =
         'Zeiten können nicht geladen werden — die Zeremonie-Konfiguration (m_ceremonies) fehlt oder ist unvollständig.';
 
+    /** Minutes between the awards of Explore group 1 and the opening of group 2 (e_ready_next_group). */
+    public const EXPLORE_GROUP_BUFFER = 30;
+
     /**
      * @return array<string, mixed>
      */
@@ -88,7 +91,45 @@ final class CeremonyTimesService
         return [
             'catalog_incomplete' => false,
             'ceremonies' => $ceremonies,
+            'warnings' => $this->exploreGroupWarnings($rows, (int) $params->get('e_ready_next_group', self::EXPLORE_GROUP_BUFFER)),
         ];
+    }
+
+    /**
+     * FLOW-937: both Explore groups usually share one stage. The opening of group 2 waits for the awards
+     * of group 1 plus a buffer. The plan is generated anyway; this only warns.
+     *
+     * @param  iterable<object{code: string, start: string, end: string}>  $rows
+     * @return list<string>
+     */
+    private function exploreGroupWarnings(iterable $rows, int $buffer): array
+    {
+        $awards1 = null;
+        $opening2 = null;
+        foreach ($rows as $row) {
+            if ($row->code === 'e1_awards') {
+                $awards1 = $row;
+            } elseif ($row->code === 'e2_opening') {
+                $opening2 = $row;
+            }
+        }
+        if ($awards1 === null || $opening2 === null) {
+            return [];
+        }
+
+        $earliest = strtotime((string) $awards1->end) + $buffer * 60;
+        if (strtotime((string) $opening2->start) >= $earliest) {
+            return [];
+        }
+
+        return [sprintf(
+            'Die Eröffnung von Explore Gruppe 2 beginnt um %s. Gruppe 1 ist erst um %s mit der Preisverleihung fertig. '
+            .'Mit %d Min. Puffer für die Bühne sollte Gruppe 2 frühestens um %s beginnen.',
+            date('H:i', strtotime((string) $opening2->start)),
+            date('H:i', strtotime((string) $awards1->end)),
+            $buffer,
+            date('H:i', $earliest),
+        )];
     }
 
     private function planHasUncataloguedCeremonies(int $planId): bool
@@ -134,6 +175,7 @@ final class CeremonyTimesService
             'catalog_incomplete' => true,
             'error' => self::CATALOG_INCOMPLETE_MESSAGE,
             'ceremonies' => [],
+            'warnings' => [],
         ];
     }
 

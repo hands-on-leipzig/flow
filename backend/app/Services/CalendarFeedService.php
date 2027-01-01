@@ -2,414 +2,252 @@
 
 namespace App\Services;
 
-use App\Http\Controllers\Api\DrahtController;
 use App\Models\Event;
-use App\Models\EventCalendar;
 use App\Support\IcsDescription;
 use App\Support\IcsText;
 use App\Support\PublicSchedulePayload;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * Public calendar subscriptions: all events, per program, per country. Built on request from what
+ * FLOW already stores and cached for a few minutes. Never asks DRAHT, and nothing has to trigger it.
+ */
 class CalendarFeedService
 {
-    public const RESULT_SKIPPED = 'skipped';
-
-    public const RESULT_KEPT = 'kept';
-
-    public const RESULT_BUILT = 'built';
-
     public const WINDOW_DAYS = 90;
 
-    /** @var array<string, string> */
-    public const COUNTRY_POSTFIXES = [
-        'de' => 'DE',
-        'at' => 'AT',
-        'ch' => 'CH',
-    ];
+    public const CACHE_KEY = 'calendar-feed-entries';
+
+    public const CACHE_MINUTES = 10;
+
+    public const ALL = 'all';
+
+    private const COUNTRIES = ['de' => 'Deutschland', 'at' => 'Österreich', 'ch' => 'Schweiz'];
 
     public function __construct(
-        private DrahtController $draht,
-        private EventTitleService $titles,
-        private CalendarRebuildLock $lock,
+        private readonly EventTitleService $titles,
+        private readonly EventPublicInfoService $info,
+        private readonly ImportantTimesService $times,
     ) {}
 
-    public function markStale(int $eventId): void
-    {
-        if ($eventId < 1) {
-            return;
-        }
-
-        DB::table('event')->where('id', $eventId)->update(['calendar_stale' => true]);
-    }
-
     /**
-     * Rebuild one event if the global ICS lock is free. If not, mark stale and skip.
-     * Never throws — ICS must not fail slug, plan, or DRAHT sync.
-     */
-    public function tryRebuildOne(int $eventId): string
-    {
-        if (! $this->lock->tryAcquire()) {
-            $this->markStale($eventId);
-
-            return self::RESULT_SKIPPED;
-        }
-
-        try {
-            return $this->rebuild($eventId);
-        } catch (\Throwable $e) {
-            $this->markStale($eventId);
-            Log::error('ICS rebuild failed', [
-                'event_id' => $eventId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return self::RESULT_SKIPPED;
-        } finally {
-            $this->lock->release();
-        }
-    }
-
-    /**
-     * @deprecated Use tryRebuildOne. Kept so existing single-event callers stay correct.
-     */
-    public function rebuildSafely(int $eventId): void
-    {
-        $this->tryRebuildOne($eventId);
-    }
-
-    /**
-     * Rebuild one stale event in the ICS window if the lock is free.
-     */
-    public function tryRebuildNextStale(): string
-    {
-        if (! $this->lock->tryAcquire()) {
-            return self::RESULT_SKIPPED;
-        }
-
-        try {
-            $eventId = $this->nextStaleEventId();
-            if ($eventId === null) {
-                return self::RESULT_SKIPPED;
-            }
-
-            return $this->rebuild($eventId);
-        } catch (\Throwable $e) {
-            Log::error('ICS next-stale rebuild failed', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return self::RESULT_SKIPPED;
-        } finally {
-            $this->lock->release();
-        }
-    }
-
-    /**
-     * Rebuild one event_calendar row. Does not register routes.
-     * Open point 7: cancelled is always false until FLOW has a cancel flag.
-     * Used only by tryRebuildOne / tryRebuildNextStale (and tests of the inner write).
-     */
-    public function rebuild(int $eventId): string
-    {
-        $event = Event::query()->with(['programs.firstProgram'])->find($eventId);
-        if (! $event || $this->slug($event) === '') {
-            return self::RESULT_SKIPPED;
-        }
-
-        $fetched = $this->fetchDrahtDisconnected($event);
-
-        return $this->persistVevent($eventId, $fetched);
-    }
-
-    /**
-     * Rebuild at most one stale event in the ICS window. Drops stored rows outside it.
+     * All feeds in display order. Program postfixes come from m_first_program.ics_postfix.
      *
-     * @return array{
-     *     success: bool,
-     *     rebuilt: int,
-     *     kept: int,
-     *     skipped: int,
-     *     failed: int,
-     *     removed: int,
-     *     remaining: int,
-     *     total: int,
-     *     errors: list<string>
-     * }
+     * @return list<array{key: string, type: string, name: string, program_id: ?int, url: string}>
      */
-    public function rebuildWindow(): array
+    public function listFeeds(string $baseUrl): array
     {
-        set_time_limit(60);
-        ini_set('max_execution_time', '60');
+        $base = rtrim($baseUrl, '/').'/api/calendar';
+        $feeds = [['key' => self::ALL, 'type' => 'all', 'name' => 'Alle Veranstaltungen', 'program_id' => null, 'url' => $base.'.ics']];
 
-        $windowIds = DB::table('event')
-            ->whereNotNull('slug')
-            ->where('slug', '!=', '')
-            ->where('date', '>=', $this->windowStartDate())
-            ->orderBy('date')
-            ->orderBy('id')
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        $removedQuery = DB::table('event_calendar');
-        if ($windowIds === []) {
-            $removed = $removedQuery->delete();
-        } else {
-            $removed = $removedQuery->whereNotIn('event', $windowIds)->delete();
-        }
-
-        $result = $this->tryRebuildNextStale();
-        $remaining = $this->countStaleInWindow();
-
-        return [
-            'success' => true,
-            'rebuilt' => $result === self::RESULT_BUILT ? 1 : 0,
-            'kept' => $result === self::RESULT_KEPT ? 1 : 0,
-            'skipped' => $result === self::RESULT_SKIPPED ? 1 : 0,
-            'failed' => 0,
-            'removed' => (int) $removed,
-            'remaining' => $remaining,
-            'total' => count($windowIds),
-            'errors' => [],
-        ];
-    }
-
-    /**
-     * Admin dropdown: all + each program postfix + de/at/ch. Read catalog only.
-     *
-     * @return list<array{key: string, postfix: ?string, label: string, url: string}>
-     */
-    public function listFeeds(string $publicBaseUrl): array
-    {
-        $base = rtrim($publicBaseUrl, '/');
-        $env = self::environmentLabel();
-        $feeds = [[
-            'key' => 'all',
-            'postfix' => null,
-            'label' => IcsText::withEnvironmentPrefix($env, IcsText::CALNAME_ALL),
-            'url' => $base.'/api/calendar.ics',
-        ]];
-
-        $programs = DB::table('m_first_program')
-            ->orderBy('sequence')
-            ->orderBy('id')
-            ->get(['ics_postfix', 'display_name', 'name']);
-
+        $programs = DB::table('m_first_program')->orderBy('sequence')->orderBy('id')
+            ->get(['id', 'ics_postfix', 'display_name', 'name']);
         foreach ($programs as $program) {
-            $postfix = strtolower(trim((string) ($program->ics_postfix ?? '')));
-            if ($postfix === '' || isset(self::COUNTRY_POSTFIXES[$postfix])) {
+            $key = strtolower(trim((string) $program->ics_postfix));
+            if ($key === '' || $key === self::ALL || isset(self::COUNTRIES[$key])) {
                 continue;
             }
-            $display = trim((string) ($program->display_name ?: $program->name));
-            $calName = IcsText::CALNAME_ALL.' — '.$display;
             $feeds[] = [
-                'key' => $postfix,
-                'postfix' => $postfix,
-                'label' => IcsText::withEnvironmentPrefix($env, $calName),
-                'url' => $base.'/api/calendar/'.$postfix.'.ics',
+                'key' => $key,
+                'type' => 'program',
+                'name' => trim((string) ($program->display_name ?: $program->name)),
+                'program_id' => (int) $program->id,
+                'url' => $base.'/'.$key.'.ics',
             ];
         }
-
-        foreach (self::COUNTRY_POSTFIXES as $postfix => $code) {
-            $calName = IcsText::CALNAME_ALL.' — '.$code;
-            $feeds[] = [
-                'key' => $postfix,
-                'postfix' => $postfix,
-                'label' => IcsText::withEnvironmentPrefix($env, $calName),
-                'url' => $base.'/api/calendar/'.$postfix.'.ics',
-            ];
+        foreach (self::COUNTRIES as $key => $name) {
+            $feeds[] = ['key' => $key, 'type' => 'country', 'name' => $name, 'program_id' => null, 'url' => $base.'/'.$key.'.ics'];
         }
 
         return $feeds;
     }
 
-    /**
-     * Admin preview JSON from stored vevent rows. Does not call DRAHT or rebuild.
-     *
-     * @return array{key: string, postfix: ?string, label: string, url: string, events: list<array<string, mixed>>}|null
-     */
-    public function previewFeed(string $key, string $publicBaseUrl): ?array
+    /** @return array{key: string, type: string, name: string, program_id: ?int, url: string}|null */
+    public function findFeed(string $key, string $baseUrl = ''): ?array
     {
         $key = strtolower(trim($key));
-        $feeds = $this->listFeeds($publicBaseUrl);
-        $meta = null;
-        foreach ($feeds as $feed) {
+        foreach ($this->listFeeds($baseUrl) as $feed) {
             if ($feed['key'] === $key) {
-                $meta = $feed;
-                break;
+                return $feed;
             }
-        }
-        if ($meta === null) {
-            return null;
-        }
-
-        $constrain = null;
-        if ($key !== 'all') {
-            $resolved = $this->constrainForPostfix($key);
-            if ($resolved === null) {
-                return null;
-            }
-            $constrain = $resolved;
-        }
-
-        $events = [];
-        foreach ($this->windowRows($constrain) as $row) {
-            $parsed = IcsText::parseVevent((string) $row->vevent);
-            $builtAt = $row->built_at ? Carbon::parse($row->built_at)->utc()->toIso8601String() : null;
-            $events[] = [
-                'event_id' => (int) $row->event,
-                'uid' => $parsed['uid'] ?? $row->uid,
-                'summary' => $parsed['summary'],
-                'dtstart' => $parsed['dtstart'] ?? (string) $row->date,
-                'dtend' => $parsed['dtend'],
-                'location' => $parsed['location'],
-                'description' => $parsed['description'],
-                'url' => $parsed['url'],
-                'status' => $parsed['status'],
-                'sequence' => $row->sequence !== null ? (int) $row->sequence : $parsed['sequence'],
-                'built_at' => $builtAt,
-                'vevent' => trim((string) $row->vevent),
-            ];
-        }
-
-        return [
-            'key' => $meta['key'],
-            'postfix' => $meta['postfix'],
-            'label' => $meta['label'],
-            'url' => $meta['url'],
-            'events' => $events,
-        ];
-    }
-
-    /**
-     * @return callable(\Illuminate\Database\Query\Builder): mixed|null
-     */
-    private function constrainForPostfix(string $postfix): ?callable
-    {
-        $program = DB::table('m_first_program')->where('ics_postfix', $postfix)->first();
-        if ($program) {
-            return function ($query) use ($program) {
-                $query->join('event_program', 'event_program.event', '=', 'event.id')
-                    ->where('event_program.first_program', $program->id);
-            };
-        }
-        if (isset(self::COUNTRY_POSTFIXES[$postfix])) {
-            return function ($query) {
-                $query->whereRaw('0 = 1');
-            };
         }
 
         return null;
     }
 
     /**
-     * Public all-events ICS from stored rows. Does not call DRAHT or rebuild.
+     * The .ics text.
      *
-     * @return array{body: string, lastModified: Carbon|null}
+     * @param  array{key: string, type: string, name: string, program_id: ?int}  $feed
      */
-    public function feedAll(): array
+    public function body(array $feed): string
     {
-        return $this->feedFromQuery(IcsText::CALNAME_ALL);
+        $name = IcsText::CALNAME_ALL.($feed['type'] === 'all' ? '' : ' — '.$feed['name']);
+
+        return IcsText::calendar($name, array_column($this->entriesFor($feed), 'vevent'), self::environmentLabel());
     }
 
     /**
-     * Program postfix (m_first_program.ics_postfix) wins; else de/at/ch (empty until country exists).
-     * Unknown postfix → null (HTTP 404).
+     * @param  array{key: string, type: string, program_id: ?int}  $feed
+     * @return list<array<string, mixed>>
+     */
+    public function entriesFor(array $feed): array
+    {
+        return array_values(array_filter($this->entries(), fn (array $entry): bool => match ($feed['type']) {
+            'program' => in_array($feed['program_id'], $entry['program_ids'], true),
+            'country' => $entry['country'] === $feed['key'],
+            default => true,
+        }));
+    }
+
+    /**
+     * Every entry of the window (future plus WINDOW_DAYS back), by date.
      *
-     * @return array{body: string, lastModified: Carbon|null}|null
+     * @return list<array<string, mixed>>
      */
-    public function feedByPostfix(string $postfix): ?array
+    public function entries(): array
     {
-        $postfix = strtolower(trim($postfix));
-        if ($postfix === '') {
-            return null;
-        }
-
-        $constrain = $this->constrainForPostfix($postfix);
-        if ($constrain === null) {
-            return null;
-        }
-
-        $program = DB::table('m_first_program')->where('ics_postfix', $postfix)->first();
-        if ($program) {
-            $display = trim((string) ($program->display_name ?: $program->name));
-            $calName = IcsText::CALNAME_ALL.' — '.$display;
-        } else {
-            $calName = IcsText::CALNAME_ALL.' — '.self::COUNTRY_POSTFIXES[$postfix];
-        }
-
-        return $this->feedFromQuery($calName, $constrain);
+        return Cache::remember(self::cacheKey(), now()->addMinutes(self::CACHE_MINUTES), fn (): array => $this->build());
     }
 
-    /**
-     * @param  callable(\Illuminate\Database\Query\Builder): mixed|null  $constrain
-     * @return \Illuminate\Support\Collection<int, object>
-     */
-    private function windowRows(?callable $constrain = null)
+    /** Entries carry host and links, and installations can share the cache table (laptop and Dev). */
+    public static function cacheKey(): string
     {
-        $query = DB::table('event_calendar')
-            ->join('event', 'event.id', '=', 'event_calendar.event')
-            ->whereNotNull('event.slug')
-            ->where('event.slug', '!=', '')
-            ->where('event_calendar.date', '>=', $this->windowStartDate());
-
-        if ($constrain !== null) {
-            $constrain($query);
-        }
-
-        $rows = $query
-            ->orderBy('event_calendar.date')
-            ->orderBy('event_calendar.event')
-            ->get([
-                'event_calendar.vevent',
-                'event_calendar.built_at',
-                'event_calendar.event',
-                'event_calendar.date',
-                'event_calendar.uid',
-                'event_calendar.sequence',
-            ]);
-
-        $seen = [];
-        $unique = collect();
-        foreach ($rows as $row) {
-            $eventId = (int) $row->event;
-            if (isset($seen[$eventId])) {
-                continue;
-            }
-            $seen[$eventId] = true;
-            $unique->push($row);
-        }
-
-        return $unique;
+        return self::CACHE_KEY.':'.sha1(implode('|', [self::uidHost(), self::vanityBase(), self::environmentLabel()]));
     }
 
-    /**
-     * @param  callable(\Illuminate\Database\Query\Builder): mixed|null  $constrain
-     * @return array{body: string, lastModified: Carbon|null}
-     */
-    private function feedFromQuery(string $calName, ?callable $constrain = null): array
+    /** @return list<array<string, mixed>> */
+    private function build(): array
     {
-        $vevents = [];
-        $lastModified = null;
-        foreach ($this->windowRows($constrain) as $row) {
-            $vevent = trim((string) $row->vevent);
-            if ($vevent !== '') {
-                $vevents[] = $vevent;
-            }
-            if ($row->built_at) {
-                $at = Carbon::parse($row->built_at);
-                if ($lastModified === null || $at->gt($lastModified)) {
-                    $lastModified = $at;
-                }
+        $events = Event::query()->with('programs.firstProgram')
+            ->whereNotNull('slug')->where('slug', '!=', '')
+            ->where('date', '>=', Carbon::today()->subDays(self::WINDOW_DAYS)->toDateString())
+            ->orderBy('date')->orderBy('id')
+            ->get();
+        $ids = $events->modelKeys();
+        $infos = DB::table('event_public_info')->whereIn('event', $ids)->get()->keyBy('event');
+        // The last row per event wins, as in Publication::levelOf.
+        $levels = DB::table('publication')->whereIn('event', $ids)
+            ->orderBy('last_change')->orderBy('id')->pluck('level', 'event');
+
+        $entries = [];
+        foreach ($events as $event) {
+            try {
+                $entries[] = $this->entry($event, $infos->get($event->id), (int) ($levels[$event->id] ?? 1));
+            } catch (\Throwable $e) {
+                // One broken event must neither stop the others nor vanish from the calendars.
+                Log::error('Calendar entry reduced to the basics', ['event_id' => $event->id, 'error' => $e->getMessage()]);
+                $entries[] = $this->basicEntry($event, $infos->get($event->id));
             }
         }
+
+        return $entries;
+    }
+
+    /** @return array<string, mixed> */
+    private function entry(Event $event, ?object $row, int $level): array
+    {
+        $data = $this->info->decode($row->data ?? null);
+        $plan = null;
+        if ($level >= 3) {
+            $plan = $this->times->forEvent((int) $event->id);
+            $plan = isset($plan['error']) ? null : $plan;
+        }
+        $payload = PublicSchedulePayload::from($event, $data, $level, $plan);
+        $names = $event->programs->map(fn ($program) => (string) ($program->official_name ?: $program->display_name ?: $program->name))->all();
+        $url = $this->publicEventUrl($event);
+        $description = IcsDescription::fromPublicPayload($payload, $url, $names);
+        $title = $this->titles->getEventTitleLong($event);
+
+        // Host and environment stay out, so installations sharing a database agree on the hash.
+        $path = (string) parse_url((string) $url, PHP_URL_PATH);
+        $hash = sha1(json_encode([
+            $title, (string) $event->date, (int) $event->days, $data['address'], $path,
+            IcsDescription::fromPublicPayload($payload, $path, $names),
+        ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
+        [$sequence, $changedAt] = $this->revision((int) $event->id, $row, $hash);
+
+        return $this->assemble($event, $title, $description, $data['address'], $url, $sequence, $changedAt) + [
+            'level' => $level,
+            'fetched_at' => $this->iso($row->fetched_at ?? null),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function basicEntry(Event $event, ?object $row): array
+    {
+        $changedAt = Carbon::parse($row->ics_changed_at ?? now(), 'UTC');
+        $url = $this->publicEventUrl($event);
+
+        return $this->assemble($event, (string) $event->name, '', null, $url, (int) ($row->ics_sequence ?? 0), $changedAt) + [
+            'level' => null,
+            'fetched_at' => $this->iso($row->fetched_at ?? null),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function assemble(Event $event, string $title, string $description, ?string $location, ?string $url, int $sequence, Carbon $changedAt): array
+    {
+        $start = Carbon::parse((string) $event->date)->startOfDay();
 
         return [
-            'body' => IcsText::calendar($calName, $vevents, self::environmentLabel()),
-            'lastModified' => $lastModified,
+            'event_id' => (int) $event->id,
+            'regional_partner_id' => $event->regional_partner !== null ? (int) $event->regional_partner : null,
+            'title' => $title,
+            'date' => $start->toDateString(),
+            'days' => max(1, (int) $event->days),
+            'location' => $location,
+            'country' => $event->country,
+            'program_ids' => $event->programs->pluck('first_program')->map(fn ($id) => (int) $id)->values()->all(),
+            'description' => $description,
+            'url' => $url,
+            'changed_at' => $changedAt->toIso8601String(),
+            'vevent' => IcsText::vevent([
+                'eventId' => (int) $event->id,
+                'host' => self::uidHost(),
+                'title' => $title,
+                'start' => $start,
+                'days' => max(1, (int) $event->days),
+                'stamp' => $changedAt,
+                'sequence' => $sequence,
+                'description' => $description,
+                'location' => $location,
+                'url' => $url,
+                'cancelled' => false,
+                'environmentLabel' => self::environmentLabel(),
+            ]),
         ];
+    }
+
+    /**
+     * Sequence and time of the last content change. Only updates rows that exist: an insert would
+     * have to wait for an event locked by the DRAHT sync.
+     *
+     * @return array{0: int, 1: Carbon}
+     */
+    private function revision(int $eventId, ?object $row, string $hash): array
+    {
+        $sequence = (int) ($row->ics_sequence ?? 0);
+        if ($row !== null && $row->ics_hash === $hash && $row->ics_changed_at !== null) {
+            return [$sequence, Carbon::parse($row->ics_changed_at, 'UTC')];
+        }
+
+        $now = Carbon::now('UTC')->startOfSecond();
+        if ($row === null) {
+            return [$sequence, $now];
+        }
+        DB::table('event_public_info')->where('event', $eventId)->where('ics_sequence', $sequence)
+            ->update(['ics_hash' => $hash, 'ics_sequence' => $sequence + 1, 'ics_changed_at' => $now]);
+
+        return [$sequence + 1, $now];
+    }
+
+    private function iso(mixed $time): ?string
+    {
+        return $time !== null ? Carbon::parse($time, 'UTC')->toIso8601String() : null;
     }
 
     public static function environmentLabel(): ?string
@@ -454,176 +292,12 @@ class CalendarFeedService
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    public static function emptyDrahtData(): array
-    {
-        return [
-            'programs' => [],
-            'address' => null,
-            'contact' => [],
-            'information' => null,
-        ];
-    }
-
-    /**
-     * @return array{ok: bool, data: array<string, mixed>}
-     */
-    private function fetchDrahtDisconnected(Event $event): array
-    {
-        $event->loadMissing('programs.firstProgram');
-        $disconnect = $this->shouldDisconnectDuringHttp();
-        if ($disconnect) {
-            DB::disconnect();
-        }
-
-        try {
-            return $this->draht->fetchScheduleData($event, persistDetach: false);
-        } catch (\Throwable $e) {
-            Log::warning('ICS rebuild: DRAHT threw', [
-                'event_id' => $event->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return ['ok' => false, 'data' => self::emptyDrahtData()];
-        } finally {
-            if ($disconnect) {
-                DB::reconnect();
-            }
-        }
-    }
-
-    /**
-     * @param  array{ok?: bool, data?: mixed}  $fetched
-     */
-    private function persistVevent(int $eventId, array $fetched): string
-    {
-        $event = Event::query()->with(['programs.firstProgram'])->find($eventId);
-        if (! $event || $this->slug($event) === '') {
-            return self::RESULT_SKIPPED;
-        }
-
-        $existing = EventCalendar::query()->where('event', $eventId)->first();
-
-        if (! ($fetched['ok'] ?? false) && $existing) {
-            Log::warning('ICS rebuild: keeping previous vevent after DRAHT failure', [
-                'event_id' => $eventId,
-            ]);
-
-            return self::RESULT_KEPT;
-        }
-
-        $drahtData = is_array($fetched['data'] ?? null) ? $fetched['data'] : self::emptyDrahtData();
-        $planUrl = $this->publicEventUrl($event);
-        $payload = PublicSchedulePayload::from($event, $drahtData, 1, null);
-        $description = IcsDescription::fromPublicPayload(
-            $payload,
-            $planUrl,
-            $this->programDisplayNames($event)
-        );
-        $cancelled = false;
-        $sequence = $existing ? ((int) $existing->sequence + 1) : 0;
-        $stamp = Carbon::now('UTC');
-        $start = Carbon::parse((string) $event->date)->startOfDay();
-        $host = self::uidHost();
-
-        $vevent = IcsText::vevent([
-            'eventId' => (int) $event->id,
-            'host' => $host,
-            'title' => $this->titles->getEventTitleLong($event),
-            'start' => $start,
-            'days' => max(1, (int) $event->days),
-            'stamp' => $stamp,
-            'sequence' => $sequence,
-            'description' => $description,
-            'location' => self::locationFromDraht($drahtData['address'] ?? null),
-            'url' => $planUrl,
-            'cancelled' => $cancelled,
-            'environmentLabel' => self::environmentLabel(),
-        ]);
-
-        EventCalendar::query()->updateOrInsert(
-            ['event' => $eventId],
-            [
-                'date' => $start->toDateString(),
-                'uid' => IcsText::uid((int) $event->id, $host),
-                'sequence' => $sequence,
-                'vevent' => $vevent,
-                'built_at' => $stamp,
-            ]
-        );
-
-        DB::table('event')->where('id', $eventId)->update(['calendar_stale' => false]);
-
-        return self::RESULT_BUILT;
-    }
-
-    private function nextStaleEventId(): ?int
-    {
-        $id = $this->staleInWindowQuery()->orderBy('event.date')->orderBy('event.id')->value('event.id');
-
-        return $id !== null ? (int) $id : null;
-    }
-
-    private function countStaleInWindow(): int
-    {
-        return (int) $this->staleInWindowQuery()->count('event.id');
-    }
-
-    private function staleInWindowQuery()
-    {
-        return DB::table('event')
-            ->leftJoin('event_calendar', 'event_calendar.event', '=', 'event.id')
-            ->whereNotNull('event.slug')
-            ->where('event.slug', '!=', '')
-            ->where('event.date', '>=', $this->windowStartDate())
-            ->where(function ($query) {
-                $query->where('event.calendar_stale', true)
-                    ->orWhereNull('event_calendar.event');
-            });
-    }
-
-    private function shouldDisconnectDuringHttp(): bool
-    {
-        $driver = DB::getDriverName();
-
-        return $driver === 'mysql' || $driver === 'mariadb';
-    }
-
-    private function windowStartDate(): string
-    {
-        return Carbon::today()->subDays(self::WINDOW_DAYS)->toDateString();
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function programDisplayNames(Event $event): array
-    {
-        $event->loadMissing('programs.firstProgram');
-        $names = [];
-        foreach ($event->programs as $program) {
-            $label = trim((string) ($program->display_name ?: $program->name));
-            if ($label !== '') {
-                $names[] = $label;
-            }
-        }
-
-        return $names;
-    }
-
-    private function slug(Event $event): string
-    {
-        return $this->string($event->slug);
-    }
-
-    /**
-     * Zeitplan and URL use the public vanity host. The stored link keeps its path,
+     * Text and URL use the public vanity host. The stored link keeps its path,
      * including a past-season year prefix. UID stays on the FLOW host.
      */
     private function publicEventUrl(Event $event): ?string
     {
-        $link = $this->string($event->link);
+        $link = trim((string) $event->link);
         $base = self::vanityBase();
         if ($base === null) {
             return $link !== '' ? $link : null;
@@ -631,7 +305,7 @@ class CalendarFeedService
 
         $path = $link !== '' ? (string) (parse_url($link, PHP_URL_PATH) ?? '') : '';
         if ($path === '' || $path === '/') {
-            $slug = $this->slug($event);
+            $slug = trim((string) $event->slug);
             $path = $slug !== '' ? '/'.$slug : '';
         }
         if ($path === '' || ! str_starts_with($path, '/')) {
@@ -650,43 +324,5 @@ class CalendarFeedService
         }
 
         return null;
-    }
-
-    private function string(mixed $value): string
-    {
-        if ($value === null || $value === false) {
-            return '';
-        }
-
-        return trim((string) $value);
-    }
-
-    private static function locationFromDraht(mixed $address): ?string
-    {
-        if ($address === null || $address === '' || $address === []) {
-            return null;
-        }
-        if (is_array($address)) {
-            $parts = [];
-            foreach (['name', 'street', 'line1', 'zip', 'city'] as $key) {
-                if (! empty($address[$key]) && is_scalar($address[$key])) {
-                    $parts[] = trim((string) $address[$key]);
-                }
-            }
-            if ($parts === []) {
-                foreach ($address as $value) {
-                    if (is_string($value) && trim($value) !== '') {
-                        $parts[] = trim($value);
-                    }
-                }
-            }
-            $text = implode(', ', $parts);
-
-            return $text !== '' ? $text : null;
-        }
-
-        $text = trim((string) $address);
-
-        return $text !== '' ? $text : null;
     }
 }

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Core\PlanGeneratorCore;
 use App\Http\Controllers\Api\PublishController;
 use App\Services\ActivityFetcherService;
-use App\Services\CalendarFeedService;
 use App\Services\VolunteerTeams;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -143,8 +142,6 @@ class VolunteerTeamsTest extends TestCase
         $event = DB::table('event')->insertGetId(['date' => '2027-01-16']);
         Schema::table('event', fn ($table) => $table->string('publication_preview_level')->nullable());
         DB::table('publication')->insert(['event' => $event, 'level' => 1, 'last_change' => '2026-01-01 10:00:00', 'volunteer_public' => 1]);
-        $this->mock(CalendarFeedService::class, fn ($mock) => $mock->shouldReceive('tryRebuildOne'));
-
         app(PublishController::class)->setPublicationLevel($event, Request::create('/', 'POST', ['level' => 4]));
 
         $this->assertSame(1, (int) DB::table('publication')->where('level', 4)->value('volunteer_public'));

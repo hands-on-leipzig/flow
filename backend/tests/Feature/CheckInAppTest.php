@@ -6,11 +6,13 @@ use App\Enums\FirstProgram;
 use App\Models\CheckIn;
 use App\Models\Event;
 use App\Services\CheckInService;
+use App\Services\CockpitScheduleService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -18,6 +20,8 @@ use Tests\TestCase;
 class CheckInAppTest extends TestCase
 {
     private const C = FirstProgram::CHALLENGE->value;
+
+    private const E = FirstProgram::EXPLORE->value;
 
     private const BASE = '/api/check-in/day-event';
 
@@ -195,6 +199,140 @@ class CheckInAppTest extends TestCase
 
         Carbon::setTestNow('2026-11-15 08:01:00');
         $this->getJson(self::BASE.'/overview')->assertUnauthorized();
+    }
+
+    public function test_two_explore_groups_split_teams_into_morning_and_afternoon(): void
+    {
+        $this->explore(2, 2);
+        DB::table('check_in')->insert(['event' => 1, 'subject_type' => 'team', 'subject_id' => 11, 'status' => 'checked_in']);
+        $service = app(CheckInService::class);
+
+        $lines = collect($service->overview($this->event())['teams']);
+        $this->assertSame(5, $lines->firstWhere('kind', 'global')['total']);
+        $this->assertSame(
+            [[1, 1, 2], [2, 0, 1], [0, 0, 1]],
+            $lines->where('program_id', self::E)->map(fn (array $line) => [$line['explore_group'], $line['checked_in'], $line['total']])->values()->all(),
+        );
+        $this->assertNull($lines->firstWhere('program_id', self::C)['explore_group']);
+
+        // By name the afternoon team would come first.
+        $open = collect($service->roster($this->event(), 'teams')['sections'])->firstWhere('key', 'open')['groups'];
+        $this->assertSame(
+            [[1, ['Mitte']], [2, ['Abend']], [0, ['Neu']]],
+            collect($open)->where('program_id', self::E)->map(fn (array $group) => [$group['explore_group'], array_column($group['items'], 'label')])->values()->all(),
+        );
+
+        $teams = collect($service->overviewAttendance($this->event())['scopes'])->firstWhere('program_id', self::E)['teams'];
+        $this->assertEquals(['Abend' => 2, 'Frueh' => 1, 'Mitte' => 1, 'Neu' => 0], array_column($teams, 'explore_group', 'label'));
+        $this->assertSame([2], array_column($service->search($this->event(), 'abend'), 'explore_group'));
+        $this->assertSame([null], array_column($service->search($this->event(), 'alpha'), 'explore_group'));
+    }
+
+    /** @return array<string, array{int, int}> */
+    public static function oneExploreGroup(): array
+    {
+        return ['morning only' => [4, 0], 'afternoon only' => [0, 4]];
+    }
+
+    #[DataProvider('oneExploreGroup')]
+    public function test_one_explore_group_is_not_split(int $morning, int $afternoon): void
+    {
+        $this->explore($morning, $afternoon);
+        $this->exploreActivities();
+        $service = app(CheckInService::class);
+
+        $lines = collect($service->overview($this->event())['teams'])->where('program_id', self::E);
+        $this->assertSame([[null, 4]], $lines->map(fn (array $line) => [$line['explore_group'], $line['total']])->values()->all());
+        $groups = collect($service->roster($this->event(), 'teams')['sections'])->firstWhere('key', 'open')['groups'];
+        $this->assertCount(1, collect($groups)->where('program_id', self::E));
+        $this->assertSame([null], array_column($service->search($this->event(), 'abend'), 'explore_group'));
+
+        $lead = $this->exploreHelper(32, 'Leitung', null);
+        $this->assertSame(['10:00', '15:00'], array_column($this->next($lead), 'start'));
+        $helpers = collect($service->roster($this->event(), 'helpers')['sections'])->firstWhere('key', 'open')['groups'];
+        $this->assertSame('Leitung', $helpers[0]['items'][0]['subtitle']);
+        $state = app(CockpitScheduleService::class)->state($this->event(), Carbon::parse('2026-11-14 15:05', 'Europe/Berlin'));
+        $this->assertSame([['Begutachtung', null]], array_map(fn (array $item) => [$item['name'], $item['explore_group']], $state['now']));
+    }
+
+    public function test_two_explore_groups_label_helpers_and_the_morning_lead_has_no_afternoon(): void
+    {
+        $this->explore(2, 2);
+        $this->exploreActivities();
+        $lead = $this->exploreHelper(32, 'Leitung', null);
+        $this->exploreHelper(9, 'Gutachter:in', 1);
+        $this->exploreHelper(9, 'Gutachter:in', 2);
+
+        $this->assertSame(['10:00'], array_column($this->next($lead), 'start'));
+
+        $groups = collect(app(CheckInService::class)->roster($this->event(), 'helpers')['sections'])->firstWhere('key', 'open')['groups'];
+        $this->assertCount(1, $groups);
+        $this->assertEqualsCanonicalizing([
+            'Leitung (Vormittag)', 'Gutachter:in (Gruppe 1, Vormittag)', 'Gutachter:in (Gruppe 2, Nachmittag)',
+        ], array_column($groups[0]['items'], 'subtitle'));
+    }
+
+    public function test_cockpit_schedule_names_the_explore_group(): void
+    {
+        $this->explore(2, 2);
+        $this->exploreActivities();
+        $at = fn (string $time) => array_map(
+            fn (array $item) => [$item['name'], $item['explore_group']],
+            app(CockpitScheduleService::class)->state($this->event(), Carbon::parse("2026-11-14 $time", 'Europe/Berlin'))['now'],
+        );
+
+        $this->assertSame([['Begutachtung (Vormittag)', 1]], $at('10:05'));
+        $this->assertSame([['Begutachtung (Nachmittag)', 2]], $at('15:05'));
+        $this->assertSame([['Eröffnung (Nachmittag)', 2]], $at('14:05'), 'Not twice');
+    }
+
+    /** Four Explore teams: two with the first numbers, one with number 3, one without a place in the plan. */
+    private function explore(int $morning, int $afternoon): void
+    {
+        DB::table('m_first_program')->insert(['id' => self::E, 'name' => 'EXPLORE', 'logo_stem' => 'fll_explore', 'sequence' => 1]);
+        DB::table('event_program')->insert(['event' => 1, 'first_program' => self::E]);
+        foreach (['e_mode' => 5, 'e1_teams' => $morning, 'e2_teams' => $afternoon, 'e1_lanes' => 1, 'e2_lanes' => 1] as $name => $value) {
+            $parameter = DB::table('m_parameter')->insertGetId(['name' => $name, 'value' => 0, 'first_program' => self::E]);
+            DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => $parameter, 'set_value' => $value]);
+        }
+        foreach ([11 => ['Frueh', 1], 12 => ['Mitte', 2], 13 => ['Abend', 3], 14 => ['Neu', null]] as $id => [$name, $number]) {
+            DB::table('team')->insert(['id' => $id, 'name' => $name, 'event' => 1, 'first_program' => self::E]);
+            if ($number !== null) {
+                DB::table('team_plan')->insert(['team' => $id, 'plan' => 1, 'team_number_plan' => $number]);
+            }
+        }
+    }
+
+    private function exploreActivities(): void
+    {
+        foreach ([[21, 'Begutachtung'], [22, 'Eröffnung (Nachmittag)']] as [$type, $name]) {
+            DB::table('m_activity_type_detail')->insert(['id' => $type, 'name' => $name, 'code' => "code_$type", 'first_program' => self::E]);
+        }
+        DB::table('m_visibility')->insert(['activity_type_detail' => 21, 'role' => 32]);
+        foreach ([[21, 1, '10:00'], [22, 2, '14:00'], [21, 2, '15:00']] as [$type, $half, $start]) {
+            $group = DB::table('activity_group')->insertGetId(['plan' => 1, 'activity_type_detail' => $type, 'explore_group' => $half]);
+            $this->activity($group, $type, $start, ['explore_group' => $half]);
+        }
+    }
+
+    private function exploreHelper(int $mRole, string $label, ?int $lane): int
+    {
+        DB::table('m_role')->updateOrInsert(['id' => $mRole], [
+            'name' => $label, 'first_program' => self::E, 'differentiation_parameter' => $lane === null ? null : 'lane',
+        ]);
+        $role = DB::table('event_staffing_role')->insertGetId([
+            'event' => 1, 'm_role' => $mRole, 'label' => $label, 'group_label' => $lane === null ? null : 'Gruppe',
+        ]);
+        $person = $this->person();
+        DB::table('event_staffing_assignment')->insert([
+            'event_staffing_role' => $role,
+            'event_staffing_group' => $lane === null ? null : DB::table('event_staffing_group')->insertGetId([
+                'event_staffing_role' => $role, 'group_index' => $lane,
+            ]),
+            'volunteer_person' => $person,
+        ]);
+
+        return $person;
     }
 
     private function unlock(): void

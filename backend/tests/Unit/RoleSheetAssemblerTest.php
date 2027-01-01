@@ -16,6 +16,29 @@ class RoleSheetAssemblerTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_judge_groups_say_morning_or_afternoon_with_two_explore_groups(): void
+    {
+        $publicPlan = Mockery::mock(PublicPlanService::class);
+        $publicPlan->shouldReceive('getRoles')->once()->with(1)->andReturn([
+            'roles' => [
+                $this->role(9, 'Gutachter:in', 2, [
+                    ['value' => 1, 'label' => 'Gutachter:innen-Gruppe 1', 'parameter' => 'lane', 'noshow' => false, 'section' => 'Vormittag'],
+                    ['value' => 2, 'label' => 'Gutachter:innen-Gruppe 2', 'parameter' => 'lane', 'noshow' => false, 'section' => 'Nachmittag'],
+                ], 'Gutachter:innen-Gruppe'),
+            ],
+        ]);
+        $publicPlan->shouldReceive('getSchedule')->twice()->andReturn([
+            'groups' => [['activities' => [$this->activity('09:00:00', '09:15:00', 'punctual', 'j_with_team', 'Raum A')]]],
+        ]);
+
+        $document = (new RoleSheetAssembler($publicPlan, $this->practice()))->assemble(1, [9]);
+
+        $this->assertSame(
+            ['Gutachter:innen-Gruppe 1 (Vormittag)', 'Gutachter:innen-Gruppe 2 (Nachmittag)'],
+            array_column($document['sections'], 'subject'),
+        );
+    }
+
     public function test_builds_sections_in_catalog_order_and_splits_extra_blocks(): void
     {
         $publicPlan = Mockery::mock(PublicPlanService::class);

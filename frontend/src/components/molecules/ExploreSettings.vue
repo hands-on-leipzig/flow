@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 import {computed, onDeactivated, ref, watch, type UnwrapRef} from 'vue'
 import {RadioGroup, RadioGroupOption} from '@headlessui/vue'
 import type {LanesIndex} from '@/utils/lanesIndex'
@@ -93,13 +94,34 @@ function matchingPlanFor(teams: number, lanes: number) {
   )
 }
 
-function snapLanes(param: 'e1_lanes' | 'e2_lanes', teams: number) {
+// Two groups share the day: suggest the most judge groups, so that neither group runs too long.
+const bothGroups = computed(() => e1Teams.value > 0 && e2Teams.value > 0)
+
+function suggestedLanes(allowed: number[]): number {
+  return bothGroups.value ? allowed[allowed.length - 1] : allowed[0]
+}
+
+function snapLanes(param: 'e1_lanes' | 'e2_lanes', teams: number, force = false) {
   if (!teams) return
   const allowed = allowedLanesFor(teams)
   if (!allowed.length) return
   const cur = Number(paramMapByName.value[param]?.value || 0)
-  if (!allowed.includes(cur)) updateByName(param, allowed[0])
+  if (force || !allowed.includes(cur)) {
+    const next = suggestedLanes(allowed)
+    if (next !== cur) updateByName(param, next)
+  }
 }
+
+// Switching from one to two groups: suggest the most judge groups for both once. The planner may lower them again.
+// null until the parameters are loaded, so that opening a saved plan never counts as a switch.
+const bothGroupsLoaded = computed(() =>
+    paramMapByName.value['e1_teams'] && paramMapByName.value['e2_teams'] ? bothGroups.value : null)
+
+watch(bothGroupsLoaded, (both, before) => {
+  if (both !== true || before !== false) return
+  snapLanes('e1_lanes', e1Teams.value, true)
+  snapLanes('e2_lanes', e2Teams.value, true)
+})
 
 watch(
     [e1Teams, e2Teams, exploreIndex],
@@ -314,6 +336,8 @@ watch(
         :id="parameterAnchorAttr(paramMapByName[group.param])"
         :key="group.key"
         class="flex flex-col gap-1.5"
+        :class="{ 'explore-group-row': bothGroups }"
+        :style="bothGroups ? {'--explore-group-color': EXPLORE_GROUP_COLOR[group.param === 'e1_lanes' ? 1 : 2]} : undefined"
     >
       <div class="flex items-center gap-1 min-w-0">
         <span class="glass-settings-label">{{ group.label }}</span>
@@ -378,6 +402,11 @@ watch(
 </template>
 
 <style scoped>
+.explore-group-row {
+  padding-left: 0.65rem;
+  border-left: 4px solid var(--explore-group-color);
+}
+
 .program-note {
   display: flex;
   align-items: flex-start;

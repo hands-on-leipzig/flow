@@ -741,7 +741,7 @@ async function addSlide(selectedType: string) {
           </template>
 
           <div v-else class="digital-workspace__empty">
-            <i class="bi bi-slides text-4xl text-[var(--color-text-subtle)] mb-3" aria-hidden="true"></i>
+            <i class="bi bi-display text-4xl text-[var(--color-text-subtle)] mb-3" aria-hidden="true"></i>
             <p class="text-[var(--color-text-muted)] font-medium">Noch keine Slideshow vorhanden</p>
             <p class="text-sm text-[var(--color-text-subtle)] mt-1">
               Erstelle links eine Slideshow, um Folien zu bearbeiten.

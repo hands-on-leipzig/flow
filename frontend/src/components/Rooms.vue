@@ -10,6 +10,7 @@ import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import {eventPrograms, programDisplayName, programMatchesSlug, programSlug, programNameForId} from '@/utils/eventPrograms'
 import {subscribePlanPreviewReload} from '@/utils/planPreviewSync'
 import {getProgramTheme} from '@/utils/programTheme'
+import {EXPLORE_GROUP_COLOR} from '@/utils/exploreGroups'
 import LoaderFlow from "@/components/atoms/LoaderFlow.vue";
 import IconDangerButton from "@/components/atoms/IconDangerButton.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
@@ -37,6 +38,9 @@ const assignables = ref([]) // ← gemeinsame Ebene 1 (type = 'activity' | 'team
 const roomTypes = ref([])
 const typeGroups = ref([])
 const hasTwoExploreGroups = ref(false)
+/** The plan really has activities of both groups. */
+const colorExploreGroups = computed(() => hasTwoExploreGroups.value
+    && [1, 2].every(group => roomTypes.value.some(rt => rt.explore_group === group)))
 
 // People data from DRAHT API
 const peopleData = ref({})
@@ -59,7 +63,18 @@ const itemProgramRef = (item) => ({
 
 const showItemProgramLogo = (item) => !!(item?.first_program || itemProgramName(item))
 
+/** Explore group 1 (morning) or 2 (afternoon) of an item, null when nothing needs telling apart. */
+const exploreGroupOf = (item) => (colorExploreGroups.value && item?.explore_group) || null
+
+const exploreGroupTitle = (item) => {
+  const group = exploreGroupOf(item)
+  if (!group) return undefined
+  return group === 1 ? 'Vormittag' : 'Nachmittag'
+}
+
 const getProgramColor = (item) => {
+  const exploreGroup = exploreGroupOf(item)
+  if (exploreGroup) return EXPLORE_GROUP_COLOR[exploreGroup]
   const programs = eventPrograms(event.value)
   const row = programs.find((p) =>
       Number(p.first_program) === Number(item?.first_program)
@@ -120,6 +135,7 @@ const loadRoomData = async () => {
         key: `activity-${rt.type_id}`,
         name: rt.type_name,
         first_program: rt.first_program,
+        explore_group: rt.explore_group ?? null,
         program_name: programNameForId(event.value, rt.first_program),
         type: 'activity',
         group: {id: group.id, name: group.name}
@@ -127,13 +143,14 @@ const loadRoomData = async () => {
   )
 
   // --- Teams laden über neue API ---
-  const mapTeam = (t, program, groupId, groupName) => ({
+  const mapTeam = (t, program, groupId, groupName, exploreGroup = null) => ({
     id: t.id,
     key: `team-${t.id}`,
     number: t.team_number_hot,
     name: t.name ?? 'Unbenannt',
     type: 'team',
     first_program: Number(program.first_program),
+    explore_group: exploreGroup,
     program_name: program.name,
     room: t.room ?? null,
     team_number_plan: t.team_number_plan,
@@ -186,20 +203,22 @@ const loadRoomData = async () => {
               {
                 id: 'explore-morning',
                 name: `${label} Vormittag`,
+                explore_group: 1,
                 first_program: id,
                 program_name: program.name,
                 items: loaded.teams
                     .filter(t => (t.team_number_plan || 0) <= e1Teams)
-                    .map(t => mapTeam(t, program, 'explore-morning', `${label} Vormittag`)),
+                    .map(t => mapTeam(t, program, 'explore-morning', `${label} Vormittag`, 1)),
               },
               {
                 id: 'explore-afternoon',
                 name: `${label} Nachmittag`,
+                explore_group: 2,
                 first_program: id,
                 program_name: program.name,
                 items: loaded.teams
                     .filter(t => (t.team_number_plan || 0) > e1Teams)
-                    .map(t => mapTeam(t, program, 'explore-afternoon', `${label} Nachmittag`)),
+                    .map(t => mapTeam(t, program, 'explore-afternoon', `${label} Nachmittag`, 2)),
               },
           )
         } else {
@@ -240,6 +259,7 @@ const loadRoomData = async () => {
           key: rt.item_type === 'extra_block' ? `activity-eb-${rt.type_id}` : `activity-rt-${rt.type_id}`,
           name: rt.type_name,
           first_program: rt.first_program,
+          explore_group: rt.explore_group ?? null,
           program_name: programNameForId(event.value, rt.first_program),
           type: 'activity',
           group: {id: g.id, name: g.name},
@@ -667,6 +687,7 @@ const buildProxyItem = (groupId) => {
     type: 'team-proxy',
     name: `Alle ${group.name} Teams`,
     first_program: group.first_program,
+    explore_group: group.explore_group ?? null,
     program_name: group.program_name,
     program: groupId,
   }
@@ -997,6 +1018,7 @@ const hasWarning = (tab) => {
                   <span
                       v-if="element.type === 'activity'"
                       :style="{ borderColor: getProgramColor(element) }"
+                      :title="exploreGroupTitle(element)"
                       class="glass-program-pill text-[11px]"
                   >
                     <ProgramLogo v-if="showItemProgramLogo(element)" :program="itemProgramRef(element)" size="xs" />
@@ -1005,6 +1027,7 @@ const hasWarning = (tab) => {
                   </span>
                   <span
                       v-else
+                      :title="exploreGroupTitle(element)"
                       class="glass-row-item text-[11px]"
                   >
                     <span :style="{ backgroundColor: getProgramColor(element) }" class="w-1.5 self-stretch rounded-l-md"></span>
@@ -1140,6 +1163,7 @@ const hasWarning = (tab) => {
                         <span
                             v-if="element.type === 'activity'"
                             :style="{ borderColor: getProgramColor(element) }"
+                            :title="exploreGroupTitle(element)"
                             class="glass-program-pill glass-program-pill--interactive text-[11px] md:text-xs"
                         >
                           <ProgramLogo
@@ -1159,6 +1183,7 @@ const hasWarning = (tab) => {
                         <!-- Team Proxy -->
                         <span
                             v-else-if="element.type === 'team-proxy'"
+                            :title="exploreGroupTitle(element)"
                             class="glass-row-item glass-row-item--interactive text-[11px] md:text-xs cursor-move"
                         >
                           <span
@@ -1184,6 +1209,7 @@ const hasWarning = (tab) => {
                         <!-- Team -->
                         <span
                             v-else
+                            :title="exploreGroupTitle(element)"
                             class="glass-row-item glass-row-item--interactive text-[11px] md:text-xs cursor-move"
                         >
                           <span
@@ -1268,6 +1294,8 @@ const hasWarning = (tab) => {
           >
             <div
                 class="mb-3 md:mb-4 liquid-surface-inner rounded-[var(--radius)] p-3"
+                :class="{'rooms-explore-group': category.type === 'team' && exploreGroupOf(group)}"
+                :style="category.type === 'team' && exploreGroupOf(group) ? {'--explore-group-color': getProgramColor(group)} : undefined"
             >
               <div class="glass-card__heading !mb-2 md:!mb-3 !text-sm md:!text-base flex items-center gap-2">
                 <ProgramLogo
@@ -1298,6 +1326,7 @@ const hasWarning = (tab) => {
                       v-if="element.type === 'activity'"
                       type="button"
                       :style="{ borderColor: getProgramColor(element) }"
+                      :title="exploreGroupTitle(element)"
                       class="glass-program-pill text-[11px]"
                       @click="openAssignModal(element)"
                   >
@@ -1311,6 +1340,7 @@ const hasWarning = (tab) => {
                   <button
                       v-else
                       type="button"
+                      :title="exploreGroupTitle(element)"
                       class="glass-row-item text-[11px]"
                       @click="openAssignModal(element)"
                   >
@@ -1342,6 +1372,7 @@ const hasWarning = (tab) => {
                   <span
                       v-if="element.type === 'activity'"
                       :style="{ borderColor: getProgramColor(element) }"
+                      :title="exploreGroupTitle(element)"
                       class="glass-program-pill glass-program-pill--interactive text-[11px] md:text-xs"
                   >
                     <ProgramLogo
@@ -1354,6 +1385,7 @@ const hasWarning = (tab) => {
 
                   <span
                       v-else-if="element.type === 'team-proxy'"
+                      :title="exploreGroupTitle(element)"
                       class="glass-row-item glass-row-item--interactive text-[11px] md:text-xs cursor-move"
                   >
                     <span
@@ -1372,6 +1404,7 @@ const hasWarning = (tab) => {
 
                   <span
                       v-else-if="element.type === 'team'"
+                      :title="exploreGroupTitle(element)"
                       class="glass-row-item glass-row-item--interactive text-[11px] md:text-xs cursor-move"
                   >
                     <span
@@ -1476,6 +1509,10 @@ const hasWarning = (tab) => {
   flex-direction: column;
   align-items: center;
   color: var(--color-text-muted);
+}
+
+.rooms-explore-group {
+  border-left: 4px solid var(--explore-group-color);
 }
 
 .fade-enter-active,

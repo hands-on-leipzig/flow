@@ -78,6 +78,75 @@ class PowerPointProbeTest extends TestCase
         $this->assertSame('16:30', $challenge['Challenge.Zeit.Preisverleihung']);
     }
 
+    public function test_two_explore_groups_split_teams_times_and_judge_groups(): void
+    {
+        DB::table('team')->insert([
+            ['id' => 11, 'event' => 1, 'first_program' => 2, 'name' => 'E2', 'team_number_hot' => 5],
+            ['id' => 12, 'event' => 1, 'first_program' => 2, 'name' => 'E3', 'team_number_hot' => 4],
+        ]);
+        $e1 = DB::table('team')->where('name', 'E1')->value('id');
+        DB::table('team_plan')->insert([
+            ['team' => 12, 'plan' => 1, 'team_number_plan' => 1],
+            ['team' => $e1, 'plan' => 1, 'team_number_plan' => 3],
+            ['team' => 11, 'plan' => 1, 'team_number_plan' => 2],
+        ]);
+        DB::table('m_parameter')->insert([
+            ['id' => 51, 'name' => 'e1_teams', 'value' => '0'],
+            ['id' => 52, 'name' => 'e2_teams', 'value' => '0'],
+            ['id' => 53, 'name' => 'e1_lanes', 'value' => '0'],
+        ]);
+        DB::table('plan_param_value')->insert([
+            ['plan' => 1, 'parameter' => 51, 'set_value' => '2'],
+            ['plan' => 1, 'parameter' => 52, 'set_value' => '2'],
+            ['plan' => 1, 'parameter' => 53, 'set_value' => '1'],
+        ]);
+        DB::table('m_activity_type_detail')->insert(['id' => 20, 'code' => 'e_with_team', 'first_program' => 2]);
+        DB::table('activity_group')->insert([
+            ['id' => 20, 'plan' => 1, 'activity_type_detail' => null, 'explore_group' => 1],
+            ['id' => 21, 'plan' => 1, 'activity_type_detail' => null, 'explore_group' => 2],
+        ]);
+        DB::table('activity')->insert([
+            ['activity_group' => 21, 'activity_type_detail' => 20, 'start' => '2027-03-14 15:30:00', 'public_time' => false],
+            ['activity_group' => 20, 'activity_type_detail' => 20, 'start' => '2027-03-14 10:30:00', 'public_time' => false],
+        ]);
+        DB::table('m_role')->insert(['id' => 9, 'name' => 'Gutachter:in', 'first_program' => 2]);
+        DB::table('event_staffing_role')->insert(['id' => 5, 'event' => 1, 'label' => 'Gutachter:in', 'group_label' => 'Gutachter:innen-Gruppe', 'm_role' => 9]);
+        DB::table('event_staffing_group')->insert([
+            ['id' => 5, 'event_staffing_role' => 5, 'group_index' => 1, 'surplus' => false],
+            ['id' => 6, 'event_staffing_role' => 5, 'group_index' => 2, 'surplus' => false],
+        ]);
+        $this->actingAsAdmin();
+
+        $response = $this->getJson('/api/events/1/powerpoint/placeholders')->assertOk();
+        $data = app(\App\Pptx\PptxEventData::class);
+        $lists = $data->listValues(\App\Models\Event::findOrFail(1));
+        $this->assertSame(['E3', 'E2'], array_column($lists['Explore.Vormittag.Team'], 'Name'), 'Morning teams in plan order.');
+        $this->assertSame(['E1'], array_column($lists['Explore.Nachmittag.Team'], 'Name'));
+        $this->assertSame(['E1', 'E3', 'E2'], array_column($lists['Explore.Team'], 'Name'), 'All teams stay in one list too.');
+
+        $values = collect($response->json('groups'))->flatMap(fn ($g) => collect($g['items'])->pluck('value', 'key'));
+        $this->assertSame('10:30', $values['Explore.Zeit.Begutachtung']);
+        $this->assertSame('15:30', $values['Explore.Zeit.Begutachtung.Nachmittag']);
+
+        $conditions = collect($response->json('conditions'))->pluck('holds', 'key');
+        $this->assertTrue($conditions['Explore.Nachmittag']);
+
+        $judges = $data->groupListValues(\App\Models\Event::findOrFail(1))['Explore.Gutachter'];
+        $this->assertStringEndsWith('(Vormittag)', $judges[0]['Gruppe']);
+        $this->assertStringEndsWith('(Nachmittag)', $judges[1]['Gruppe']);
+    }
+
+    public function test_one_explore_group_offers_empty_half_day_lists(): void
+    {
+        $this->actingAsAdmin();
+
+        $response = $this->getJson('/api/events/1/powerpoint/placeholders')->assertOk();
+        $lists = collect($response->json('lists'))->keyBy('prefix');
+        $this->assertSame(0, $lists['Explore.Vormittag.Team']['count']);
+        $this->assertSame(0, $lists['Explore.Nachmittag.Team']['count']);
+        $this->assertFalse(collect($response->json('conditions'))->pluck('holds', 'key')['Explore.Nachmittag']);
+    }
+
     public function test_places_first_actions_and_groups_are_offered(): void
     {
         DB::table('m_activity_type_detail')->insert([
@@ -378,6 +447,7 @@ class PowerPointProbeTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('plan');
             $t->unsignedBigInteger('activity_type_detail')->nullable();
+            $t->unsignedTinyInteger('explore_group')->nullable();
         });
         Schema::create('room_type_room', function (Blueprint $t) {
             $t->id();
@@ -463,6 +533,12 @@ class PowerPointProbeTest extends TestCase
             $t->unsignedBigInteger('plan');
             $t->unsignedBigInteger('parameter');
             $t->string('set_value')->nullable();
+        });
+        Schema::create('team_plan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('team');
+            $t->unsignedBigInteger('plan');
+            $t->integer('team_number_plan')->nullable();
         });
     }
 

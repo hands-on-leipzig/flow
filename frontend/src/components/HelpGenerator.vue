@@ -295,8 +295,8 @@ function jumpTo(id: string) {
         </tbody>
       </table>
       <p>
-        Rote Punkte in der Navigation zeigen offene Räume, fehlende oder überzählige Helfer:innen und eine abweichende
-        Teamzahl. Zeitliche Konflikte bei Slots siehst du unter
+        Rote Punkte in der Navigation zeigen dir, wo noch etwas zu tun ist, zum Beispiel bei einer abweichenden Teamzahl,
+        fehlenden Räumen oder Rollen ohne Helfer:innen. Zeitliche Konflikte bei Slots siehst du unter
         <ScreenLink to="/plan/schedule/slots"/>.
       </p>
     </section>
