@@ -74,7 +74,7 @@ class TwoExploreGroupsTest extends TestCase
         // Each group has its own pieces.
         foreach ([1, 2] as $group) {
             $codes = $rows->where('explore_group', $group)->pluck('code')->unique()->values()->all();
-            foreach (['e_briefing_coach', 'e_briefing_judge', 'e_with_team', 'e_scoring', 'e_deliberations', 'e_exhibition', 'e_end'] as $code) {
+            foreach (['e'.$group.'_briefing_coach', 'e'.$group.'_briefing_judge', 'e_with_team', 'e_scoring', 'e_deliberations', 'e_exhibition', 'e_end'] as $code) {
                 $this->assertContains($code, $codes, "group {$group}: {$code}");
             }
         }

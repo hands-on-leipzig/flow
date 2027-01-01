@@ -132,15 +132,29 @@ class ExploreGenerator
         }
     }
 
+    /**
+     * With two Explore groups each has its own briefing entries (e1_/e2_), so that the important times can
+     * tell them apart. One group, or a catalog without them, keeps e_briefing_*.
+     */
+    private function briefingCode(string $kind, int $group): string
+    {
+        $twoGroups = in_array($this->eMode, [ExploreMode::DECOUPLED_BOTH->value, ExploreMode::HYBRID_BOTH->value], true);
+        $own = "e{$group}_briefing_{$kind}";
+
+        return $twoGroups && $this->writer->hasActivityType($own) ? $own : "e_briefing_{$kind}";
+    }
+
     public function briefings(\DateTime $t, int $group): void
     {
         try {
-            $this->writer->withGroup('e_briefing_coach', function () use ($t, $group) {
-                $this->placeBriefingBefore('e_briefing_coach', $t, $this->pp("e{$group}_duration_briefing_t"), abs($this->pp("e{$group}_briefing_gap_t")));
+            $coach = $this->briefingCode('coach', $group);
+            $this->writer->withGroup($coach, function () use ($t, $group, $coach) {
+                $this->placeBriefingBefore($coach, $t, $this->pp("e{$group}_duration_briefing_t"), abs($this->pp("e{$group}_briefing_gap_t")));
             }, $group);
 
-            $this->writer->withGroup('e_briefing_judge', function () use ($t, $group) {
-                $this->placeBriefing('e_briefing_judge', $t, $this->eTime, $this->pp("e{$group}_duration_briefing_j"), $this->pp("e{$group}_briefing_gap_j"));
+            $judge = $this->briefingCode('judge', $group);
+            $this->writer->withGroup($judge, function () use ($t, $group, $judge) {
+                $this->placeBriefing($judge, $t, $this->eTime, $this->pp("e{$group}_duration_briefing_j"), $this->pp("e{$group}_briefing_gap_j"));
             }, $group);
 
             $this->eTime->addMinutes($this->pp("e_ready_action"));

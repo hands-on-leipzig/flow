@@ -200,6 +200,11 @@ class ActivityWriter
         $this->currentGroup = null;
     }
 
+    public function hasActivityType(string $code): bool
+    {
+        return isset($this->activityTypeDetailMap[strtolower($code)]);
+    }
+
     private function activityTypeDetailIdFromCode(string $code): ?int
     {
         return $this->activityTypeDetailMap[strtolower($code)] ?? null;
