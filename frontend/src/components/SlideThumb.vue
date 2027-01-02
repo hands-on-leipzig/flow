@@ -180,8 +180,8 @@ const componentSlide = Slide.fromObject(props.slide);
     <!-- Delete Confirmation Modal -->
     <ConfirmationModal
         :show="showDeleteModal"
-        title="Folie löschen"
-        :message="`Folie ${slide.name || 'Unbenannt'} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`"
+        title="Folie löschen?"
+        :message="`„${slide.name || 'Unbenannt'}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
         type="danger"
         confirm-text="Löschen"
         cancel-text="Abbrechen"

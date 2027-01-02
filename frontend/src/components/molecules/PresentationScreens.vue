@@ -24,7 +24,7 @@ const newName = ref('')
 
 const deleteMessage = computed(() => {
   if (!toDelete.value) return ''
-  return `„${toDelete.value.name}“ wirklich löschen? ` + (screens.value.length === 1
+  return `„${toDelete.value.name}“ wird gelöscht. ` + (screens.value.length === 1
     ? 'Weil es der letzte ist, legt FLOW gleich wieder einen „Bildschirm 1“ an.'
     : 'Wer den Link noch offen hat, sieht dann die Slideshow für den Veranstaltungstag.')
 })
@@ -175,7 +175,7 @@ onMounted(load)
 
     <ConfirmationModal
         :show="!!toDelete"
-        title="Bildschirm löschen"
+        title="Bildschirm löschen?"
         :message="deleteMessage"
         type="danger"
         confirm-text="Löschen"

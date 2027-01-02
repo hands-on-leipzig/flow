@@ -14,9 +14,9 @@ const toDelete = ref<EventMedium | null>(null);
 const deleteMessage = computed(() => {
   const slides = toDelete.value?.slides ?? [];
   const names = slides.map((name) => `„${name}“`).join(', ');
-  return slides.length
+  return `„${toDelete.value?.title}“ wird gelöscht. ` + (slides.length
       ? `Das Foto verschwindet auch von ${slides.length === 1 ? 'dieser Folie' : 'diesen Folien'}: ${names}.`
-      : 'Das Foto ist auf keiner Folie. Es lässt sich nicht wiederherstellen.';
+      : 'Das Foto ist auf keiner Folie. Es lässt sich nicht wiederherstellen.');
 });
 
 function usage(medium: EventMedium) {
@@ -62,7 +62,7 @@ onMounted(load);
 
     <ConfirmationModal
         :show="!!toDelete"
-        :title="`Foto „${toDelete?.title}“ löschen`"
+        title="Foto löschen?"
         :message="deleteMessage"
         type="danger"
         confirm-text="Löschen"
