@@ -657,7 +657,7 @@ const cancelDeleteRoom = () => {
 const deleteRoomMessage = computed(() => {
   if (!roomToDelete.value) return ''
   const name = roomToDelete.value.name || 'Unbekannt'
-  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+  return `„${name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`
 })
 
 const activeTab = ref('activities')
@@ -1440,7 +1440,7 @@ const hasWarning = (tab) => {
         :show="!!roomToDelete"
         cancel-text="Abbrechen"
         confirm-text="Löschen"
-        title="Raum löschen"
+        title="Raum löschen?"
         type="danger"
         @cancel="cancelDeleteRoom"
         @confirm="confirmDeleteRoom"
@@ -1450,9 +1450,9 @@ const hasWarning = (tab) => {
         :message="bulkConfirmMessage"
         :show="!!bulkGroupToConfirm"
         cancel-text="Abbrechen"
-        confirm-text="Entfernen"
-        title="Alle Teams zusammen"
-        type="warning"
+        confirm-text="Zuordnungen entfernen"
+        title="Alle Teams zusammen zuordnen?"
+        type="danger"
         @cancel="bulkGroupToConfirm = null"
         @confirm="confirmBulkMode"
     />
