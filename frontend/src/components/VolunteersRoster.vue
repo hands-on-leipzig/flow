@@ -27,7 +27,7 @@ import {rosterEntryHasUnsetField} from '@/utils/volunteerRosterUnset'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {useIncompleteFilterLink} from '@/composables/useIncompleteFilterLink'
-import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, withdrawCancellationMessage} from '@/utils/volunteerPerson'
 import {rosterAssignmentCaption, rosterEntrySearchHaystack} from '@/volunteers/staffingLabel'
 import {defaultRosterDetail, type RosterEntry, type RosterSortKey} from '@/volunteers/rosterTypes'
 import {useVolunteerMealOptions} from '@/composables/useVolunteerMealOptions'
@@ -68,6 +68,8 @@ useIncompleteFilterLink('volunteers-roster', showOnlyUnset)
 const showOnlyPhotoUnset = ref(false)
 const showOnlyCancelled = ref(false)
 const cancelTarget = ref<RosterEntry | null>(null)
+/** Called off, and about to be added after all. */
+const withdrawTarget = ref<Person | null>(null)
 
 const {options: mealOptions, setOptions: setMealOptions} = useVolunteerMealOptions(eventId)
 
@@ -182,6 +184,7 @@ const removeMessage = computed(() => {
   const entry = removeTarget.value
   if (!entry) return ''
   const base = `${volunteerDisplayName(entry.person)} wird von der Helfer:innenliste dieser Veranstaltung entfernt.`
+  if (entry.cancelled_at) return `${base} Die Absage bleibt bei den Personen sichtbar.`
   if (entry.has_assignment) {
     return `${base} Bestehende Zuordnungen werden ebenfalls entfernt.`
   }
@@ -271,13 +274,19 @@ async function load() {
   }
 }
 
-async function addToRoster(person: Person) {
+async function addToRoster(person: Person, withdrawCancellation = false) {
   if (!eventId.value || addingId.value) return
+  if (person.cancelled_at && !withdrawCancellation) {
+    withdrawTarget.value = person
+    return
+  }
   addingId.value = person.id
   try {
     await axios.post(`/events/${eventId.value}/volunteer-roster`, {
       volunteer_person: person.id,
+      withdraw_cancellation: withdrawCancellation,
     })
+    withdrawTarget.value = null
     await load()
     showGlassToast(`${volunteerDisplayName(person)} zur Helfer:innenliste hinzugefügt`, 'success')
   } catch (e: unknown) {
@@ -396,7 +405,7 @@ watch(eventId, () => load(), {immediate: true})
           :loading="loading"
           :on-roster="(id) => rosterPersonIds.has(id)"
           :busy-person-id="addingId"
-          @select="addToRoster"
+          @select="(person) => addToRoster(person)"
       />
       <section class="glass-card liquid-surface-inner vol-tile vol-roster-publish">
         <div class="vol-roster-publish__row">
@@ -509,6 +518,17 @@ watch(eventId, () => load(), {immediate: true})
         cancel-text="Abbrechen"
         @confirm="cancelTarget && saveCancellation(cancelTarget, true)"
         @cancel="cancelTarget = null"
+    />
+
+    <ConfirmationModal
+        :show="!!withdrawTarget"
+        type="warning"
+        title="Absage zurücknehmen?"
+        :message="withdrawTarget ? withdrawCancellationMessage(withdrawTarget) : ''"
+        confirm-text="Hinzufügen"
+        cancel-text="Abbrechen"
+        @confirm="withdrawTarget && addToRoster(withdrawTarget, true)"
+        @cancel="withdrawTarget = null"
     />
 
     <ConfirmationModal

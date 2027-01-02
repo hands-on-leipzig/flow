@@ -8,10 +8,17 @@ export type VolunteerPersonRef = {
   organization?: string | null
   updated_at?: string | null
   on_roster?: boolean
+  /** When the person called off for the selected event, on its roster or not. */
+  cancelled_at?: string | null
   /** Other events with this person on the roster, as display names. They block deleting. */
   other_rosters?: string[]
   draht_id?: number | null
   has_account?: boolean
+}
+
+/** Shown before somebody who called off is put on the roster after all. */
+export function withdrawCancellationMessage(person: Pick<VolunteerPersonRef, 'first_name' | 'last_name'>) {
+  return `${volunteerDisplayName(person)} hat für diese Veranstaltung abgesagt. Beim Hinzufügen wird die Absage zurückgenommen.`
 }
 
 export function volunteerDisplayName(person: Pick<VolunteerPersonRef, 'first_name' | 'last_name'>) {

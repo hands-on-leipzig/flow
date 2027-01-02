@@ -289,6 +289,18 @@ class PublicVolunteerInquiryTest extends TestCase
         $this->assertSame($existing->id, (int) $inquiry->fresh()->volunteer_person);
     }
 
+    public function test_accept_takes_back_an_earlier_cancellation(): void
+    {
+        [$event, $inquiry, $existing] = $this->inquiryFromKnownPerson();
+        DB::table('event_volunteer_cancellation')->insert(['event' => 1, 'volunteer_person' => $existing->id, 'cancelled_at' => now()]);
+
+        app(EventVolunteerInquiryController::class)
+            ->accept(new Request(['person_id' => $existing->id]), $event, $inquiry);
+
+        $this->assertDatabaseCount('event_volunteer_cancellation', 0);
+        $this->assertDatabaseHas('event_volunteer_roster', ['volunteer_person' => $existing->id, 'cancelled_at' => null]);
+    }
+
     public function test_accept_can_create_a_second_person(): void
     {
         [$event, $inquiry, $existing] = $this->inquiryFromKnownPerson();
@@ -488,6 +500,7 @@ class PublicVolunteerInquiryTest extends TestCase
         foreach ([
             'volunteer_inquiry',
             'event_volunteer_roster',
+            'event_volunteer_cancellation',
             'volunteer_person',
             'user_regional_partner',
             'user',
@@ -588,6 +601,14 @@ class PublicVolunteerInquiryTest extends TestCase
         } elseif (! Schema::hasColumn('volunteer_person', 'draht_id')) {
             Schema::table('volunteer_person', function (Blueprint $table) {
                 $table->unsignedInteger('draht_id')->nullable();
+            });
+        }
+        if (! Schema::hasTable('event_volunteer_cancellation')) {
+            Schema::create('event_volunteer_cancellation', function (Blueprint $table) {
+                $table->increments('id');
+                $table->unsignedInteger('event');
+                $table->unsignedInteger('volunteer_person');
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
         if (! Schema::hasTable('event_volunteer_roster')) {

@@ -250,7 +250,7 @@ const inquiryByPersonId = computed(() => new Map(
 ))
 
 const cancelledPersonIds = computed(() => new Set(
-  roster.value.filter((entry) => entry.cancelled_at).map((entry) => entry.person.id),
+  pool.value.filter((person) => person.cancelled_at).map((person) => person.id),
 ))
 
 const rosterPersonIds = computed(() => new Set(roster.value.map((entry) => entry.person.id)))

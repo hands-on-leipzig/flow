@@ -14,6 +14,7 @@ use App\Models\EventVolunteerRosterDetail;
 use App\Models\VolunteerInquiry;
 use App\Models\VolunteerPerson;
 use App\Services\PdfDownloadRecorder;
+use App\Services\VolunteerCancellationService;
 use App\Support\PersonIdsFilter;
 use App\Support\StaffingAssignmentLabel;
 use App\Support\VolunteerCollectOptions;
@@ -29,6 +30,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EventVolunteerRosterController extends Controller
 {
+    public function __construct(
+        private VolunteerCancellationService $cancellations,
+    ) {}
+
     public function index(Event $event): JsonResponse
     {
         $customFields = VolunteerRosterColumns::customFieldsForEvent($event->id);
@@ -91,6 +96,7 @@ class EventVolunteerRosterController extends Controller
     {
         $validated = $request->validate([
             'volunteer_person' => 'required|integer|exists:volunteer_person,id',
+            'withdraw_cancellation' => 'sometimes|boolean',
         ]);
 
         $person = VolunteerPerson::findOrFail($validated['volunteer_person']);
@@ -100,15 +106,24 @@ class EventVolunteerRosterController extends Controller
             ], 422);
         }
 
-        $row = EventVolunteerRoster::firstOrCreate(
-            [
-                'event' => $event->id,
-                'volunteer_person' => $person->id,
-            ],
-            [
-                'created_at' => now(),
-            ]
-        );
+        $cancelled = $this->cancellations->dateFor($event->id, $person->id) !== null;
+        if ($cancelled && ! ($validated['withdraw_cancellation'] ?? false)) {
+            return response()->json(['error' => 'Person hat für diese Veranstaltung abgesagt.'], 422);
+        }
+
+        $row = DB::transaction(function () use ($event, $person) {
+            $this->cancellations->withdraw($event->id, $person->id);
+
+            return EventVolunteerRoster::firstOrCreate(
+                [
+                    'event' => $event->id,
+                    'volunteer_person' => $person->id,
+                ],
+                [
+                    'created_at' => now(),
+                ]
+            );
+        });
 
         return response()->json([
             'roster_entry' => [
@@ -292,27 +307,28 @@ class EventVolunteerRosterController extends Controller
         );
     }
 
-    /** Record that a person called off, or take it back. Calling off also removes all roles of this event. */
+    /** Record that a person called off, on the roster or not, or take it back. Calling off also removes all roles of this event. */
     public function updateCancellation(Request $request, Event $event, VolunteerPerson $volunteer): JsonResponse
     {
         $cancelled = (bool) $request->validate(['cancelled' => 'required|boolean'])['cancelled'];
 
-        $roster = EventVolunteerRoster::query()
-            ->where('event', $event->id)
-            ->where('volunteer_person', $volunteer->id)
-            ->first();
-        if (! $roster) {
-            return response()->json(['error' => 'Person ist nicht auf der Helfer:innenliste.'], 404);
+        if ((int) $volunteer->regional_partner !== (int) $event->regional_partner) {
+            return response()->json(['error' => 'Person gehört nicht zu diesem Regionalpartner.'], 422);
         }
 
-        DB::transaction(function () use ($event, $volunteer, $roster, $cancelled) {
-            if ($cancelled) {
-                $this->deleteAssignmentsOnEvent($event->id, $volunteer->id);
+        DB::transaction(function () use ($event, $volunteer, $cancelled) {
+            if (! $cancelled) {
+                $this->cancellations->withdraw($event->id, $volunteer->id);
+
+                return;
             }
-            $roster->update(['cancelled_at' => $cancelled ? ($roster->cancelled_at ?? now()) : null]);
+            $this->deleteAssignmentsOnEvent($event->id, $volunteer->id);
+            $this->cancellations->record($event->id, $volunteer->id);
         });
 
-        return response()->json(['cancelled_at' => $roster->cancelled_at?->toIso8601String()]);
+        return response()->json([
+            'cancelled_at' => $this->cancellations->dateFor($event->id, $volunteer->id)?->toIso8601String(),
+        ]);
     }
 
     public function destroy(Event $event, VolunteerPerson $volunteer): JsonResponse
@@ -323,11 +339,7 @@ class EventVolunteerRosterController extends Controller
 
         DB::transaction(function () use ($event, $volunteer) {
             $this->deleteAssignmentsOnEvent($event->id, $volunteer->id);
-
-            EventVolunteerRoster::query()
-                ->where('event', $event->id)
-                ->where('volunteer_person', $volunteer->id)
-                ->delete();
+            $this->cancellations->removeFromRoster($event->id, $volunteer->id);
         });
 
         return response()->json(['ok' => true]);
