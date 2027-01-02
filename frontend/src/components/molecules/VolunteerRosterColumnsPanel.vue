@@ -286,7 +286,6 @@ watch(
 
   <ConfirmationModal
       :show="!!deleteTarget"
-      scrim-class="z-[110]"
       type="warning"
       title="Spalte löschen?"
       :message="deleteConfirmMessage"
@@ -299,7 +298,6 @@ watch(
 
   <ConfirmationModal
       :show="!!disableTarget"
-      scrim-class="z-[110]"
       type="warning"
       :title="disableConfirmTitle"
       :message="disableConfirmMessage"

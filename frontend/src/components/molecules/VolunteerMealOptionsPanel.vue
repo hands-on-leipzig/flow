@@ -206,7 +206,6 @@ watch(
   <Teleport to="body">
     <ConfirmationModal
         :show="!!deleteTarget"
-        scrim-class="z-[110]"
         type="warning"
         title="Essensoption löschen?"
         :message="deleteMessage"

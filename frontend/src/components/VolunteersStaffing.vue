@@ -882,7 +882,6 @@ watch(programFilters, () => syncTileFilters())
         type="info"
         confirm-text="Ja"
         cancel-text="Nein"
-        confirm-first
         @confirm="confirmMultiAssign"
         @cancel="cancelMultiAssign"
     />
