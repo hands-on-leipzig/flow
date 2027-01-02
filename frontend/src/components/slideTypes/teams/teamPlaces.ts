@@ -23,12 +23,16 @@ export type TeamPlaces = {
     /** Teams without a town. */
     homeless: MapTeam[],
     venue: Point | null,
+    /** Some towns are still searched, but not right now: the map service takes few questions. */
+    waiting: boolean,
 };
 
 // The backend answers as many towns as its rate limit allows and reports the
 // rest, so a big event fills the map over a few rounds instead of timing out.
 const MAX_ROUNDS = 12;
 const REFRESH_MS = 5 * 60 * 1000;
+/** When towns are left, because others are searching or the map service has a break. */
+const RETRY_MS = 60 * 1000;
 
 /** The teams of the event by town. After an error the last data stays. */
 export function useTeamPlaces(eventId: number, programs: () => number[] | null, preview: boolean) {
@@ -36,9 +40,11 @@ export function useTeamPlaces(eventId: number, programs: () => number[] | null, 
     const points: Record<string, Point> = {};
     let venue: Awaited<ReturnType<typeof loadVenuePoint>> = null;
     let loadNo = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
 
     async function load() {
         const no = ++loadNo;
+        clearTimeout(retry);
         const venueSearch = loadVenuePoint(eventId);
         const [lanes, programRows] = await Promise.all([loadTeamLanes(eventId), loadEventPrograms(eventId)]);
         if (no !== loadNo) return;
@@ -56,7 +62,7 @@ export function useTeamPlaces(eventId: number, programs: () => number[] | null, 
         byTown.delete('');
         const names = [...byTown.keys()].sort((a, b) => a.localeCompare(b, 'de'));
 
-        const show = (pending: string[]) => {
+        const show = (pending: string[], waiting = false) => {
             places.value = {
                 towns: names.map((name) => ({
                     name,
@@ -66,6 +72,7 @@ export function useTeamPlaces(eventId: number, programs: () => number[] | null, 
                 })),
                 homeless,
                 venue,
+                waiting,
             };
         };
 
@@ -80,16 +87,19 @@ export function useTeamPlaces(eventId: number, programs: () => number[] | null, 
             const resolved = await loadCityCoordinates(pending, venue);
             if (no !== loadNo) return;
             Object.assign(points, resolved.points);
+            const stuck = resolved.missing.length === pending.length;
             pending = resolved.missing;
             show(pending);
+            if (stuck) break;
         }
-        show([]);
+        show(pending, pending.length > 0);
+        if (pending.length) retry = setTimeout(reload, RETRY_MS);
     }
 
     const reload = () => load().catch((e) => {
         console.error('Teams for the map could not be loaded:', e);
         const last = places.value;
-        if (last) places.value = {...last, towns: last.towns.map((town) => ({...town, searching: false}))};
+        if (last) places.value = {...last, towns: last.towns.map((town) => ({...town, searching: false})), waiting: false};
     });
 
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -100,6 +110,7 @@ export function useTeamPlaces(eventId: number, programs: () => number[] | null, 
     onUnmounted(() => {
         loadNo++;
         clearInterval(timer);
+        clearTimeout(retry);
     });
 
     return places;

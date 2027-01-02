@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\PlaceNotSearchedException;
 use App\Http\Controllers\Controller;
 use App\Enums\FirstProgram;
 use App\Models\Event;
@@ -545,8 +546,14 @@ class EventController extends Controller
 
         $points = [];
         $pending = [];
-        foreach (array_keys($cities) as $city) {
-            $result = $geocode->city($city, $near, $country, cacheOnly: true);
+        $names = array_map('strval', array_keys($cities));
+        $geocode->remember($names, $country);
+        foreach ($names as $city) {
+            try {
+                $result = $geocode->city($city, $near, $country, cacheOnly: true);
+            } catch (PlaceNotSearchedException) {
+                $result = null;
+            }
             if ($result) {
                 $points[$city] = ['lat' => $result['lat'], 'lon' => $result['lon']];
             } else {
@@ -556,7 +563,7 @@ class EventController extends Controller
 
         // Nominatim allows one call per second, so a large event would blow past any
         // request timeout. Resolve what fits into the budget and let the client ask
-        // again for the rest; every answered city is cached from then on.
+        // again for the rest; every answered city is stored from then on.
         $missing = [];
         $deadline = microtime(true) + self::GEOCODE_CITY_BUDGET_SECONDS;
         foreach ($pending as $city) {
@@ -564,7 +571,12 @@ class EventController extends Controller
                 $missing[] = $city;
                 continue;
             }
-            $result = $geocode->city($city, $near, $country);
+            try {
+                $result = $geocode->city($city, $near, $country);
+            } catch (PlaceNotSearchedException) {
+                $missing[] = $city;
+                continue;
+            }
             if ($result) {
                 $points[$city] = ['lat' => $result['lat'], 'lon' => $result['lon']];
             }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\CreatesGeocodedPlaces;
 use Tests\TestCase;
 
 /**
@@ -11,11 +12,14 @@ use Tests\TestCase;
  */
 class GeocodeOwnAppsTest extends TestCase
 {
+    use CreatesGeocodedPlaces;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         Cache::flush();
+        $this->createGeocodedPlaces();
         config([
             'services.nominatim.min_interval' => 0,
             'services.own_apps.domains' => ['hands-on-technology.org', 'handson.tools'],
@@ -80,5 +84,16 @@ class GeocodeOwnAppsTest extends TestCase
             ->assertJsonPath('cities.Holzkirchen.lat', 47.88)
             ->assertJsonPath('missing', []);
         $ask(['lat' => 48.14])->assertUnprocessable();
+    }
+
+    public function test_towns_are_missing_and_not_unknown_while_the_map_service_gives_no_answer(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(fn () => Http::response('', 429));
+
+        $this->withHeaders(['Origin' => 'https://handson.tools'])
+            ->postJson('/api/geocode-cities', ['cities' => ['Kiel', '04109']])->assertOk()
+            ->assertExactJson(['cities' => [], 'missing' => ['Kiel', '04109']]);
+        Http::assertSentCount(1);
     }
 }

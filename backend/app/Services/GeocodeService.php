@@ -2,9 +2,14 @@
 
 namespace App\Services;
 
+use App\Exceptions\PlaceNotSearchedException;
 use App\Support\CountryCode;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -20,8 +25,16 @@ class GeocodeService
 
     private const MISS_TTL_HOURS = 6;
 
-    /** When the service does not answer, nobody asks it again for this long. */
-    private const FAILURE_TTL_MINUTES = 2;
+    /** After an answer that is of no use, nobody asks the service for this long. */
+    private const PAUSE_MINUTES = 5;
+
+    private const PAUSED_KEY = 'geocode:paused-until';
+
+    /** One request at a time, whoever asks. A request waits this long for its turn. */
+    private const TURN_WAIT_SECONDS = 6;
+
+    /** Longer than any request takes, in case the one whose turn it is never comes back. */
+    private const TURN_SECONDS = 30;
 
     /** The last answers that were of no use, newest first, to find out why without access to the server. */
     private const FAILURES_KEY = 'geocode:failures';
@@ -37,6 +50,9 @@ class GeocodeService
     ];
 
     private const CLOSE_KM = 100;
+
+    /** Rows of geocoded_place by search key, null if there is none. */
+    private array $remembered = [];
 
     /**
      * Resolve a postal address inside one country.
@@ -93,7 +109,9 @@ class GeocodeService
      * are not places; only something close by, like a mountain, is good enough.
      *
      * @param  array{lat: float, lon: float}|null  $near
-     * @return array{lat: float, lon: float, display_name: string, query: string}|null
+     * @return array{lat: float, lon: float, display_name: string, query: string}|null null if there is no such place
+     *
+     * @throws PlaceNotSearchedException
      */
     public function city(string $city, ?array $near = null, ?string $country = null, bool $cacheOnly = false): ?array
     {
@@ -102,9 +120,6 @@ class GeocodeService
 
         foreach ($this->cityCandidates($city) as $candidate) {
             $hits = $this->places($candidate, $country, $cacheOnly);
-            if ($hits === null) {
-                return null;
-            }
 
             $settlements = array_filter($hits, fn (array $hit) => in_array($hit['kind'], self::SETTLEMENTS, true));
             // Independent towns such as Aschaffenburg are listed as a county; "Landkreis …" has another name.
@@ -166,42 +181,128 @@ class GeocodeService
     }
 
     /**
-     * Everything with this name in the countries teams come from, or null when that is not known right now.
+     * Reads many towns at once, before city() is asked for each of them.
      *
-     * @return list<array{lat: float, lon: float, display_name: string, kind: string, importance: float, country: ?string}>|null
+     * @param  iterable<string>  $cities
      */
-    private function places(string $name, ?string $country, bool $cacheOnly): ?array
+    public function remember(iterable $cities, ?string $country = null): void
     {
-        $countries = self::TEAM_COUNTRIES;
-        if ($country !== null && ! in_array($country, $countries, true)) {
-            $countries[] = $country;
+        $names = [];
+        foreach ($cities as $city) {
+            foreach ($this->cityCandidates($city) as $name) {
+                $names[$this->placeKey($name, CountryCode::normalize($country))] = $name;
+            }
         }
-        $codes = implode(',', $countries);
+        $this->readPlaces(array_diff_key($names, array_filter($this->remembered)));
+    }
 
-        $key = 'geocode:places:'.sha1($codes.':'.mb_strtolower($name));
-        $cached = Cache::get($key);
-        if (is_array($cached)) {
-            return $cached;
-        }
-        if ($cached === false || $cacheOnly) {
-            return null;
+    /** Until when nobody asks the map service, or null. */
+    public function pausedUntil(): ?Carbon
+    {
+        $until = Cache::get(self::PAUSED_KEY);
+
+        return is_numeric($until) && $until > now()->getTimestamp() ? Carbon::createFromTimestamp($until) : null;
+    }
+
+    /**
+     * Everything with this name in the countries teams come from.
+     *
+     * @return list<array{lat: float, lon: float, display_name: string, kind: string, importance: float, country: ?string}>
+     *
+     * @throws PlaceNotSearchedException
+     */
+    private function places(string $name, ?string $country, bool $cacheOnly): array
+    {
+        $key = $this->placeKey($name, $country);
+        if (! array_key_exists($key, $this->remembered)) {
+            $this->readPlaces([$key => $name]);
         }
 
-        $rows = $this->call(['q' => $name, 'countrycodes' => $codes, 'limit' => 20, 'addressdetails' => 1]);
+        $known = $this->knownHits($key, $cacheOnly);
+        if ($known === null && ! $cacheOnly) {
+            $known = $this->inTurn(function () use ($key, $name, $country) {
+                // Somebody else may have found it in the meantime.
+                $this->readPlaces([$key => $name]);
+
+                return $this->knownHits($key, false) ?? $this->searchPlaces($key, $name, $country);
+            });
+        }
+
+        return $known ?? throw new PlaceNotSearchedException($name);
+    }
+
+    /** A place that was not found may be added to the map one day, so it is searched again. */
+    private function knownHits(string $key, bool $anyAge): ?array
+    {
+        $row = $this->remembered[$key];
+        $old = $row !== null && $row['hits'] === [] && $row['searched_at']->lt(now()->subHours(self::MISS_TTL_HOURS));
+
+        return $row === null || ($old && ! $anyAge) ? null : $row['hits'];
+    }
+
+    private function searchPlaces(string $key, string $name, ?string $country): ?array
+    {
+        $rows = $this->call(['q' => $name, 'countrycodes' => self::teamCountries($country), 'limit' => 20, 'addressdetails' => 1]);
         if ($rows === null) {
-            Cache::put($key, false, now()->addMinutes(self::FAILURE_TTL_MINUTES));
-
             return null;
         }
 
-        $places = array_map(fn (array $row) => $this->position($row) + [
+        return $this->storePlace($key, $name, array_map(fn (array $row) => $this->position($row) + [
             'kind' => (string) ($row['addresstype'] ?? ''),
             'importance' => (float) ($row['importance'] ?? 0),
             'country' => CountryCode::normalize($row['address']['country_code'] ?? null),
-        ], $rows);
-        Cache::put($key, $places, $places ? now()->addDays(self::HIT_TTL_DAYS) : now()->addHours(self::MISS_TTL_HOURS));
+        ], $rows));
+    }
 
-        return $places;
+    private function storePlace(string $key, string $name, array $hits): array
+    {
+        DB::table('geocoded_place')->upsert([[
+            'search_key' => $key,
+            'name' => mb_substr($name, 0, 255),
+            'hits' => json_encode($hits, JSON_UNESCAPED_UNICODE),
+            'searched_at' => now(),
+        ]], ['search_key'], ['hits', 'searched_at']);
+        $this->remembered[$key] = ['hits' => $hits, 'searched_at' => now()];
+
+        return $hits;
+    }
+
+    /** @param  array<string, string>  $names  by search key */
+    private function readPlaces(array $names): void
+    {
+        foreach (array_chunk($names, 500, true) as $chunk) {
+            $rows = DB::table('geocoded_place')->whereIn('search_key', array_keys($chunk))->get()->keyBy('search_key');
+            foreach ($chunk as $key => $name) {
+                $row = $rows->get($key);
+                $this->remembered[$key] = $row === null ? null : [
+                    'hits' => json_decode($row->hits, true) ?: [],
+                    'searched_at' => Carbon::parse($row->searched_at),
+                ];
+            }
+
+            // What was found before there was the table is still in the cache for some days.
+            $missing = array_filter($chunk, fn (string $key) => $this->remembered[$key] === null, ARRAY_FILTER_USE_KEY);
+            $cached = $missing ? Cache::many(array_map(fn (string $key) => 'geocode:places:'.$key, array_keys($missing))) : [];
+            foreach ($missing as $key => $name) {
+                $hits = $cached['geocode:places:'.$key] ?? null;
+                if (is_array($hits) && $hits !== []) {
+                    $this->storePlace($key, $name, $hits);
+                }
+            }
+        }
+    }
+
+    private function placeKey(string $name, ?string $country): string
+    {
+        return sha1(self::teamCountries($country).':'.mb_strtolower($name));
+    }
+
+    /** Where a town is searched. */
+    public static function teamCountries(?string $country): string
+    {
+        $extra = $country !== null && ! in_array($country, self::TEAM_COUNTRIES, true) ? [$country] : [];
+
+        return implode(',', [...self::TEAM_COUNTRIES, ...$extra]);
     }
 
     /**
@@ -480,29 +581,20 @@ class GeocodeService
     {
         // `false` marks a known miss; the cache cannot hold null.
         $key = 'geocode:' . $kind . ':' . sha1(mb_strtolower($value));
-        $cached = Cache::get($key);
-        if (is_array($cached)) {
-            return $cached;
-        }
-        if ($cached === false) {
-            return null;
-        }
+        $found = Cache::get($key) ?? $this->inTurn(function () use ($key, $query) {
+            $cached = Cache::get($key);
+            $rows = $cached === null ? $this->call($query + ['limit' => 1]) : null;
+            if ($rows === null) {
+                return $cached;
+            }
 
-        $rows = $this->call($query + ['limit' => 1]);
-        if ($rows === null) {
-            Cache::put($key, false, now()->addMinutes(self::FAILURE_TTL_MINUTES));
+            $result = $rows === [] ? false : $this->position($rows[0]);
+            Cache::put($key, $result, $result ? now()->addDays(self::HIT_TTL_DAYS) : now()->addHours(self::MISS_TTL_HOURS));
 
-            return null;
-        }
+            return $result;
+        });
 
-        $result = $rows === [] ? null : $this->position($rows[0]);
-        Cache::put(
-            $key,
-            $result ?? false,
-            $result ? now()->addDays(self::HIT_TTL_DAYS) : now()->addHours(self::MISS_TTL_HOURS)
-        );
-
-        return $result;
+        return is_array($found) ? $found : null;
     }
 
     /**
@@ -519,6 +611,23 @@ class GeocodeService
     }
 
     /**
+     * Searches of several screens, and those of a page that was left, run side by side.
+     * Here they line up. Returns null if it takes too long or the service is paused.
+     */
+    private function inTurn(Closure $search): mixed
+    {
+        if ($this->pausedUntil() !== null) {
+            return null;
+        }
+
+        try {
+            return Cache::lock('geocode:turn', self::TURN_SECONDS)->block(self::TURN_WAIT_SECONDS, $search);
+        } catch (LockTimeoutException) {
+            return null;
+        }
+    }
+
+    /**
      * The hits, or null when the service did not answer.
      *
      * @param  array<string, string|int>  $query
@@ -526,6 +635,10 @@ class GeocodeService
      */
     private function call(array $query): ?array
     {
+        // The one before may have paused the service.
+        if ($this->pausedUntil() !== null) {
+            return null;
+        }
         $this->throttle();
 
         $query += ['format' => 'json'];
@@ -543,7 +656,9 @@ class GeocodeService
                 ->get((string) config('services.nominatim.url'), $query);
         } catch (\Throwable $e) {
             Log::warning('Geocoding request failed', ['query' => $query, 'error' => $e->getMessage()]);
-            $this->rememberFailure($query, error: $e->getMessage());
+            // Guzzle says only in the one before why it cannot read an answer.
+            $this->rememberFailure($query, error: implode(' / ', array_filter([$e->getMessage(), $this->cause($e)])));
+            $this->pause();
 
             return null;
         }
@@ -551,6 +666,11 @@ class GeocodeService
         if (! $response->successful()) {
             Log::warning('Geocoding request rejected', ['query' => $query, 'status' => $response->status()]);
             $this->rememberFailure($query, $response);
+            if ($response->status() === 400) {
+                // Only this name is of no use, not the service.
+                return [];
+            }
+            $this->pause((int) $response->header('Retry-After'));
 
             return null;
         }
@@ -558,11 +678,28 @@ class GeocodeService
         $data = $response->json();
         if (! is_array($data)) {
             $this->rememberFailure($query, $response);
+            $this->pause();
 
             return null;
         }
 
         return array_values(array_filter($data, fn ($row) => isset($row['lat'], $row['lon'])));
+    }
+
+    private function cause(\Throwable $e): ?string
+    {
+        while ($e->getPrevious() !== null) {
+            $e = $e->getPrevious();
+            $last = $e->getMessage();
+        }
+
+        return $last ?? null;
+    }
+
+    private function pause(int $seconds = 0): void
+    {
+        $until = now()->addSeconds(min(max($seconds, self::PAUSE_MINUTES * 60), 3600));
+        Cache::put(self::PAUSED_KEY, $until->getTimestamp(), $until);
     }
 
     /**
@@ -599,7 +736,8 @@ class GeocodeService
         $interval = (float) config('services.nominatim.min_interval', 1.1);
         $last = Cache::get('geocode:last-call');
         if ($interval > 0 && is_numeric($last)) {
-            $wait = $interval - (microtime(true) - (float) $last);
+            // The clock of another server may be ahead.
+            $wait = min($interval, $interval - (microtime(true) - (float) $last));
             if ($wait > 0) {
                 usleep((int) round($wait * 1_000_000));
             }

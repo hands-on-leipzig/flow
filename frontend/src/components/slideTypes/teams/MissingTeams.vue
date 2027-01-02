@@ -2,18 +2,22 @@
 import type {TeamPlaces} from "./teamPlaces";
 import {computed} from "vue";
 
-/** Teams that are not on the map, because they have no town or nobody knows it. */
+/** Teams that are not on the map, because they have no town or nobody knows it, or not yet. */
 const props = defineProps<{places: TeamPlaces}>();
 
-const names = computed(() => [
-  ...props.places.towns.filter((town) => !town.point && !town.searching)
-      .flatMap((town) => town.teams.map((team) => `${team.name} (${town.name})`)),
-  ...props.places.homeless.map((team) => team.name),
-]);
+const teamsOf = (searching: boolean) => props.places.towns
+    .filter((town) => !town.point && town.searching === searching)
+    .flatMap((town) => town.teams.map((team) => `${team.name} (${town.name})`));
+
+const names = computed(() => [...teamsOf(false), ...props.places.homeless.map((team) => team.name)]);
+const waiting = computed(() => props.places.waiting ? teamsOf(true) : []);
 </script>
 
 <template>
-  <p v-if="names.length" class="missing-teams"><strong>Nicht auf der Karte:</strong> {{ names.join(' · ') }}</p>
+  <div v-if="names.length || waiting.length" class="missing-teams">
+    <div v-if="names.length"><strong>Nicht auf der Karte:</strong> {{ names.join(' · ') }}</div>
+    <div v-if="waiting.length"><strong>Ort wird noch gesucht:</strong> {{ waiting.join(' · ') }}</div>
+  </div>
 </template>
 
 <style scoped>

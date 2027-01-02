@@ -80,6 +80,7 @@ use App\Http\Controllers\Api\SharepointController;
 use App\Http\Controllers\Api\SlugRegistryController;
 use App\Http\Controllers\Api\StatisticController;
 use App\Http\Controllers\Api\TeamController;
+use App\Http\Controllers\Api\TeamPlacesController;
 use App\Http\Controllers\Api\TeamPublicFormController;
 use App\Http\Controllers\Api\UserAccessController;
 use App\Http\Controllers\Api\UsageCaptureController;
@@ -836,6 +837,8 @@ Route::middleware(['keycloak'])->group(function () {
     Route::prefix('admin/helpers')->group(function () {
         Route::post('/gotenberg-test', [PrintGotenbergTestController::class, 'download']);
         Route::post('/logos/cleanup-orphaned', [LogoController::class, 'cleanupOrphanedLogos']); // Admin: Clean up orphaned logos
+        Route::get('/team-places', [TeamPlacesController::class, 'show']);
+        Route::post('/team-places', [TeamPlacesController::class, 'search']); // Searches some missing towns, asked again until none is missing
         Route::prefix('season-plans')->group(function () {
             Route::get('/', [SeasonPlanBulkController::class, 'summary']);
             Route::post('/empty', [SeasonPlanBulkController::class, 'empty']);
