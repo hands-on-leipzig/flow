@@ -90,16 +90,16 @@ class EventSlidesTest extends TestCase
     public function test_the_programs_decide_about_the_standard_slides(): void
     {
         $this->actAsOrganiserOf(3);
-        $start = ['WelcomeSlideContent', 'SeasonSlideContent', 'HostSlideContent', 'AboutHotSlideContent', 'QrWifiSlideContent', 'TeamNumbersSlideContent', 'PublicPlanUpcomingSlideContent', 'TeamsTableSlideContent', 'PhotosSlideContent'];
+        $start = ['WelcomeSlideContent', 'SeasonSlideContent', 'HostSlideContent', 'AboutHotSlideContent', 'QrWifiSlideContent', 'TeamNumbersSlideContent', 'PublicPlanUpcomingSlideContent', 'TeamsTableSlideContent', 'PhotosSlideContent', 'QrWifiSlideContent'];
 
-        $this->assertSame([...$start, 'QrWifiSlideContent', 'PartnersSlideContent'], $this->typesOfNewSlideshow());
+        $this->assertSame([...$start, 'PartnersSlideContent', 'TeamsMapSlideContent'], $this->typesOfNewSlideshow());
 
         DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::CHALLENGE->value]);
-        $this->assertSame([...$start, 'QrWifiSlideContent', 'RobotGameSlideContent', 'PartnersSlideContent'], $this->typesOfNewSlideshow());
+        $this->assertSame([...$start, 'RobotGameSlideContent', 'PartnersSlideContent', 'TeamsMapSlideContent'], $this->typesOfNewSlideshow());
 
         DB::table('event_program')->insert(['event' => 3, 'first_program' => FirstProgram::FUTURE_8->value]);
         $this->assertSame(
-            [...$start, 'QrWifiSlideContent', 'SurveyCoachesSlideContent', 'FutureGameSlideContent', 'RobotGameSlideContent', 'PartnersSlideContent', 'QrWifiSlideContent'],
+            [...$start, 'SurveyCoachesSlideContent', 'FutureGameSlideContent', 'RobotGameSlideContent', 'PartnersSlideContent', 'QrWifiSlideContent', 'TeamsMapSlideContent'],
             $this->typesOfNewSlideshow(),
         );
     }
@@ -112,7 +112,7 @@ class EventSlidesTest extends TestCase
             ->assertJsonPath('created', true)
             ->assertJsonPath('slideshow.name', 'Veranstaltungstag')
             ->assertJsonPath('slideshow.standard', true)
-            ->assertJsonCount(11, 'slideshow.slides');
+            ->assertJsonCount(12, 'slideshow.slides');
         $id = $created->json('slideshow.id');
 
         // Renamed and with fewer slides it is still the same one.
@@ -122,11 +122,25 @@ class EventSlidesTest extends TestCase
             ->assertJsonPath('created', false)
             ->assertJsonPath('slideshow.id', $id)
             ->assertJsonPath('slideshow.name', 'Foyer')
-            ->assertJsonCount(10, 'slideshow.slides');
+            ->assertJsonCount(11, 'slideshow.slides');
         $this->getJson('/api/slideshow/3')->assertOk()->assertJsonPath('*.id', [$id, 30]);
+        $this->putJson('/api/slideshow/30', ['show_qr_code' => true])->assertOk();
 
         $this->deleteJson("/api/slideshow/$id")->assertOk();
         $this->postJson('/api/slideshow/3/standard')->assertOk()->assertJsonPath('created', true);
+    }
+
+    public function test_the_last_slideshow_is_replaced_at_once(): void
+    {
+        $this->actAsOrganiserOf(3);
+
+        $id = $this->deleteJson('/api/slideshow/30')->assertOk()
+            ->assertJsonPath('created.name', 'Veranstaltungstag')->json('created.id');
+        $id = $this->deleteJson("/api/slideshow/$id")->assertOk()->assertJsonPath('created.standard', true)->json('created.id');
+
+        DB::table('event')->where('id', 3)->update(['date' => '2020-01-24']);
+        $this->deleteJson("/api/slideshow/$id")->assertOk()->assertJsonPath('created', null);
+        $this->assertSame(0, DB::table('slideshow')->where('event', 3)->count());
     }
 
     public function test_an_event_that_is_over_gets_no_standard_slideshow(): void
@@ -187,7 +201,7 @@ class EventSlidesTest extends TestCase
 
     private function createSchema(): void
     {
-        foreach (['event_logo', 'logo', 'event_media', 'slide', 'slideshow', 'event_program', 'm_first_program', 'event'] as $table) {
+        foreach (['event_screen', 'event_logo', 'logo', 'event_media', 'slide', 'slideshow', 'event_program', 'm_first_program', 'event'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::create('event', function (Blueprint $table) {
@@ -223,6 +237,8 @@ class EventSlidesTest extends TestCase
             $table->unsignedInteger('first_program')->nullable();
         });
         (require database_path('migrations/2026_12_29_180000_create_event_media_table.php'))->up();
+        (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();
+        (require database_path('migrations/2027_01_02_120000_add_order_and_frame_to_slideshow.php'))->up();
         Schema::create('logo', function (Blueprint $table) {
             $table->increments('id');
             $table->string('path');

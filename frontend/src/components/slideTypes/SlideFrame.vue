@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import {computed, inject, ref} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
-import {canShowEventLogos, canShowSeasonLogo, defaultHeading, hasFrame, programLogoStem} from '@/models/slideFrame';
+import {defaultHeading, FRAME_OPTIONS, hasFrame, isShown, programLogoStem, type FrameOption} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
 import {imageUrl, programLogoSrc} from '@/utils/images';
 import {livestreamKey} from './livestream';
+import {slideshowFrame, slideshowFrameKey} from './slideshowFrame';
 
 /**
  * The frame around the content of a slide: background, heading, season logo and the footer with the logos.
  * Free slides have a heading only if one is entered, and the content of a website covers everything.
+ * Own elements lie above all of it except the logo of HANDS on TECHNOLOGY and the QR code, which has to stay readable.
  * All sizes are relative to the frame, so it looks the same on a display, in a thumbnail and in the editor.
  */
 const props = defineProps<{
@@ -21,13 +23,13 @@ const props = defineProps<{
   defaultHeading?: string
   /** Instead of the saved logos of the event. */
   logos?: string[]
-  /** Just the logo of HANDS on TECHNOLOGY, to lay it over the elements in the editor. */
-  onlyLogo?: boolean
+  /** Just what lies above the elements, for the editor. */
+  onlyTop?: boolean
 }>();
 
 const frame = useSlideFrame(props.eventId);
 const livestream = inject(livestreamKey, ref(false));
-const transparent = computed(() => livestream.value || props.onlyLogo);
+const transparent = computed(() => livestream.value || props.onlyTop);
 const framed = computed(() => hasFrame(props.type));
 const isWebsite = computed(() => props.type === 'UrlSlideContent');
 /** The welcome slide has its heading as large text in the middle. */
@@ -36,8 +38,12 @@ const programLogo = computed(() => {
   const stem = programLogoStem(props.type);
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
-const seasonLogo = computed(() => props.content?.showSeasonLogo && canShowSeasonLogo(props.type) ? frame.value.season_logo : null);
-const eventLogos = computed(() => props.content?.showEventLogos && !transparent.value && canShowEventLogos(props.type) ? props.logos ?? frame.value.logos : []);
+const inSlideshow = inject(slideshowFrameKey, () => slideshowFrame(() => null), true);
+const shows = (field: FrameOption['field']) =>
+    isShown(FRAME_OPTIONS.find((option) => option.field === field)!, props.type, props.content, inSlideshow.value);
+const seasonLogo = computed(() => shows('showSeasonLogo') ? frame.value.season_logo : null);
+const eventLogos = computed(() => !props.onlyTop && shows('showEventLogos') ? props.logos ?? frame.value.logos : []);
+const qrCode = computed(() => shows('showQrCode') ? frame.value.qr_code : null);
 </script>
 
 <template>
@@ -45,7 +51,7 @@ const eventLogos = computed(() => props.content?.showEventLogos && !transparent.
     <img v-if="!isWebsite && !transparent && frame.background" :src="frame.background" alt="" class="slide-frame__background"/>
     <slot name="elements"/>
 
-    <header v-if="!isWebsite && !onlyLogo" class="slide-frame__header">
+    <header v-if="!isWebsite && !onlyTop" class="slide-frame__header">
       <img v-if="programLogo" :src="programLogo" alt="" class="slide-frame__program-logo"/>
       <div class="slide-frame__titles">
         <h1 v-if="heading" class="slide-frame__heading" :class="{ 'slide-frame__heading--single': props.subtitle }">{{ heading }}</h1>
@@ -54,11 +60,12 @@ const eventLogos = computed(() => props.content?.showEventLogos && !transparent.
       <img v-if="seasonLogo" :src="seasonLogo" alt="" class="slide-frame__season-logo"/>
     </header>
 
-    <main v-if="(framed || isWebsite) && !onlyLogo" class="slide-frame__content">
+    <main v-if="(framed || isWebsite) && !onlyTop" class="slide-frame__content">
       <slot/>
     </main>
 
     <footer v-if="!isWebsite" class="slide-frame__footer" :class="{ 'slide-frame__footer--strip': eventLogos.length }">
+      <img v-if="qrCode" :src="qrCode" alt="" class="slide-frame__qr-code"/>
       <div v-if="eventLogos.length" class="slide-frame__event-logos" :style="{ '--logo-count': eventLogos.length }">
         <img v-for="logo in eventLogos" :key="logo" :src="logo" alt=""/>
       </div>
@@ -168,7 +175,6 @@ const eventLogos = computed(() => props.content?.showEventLogos && !transparent.
 
 .slide-frame__footer {
   position: relative;
-  z-index: 30;
   display: flex;
   flex: 0 0 11cqh;
   align-items: center;
@@ -184,12 +190,12 @@ const eventLogos = computed(() => props.content?.showEventLogos && !transparent.
 }
 
 /*
- * Without other logos the logo has a white box of its own but stays exactly where it is.
- * So it does on a free slide, where the elements may cover the strip, but never this logo.
+ * The logo has a white box of its own but stays exactly where it is, because own elements may cover the strip.
  * The image has a transparent margin, so the box may end inside it and leave some background below.
  */
-.slide-frame__footer:not(.slide-frame__footer--strip) .slide-frame__hot-logo,
-.slide-frame--free .slide-frame__hot-logo {
+.slide-frame__hot-logo {
+  position: relative;
+  z-index: 50;
   box-sizing: content-box;
   margin-right: -0.4cqh;
   padding: 0.5cqh 0.4cqh;
@@ -197,14 +203,18 @@ const eventLogos = computed(() => props.content?.showEventLogos && !transparent.
   clip-path: inset(0.8cqh 0 round 1.2cqh);
 }
 
-/* The elements of a free slide have 40. */
-.slide-frame--free > .slide-frame__footer {
-  z-index: auto;
-}
-
-.slide-frame--free .slide-frame__hot-logo {
+/* As high as the white box of the logo on the right; own elements have 40. */
+.slide-frame__qr-code {
   position: relative;
   z-index: 50;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 9.4cqh;
+  height: 9.4cqh;
+  margin-right: auto;
+  padding: 0.4cqh;
+  border-radius: 1.2cqh;
+  background: #fff;
 }
 
 /* One row of equal height; too many logos shrink together. */

@@ -19,6 +19,19 @@ class GeocodeService
 
     private const MISS_TTL_HOURS = 6;
 
+    /** When the service does not answer, nobody asks it again for this long. */
+    private const FAILURE_TTL_MINUTES = 2;
+
+    private const TEAM_COUNTRIES = ['de', 'at', 'ch', 'li', 'fr'];
+
+    /** What Nominatim calls a place where people live. */
+    private const SETTLEMENTS = [
+        'city', 'town', 'village', 'hamlet', 'municipality', 'borough', 'suburb',
+        'quarter', 'neighbourhood', 'city_district', 'isolated_dwelling', 'locality',
+    ];
+
+    private const CLOSE_KM = 100;
+
     /**
      * Resolve a postal address inside one country.
      *
@@ -68,27 +81,121 @@ class GeocodeService
     }
 
     /**
-     * Resolve a place name. A free-text lookup finds villages and districts
-     * that the structured city search misses; the structured search is the
-     * fallback for names that free text resolves to something else.
+     * Resolve the home town of a team. Many names exist several times, so the
+     * size of the place counts together with the distance to the event (`near`)
+     * and the country of the event. Streets, stations and regions with that name
+     * are not places; only something close by, like a mountain, is good enough.
      *
+     * @param  array{lat: float, lon: float}|null  $near
      * @return array{lat: float, lon: float, display_name: string, query: string}|null
      */
-    public function city(string $city, bool $cacheOnly = false): ?array
+    public function city(string $city, ?array $near = null, ?string $country = null, bool $cacheOnly = false): ?array
     {
+        $country = CountryCode::normalize($country);
+        $fallback = null;
+
         foreach ($this->cityCandidates($city) as $candidate) {
-            $result = $this->lookup('city-q', $candidate, ['q' => $candidate], $cacheOnly);
-            if ($result) {
-                return $result + ['query' => $candidate];
+            $hits = $this->places($candidate, $country, $cacheOnly);
+            if ($hits === null) {
+                return null;
             }
 
-            $result = $this->lookup('city', $candidate, ['city' => $candidate], $cacheOnly);
-            if ($result) {
-                return $result + ['query' => $candidate];
+            $settlements = array_filter($hits, fn (array $hit) => in_array($hit['kind'], self::SETTLEMENTS, true));
+            // Independent towns such as Aschaffenburg are listed as a county; "Landkreis …" has another name.
+            $settlements = $settlements ?: array_filter($hits, fn (array $hit) => in_array($hit['kind'], ['county', 'state'], true)
+                && mb_strtolower(trim(explode(',', $hit['display_name'])[0])) === mb_strtolower($candidate));
+            $best = $this->bestPlace($settlements, $near, $country);
+            if ($best !== null) {
+                return $best + ['query' => $candidate];
+            }
+
+            if ($fallback === null && $near !== null) {
+                $close = array_filter($hits, fn (array $hit) => $this->distanceKm($hit, $near) <= self::CLOSE_KM);
+                $best = $this->bestPlace($close, $near, $country);
+                $fallback = $best === null ? null : $best + ['query' => $candidate];
             }
         }
 
-        return null;
+        return $fallback;
+    }
+
+    /**
+     * @param  array<array{lat: float, lon: float, display_name: string, kind: string, importance: float, country: ?string}>  $hits
+     * @param  array{lat: float, lon: float}|null  $near
+     * @return array{lat: float, lon: float, display_name: string}|null
+     */
+    private function bestPlace(array $hits, ?array $near, ?string $country): ?array
+    {
+        $best = null;
+        $bestScore = -INF;
+        foreach ($hits as $hit) {
+            // Importance runs from 0 to 1: a village has about 0.4, a city like Köln 0.75.
+            $score = $hit['importance'];
+            if ($near !== null) {
+                $score -= min(0.4, $this->distanceKm($hit, $near) * 0.0015);
+            }
+            if ($country !== null && $hit['country'] === $country) {
+                $score += 0.15;
+            }
+            if ($score > $bestScore) {
+                $best = $hit;
+                $bestScore = $score;
+            }
+        }
+
+        return $best === null ? null : ['lat' => $best['lat'], 'lon' => $best['lon'], 'display_name' => $best['display_name']];
+    }
+
+    /**
+     * @param  array{lat: float, lon: float}  $a
+     * @param  array{lat: float, lon: float}  $b
+     */
+    private function distanceKm(array $a, array $b): float
+    {
+        $lat = deg2rad($b['lat'] - $a['lat']);
+        $lon = deg2rad($b['lon'] - $a['lon']);
+        $h = sin($lat / 2) ** 2 + cos(deg2rad($a['lat'])) * cos(deg2rad($b['lat'])) * sin($lon / 2) ** 2;
+
+        return 12742 * asin(min(1.0, sqrt($h)));
+    }
+
+    /**
+     * Everything with this name in the countries teams come from, or null when that is not known right now.
+     *
+     * @return list<array{lat: float, lon: float, display_name: string, kind: string, importance: float, country: ?string}>|null
+     */
+    private function places(string $name, ?string $country, bool $cacheOnly): ?array
+    {
+        $countries = self::TEAM_COUNTRIES;
+        if ($country !== null && ! in_array($country, $countries, true)) {
+            $countries[] = $country;
+        }
+        $codes = implode(',', $countries);
+
+        $key = 'geocode:places:'.sha1($codes.':'.mb_strtolower($name));
+        $cached = Cache::get($key);
+        if (is_array($cached)) {
+            return $cached;
+        }
+        if ($cached === false || $cacheOnly) {
+            return null;
+        }
+
+        $rows = $this->call(['q' => $name, 'countrycodes' => $codes, 'limit' => 20, 'addressdetails' => 1]);
+        if ($rows === null) {
+            Cache::put($key, false, now()->addMinutes(self::FAILURE_TTL_MINUTES));
+
+            return null;
+        }
+
+        $places = array_map(fn (array $row) => $this->position($row) + [
+            'kind' => (string) ($row['addresstype'] ?? ''),
+            'importance' => (float) ($row['importance'] ?? 0),
+            'country' => CountryCode::normalize($row['address']['country_code'] ?? null),
+        ], $rows);
+        Cache::put($key, $places, $places ? now()->addDays(self::HIT_TTL_DAYS) : now()->addHours(self::MISS_TTL_HOURS));
+
+        return $places;
     }
 
     /**
@@ -349,6 +456,12 @@ class GeocodeService
         $withoutSuffix = preg_split('/\s+(?:OT|Ortsteil)\s+/iu', $city)[0];
         $candidates[] = preg_replace('/\s*\([^)]*\)/u', '', $withoutSuffix);
         $candidates[] = trim(explode('/', $withoutSuffix)[0]);
+        // "Leipzig Nord" is a station, the town is in front.
+        $candidates[] = preg_replace('/[\s-]+(?:Nord|Süd|Ost|West|Mitte)$/iu', '', $withoutSuffix);
+        // "Dresden Tolkewitz": the town in front is close enough.
+        if (preg_match('/^(\p{L}{5,})\s/u', $withoutSuffix, $match) === 1) {
+            $candidates[] = $match[1];
+        }
 
         return $this->unique($candidates);
     }
@@ -357,7 +470,7 @@ class GeocodeService
      * @param  array<string, string>  $query
      * @return array{lat: float, lon: float, display_name: string}|null
      */
-    private function lookup(string $kind, string $value, array $query, bool $cacheOnly = false): ?array
+    private function lookup(string $kind, string $value, array $query): ?array
     {
         // `false` marks a known miss; the cache cannot hold null.
         $key = 'geocode:' . $kind . ':' . sha1(mb_strtolower($value));
@@ -365,11 +478,18 @@ class GeocodeService
         if (is_array($cached)) {
             return $cached;
         }
-        if ($cached === false || $cacheOnly) {
+        if ($cached === false) {
             return null;
         }
 
-        $result = $this->call($query);
+        $rows = $this->call($query + ['limit' => 1]);
+        if ($rows === null) {
+            Cache::put($key, false, now()->addMinutes(self::FAILURE_TTL_MINUTES));
+
+            return null;
+        }
+
+        $result = $rows === [] ? null : $this->position($rows[0]);
         Cache::put(
             $key,
             $result ?? false,
@@ -380,14 +500,29 @@ class GeocodeService
     }
 
     /**
-     * @param  array<string, string>  $query
-     * @return array{lat: float, lon: float, display_name: string}|null
+     * @param  array<string, mixed>  $row
+     * @return array{lat: float, lon: float, display_name: string}
+     */
+    private function position(array $row): array
+    {
+        return [
+            'lat' => (float) $row['lat'],
+            'lon' => (float) $row['lon'],
+            'display_name' => (string) ($row['display_name'] ?? ''),
+        ];
+    }
+
+    /**
+     * The hits, or null when the service did not answer.
+     *
+     * @param  array<string, string|int>  $query
+     * @return list<array<string, mixed>>|null
      */
     private function call(array $query): ?array
     {
         $this->throttle();
 
-        $query += ['format' => 'json', 'limit' => 1];
+        $query += ['format' => 'json'];
         $explicit = trim((string) ($query['countrycodes'] ?? ''));
         if ($explicit === '') {
             $countries = trim((string) config('services.nominatim.countrycodes', ''));
@@ -413,15 +548,11 @@ class GeocodeService
         }
 
         $data = $response->json();
-        if (! is_array($data) || ! isset($data[0]['lat'], $data[0]['lon'])) {
+        if (! is_array($data)) {
             return null;
         }
 
-        return [
-            'lat' => (float) $data[0]['lat'],
-            'lon' => (float) $data[0]['lon'],
-            'display_name' => (string) ($data[0]['display_name'] ?? ''),
-        ];
+        return array_values(array_filter($data, fn ($row) => isset($row['lat'], $row['lon'])));
     }
 
     private function throttle(): void

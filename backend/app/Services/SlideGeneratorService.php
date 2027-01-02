@@ -44,6 +44,7 @@ class SlideGeneratorService
             ...($challenge ? [['Robot-Game-Ergebnisse', 'RobotGameSlideContent']] : []),
             // Displays skip it if the event has no logos.
             ['Unsere Partner', SlideLiveContentService::PARTNERS_TYPE],
+            ['Karte aller Teams', 'TeamsMapSlideContent'],
         ];
 
         // The codes come again after every four other slides, so that nobody waits long for them.

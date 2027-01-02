@@ -7,6 +7,7 @@ import {useAutoHideCursor} from "../composables/useAutoHideCursor";
 import {beatDisplay, isPlannerPreview} from "@/utils/usageCapture";
 import {RESULT_TESTS} from "@/components/slideTypes/results/testResults";
 import {livestreamKey} from "@/components/slideTypes/livestream";
+import {slideshowFrame, slideshowFrameKey} from "@/components/slideTypes/slideshowFrame";
 import CarouselPreviewControls from "@/components/CarouselPreviewControls.vue";
 
 // TODO Socket injector
@@ -76,6 +77,7 @@ const screenUrl = `/carousel/${props.eventId}/screens/${props.screen ?? 1}`
 
 const livestream = ref(false)
 provide(livestreamKey, livestream)
+provide(slideshowFrameKey, slideshowFrame(() => slideshow.value))
 // Also the page behind the slides, otherwise OBS would not show what is below.
 watch(livestream, (on) => document.documentElement.classList.toggle('livestream', on))
 onUnmounted(() => document.documentElement.classList.remove('livestream'))

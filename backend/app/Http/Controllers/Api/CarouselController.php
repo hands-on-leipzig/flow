@@ -45,22 +45,6 @@ class CarouselController extends Controller
         return response()->json($slideshows);
     }
 
-    // Public Endpoint, hidden slides only for organisers
-    public function getPublicSingleSlide(Request $request, PublicScheduleAccess $access, $event, $slideId)
-    {
-        $slide = Slide::where('id', $slideId)
-            ->whereHas('slideshow', function ($query) use ($event) {
-                $query->where('event', $event->id);
-            })
-            ->firstOrFail();
-        if (! $slide->active && ! $access->isOrganiser($request, (int) $event->id)) {
-            return response()->json(['error' => 'Diese Folie ist ausgeblendet.', 'code' => 'slide_hidden'], 404);
-        }
-        $this->liveContent->refresh($event, [$slide]);
-
-        return response()->json($slide);
-    }
-
     /** Public: background and logos that all slides of the event share. */
     public function getFrame(Event $event, SlideFrameService $frame)
     {
@@ -98,8 +82,7 @@ class CarouselController extends Controller
         $this->hasEventAccessOrThrow($event->id);
 
         $slideshows = SlideShow::where('event', $event->id)
-            ->orderByDesc('standard')
-            ->orderBy('id')
+            ->sorted()
             ->with('slides')
             ->get();
         $this->liveContent->refresh($event, $slideshows->flatMap->slides);
@@ -135,6 +118,12 @@ class CarouselController extends Controller
         $this->hasEventAccessOrThrow($slideModel->slideshow->event);
 
         $slideModel->update($data);
+        // A slide can have the small QR code although its slideshow has none.
+        $content = is_string($data['content'] ?? null) ? json_decode($data['content'], true) : $data['content'] ?? null;
+        if (($content['showQrCode'] ?? null) === 'on') {
+            $this->slideGeneratorService->ensureQrCode($slideModel->slideshow->event);
+        }
+
         return response()->json(['success' => true]);
     }
 
@@ -163,18 +152,36 @@ class CarouselController extends Controller
 
     public function updateSlideshow(Request $request, $slideshowId)
     {
-        $fields = [
-            'name',
-            'transition_time',
-        ];
-
-        $data = $request->only($fields);
+        $data = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'transition_time' => 'sometimes|required|integer|min:1',
+            'show_season_logo' => 'sometimes|required|boolean',
+            'show_event_logos' => 'sometimes|required|boolean',
+            'show_qr_code' => 'sometimes|required|boolean',
+        ]);
 
         $slideshow = SlideShow::findOrFail($slideshowId);
 
         $this->hasEventAccessOrThrow($slideshow->event);
 
         $slideshow->update($data);
+        if ($data['show_qr_code'] ?? false) {
+            $this->slideGeneratorService->ensureQrCode($slideshow->event);
+        }
+
+        return response()->json(['success' => true]);
+    }
+
+    /** The order of the slideshows in all lists; what a screen shows does not depend on it. */
+    public function sortSlideshows(Request $request, Event $event)
+    {
+        $this->hasEventAccessOrThrow($event->id);
+
+        $ids = $request->validate(['slideshow_ids' => 'required|array', 'slideshow_ids.*' => 'integer'])['slideshow_ids'];
+        foreach (array_values($ids) as $position => $id) {
+            SlideShow::where('event', $event->id)->where('id', $id)->update(['position' => $position]);
+        }
+
         return response()->json(['success' => true]);
     }
 
@@ -186,7 +193,11 @@ class CarouselController extends Controller
         $slideshow->slides()->delete();
         $slideshow->delete();
 
-        return response()->json(['success' => true]);
+        // Every screen shows something, so the last one is replaced at once.
+        $event = Event::findOrFail($slideshow->event);
+        $replacement = SlideShow::where('event', $event->id)->exists() ? null : $this->createStandardSlideshow($event);
+
+        return response()->json(['success' => true, 'created' => $replacement]);
     }
 
     public function deleteSlide(Request $request, $slideId)
@@ -228,9 +239,39 @@ class CarouselController extends Controller
         }
 
         $slide = Slide::create($data);
+        $this->placeAt($slideshow, $slide, $request->integer('order', PHP_INT_MAX));
         $this->liveContent->refresh($event, [$slide]);
 
         return response()->json(['success' => true, 'slide' => $slide]);
+    }
+
+    /** A copy with everything that was set on the slide, in this or another slideshow of the same event. */
+    public function copySlide(Request $request, Slide $slide)
+    {
+        $eventId = $slide->slideshow->event;
+        $this->hasEventAccessOrThrow($eventId);
+
+        $data = $request->validate(['slideshow_id' => 'required|integer', 'order' => 'required|integer|min:0']);
+        $target = SlideShow::where('event', $eventId)->findOrFail($data['slideshow_id']);
+
+        $copy = $slide->replicate()->fill(['slideshow_id' => $target->id]);
+        $copy->save();
+        $this->placeAt($target, $copy, $data['order']);
+        $this->liveContent->refresh(Event::findOrFail($eventId), [$copy]);
+
+        return response()->json(['success' => true, 'slide' => $copy]);
+    }
+
+    /** Puts a slide before the one that has this place so far, counted from 0. */
+    private function placeAt(SlideShow $slideshow, Slide $slide, int $place): void
+    {
+        $ids = $slideshow->slides()->where('id', '!=', $slide->id)->pluck('id')->all();
+        array_splice($ids, max(0, min($place, count($ids))), 0, [$slide->id]);
+        foreach ($ids as $order => $id) {
+            Slide::where('id', $id)->where('order', '!=', $order)->update(['order' => $order]);
+        }
+        $slide->order = array_search($slide->id, $ids, true);
+        $slide->syncOriginalAttribute('order');
     }
 
     private function onlySlide(Request $request, bool $allowOrder)
@@ -321,7 +362,7 @@ class CarouselController extends Controller
                 'name' => $this->slideshowNameFromRequest($request),
                 'transition_time' => 10,
             ]);
-            return response()->json(['success' => true, 'slideshow' => $slideshow->setRelation('slides', collect())]);
+            return response()->json(['success' => true, 'slideshow' => $slideshow->refresh()->setRelation('slides', collect())]);
         }
 
         $planId = $request->input('planId');
@@ -349,18 +390,23 @@ class CarouselController extends Controller
             return response()->json(['created' => false, 'slideshow' => $slideshow]);
         }
 
+        $slideshow = $this->createStandardSlideshow($event);
+
+        return response()->json(['created' => $slideshow !== null, 'slideshow' => $slideshow ?? $existing()]);
+    }
+
+    /** Null if the event is over, or if another request created it at the same moment. */
+    private function createStandardSlideshow(Event $event): ?SlideShow
+    {
         if ($event->isOver()) {
-            return response()->json(['created' => false, 'slideshow' => null]);
+            return null;
         }
 
         try {
-            $slideshow = $this->createWithStandardSlides($event->id, ['name' => 'Veranstaltungstag', 'standard' => true]);
+            return $this->createWithStandardSlides($event->id, ['name' => 'Veranstaltungstag', 'standard' => true]);
         } catch (UniqueConstraintViolationException) {
-            // Opened twice at the same moment: the other request created it.
-            return response()->json(['created' => false, 'slideshow' => $existing()]);
+            return null;
         }
-
-        return response()->json(['created' => true, 'slideshow' => $slideshow]);
     }
 
     private function createWithStandardSlides(int $eventId, array $attributes): SlideShow
@@ -370,7 +416,8 @@ class CarouselController extends Controller
             $slides = $this->slideGeneratorService->generateStandardSlides($eventId, $slideshow->id);
             $this->liveContent->refresh(Event::findOrFail($eventId), $slides);
 
-            return $slideshow->setRelation('slides', collect($slides));
+            // With the defaults of the database.
+            return $slideshow->refresh()->setRelation('slides', collect($slides));
         });
     }
 

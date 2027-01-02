@@ -10,7 +10,7 @@ use App\Models\Slide;
  * What slides show changes without anybody editing them. Whenever slides are read, they get:
  * - the current QR codes of the event, where the editor placed one and marked it with "flowQr"
  * - the photos of the event, on slides for photos
- * - the logos of the event, on slides for the partners
+ * - the logos of the event, on slides for the partners, except those switched off there
  * - logo, photo and QR code of the host, on slides about the host
  * - the name of its season, on slides about the season
  *
@@ -37,7 +37,8 @@ class SlideLiveContentService
             if ($slide->type === self::PHOTOS_TYPE) {
                 $this->add($slide, 'photos', $this->photos($event, $slide));
             } elseif ($slide->type === self::PARTNERS_TYPE) {
-                $this->add($slide, 'logos', $this->frame->logos($event));
+                $hidden = json_decode((string) $slide->content)->hiddenLogos ?? [];
+                $this->add($slide, 'logos', $this->frame->logos($event, is_array($hidden) ? $hidden : []));
             } elseif ($slide->type === SlideHostService::SLIDE_TYPE) {
                 $this->add($slide, 'live', $this->host->live($event, json_decode((string) $slide->content) ?? (object) []));
             } elseif ($slide->type === self::SEASON_TYPE) {

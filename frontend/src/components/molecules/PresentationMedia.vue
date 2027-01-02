@@ -7,7 +7,7 @@ import {useEventMedia, type EventMedium} from '@/composables/useEventMedia';
 
 const props = defineProps<{ eventId: number }>();
 
-const {media, loaded, uploading, load, upload, remove} = useEventMedia(() => props.eventId);
+const {media, uploading, load, upload, remove} = useEventMedia(() => props.eventId);
 const emit = defineEmits<{ change: [] }>();
 const toDelete = ref<EventMedium | null>(null);
 
@@ -46,10 +46,6 @@ onMounted(load);
 <template>
   <div>
     <MediaUpload :uploading="uploading" @files="onFiles"/>
-
-    <p v-if="loaded && !media.length && !uploading" class="glass-settings-hint !mb-0">
-      Noch keine Fotos. Du fügst sie im Folien-Editor über „Medien“ ein.
-    </p>
 
     <ul class="media-list">
       <li v-for="medium in media" :key="medium.id" class="media-list__item">

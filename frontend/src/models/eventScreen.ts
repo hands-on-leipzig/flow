@@ -3,7 +3,7 @@ export type EventScreen = {
   number: number
   name: string
   slideshow_id: number | null
-  /** Shows the slides without background and logos of the event. */
+  /** Shows the slides without background. */
   livestream: boolean
 }
 

@@ -20,7 +20,7 @@ class GeocodeServiceTest extends TestCase
 
     private function hit(): array
     {
-        return [['lat' => '51.34', 'lon' => '12.37', 'display_name' => 'Leipzig']];
+        return [['lat' => '51.34', 'lon' => '12.37', 'display_name' => 'Leipzig', 'addresstype' => 'city', 'importance' => 0.7]];
     }
 
     public function test_address_uses_the_german_postal_code_and_skips_the_venue_name(): void
@@ -206,6 +206,8 @@ class GeocodeServiceTest extends TestCase
 
         $this->assertNotNull(app(GeocodeService::class)->city('Leipzig OT Liebertwolkwitz'));
         $this->assertNotNull(app(GeocodeService::class)->city('Leipzig (Sachsen)'));
+        $this->assertNotNull(app(GeocodeService::class)->city('Leipzig Nord'));
+        $this->assertNotNull(app(GeocodeService::class)->city('Leipzig Lindenau'));
     }
 
     public function test_hits_are_cached(): void
@@ -225,7 +227,7 @@ class GeocodeServiceTest extends TestCase
         $this->assertNull(app(GeocodeService::class)->city('Nirgendwo'));
         $this->assertNull(app(GeocodeService::class)->city('Nirgendwo'));
 
-        Http::assertSentCount(2); // free text plus structured, then answered from cache
+        Http::assertSentCount(1);
     }
 
     public function test_cache_only_lookup_does_not_call_nominatim(): void
@@ -237,5 +239,100 @@ class GeocodeServiceTest extends TestCase
 
         app(GeocodeService::class)->city('Leipzig');
         $this->assertNotNull(app(GeocodeService::class)->city('Leipzig', cacheOnly: true));
+    }
+
+    private function place(string $name, float $lat, float $lon, string $kind, float $importance, string $country): array
+    {
+        return [
+            'lat' => (string) $lat, 'lon' => (string) $lon, 'display_name' => $name, 'addresstype' => $kind,
+            'importance' => $importance, 'address' => ['country_code' => $country],
+        ];
+    }
+
+    private const MUNICH = ['lat' => 48.14, 'lon' => 11.58];
+
+    public function test_of_two_places_with_the_same_name_the_one_near_the_event_wins(): void
+    {
+        Http::fake(fn () => Http::response([
+            $this->place('Holzkirchen, Landkreis Würzburg', 49.78, 9.68, 'village', 0.45, 'de'),
+            $this->place('Holzkirchen, Landkreis Miesbach', 47.88, 11.70, 'town', 0.44, 'de'),
+            $this->place('Holzkirchen, Alling', 48.14, 11.31, 'hamlet', 0.20, 'de'),
+        ]));
+
+        $service = app(GeocodeService::class);
+
+        $this->assertSame('Holzkirchen, Landkreis Miesbach', $service->city('Holzkirchen', self::MUNICH, 'de')['display_name']);
+        $this->assertSame('Holzkirchen, Landkreis Würzburg', $service->city('Holzkirchen')['display_name']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_a_big_city_far_away_beats_a_hamlet_next_door(): void
+    {
+        Http::fake(fn () => Http::response([
+            $this->place('Köln', 50.94, 6.96, 'city', 0.76, 'de'),
+            $this->place('Köln, Weiler', 48.2, 11.6, 'hamlet', 0.15, 'de'),
+        ]));
+
+        $this->assertSame('Köln', app(GeocodeService::class)->city('Köln', self::MUNICH, 'de')['display_name']);
+    }
+
+    public function test_the_country_of_the_event_decides_between_two_close_places(): void
+    {
+        Http::fake(fn () => Http::response([
+            $this->place('Bulle, Doubs', 46.89, 6.22, 'city', 0.56, 'fr'),
+            $this->place('Bulle, Fribourg', 46.62, 7.06, 'town', 0.48, 'ch'),
+        ]));
+
+        $this->assertSame('Bulle, Fribourg', app(GeocodeService::class)->city('Bulle', ['lat' => 46.52, 'lon' => 6.63], 'CH')['display_name']);
+    }
+
+    public function test_places_outside_germany_are_searched_and_a_stop_is_not_a_place(): void
+    {
+        config(['services.nominatim.countrycodes' => 'de']);
+        Http::fake(fn (Request $request) => Http::response(str_contains($request->data()['countrycodes'], 'ch') ? [
+            $this->place('Chur, Mönchengladbach', 51.11, 6.40, 'highway', 0.9, 'de'),
+            $this->place('Chur, Graubünden', 46.85, 9.53, 'town', 0.59, 'ch'),
+        ] : []));
+
+        $this->assertSame('Chur, Graubünden', app(GeocodeService::class)->city('Chur')['display_name']);
+    }
+
+    public function test_an_independent_town_is_listed_as_a_county(): void
+    {
+        Http::fake(fn () => Http::response([
+            $this->place('Landkreis Aschaffenburg, Bayern', 50.0, 9.3, 'county', 0.7, 'de'),
+            $this->place('Aschaffenburg, Bayern', 49.97, 9.14, 'county', 0.6, 'de'),
+        ]));
+
+        $this->assertSame('Aschaffenburg, Bayern', app(GeocodeService::class)->city('Aschaffenburg')['display_name']);
+    }
+
+    public function test_something_that_is_no_settlement_counts_only_near_the_event(): void
+    {
+        Http::fake(fn () => Http::response([$this->place('Zugerberg', 47.14, 8.54, 'peak', 0.3, 'ch')]));
+
+        $this->assertNotNull(app(GeocodeService::class)->city('Zugerberg', ['lat' => 47.48, 'lon' => 8.22]));
+        $this->assertNull(app(GeocodeService::class)->city('Zugerberg', self::MUNICH));
+        $this->assertNull(app(GeocodeService::class)->city('Zugerberg'));
+    }
+
+    public function test_an_outage_is_forgotten_after_a_few_minutes(): void
+    {
+        $down = true;
+        Http::fake(function () use (&$down) {
+            return $down ? Http::response('', 503) : Http::response([
+                ['addresstype' => 'city', 'importance' => 0.7, 'lat' => '51.34', 'lon' => '12.37', 'display_name' => 'Leipzig, 04109'],
+            ]);
+        });
+        $service = app(GeocodeService::class);
+
+        $this->assertNull($service->city('Leipzig'));
+        $this->assertNull($service->address('04109 Leipzig'));
+        $down = false;
+        $this->assertNull($service->city('Leipzig'));
+
+        $this->travel(3)->minutes();
+        $this->assertNotNull($service->city('Leipzig'));
+        $this->assertNotNull($service->address('04109 Leipzig'));
     }
 }

@@ -16,10 +16,12 @@ class EventScreen extends Model
         'name',
         'slideshow',
         'livestream',
+        'position',
     ];
 
     protected $casts = [
         'number' => 'integer',
+        'position' => 'integer',
         'slideshow' => 'integer',
         'livestream' => 'boolean',
     ];

@@ -12,9 +12,9 @@ use Illuminate\Validation\Rules\Exists;
 /**
  * Which slideshow runs on which screen.
  *
- * Screen 1 always exists and has the link /carousel/{event}. A screen without a choice, or one that
- * was deleted while a display still shows it, falls back to the standard slideshow
- * of the event, or to the oldest one if there is none.
+ * An event always has a screen: without any row it is screen 1. The link /carousel/{event} belongs to screen 1.
+ * A screen without a choice, or one that was deleted while a display still shows it, falls back to the
+ * standard slideshow of the event, or to the oldest one if there is none. The order in the lists does not matter for that.
  */
 class EventScreenService
 {
@@ -27,7 +27,7 @@ class EventScreenService
     {
         return [
             'screens' => $this->screens($event),
-            'slideshows' => SlideShow::query()->where('event', $event->id)->orderByDesc('standard')->orderBy('id')->get(['id', 'name']),
+            'slideshows' => SlideShow::query()->where('event', $event->id)->sorted()->get(['id', 'name']),
         ];
     }
 
@@ -40,9 +40,9 @@ class EventScreenService
     /** @return list<array{number: int, name: string, slideshow_id: int|null, livestream: bool}> */
     public function screens(Event $event): array
     {
-        $rows = EventScreen::query()->where('event', $event->id)->orderBy('number')->get();
-        if ($rows->first()?->number !== self::FIRST) {
-            $rows->prepend($this->make($event, self::FIRST));
+        $rows = EventScreen::query()->where('event', $event->id)->orderBy('position')->orderByDesc('number')->get();
+        if ($rows->isEmpty()) {
+            $rows->push($this->make($event, self::FIRST));
         }
         $default = $this->defaultSlideshowId($event);
 
@@ -80,15 +80,26 @@ class EventScreenService
         $this->liveContent->refresh($event, $slideshow?->slides ?? []);
 
         return $slideshow?->setAttribute('version', md5((string) json_encode([
-            $slideshow->transition_time,
+            $slideshow->only(['transition_time', 'show_season_logo', 'show_event_logos', 'show_qr_code']),
             $slideshow->slides->map(fn (Slide $slide) => [$slide->id, $slide->type, $slide->content, $slide->transition_time]),
         ])));
     }
 
-    public function add(Event $event): void
+    public function add(Event $event, ?string $name = null): void
     {
         $last = (int) EventScreen::query()->where('event', $event->id)->max('number');
-        $this->make($event, max($last, self::FIRST) + 1)->save();
+        if ($last === 0) {
+            $this->make($event, self::FIRST)->save();
+        }
+        $this->make($event, max($last, self::FIRST) + 1)->fill($name === null ? [] : ['name' => $name])->save();
+    }
+
+    /** @param list<int> $numbers */
+    public function sort(Event $event, array $numbers): void
+    {
+        foreach ($numbers as $position => $number) {
+            EventScreen::query()->where('event', $event->id)->where('number', $number)->update(['position' => $position]);
+        }
     }
 
     /** @param array{name?: string, slideshow?: int, livestream?: bool} $changes */
@@ -96,7 +107,8 @@ class EventScreenService
     {
         $screen = EventScreen::query()->where('event', $event->id)->where('number', $number)->first();
         if (! $screen) {
-            abort_unless($number === self::FIRST, 404, 'Screen not found');
+            $isOnly = $number === self::FIRST && EventScreen::query()->where('event', $event->id)->doesntExist();
+            abort_unless($isOnly, 404, 'Screen not found');
             $screen = $this->make($event, $number);
         }
         $screen->fill($changes)->save();
@@ -104,7 +116,6 @@ class EventScreenService
 
     public function remove(Event $event, int $number): void
     {
-        abort_if($number === self::FIRST, 422, 'Screen 1 cannot be deleted');
         EventScreen::query()->where('event', $event->id)->where('number', $number)->delete();
     }
 
