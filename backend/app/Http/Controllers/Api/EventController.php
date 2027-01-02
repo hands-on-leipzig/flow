@@ -516,6 +516,18 @@ class EventController extends Controller
             return response()->json(['cities' => [], 'missing' => []]);
         }
 
+        // Where the event is decides between places of the same name.
+        $request->validate([
+            'near' => 'nullable|array',
+            'near.lat' => 'required_with:near|numeric|between:-90,90',
+            'near.lon' => 'required_with:near|numeric|between:-180,180',
+            'country' => 'nullable|string|max:32',
+        ]);
+        $near = $request->filled('near')
+            ? ['lat' => (float) $request->input('near.lat'), 'lon' => (float) $request->input('near.lon')]
+            : null;
+        $country = $request->input('country');
+
         $cities = [];
         foreach ($raw as $city) {
             if (! is_string($city)) {
@@ -534,7 +546,7 @@ class EventController extends Controller
         $points = [];
         $pending = [];
         foreach (array_keys($cities) as $city) {
-            $result = $geocode->city($city, cacheOnly: true);
+            $result = $geocode->city($city, $near, $country, cacheOnly: true);
             if ($result) {
                 $points[$city] = ['lat' => $result['lat'], 'lon' => $result['lon']];
             } else {
@@ -552,7 +564,7 @@ class EventController extends Controller
                 $missing[] = $city;
                 continue;
             }
-            $result = $geocode->city($city);
+            $result = $geocode->city($city, $near, $country);
             if ($result) {
                 $points[$city] = ['lat' => $result['lat'], 'lon' => $result['lon']];
             }
