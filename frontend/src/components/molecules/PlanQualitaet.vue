@@ -76,7 +76,7 @@ type QualityEvent = {
 
 type Season = {id: number; name: string}
 type SortKey = 'rp' | 'date'
-type CheckState = 'missing' | 'plan_changed' | 'current'
+type CheckState = 'missing' | 'plan_changed' | 'ok' | 'incomplete' | 'not_evaluable' | 'failed'
 type Task = {event: QualityEvent; row: ProgramRow}
 
 const {
@@ -104,20 +104,38 @@ const runningKey = ref<string | null>(null)
 const progress = ref<{current: number; total: number} | null>(null)
 const failedKeys = ref<Set<string>>(new Set())
 
-/** Every row is in exactly one of these states. */
-const CHECK_STATES: {id: CheckState; label: string}[] = [
-  {id: 'missing', label: 'Ungeprüft'},
-  {id: 'plan_changed', label: 'Veraltet'},
-  {id: 'current', label: 'Aktuell'},
+/** Every row is in exactly one of these states, the column Stand shows it and the filter offers it. */
+const CHECK_STATES: {id: CheckState; label: string; class: string; title: string}[] = [
+  {id: 'missing', label: 'Ungeprüft', class: 'quality-chip--open', title: 'Die Qualität wurde noch nicht geprüft'},
+  {
+    id: 'plan_changed',
+    label: 'Veraltet',
+    class: evaluationStatusChipClass('incomplete'),
+    title: 'Der Plan wurde seit der Prüfung geändert',
+  },
+  {id: 'ok', label: 'Aktuell', class: 'quality-chip--current', title: 'Geprüft, seitdem wurde der Plan nicht geändert'},
+  ...(['incomplete', 'not_evaluable'] as const).map((id) => ({
+    id,
+    label: evaluationStatusLabel(id) ?? '',
+    class: evaluationStatusChipClass(id),
+    title: '',
+  })),
+  {id: 'failed', label: 'Fehler', class: evaluationStatusChipClass('not_evaluable'), title: 'Die Prüfung ist fehlgeschlagen'},
 ]
 
 const filters = useAdminEventFilters(events, {upcomingOnly: true})
 const hiddenStates = ref<Set<CheckState>>(new Set())
 const resettable = computed(() => filters.active.value || hiddenStates.value.size > 0 || sortKey.value !== 'date' || sortDir.value !== 'asc')
 
-function checkState(row: ProgramRow): CheckState {
-  return row.stale_reason ?? 'current'
+function checkState(event: QualityEvent, row: ProgramRow): CheckState {
+  if (failedKeys.value.has(keyOf(event, row))) return 'failed'
+  if (row.stale_reason) return row.stale_reason
+  const status = row.q_plan?.evaluation_status
+  return status === 'incomplete' || status === 'not_evaluable' ? status : 'ok'
 }
+
+/** Failures only exist right after a check. */
+const filterStates = computed(() => CHECK_STATES.filter(({id}) => id !== 'failed' || failedKeys.value.size > 0))
 
 function toggleState(id: CheckState) {
   const next = new Set(hiddenStates.value)
@@ -143,7 +161,7 @@ const visibleEvents = computed(() => {
     .map((event) => ({
       event,
       rows: event.rows.filter((row) =>
-        filters.activePrograms.value.includes(row.first_program) && !hiddenStates.value.has(checkState(row))),
+        filters.activePrograms.value.includes(row.first_program) && !hiddenStates.value.has(checkState(event, row))),
     }))
     .filter(({rows}) => rows.length > 0)
     .sort((a, b) => first(a.event, b.event) * dir || second(a.event, b.event) || a.event.event_id - b.event.event_id)
@@ -216,20 +234,10 @@ function teamMetrics(q: QPlan): {key: string; dot: string; text: string | number
   ]
 }
 
-/** An up-to-date result that is incomplete says so instead of "Aktuell". */
 function rowStatus(event: QualityEvent, row: ProgramRow): {label: string; class: string; title: string} {
-  if (failedKeys.value.has(keyOf(event, row))) {
-    return {label: 'Fehler', class: evaluationStatusChipClass('not_evaluable'), title: 'Die Prüfung ist fehlgeschlagen'}
-  }
-  if (row.stale_reason === 'missing') {
-    return {label: 'Ungeprüft', class: 'quality-chip--open', title: 'Die Qualität wurde noch nicht geprüft'}
-  }
-  if (row.stale) {
-    return {label: 'Veraltet', class: evaluationStatusChipClass('incomplete'), title: 'Der Plan wurde seit der Prüfung geändert'}
-  }
-  const label = evaluationStatusLabel(row.q_plan?.evaluation_status)
-  if (!label) return {label: 'Aktuell', class: 'quality-chip--current', title: 'Geprüft, seitdem wurde der Plan nicht geändert'}
-  return {label, class: evaluationStatusChipClass(row.q_plan?.evaluation_status), title: evaluationReasonsTooltip(row.q_plan)}
+  const id = checkState(event, row)
+  const state = CHECK_STATES.find((candidate) => candidate.id === id)!
+  return {...state, title: state.title || evaluationReasonsTooltip(row.q_plan)}
 }
 
 function hasDetails(row: ProgramRow): boolean {
@@ -253,6 +261,8 @@ function eventRowspan(event: QualityEvent, rows: ProgramRow[]): number {
 async function evaluate(tasks: Task[]) {
   if (progress.value || !tasks.length) return
   failedKeys.value = new Set()
+  // New failures must not stay hidden.
+  if (hiddenStates.value.has('failed')) toggleState('failed')
   progress.value = {current: 0, total: tasks.length}
   for (const {event, row} of tasks) {
     const key = keyOf(event, row)
@@ -401,7 +411,7 @@ onMounted(async () => {
     >
       <span class="vol-staffing-filters__sep" aria-hidden="true"/>
       <button
-          v-for="state in CHECK_STATES"
+          v-for="state in filterStates"
           :key="state.id"
           type="button"
           class="glass-filter-chip"
