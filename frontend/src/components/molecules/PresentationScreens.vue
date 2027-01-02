@@ -167,7 +167,7 @@ onMounted(load)
             />
             <div class="screens__option">
               Für Livestream
-              <span>Durchsichtiger Hintergrund (für OBS), ohne Logos der Veranstaltung</span>
+              <span>Durchsichtiger Hintergrund (für OBS), ohne Logos der Veranstaltung und QR-Code</span>
             </div>
           </div>
         </ItemCard>

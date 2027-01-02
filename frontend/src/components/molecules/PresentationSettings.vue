@@ -3,7 +3,7 @@
 import draggable from "vuedraggable";
 import SlideThumb from "@/components/SlideThumb.vue";
 import {useEventStore} from "@/stores/event";
-import {computed, nextTick, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onActivated, onMounted, provide, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
@@ -25,6 +25,10 @@ import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import {showGlassToast} from "@/composables/useGlassToast";
 import {useAdminInlineVisibility} from "@/composables/useAdminInlineVisibility";
 import {createText} from "@/components/slideEditor/objectFactory";
+import SlideSelectionDialog from "@/components/molecules/SlideSelectionDialog.vue";
+import {slideshowFrame, slideshowFrameKey} from "@/components/slideTypes/slideshowFrame";
+import {FRAME_OPTIONS, ownFrameOptions, type FrameOption} from "@/models/slideFrame";
+import {reloadSlideFrame} from "@/composables/useSlideFrame";
 import NewSlideDialog from "@/components/molecules/NewSlideDialog.vue";
 import {SLIDE_TEMPLATES} from "@/constants/slideTemplates";
 import {copiedSlide, returnFromEditor} from "@/composables/useSlideEditing";
@@ -101,6 +105,7 @@ watch(
     return {
       id: s.id,
       transition: s.transition_time,
+      frame: FRAME_OPTIONS.map((option) => s[option.inSlideshow]).join(','),
       slideIds: (s.slides ?? []).map((slide) => slide.id).join(','),
     };
   },
@@ -136,6 +141,16 @@ onMounted(async () => {
   if (edited) await scrollToSlide(edited.slideId, 'center');
 });
 onMounted(fetchPlanId);
+
+/** The page stays alive while the editor is open, so it has to fetch what was changed there. */
+onActivated(async () => {
+  if (loading.value) return;
+  const edited = await returnFromEditor();
+  if (!edited) return;
+  selectedSlideshowId.value = edited.slideshowId;
+  await reloadSlides();
+  await scrollToSlide(edited.slideId, 'center');
+});
 
 /** Name of the slideshow FLOW has just created, to tell the organiser about it. */
 const createdStandardName = ref('');
@@ -382,12 +397,6 @@ const slidesWithOwnDuration = computed(() =>
 );
 
 const showDurationPicker = ref(false);
-const durationPickerIds = ref<number[]>([]);
-
-function openDurationPicker() {
-  durationPickerIds.value = slidesWithOwnDuration.value.map((slide) => slide.id);
-  showDurationPicker.value = true;
-}
 
 /** Resets the slides' own time so they follow the slideshow time again. */
 async function applySlideshowDuration(slides: Slide[]) {
@@ -410,10 +419,65 @@ async function applySlideshowDuration(slides: Slide[]) {
   }
 }
 
-async function applyDurationToPicked() {
-  const picked = slidesWithOwnDuration.value.filter((slide) => durationPickerIds.value.includes(slide.id));
+async function applyDurationToPicked(ids: number[]) {
   showDurationPicker.value = false;
-  await applySlideshowDuration(picked);
+  await applySlideshowDuration(slidesWithOwnDuration.value.filter((slide) => ids.includes(slide.id)));
+}
+
+const FRAME_INFO = [
+  'Das gilt für alle Folien, bei denen du nichts anderes einstellst.',
+  'Eine einzelne Folie änderst du in ihren Einstellungen.',
+  'Im Livestream erscheinen weder die Logos der Veranstaltung noch der QR-Code.',
+].join(' ')
+
+const inSlideshow = slideshowFrame(() => selectedSlideshow.value);
+provide(slideshowFrameKey, inSlideshow);
+
+/** Slides that show other logos than the slideshow says, with what is different. */
+const slidesWithOwnFrame = computed(() => (selectedSlideshow.value?.slides ?? []).flatMap((slide) => {
+  const {type, content} = Slide.fromObject(slide);
+  const own = ownFrameOptions(type, content, inSlideshow.value);
+  if (!own.length) return [];
+  return [{
+    id: slide.id,
+    name: slide.name,
+    detail: own.map((option) => `${inSlideshow.value[option.inSlideshow] ? 'ohne' : 'mit'} ${option.label}`).join(', '),
+  }];
+}));
+const showFramePicker = ref(false);
+
+async function setSlideshowFrame(option: FrameOption, on: boolean) {
+  const slideshow = selectedSlideshow.value;
+  if (!slideshow) return;
+  slideshow[option.inSlideshow] = on;
+  savingToast?.value?.show();
+  try {
+    await axios.put(`/slideshow/${slideshow.id}`, {[option.inSlideshow]: on});
+    // The server makes the QR code when it is first needed.
+    reloadSlideFrame(event.value!.id);
+  } catch (e) {
+    console.error(e);
+    slideshow[option.inSlideshow] = !on;
+    showGlassToast('Einstellung konnte nicht gespeichert werden', 'error');
+  }
+}
+
+/** Resets what these slides show on their own, so they follow the slideshow again. */
+async function applySlideshowFrame(ids: number[]) {
+  showFramePicker.value = false;
+  const slides = (selectedSlideshow.value?.slides ?? []).filter((slide) => ids.includes(slide.id));
+  savingToast?.value?.show();
+  try {
+    await Promise.all(slides.map((raw) => {
+      const {type, content} = Slide.fromObject(raw);
+      for (const option of FRAME_OPTIONS) content[option.field] = null;
+      return axios.put(`slides/${raw.id}`, {type, content: JSON.stringify(content.toJSON())});
+    }));
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Logos und QR-Code konnten nicht für alle Folien übernommen werden', 'error');
+  }
+  await reloadSlides();
 }
 
 async function persistSlideshowName(slideshow: Slideshow) {
@@ -671,7 +735,36 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
                               @click="applySlideshowDuration(slidesWithOwnDuration)">
                         Für alle übernehmen
                       </button>
-                      <button type="button" class="digital-workspace__timing-action" @click="openDurationPicker">
+                      <button type="button" class="digital-workspace__timing-action" @click="showDurationPicker = true">
+                        Für Auswahl übernehmen…
+                      </button>
+                    </div>
+                  </div>
+                  <div class="digital-workspace__timing-row digital-workspace__timing-row--next">
+                    <div class="flex items-center gap-1">
+                      <h3 class="digital-workspace__timing-label">
+                        <i class="bi bi-eye" aria-hidden="true"/>
+                        Auf allen Folien
+                      </h3>
+                      <InfoPopover :text="FRAME_INFO"/>
+                    </div>
+                    <label v-for="option in FRAME_OPTIONS" :key="option.field" class="digital-workspace__frame-option">
+                      <input type="checkbox" :checked="inSlideshow[option.inSlideshow]"
+                             @change="setSlideshowFrame(option, ($event.target as HTMLInputElement).checked)"/>
+                      {{ option.label }}
+                    </label>
+                  </div>
+                  <div v-if="slidesWithOwnFrame.length" class="digital-workspace__timing-apply">
+                    <span class="digital-workspace__timing-status">
+                      <template v-if="slidesWithOwnFrame.length === 1">1 Folie weicht ab</template>
+                      <template v-else>{{ slidesWithOwnFrame.length }} Folien weichen ab</template>
+                    </span>
+                    <div class="digital-workspace__timing-actions">
+                      <button type="button" class="digital-workspace__timing-action"
+                              @click="applySlideshowFrame(slidesWithOwnFrame.map(({id}) => id))">
+                        Für alle übernehmen
+                      </button>
+                      <button type="button" class="digital-workspace__timing-action" @click="showFramePicker = true">
                         Für Auswahl übernehmen…
                       </button>
                     </div>
@@ -826,61 +919,38 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
           „{{ slideshowToCreate }}“ bekommt dann gleich alle Folien, die zu deiner Veranstaltung passen. Sonst ist sie leer.
         </p>
         <div class="glass-modal-footer flex justify-end gap-2">
-          <button type="button" class="glass-btn-secondary duration-picker__btn" @click="addSlideshow(false)">
+          <button type="button" class="glass-btn-secondary new-slideshow__btn" @click="addSlideshow(false)">
             Nein, leer anfangen
           </button>
-          <button ref="confirmStandardRef" type="button" class="glass-btn-accent duration-picker__btn" @click="addSlideshow(true)">
+          <button ref="confirmStandardRef" type="button" class="glass-btn-accent new-slideshow__btn" @click="addSlideshow(true)">
             Ja, übernehmen
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Slideshow-Zeit auf ausgewählte Folien übernehmen -->
-    <div
+    <SlideSelectionDialog
         v-if="showDurationPicker && selectedSlideshow"
-        class="glass-scrim fixed inset-0 flex items-center justify-center z-[100] p-4"
-        @click="showDurationPicker = false"
+        title="Zeit für Auswahl übernehmen"
+        :slides="slidesWithOwnDuration.map((slide) => ({
+          id: slide.id, name: slide.name, detail: `${slide.transition_time} s → ${selectedSlideshow.transition_time} s`,
+        }))"
+        @apply="applyDurationToPicked"
+        @close="showDurationPicker = false"
     >
-      <div class="glass-modal w-full !max-w-lg" @click.stop>
-        <div class="glass-modal-header flex items-center justify-between gap-3">
-          <h3 class="text-lg font-semibold">Zeit für Auswahl übernehmen</h3>
-          <button type="button" class="text-2xl leading-none opacity-80 hover:opacity-100" title="Schließen"
-                  @click="showDurationPicker = false">&times;
-          </button>
-        </div>
-        <p class="text-sm text-[var(--color-text-muted)] mb-3">
-          Die ausgewählten Folien verlieren ihre eigene Zeit und nutzen wieder
-          <strong>{{ selectedSlideshow.transition_time }} s</strong> aus der Slideshow.
-        </p>
-        <div class="duration-picker">
-          <label v-for="slide in slidesWithOwnDuration" :key="slide.id" class="duration-picker__row">
-            <input v-model="durationPickerIds" type="checkbox" :value="slide.id"/>
-            <span class="duration-picker__name">{{ slide.name || 'Unbenannte Folie' }}</span>
-            <span class="duration-picker__time">
-              {{ slide.transition_time }} s
-              <i class="bi bi-arrow-right"></i>
-              {{ selectedSlideshow.transition_time }} s
-            </span>
-          </label>
-        </div>
-        <div class="glass-modal-footer flex items-center justify-between gap-3">
-          <button type="button" class="text-sm font-medium whitespace-nowrap text-[var(--color-accent)]"
-                  @click="durationPickerIds = durationPickerIds.length ? [] : slidesWithOwnDuration.map((s) => s.id)">
-            {{ durationPickerIds.length ? 'Keine auswählen' : 'Alle auswählen' }}
-          </button>
-          <div class="flex gap-2">
-            <button type="button" class="glass-btn-secondary duration-picker__btn" @click="showDurationPicker = false">
-              Abbrechen
-            </button>
-            <button type="button" class="glass-btn-accent duration-picker__btn" :disabled="!durationPickerIds.length"
-                    @click="applyDurationToPicked">
-              Übernehmen ({{ durationPickerIds.length }})
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+      Die ausgewählten Folien verlieren ihre eigene Zeit und nutzen wieder
+      <strong>{{ selectedSlideshow.transition_time }} s</strong> aus der Slideshow.
+    </SlideSelectionDialog>
+
+    <SlideSelectionDialog
+        v-if="showFramePicker"
+        title="Logos und QR-Code für Auswahl übernehmen"
+        :slides="slidesWithOwnFrame"
+        @apply="applySlideshowFrame"
+        @close="showFramePicker = false"
+    >
+      Die ausgewählten Folien zeigen Logos und QR-Code wieder so, wie es für die Slideshow eingestellt ist.
+    </SlideSelectionDialog>
 
     <NewSlideDialog
         v-if="newSlidePlace !== null"
@@ -1063,6 +1133,23 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
   gap: 0.4rem 0.9rem;
 }
 
+.digital-workspace__timing-row--next {
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-border-strong) 55%, transparent);
+}
+
+.digital-workspace__frame-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.digital-workspace__frame-option input {
+  accent-color: var(--color-accent);
+}
+
 .digital-workspace__timing-presets {
   display: flex;
   flex-wrap: wrap;
@@ -1126,54 +1213,9 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
   background: var(--color-accent-muted);
 }
 
-.duration-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 50vh;
-  overflow-y: auto;
-  padding: 0.3rem;
-  border-radius: 10px;
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-bg-elevated);
-}
-
-.duration-picker__row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.45rem 0.5rem;
-  border-radius: 7px;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.duration-picker__row:hover {
-  background: var(--color-bg-hover);
-}
-
-.duration-picker__row input {
-  accent-color: var(--color-accent);
-}
-
-.duration-picker__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.duration-picker__btn {
+.new-slideshow__btn {
   padding: 0.55rem 1rem;
   font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-.duration-picker__time {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
@@ -1181,6 +1223,7 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
   display: flex;
   flex-direction: column;
   flex: 0 0 15rem;
+  align-self: flex-start;
   max-width: 100%;
   overflow: hidden;
   border-radius: 0.5rem;

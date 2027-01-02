@@ -1,10 +1,13 @@
 <script setup lang="ts">
 
-import {computed, onMounted, onBeforeUnmount, ref, watch} from "vue";
+import {computed, onMounted, onBeforeUnmount, provide, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
-import {canShowEventLogos, canShowSeasonLogo, defaultHeading, hasHeading} from "@/models/slideFrame";
+import {defaultHeading, FRAME_OPTIONS, hasHeading, isShown, ownFrameOptions, type FrameOption, type SlideshowFrame} from "@/models/slideFrame";
+import {slideshowFrame, slideshowFrameKey} from "@/components/slideTypes/slideshowFrame";
+import {reloadSlideFrame} from "@/composables/useSlideFrame";
+import PartnerSettings from "@/components/slideEditor/PartnerSettings.vue";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
 import NumberField from "@/components/slideEditor/NumberField.vue";
@@ -30,6 +33,18 @@ const eventStore = useEventStore();
 const event = computed(() => eventStore.selectedEvent);
 
 const slide = ref<Slide | null>(null);
+
+const slideshow = ref<SlideshowFrame | null>(null);
+const inSlideshow = slideshowFrame(() => slideshow.value);
+provide(slideshowFrameKey, inSlideshow);
+const frameOptions = computed(() => FRAME_OPTIONS.filter((option) => option.available(slide.value?.type ?? '')));
+const ownOptions = computed(() => slide.value ? ownFrameOptions(slide.value.type, slide.value.content, inSlideshow.value) : []);
+
+/** The setting of the slideshow means: follow the slideshow. */
+function setFrameOption(option: FrameOption, on: boolean) {
+  updateByName(option.field, on === inSlideshow.value[option.inSlideshow] ? null : on);
+}
+
 const rooms = ref([]);
 
 const savingToast = ref(null);
@@ -110,6 +125,7 @@ async function loadSlide() {
   const response = await axios.get(`slides/${props.slideId}`)
   if (response && response.data) {
     slide.value = Slide.fromObject(response.data);
+    slideshow.value = response.data.slideshow;
     rememberEditedSlide(response.data.slideshow_id, response.data.id);
   }
   return null;
@@ -159,6 +175,8 @@ async function storeSlide() {
       await axios.put(`slides/${slide.value.id}`, {...editable, content: slide.value.content.toJSON()});
     } while (saved !== revision && !saveTimeoutId.value);
     if (saved === revision) hasUnsavedChanges.value = false;
+    // The server makes the QR code with the first slide that shows it.
+    if (slide.value.content.showQrCode && event.value?.id) reloadSlideFrame(event.value.id);
   } catch (error) {
     console.error('Error saving slide:', error);
     hasUnsavedChanges.value = true;
@@ -362,10 +380,6 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
   </div>
 
   <div v-if="!!slide" class="glass-card liquid-surface-inner !p-0 flex flex-1 flex-col min-h-0">
-    <div v-if="!['FabricSlideContent', 'UrlSlideContent'].includes(slide.type)" class="shrink-0 px-5 py-2.5 text-sm text-[var(--color-text-muted)]">
-      <i class="bi bi-info-circle"></i>
-      Texte und Bilder, die du hier einfügst, liegen zusätzlich auf der Folie. Den Inhalt der Folie ergänzt FLOW bei der Anzeige.
-    </div>
     <FabricEditor :slide="slide"
                   default-panel="settings"
                   @change="scheduleSave">
@@ -378,15 +392,11 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
                    :value="slide.content.heading"
                    @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
           </label>
-          <label v-if="canShowSeasonLogo(slide.type)" class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" class="se-switch" :checked="slide.content.showSeasonLogo"
-                   @change="updateByName('showSeasonLogo', ($event.target as HTMLInputElement).checked)"/>
-            <span class="se-label">Saison-Logo anzeigen</span>
-          </label>
-          <label v-if="canShowEventLogos(slide.type)" class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" class="se-switch" :checked="slide.content.showEventLogos"
-                   @change="updateByName('showEventLogos', ($event.target as HTMLInputElement).checked)"/>
-            <span class="se-label">Logos der Veranstaltung anzeigen</span>
+          <label v-for="option in frameOptions" :key="option.field" class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" class="se-switch" :checked="isShown(option, slide.type, slide.content, inSlideshow)"
+                   @change="setFrameOption(option, ($event.target as HTMLInputElement).checked)"/>
+            <span class="se-label">{{ option.label }}</span>
+            <span v-if="ownOptions.includes(option)" class="text-xs text-[var(--color-accent)]">nur diese Folie</span>
           </label>
         </section>
 
@@ -448,13 +458,8 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
         <HostSettings v-if="slide.type === 'HostSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
                       @update="updateByName"/>
 
-        <section v-if="slide.type === 'PartnersSlideContent'" class="se-section">
-          <h3 class="se-section__title">Logos</h3>
-          <p class="se-hint">
-            Die Folie zeigt alle Logos, die für die Veranstaltung eingeschaltet sind, in derselben Reihenfolge. Ohne Logos wird sie übersprungen.
-          </p>
-          <ScreenLink to="/plan/publish/logos" icon/>
-        </section>
+        <PartnerSettings v-if="slide.type === 'PartnersSlideContent' && event?.id" :content="slide.content" :event-id="event.id"
+                         @update="updateByName"/>
 
         <section v-if="slide.type === 'QrWifiSlideContent'" class="se-section">
           <h3 class="se-section__title">WLAN</h3>

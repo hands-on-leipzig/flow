@@ -596,6 +596,13 @@ function removeSelection() {
   canvas.requestRenderAll();
 }
 
+/** One step for "Rückgängig", like every other edit. */
+function removeAllElements() {
+  canvas.discardActiveObject();
+  canvas.remove(...canvas.getObjects());
+  canvas.requestRenderAll();
+}
+
 function copy() {
   const objects = canvas.getActiveObjects();
   if (!objects.length) return;
@@ -991,11 +998,14 @@ function onStageMouseDown() {
         <div class="se-stage__slide">
           <SlideFrame v-if="event" class="pointer-events-none" :content="props.slide.content" :type="props.slide.type"
                       :event-id="event.id">
-            <div v-if="!isWebsite" class="se-content-guide">Hier erscheint der Inhalt</div>
+            <div v-if="!isWebsite" class="se-content-guide">
+              Dieser Bereich wird automatisch mit Inhalten gefüllt.<br>
+              Eigene Elemente liegen darüber.
+            </div>
           </SlideFrame>
           <canvas ref="canvasEl"></canvas>
-          <!-- Displays show this logo above everything else, too -->
-          <SlideFrame v-if="event && props.slide.type === 'FabricSlideContent'" class="z-10 pointer-events-none" only-logo
+          <!-- Displays show the logo and the QR code above everything else, too -->
+          <SlideFrame v-if="event && !isWebsite" class="z-10 pointer-events-none" only-top
                       :content="props.slide.content" :type="props.slide.type" :event-id="event.id"/>
           <div v-if="isWebsite" class="se-website-guide">
             <i class="bi bi-globe" aria-hidden="true"></i>
@@ -1033,7 +1043,8 @@ function onStageMouseDown() {
                         @toggle-visible="onLayerToggleVisible"
                         @toggle-lock="onLayerToggleLock"
                         @reorder="onLayerReorder"
-                        @rename="onLayerRename"/>
+                        @rename="onLayerRename"
+                        @clear="removeAllElements"/>
         </div>
       </aside>
     </div>
@@ -1120,6 +1131,8 @@ function onStageMouseDown() {
   border-radius: 0.5rem;
   background: rgba(255, 255, 255, 0.35);
   font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: center;
   color: #334155;
 }
 

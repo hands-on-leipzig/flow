@@ -1,4 +1,4 @@
-import type {FrameSettings} from "./slideFrame";
+import {storedChoice, type FrameChoice} from "./slideFrame";
 
 export abstract class SlideContent {
 
@@ -8,8 +8,9 @@ export abstract class SlideContent {
     // Settings of the frame, read by readFrameSettings()
     /** Empty means the default heading of the slide type. */
     public heading: string = '';
-    public showSeasonLogo: boolean = false;
-    public showEventLogos: boolean = false;
+    public showSeasonLogo: FrameChoice = null;
+    public showEventLogos: FrameChoice = null;
+    public showQrCode: FrameChoice = null;
 
     public toJSON(): object {
         return {}
@@ -19,11 +20,12 @@ export abstract class SlideContent {
 
     }
 
-    protected frameFields(): FrameSettings {
+    protected frameFields(): object {
         return {
             heading: this.heading,
-            showSeasonLogo: this.showSeasonLogo,
-            showEventLogos: this.showEventLogos,
+            showSeasonLogo: storedChoice(this.showSeasonLogo),
+            showEventLogos: storedChoice(this.showEventLogos),
+            showQrCode: storedChoice(this.showQrCode),
         };
     }
 }

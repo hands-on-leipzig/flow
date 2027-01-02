@@ -14,6 +14,7 @@ const emit = defineEmits<{
   'toggle-lock': [id: number]
   reorder: [id: number, displayIndex: number]
   rename: [id: number, name: string]
+  clear: []
 }>();
 
 const list = ref<LayerItem[]>([]);
@@ -75,6 +76,9 @@ function finishRename(layer: LayerItem, event: Event) {
     <p v-if="list.length" class="se-hint px-4 pb-3">
       Oben in der Liste = vorne auf der Folie. Umschalt + Klick wählt mehrere Elemente aus.
     </p>
+    <button v-if="list.length" type="button" class="layers__clear" @click="emit('clear')">
+      <i class="bi bi-trash3" aria-hidden="true"></i> Alle eigenen Elemente entfernen
+    </button>
   </div>
 </template>
 
@@ -165,6 +169,16 @@ function finishRename(layer: LayerItem, event: Event) {
 .layers__item:hover .layers__toggle,
 .layers__toggle.is-on {
   opacity: 1;
+}
+
+.layers__clear {
+  margin: 0 1rem 1rem;
+  font-size: 0.85rem;
+  color: var(--color-danger, #dc2626);
+}
+
+.layers__clear:hover {
+  text-decoration: underline;
 }
 
 .layers__toggle:hover {
