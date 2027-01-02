@@ -127,6 +127,7 @@ async function loadSlide() {
   const response = await axios.get(`slides/${props.slideId}`)
   if (response && response.data) {
     slide.value = Slide.fromObject(response.data);
+    nameField.value = slide.value.name;
     slideshow.value = response.data.slideshow;
     rememberEditedSlide(response.data.slideshow_id, response.data.id);
   }
@@ -193,6 +194,16 @@ function clearSaveTimers() {
   clearTimeout(showIndicatorTimeoutId.value ?? undefined);
   saveTimeoutId.value = null;
   showIndicatorTimeoutId.value = null;
+}
+
+/** An empty field is not stored; leaving it brings the last name back. */
+const nameField = ref('');
+
+function rename() {
+  const name = nameField.value.trim();
+  if (!slide.value || !name) return;
+  slide.value.name = name;
+  scheduleSave();
 }
 
 function updateByName(name: string, value: any) {
@@ -361,7 +372,11 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
   <div class="flex shrink-0 items-center justify-between border-b pb-3 mb-4 mt-2">
     <ScreenLink to="/plan/publish/digital" back/>
 
-    <span v-if="!!slide" class="font-bold">{{ slide.name }}</span>
+    <label v-if="slide" class="slide-name" title="Name der Folie ändern">
+      <input v-model="nameField" class="slide-name__input" maxlength="255" aria-label="Name der Folie" placeholder="Folienname…"
+             @input="rename" @blur="nameField = slide.name" @keydown.enter="($event.target as HTMLInputElement).blur()"/>
+      <i class="bi bi-pencil" aria-hidden="true"/>
+    </label>
 
     <button
         @click="saveSlide()"
@@ -525,6 +540,45 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
 </template>
 
 <style scoped>
+/* As wide as the name, so the pencil stands next to it. */
+.slide-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0 1rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: text;
+}
+
+.slide-name:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg-hover);
+}
+
+.slide-name:focus-within {
+  border-color: var(--color-accent);
+}
+
+.slide-name__input {
+  field-sizing: content;
+  min-width: 6rem;
+  max-width: 28rem;
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.slide-name .bi {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
 .program-list {
   display: flex;
   flex-direction: column;
