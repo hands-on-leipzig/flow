@@ -186,8 +186,8 @@ function confirmRegenerateLinks() {
   }
   openConfirm({
     title: 'Links regenerieren?',
-    message: `Alle Links zur öffentlichen Seite und QR-Codes für die Saison „${seasonName(selectedSeason.value)}“ werden neu erstellt und in DRAHT aktualisiert.`,
-    type: 'warning',
+    message: `Alle Links zur öffentlichen Seite und QR-Codes für die Saison „${seasonName(selectedSeason.value)}“ werden neu erstellt und in DRAHT aktualisiert. Bisherige Links leiten weiter.`,
+    type: 'info',
     confirmText: 'Regenerieren',
     action: runRegenerateLinks,
   })
@@ -195,9 +195,9 @@ function confirmRegenerateLinks() {
 
 function confirmCleanupLogos() {
   openConfirm({
-    title: 'Logo-Bereinigung durchführen?',
+    title: 'Logos bereinigen?',
     message:
-      'Löscht Datenbankeinträge ohne Datei und Dateien ohne Datenbankeintrag (nur hochgeladene Logos). Diese Aktion kann nicht rückgängig gemacht werden.',
+      'Gelöscht werden Datenbankeinträge ohne Datei und Dateien ohne Datenbankeintrag (nur hochgeladene Logos). Das lässt sich nicht rückgängig machen.',
     type: 'danger',
     confirmText: 'Bereinigen',
     action: runCleanupLogos,
@@ -227,7 +227,7 @@ function confirmDeletePreviewQRuns() {
   openConfirm({
     title: 'Preview-QRuns löschen?',
     message:
-      'Löscht alle Preview-/ReRun-QRuns (ohne selection). Zugehörige Qualitätsdaten (q_plan / Teams / Matches) werden entfernt. Event-Pläne bleiben erhalten. Diese Aktion kann nicht rückgängig gemacht werden.',
+      'Alle Preview-/ReRun-QRuns (ohne selection) werden gelöscht. Zugehörige Qualitätsdaten (q_plan / Teams / Matches) werden entfernt. Event-Pläne bleiben erhalten. Das lässt sich nicht rückgängig machen.',
     type: 'danger',
     confirmText: 'Löschen',
     action: runDeletePreviewQRuns,
@@ -268,9 +268,9 @@ async function confirmEmptySeasonPlans() {
   openConfirm({
     title: 'Alle Pläne leeren?',
     message:
-      `Leert die generierten Aktivitäten aller ${summary.plans} Pläne der Saison „${seasonLabel}“. ` +
+      `Die generierten Aktivitäten aller ${summary.plans} Pläne der Saison „${seasonLabel}“ werden gelöscht. ` +
       `Plan-Zeilen und Parameter bleiben erhalten.${lockedWarning(summary.locked, 'geleert')} ` +
-      'Diese Aktion kann nicht rückgängig gemacht werden.',
+      'Das lässt sich nicht rückgängig machen.',
     type: 'danger',
     confirmText: 'Leeren',
     action: () => runEmptySeasonPlans(seasonId),
@@ -321,10 +321,10 @@ async function confirmRegenerateSeasonPlans() {
   openConfirm({
     title: 'Alle Pläne regenerieren?',
     message:
-      `Generiert alle ${summary.plans} bestehenden Pläne der Saison „${seasonLabel}“ nacheinander neu. ` +
+      `Alle ${summary.plans} bestehenden Pläne der Saison „${seasonLabel}“ werden nacheinander neu generiert und dabei überschrieben. ` +
       `Nicht unterstützte Konfigurationen werden übersprungen.${lockedWarning(summary.locked, 'regeneriert')} ` +
       'Das kann mehrere Minuten dauern.',
-    type: 'warning',
+    type: 'danger',
     confirmText: 'Regenerieren',
     action: () => runRegenerateSeasonPlans(seasonId),
   })

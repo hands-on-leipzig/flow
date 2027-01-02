@@ -26,29 +26,29 @@ const error = ref('')
 const busyId = ref<number | null>(null)
 const pending = ref<{event: EventRow, action: Action} | null>(null)
 
-const copy: Record<Action, {title: string, message: string, confirm: string, type: 'info' | 'warning' | 'danger'}> = {
+const copy: Record<Action, {title: string, message: string, confirm: string, type: 'info' | 'danger'}> = {
   release: {
-    title: 'Ergebnisse freigeben',
+    title: 'Ergebnisse freigeben?',
     message: 'Die Ergebnisse erscheinen auf der Standortseite.',
     confirm: 'Freigeben',
     type: 'info',
   },
   withdraw: {
-    title: 'Freigabe zurücknehmen',
+    title: 'Freigabe zurücknehmen?',
     message: 'Die Ergebnisse verschwinden von der Standortseite. Die finale Bestätigung bleibt.',
     confirm: 'Zurücknehmen',
-    type: 'warning',
+    type: 'info',
   },
   table: {
-    title: 'Tabelle zurücksetzen',
+    title: 'Tabelle zurücksetzen?',
     message: 'Pokale, Nominierungen und die finale Bestätigung werden entfernt. Die Freigabe fällt weg. Bögen und Punkte bleiben.',
-    confirm: 'Tabelle zurücksetzen',
-    type: 'warning',
+    confirm: 'Zurücksetzen',
+    type: 'danger',
   },
   scores: {
-    title: 'Bewertungen zurücksetzen',
+    title: 'Bewertungen löschen?',
     message: 'Alle Schiri- und Jury-Bögen, Pokale und Nominierungen dieses Events werden gelöscht. Finale Bestätigung und Freigabe fallen weg.',
-    confirm: 'Bewertungen löschen',
+    confirm: 'Löschen',
     type: 'danger',
   },
 }

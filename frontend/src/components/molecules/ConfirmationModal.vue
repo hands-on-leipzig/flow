@@ -22,9 +22,6 @@
             <svg v-if="type === 'danger'" class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
             </svg>
-            <svg v-else-if="type === 'warning'" class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
-            </svg>
             <svg v-else class="w-6 h-6 text-[var(--color-accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
@@ -91,7 +88,7 @@ const props = defineProps({
   type: {
     type: String,
     default: 'danger',
-    validator: (value) => ['danger', 'warning', 'info'].includes(value)
+    validator: (value) => ['danger', 'info'].includes(value)
   },
   confirmText: {
     type: String,
@@ -163,8 +160,6 @@ const iconBgClass = computed(() => {
   switch (props.type) {
     case 'danger':
       return 'bg-red-100'
-    case 'warning':
-      return 'bg-yellow-100'
     case 'info':
     default:
       return 'bg-[var(--color-accent-muted)]'
@@ -175,8 +170,6 @@ const confirmButtonClass = computed(() => {
   switch (props.type) {
     case 'danger':
       return 'glass-btn-danger'
-    case 'warning':
-      return 'glass-btn-warn'
     case 'info':
     default:
       return 'glass-btn-accent'
