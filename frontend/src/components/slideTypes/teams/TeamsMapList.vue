@@ -146,7 +146,7 @@ const {start} = useScrollThenHold({
   inset: 0;
   width: 100%;
   height: 100%;
-  fill: #0f172a;
+  fill: #f78b1f;
   stroke: #0f172a;
   stroke-width: 0.25cqh;
 }
@@ -161,9 +161,9 @@ const {start} = useScrollThenHold({
   height: 4cqh;
   border: 0.3cqh solid #fff;
   border-radius: 50%;
-  background: #0f172a;
+  background: #f78b1f;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5);
-  color: #fff;
+  color: #0f172a;
   font-size: 2.2cqh;
   font-weight: 700;
   line-height: 1;
@@ -173,7 +173,7 @@ const {start} = useScrollThenHold({
 /* Goes around the number, on the side of the far town. */
 .teams-list__arrow {
   position: absolute;
-  color: #0f172a;
+  color: #f78b1f;
   font-size: 2.4cqh;
   transform: rotate(var(--angle)) translateX(2.5cqh);
 }
@@ -216,8 +216,8 @@ const {start} = useScrollThenHold({
   width: 1.6em;
   height: 1.6em;
   border-radius: 50%;
-  background: #0f172a;
-  color: #fff;
+  background: #f78b1f;
+  color: #0f172a;
   font-size: 0.9em;
   font-weight: 700;
   line-height: 1.6em;
