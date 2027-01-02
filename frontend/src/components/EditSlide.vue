@@ -17,6 +17,7 @@ import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/
 import {websiteAddress} from "@/utils/website";
 import HostSettings from "@/components/slideEditor/HostSettings.vue";
 import PhotoSettings from "@/components/slideEditor/PhotoSettings.vue";
+import {rememberEditedSlide, rememberPendingSave} from '@/composables/useSlideEditing'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 
@@ -101,15 +102,15 @@ onBeforeUnmount(() => {
   // Save any pending changes before leaving (the indicator only appears after a delay)
   const hasPendingSave = hasUnsavedChanges.value || !!saveTimeoutId.value;
   clearSaveTimers();
-  if (hasPendingSave) {
-    saveSlide();
-  }
+  const save = hasPendingSave ? saveSlide() : runningSave;
+  if (save) rememberPendingSave(save);
 });
 
 async function loadSlide() {
   const response = await axios.get(`slides/${props.slideId}`)
   if (response && response.data) {
     slide.value = Slide.fromObject(response.data);
+    rememberEditedSlide(response.data.slideshow_id, response.data.id);
   }
   return null;
 }
@@ -135,9 +136,16 @@ function scheduleSave() {
   }, SAVE_DELAY);
 }
 
-async function saveSlide() {
-  // A running save picks up later edits itself, unless their own save is still scheduled.
-  if (!slide.value || isSaving.value) return;
+let runningSave: Promise<void> | null = null;
+
+/** A running save picks up later edits itself, unless their own save is still scheduled. */
+function saveSlide(): Promise<void> {
+  runningSave ??= storeSlide().finally(() => { runningSave = null; });
+  return runningSave;
+}
+
+async function storeSlide() {
+  if (!slide.value) return;
 
   isSaving.value = true;
   try {

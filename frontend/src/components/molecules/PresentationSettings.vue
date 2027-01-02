@@ -3,7 +3,7 @@
 import draggable from "vuedraggable";
 import SlideThumb from "@/components/SlideThumb.vue";
 import {useEventStore} from "@/stores/event";
-import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
@@ -25,9 +25,12 @@ import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import {showGlassToast} from "@/composables/useGlassToast";
 import {useAdminInlineVisibility} from "@/composables/useAdminInlineVisibility";
 import {createText} from "@/components/slideEditor/objectFactory";
-import IconChallenge from "@/components/icons/IconChallenge.vue";
-import IconFuture8 from "@/components/icons/IconFuture8.vue";
+import NewSlideDialog from "@/components/molecules/NewSlideDialog.vue";
+import {SLIDE_TEMPLATES} from "@/constants/slideTemplates";
+import {copiedSlide, returnFromEditor} from "@/composables/useSlideEditing";
+import {useRouter} from "vue-router";
 
+const router = useRouter();
 const eventStore = useEventStore();
 const event = computed(() => eventStore.selectedEvent);
 
@@ -124,49 +127,13 @@ function reloadLivePreview() {
 
 const slidesKey = ref(1);
 
-const slideType = ref("");
-const showSlideTypeModal = ref(false);
-const currentSlideshow = ref<Slideshow | null>(null);
-const creatingSlideType = ref<string | null>(null);
 const isDragging = ref(false);
 const draggedSlideId = ref<number | null>(null);
-const eventChoices = [
-  {slide: 'WelcomeSlideContent', label: 'Herzlich willkommen', icon: 'bi-emoji-smile'},
-  {slide: 'HostSlideContent', label: 'Euer Gastgeber', icon: 'bi-house-heart'},
-  {slide: 'PartnersSlideContent', label: 'Unsere Partner (alle Logos)', icon: 'bi-hexagon-half'},
-  {slide: 'AboutHotSlideContent', label: 'Über HANDS on TECHNOLOGY', icon: 'bi-info-circle'},
-  {slide: 'SeasonSlideContent', label: 'Die Saison', icon: 'bi-stars'},
-  {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
-  {slide: 'SurveyTeamsSlideContent', label: 'Umfrage für Teams (Future 8+)', icon: 'bi-chat-heart'},
-  {slide: 'SurveyCoachesSlideContent', label: 'Umfrage für Coaches (Future 8+)', icon: 'bi-chat-square-text'},
-];
-const publicPlanChoices = [
-  {slide: 'PublicPlanUpcomingSlideContent', label: 'Jetzt und gleich, nach Programm', icon: 'bi-collection-play'},
-  {slide: 'PublicPlanNextEventSlideContent', label: 'Nächster Programmpunkt (groß)', icon: 'bi-alphabet-uppercase'},
-  {slide: 'QrPlanSlideContent', label: 'QR-Code zum Online-Zeitplan', icon: 'bi-qr-code'},
-  {slide: 'QrWifiSlideContent', label: 'QR-Codes für WLAN und Online-Zeitplan', icon: 'bi-wifi'},
-];
-const teamsChoices = [
-  {slide: 'TeamsMapSlideContent', label: 'Karte aller Teams', icon: 'bi-geo-alt'},
-  {slide: 'TeamsTableSlideContent', label: 'Tabelle aller Teams', icon: 'bi-table'},
-];
-
-const slideTypes = [
-  {subModal: eventChoices, label: 'Veranstaltung', icon: 'bi-flag'},
-  {subModal: publicPlanChoices, label: 'Online-Zeitplan', icon: 'bi-calendar'},
-  {subModal: teamsChoices, label: 'Teams', icon: 'bi-people'},
-  {slide: 'FutureGameSlideContent', label: 'Spiel-Ergebnisse', iconComponent: markRaw(IconFuture8)},
-  {slide: 'RobotGameSlideContent', label: 'Robot-Game-Ergebnisse', iconComponent: markRaw(IconChallenge)},
-  {slide: 'PhotosSlideContent', label: 'Fotos', icon: 'bi-images'},
-  {slide: 'FabricSlideContent', label: 'Eigener Inhalt', icon: 'bi-pencil-square'},
-  {slide: 'UrlSlideContent', label: 'Externer Inhalt', icon: 'bi-link-45deg'},
-];
-
-const addSliceChoices = ref(null);
-
 onMounted(async () => {
-  await ensureStandardSlideshow();
+  const [edited] = await Promise.all([returnFromEditor(), ensureStandardSlideshow()]);
+  if (edited) selectedSlideshowId.value = edited.slideshowId;
   await loadSlideshows();
+  if (edited) await scrollToSlide(edited.slideId, 'center');
 });
 onMounted(fetchPlanId);
 
@@ -266,6 +233,7 @@ function deleteSlide(slideshow: Slideshow, slideId: number) {
   if (index !== -1) {
     slideshow.slides.splice(index, 1);
   }
+  if (copiedSlide.value?.id === slideId) copiedSlide.value = null;
 }
 
 /** Name of the slideshow to create, while the dialog asks for its first slides. */
@@ -311,11 +279,6 @@ async function addSlideshow(withStandardSlides: boolean) {
 const {showAdminInline} = useAdminInlineVisibility();
 const isCreatingFromTemplates = ref(false);
 
-/** Every type that can be added by hand, so new templates are included without a change here. */
-function allSlideTypes(): string[] {
-  return slideTypes.flatMap((choice) => choice.subModal ?? [choice]).map((choice) => choice.slide);
-}
-
 /** Content for the types that are empty until somebody fills them in. */
 async function fillWithSample(slide: Slide) {
   if (slide.type === 'UrlSlideContent') {
@@ -339,7 +302,7 @@ async function addSlideshowWithAllTemplates() {
       name: `Alle Templates ${now.replace(',', '')}`,
     });
     const slides: Slide[] = [];
-    for (const type of allSlideTypes()) {
+    for (const {type} of SLIDE_TEMPLATES) {
       const slide = newSlide(type);
       await fillWithSample(slide);
       slides.push(await storeSlide(data.slideshow.id, slide, slides.length));
@@ -465,29 +428,18 @@ async function persistSlideshowName(slideshow: Slideshow) {
   }
 }
 
-function openSlideTypeModal(slideshow: Slideshow) {
-  currentSlideshow.value = slideshow;
-  addSliceChoices.value = slideTypes;
-  showSlideTypeModal.value = true;
-}
+/** Where the dialog puts the new slide, counted from 0; null while it is closed. */
+const newSlidePlace = ref<number | null>(null);
+/** What the dialog is creating: a type of slide or "copy". */
+const creating = ref<string | null>(null);
 
-function closeSlideTypeModal() {
-  if (creatingSlideType.value) return; // Prevent closing while creating
-  showSlideTypeModal.value = false;
-  currentSlideshow.value = null;
-  slideType.value = "";
-  addSliceChoices.value = null;
-  creatingSlideType.value = null;
-}
-
-function changeSlideChoices(value) {
-  addSliceChoices.value = value;
-}
+const programIds = computed(() => eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0));
+const slideToPaste = computed(() => copiedSlide.value?.eventId === event.value?.id ? copiedSlide.value : null);
 
 /** A slide with the defaults for this event, not stored yet. */
 function newSlide(type: string): Slide {
   const slide = Slide.createNewSlide(type);
-  const programs = eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0);
+  const programs = programIds.value;
   if (['PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'].includes(type)) {
     Object.assign(slide.content, {planId: planId.value, joint: true, programs, legacyRole: null});
   } else if (showsTeams(slide)) {
@@ -502,24 +454,62 @@ async function storeSlide(slideshowId: number, slide: Slide, order: number): Pro
   return response.data.slide;
 }
 
-async function addSlide(selectedType: string) {
-  if (!currentSlideshow.value || !selectedType || creatingSlideType.value) return;
-
-  creatingSlideType.value = selectedType;
-  const slideshow = currentSlideshow.value;
-  slideType.value = selectedType;
-
+/** Inserts a slide at the place the dialog was opened for. */
+async function createSlide(what: string, create: (slideshow: Slideshow, place: number) => Promise<Slide>): Promise<Slide | null> {
+  const slideshow = selectedSlideshow.value;
+  const place = newSlidePlace.value;
+  if (!slideshow || place === null || creating.value) return null;
+  creating.value = what;
   try {
-    const slide = await storeSlide(slideshow.id, newSlide(selectedType), slideshow.slides.length + 1);
-    slideshow.slides.push(slide);
-    creatingSlideType.value = null;
-    closeSlideTypeModal();
-    await nextTick();
-    document.querySelector(`[data-slide-id="${slide.id}"]`)?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    const slide = await create(slideshow, place);
+    slideshow.slides.splice(place, 0, slide);
+    newSlidePlace.value = null;
+    return slide;
   } catch (e) {
     console.error(e);
-    creatingSlideType.value = null;
+    showGlassToast('Folie konnte nicht angelegt werden', 'error');
+    return null;
+  } finally {
+    creating.value = null;
   }
+}
+
+async function addSlide(type: string) {
+  const slide = await createSlide(type, (slideshow, place) => storeSlide(slideshow.id, newSlide(type), place));
+  if (slide) await router.push(`/plan/editSlide/${slide.id}`);
+}
+
+async function pasteSlide() {
+  const source = slideToPaste.value;
+  if (!source) return;
+  const slide = await createSlide('copy', (slideshow, place) => copySlide(source.id, slideshow.id, place));
+  if (slide) await scrollToSlide(slide.id);
+}
+
+async function copySlide(id: number, slideshowId: number, order: number): Promise<Slide> {
+  return (await axios.post(`/slides/${id}/copy`, {slideshow_id: slideshowId, order})).data.slide;
+}
+
+async function duplicateSlide(slideshow: Slideshow, slide: Slide) {
+  const place = slideshow.slides.indexOf(slide) + 1;
+  try {
+    const copy = await copySlide(slide.id, slideshow.id, place);
+    slideshow.slides.splice(place, 0, copy);
+    await scrollToSlide(copy.id);
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Folie konnte nicht dupliziert werden', 'error');
+  }
+}
+
+function rememberCopy(slide: Slide) {
+  copiedSlide.value = {id: slide.id, name: slide.name, eventId: event.value!.id};
+  showGlassToast('Folie kopiert. Mit „+“ fügst du sie ein, auch in einer anderen Slideshow.', 'success');
+}
+
+async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest') {
+  await nextTick();
+  document.querySelector(`[data-slide-id="${id}"]`)?.scrollIntoView({block});
 }
 </script>
 
@@ -711,7 +701,7 @@ async function addSlide(selectedType: string) {
                     v-if="previewUrl && previewHasSlides"
                     type="button"
                     class="digital-workspace__live-stage"
-                    title="In neuem Fenster öffnen"
+                    title="Vorschau in eigenem Fenster"
                     @click="openSlideshowInNewWindow(selectedSlideshow)"
                 >
                   <div class="digital-workspace__live-scaler">
@@ -734,15 +724,15 @@ async function addSlide(selectedType: string) {
                     @click="openSlideshowInNewWindow(selectedSlideshow)"
                 >
                   <i class="bi bi-box-arrow-up-right" aria-hidden="true"/>
-                  In neuem Fenster öffnen
+                  Vorschau in eigenem Fenster
                 </button>
               </div>
             </div>
 
             <div class="digital-workspace__editor-body">
             <!-- Slides Grid -->
-            <div class="bg-gray-800 rounded-xl p-4 min-h-[200px]">
-              <div class="flex flex-wrap gap-3" :class="{ 'dragging': isDragging }">
+            <div class="bg-gray-800 rounded-xl py-5 pr-4 pl-1 min-h-[200px]">
+              <div class="flex flex-wrap gap-x-1 gap-y-5" :class="{ 'dragging': isDragging }">
                 <!-- Slides (draggable) - using contents to make items direct children of flex container -->
                 <template v-if="selectedSlideshow.slides?.length">
                   <draggable
@@ -758,21 +748,28 @@ async function addSlide(selectedType: string) {
                       animation="200"
                       @start="onDragStart"
                       @end="onDragEnd(selectedSlideshow)">
-                    <template #item="{ element }">
-                      <SlideThumb
-                          class="scroll-my-6"
-                          :slide="element"
-                          :default-transition-time="selectedSlideshow.transition_time"
-                          :class="{ 'opacity-0': draggedSlideId === element.id && isDragging }"
-                          @deleteSlide="deleteSlide(selectedSlideshow, element.id)"/>
+                    <template #item="{ element, index }">
+                      <div class="slide-place scroll-my-6" :data-slide-id="element.id"
+                           :class="{ 'opacity-0': draggedSlideId === element.id && isDragging }">
+                        <button type="button" class="slide-place__add" title="Folie hier einfügen" aria-label="Folie hier einfügen"
+                                @click="newSlidePlace = index">
+                          <i class="bi bi-plus-lg" aria-hidden="true"/>
+                        </button>
+                        <SlideThumb
+                            :slide="element"
+                            :default-transition-time="selectedSlideshow.transition_time"
+                            @duplicate="duplicateSlide(selectedSlideshow, element)"
+                            @copy="rememberCopy(element)"
+                            @deleteSlide="deleteSlide(selectedSlideshow, element.id)"/>
+                      </div>
                     </template>
                   </draggable>
                 </template>
 
                 <!-- New Slide Button -->
                 <button
-                    class="flex flex-col items-center justify-center w-56 h-52 m-2 border-2 border-dashed border-gray-500 rounded-xl hover:border-green-500 hover:bg-gray-700 transition-all cursor-pointer group flex-shrink-0"
-                    @click="openSlideTypeModal(selectedSlideshow)">
+                    class="slide-place__new flex flex-col items-center justify-center w-56 h-52 border-2 border-dashed border-gray-500 rounded-xl hover:border-green-500 hover:bg-gray-700 transition-all cursor-pointer group flex-shrink-0"
+                    @click="newSlidePlace = selectedSlideshow.slides?.length ?? 0">
                   <i class="bi bi-plus-circle text-4xl text-[var(--color-text-subtle)] group-hover:text-green-500 mb-2 transition-colors"></i>
                   <span
                       class="text-sm font-medium text-[var(--color-text-subtle)] group-hover:text-green-500 text-center">Neue Folie</span>
@@ -885,71 +882,15 @@ async function addSlide(selectedType: string) {
       </div>
     </div>
 
-    <!-- Slide Type Selection Modal -->
-    <div
-        v-if="showSlideTypeModal"
-        class="glass-scrim fixed inset-0 flex items-center justify-center z-[100]"
-        @click="closeSlideTypeModal"
-    >
-      <div class="bg-white rounded-lg p-6 max-w-2xl mx-4 w-full" @click.stop>
-        <div class="flex items-center justify-between mb-6">
-          <h3 class="text-lg font-semibold text-[var(--color-text)]">Folientyp wählen</h3>
-          <button
-              @click="closeSlideTypeModal"
-              class="text-[var(--color-text-subtle)] hover:text-[var(--color-text-muted)] text-2xl leading-none"
-          >
-            ×
-          </button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-          <template
-              v-for="type of addSliceChoices"
-              :key="type.label">
-            <button
-                @click="type.slide ? addSlide(type.slide) : changeSlideChoices(type.subModal)"
-                :disabled="!!creatingSlideType"
-                :class="[
-                    'p-6 flex flex-col items-center justify-center border-2 rounded-lg transition-all relative',
-                creatingSlideType === type.slide
-                  ? 'border-blue-500 bg-blue-50 cursor-wait'
-                  : creatingSlideType
-                  ? 'border-[var(--color-border)] opacity-50 cursor-not-allowed'
-                  : 'border-[var(--color-border)] hover:border-blue-500 hover:bg-blue-50 cursor-pointer group'
-              ]"
-            >
-              <div v-if="creatingSlideType === type.slide"
-                   class="absolute inset-0 flex items-center justify-center bg-blue-50 bg-opacity-75 rounded-lg">
-                <Spinner size="md"/>
-              </div>
-              <component :is="type.iconComponent ?? 'i'" :class="[
-              type.iconComponent ? '' : `bi ${type.icon}`,
-              'text-4xl mb-3 transition-colors',
-              creatingSlideType === type.slide
-                ? 'text-blue-600'
-                : 'text-[var(--color-text-muted)] group-hover:text-blue-600'
-            ]"/>
-              <span :class="[
-              'text-sm font-medium text-center',
-              creatingSlideType === type.slide
-                ? 'text-blue-700'
-                : 'text-[var(--color-text-muted)] group-hover:text-blue-700'
-            ]">{{ type.label }}</span>
-            </button>
-          </template>
-        </div>
-
-        <div class="mt-6 flex justify-end">
-          <button
-              @click="closeSlideTypeModal"
-              :disabled="!!creatingSlideType"
-              class="px-4 py-2 text-sm font-medium text-[var(--color-text-muted)] bg-white border border-[var(--color-border)] rounded-md hover:bg-[var(--color-bg-hover)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Abbrechen
-          </button>
-        </div>
-      </div>
-    </div>
+    <NewSlideDialog
+        v-if="newSlidePlace !== null"
+        :programs="programIds"
+        :copied="slideToPaste ? slideToPaste.name : null"
+        :busy="creating"
+        @pick="addSlide"
+        @paste="pasteSlide"
+        @close="newSlidePlace = null"
+    />
   </div>
 </template>
 
@@ -1325,6 +1266,7 @@ async function addSlide(selectedType: string) {
 }
 
 .digital-workspace__live-open {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1375,6 +1317,32 @@ async function addSlide(selectedType: string) {
     flex: 1 1 auto !important;
     max-height: 42vh;
   }
+}
+
+/* A narrow "+" before every slide, so that all rows start the same way. */
+.slide-place {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.slide-place__add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  color: #94a3b8;
+}
+
+.slide-place__add:hover,
+.slide-place__add:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.slide-place__new {
+  margin-left: 1.9rem;
 }
 
 .drag-ghost {
