@@ -2333,7 +2333,7 @@
             "help_topic": 2,
             "title": "Wie lange ist eine Folie zu sehen?",
             "sort_order": 88,
-            "body": "So lange wie die \u201eAnzeigezeit pro Folie\u201c, au\u00dfer die Folie hat eine eigene Zeit. Folien, die selbst bl\u00e4ttern, zeigen erst alles einmal."
+            "body": "So lange wie die \u201eAnzeigezeit pro Folie\u201c, au\u00dfer die Folie hat eine eigene Zeit. Folien, die selbst bl\u00e4ttern, zeigen erst alles einmal. Bei der \u201eRundfahrt\u201c der Karte aller Teams gilt die Zeit f\u00fcr jedes Bild, die Folie dauert also l\u00e4nger."
         },
         {
             "id": 89,
@@ -2417,7 +2417,7 @@
             "help_topic": 5,
             "title": "Wie w\u00e4hle ich Teams f\u00fcr die B\u00fchne?",
             "sort_order": 81,
-            "body": "Unter \u201eAuf der B\u00fchne\u201c w\u00e4hlen und sperren, dann stehen sie im Online-Zeitplan. Wie viele Pr\u00e4sentationen es gibt, legst du unter Nachmittag fest."
+            "body": "Unter \u201eAuf der B\u00fchne\u201c w\u00e4hlst du die Teams und klickst auf \u201eVer\u00f6ffentlichen\u201c, dann stehen sie im Online-Zeitplan. Wie viele Pr\u00e4sentationen es gibt, legst du unter Nachmittag fest."
         },
         {
             "id": 110,
@@ -2508,7 +2508,7 @@
             "help_topic": 2,
             "title": "Kann ich das Aussehen \u00e4ndern?",
             "sort_order": 89,
-            "body": "Hintergrund und Schrift kommen aus der Saison. Pro Folie \u00e4nderst du \u00dcberschrift und Logos in der Fu\u00dfzeile, das Logo von Hands on Technology bleibt."
+            "body": "Hintergrund und Schrift kommen aus der Saison. Saison-Logo, QR-Code zum Online-Zeitplan und Logos der Veranstaltung schaltest du unter \u201eAuf allen Folien\u201c f\u00fcr die ganze Slideshow ein oder aus. Eine Folie kann in ihren Einstellungen davon abweichen. Das Logo von Hands on Technology bleibt."
         },
         {
             "id": 139,
@@ -2550,7 +2550,7 @@
             "help_topic": 2,
             "title": "Wie kommt die Slideshow in den Livestream?",
             "sort_order": 116,
-            "body": "Lege einen eigenen Bildschirm an und schalte \u201eF\u00fcr Livestream\u201c ein. Dann ist der Hintergrund durchsichtig, zum Beispiel f\u00fcr OBS."
+            "body": "Lege einen eigenen Bildschirm an und schalte \u201eDurchsichtiger Hintergrund (z. B. f\u00fcr Livestream mit OBS)\u201c ein. Dann fehlt nur der Hintergrund. Die Logos der Veranstaltung blendest du in der Slideshow unter \u201eAuf allen Folien\u201c aus. F\u00fcr eine einzelne Folie legst du eine Slideshow nur mit ihr an und w\u00e4hlst sie im Cockpit."
         },
         {
             "id": 150,
@@ -2607,6 +2607,13 @@
             "title": "Warum steht bei Explore (Nachmittag) eine Warnung?",
             "sort_order": 114,
             "body": "Die Er\u00f6ffnung von Gruppe 2 beginnt, bevor Gruppe 1 mit der Preisverleihung fertig ist, plus Puffer. Beide Gruppen nutzen meist dieselbe B\u00fchne. Den Puffer stellst du bei den Expertenparametern ein: \u201ePuffer zwischen Explore-Gruppen\u201c, Standard 30 Minuten. Bei \u201eintegriert\u201c bleibt die Warnung oft stehen. Das ist in Ordnung."
+        },
+        {
+            "id": 159,
+            "help_topic": 2,
+            "title": "Wie kopiere ich eine Folie in eine andere Slideshow?",
+            "sort_order": 117,
+            "body": "W\u00e4hle bei der Folie \u201eKopieren\u201c. \u00d6ffne die andere Slideshow derselben Veranstaltung, klicke auf \u201eNeue Folie\u201c und w\u00e4hle oben \u201eEinf\u00fcgen\u201c."
         }
     ],
     "m_help_action_screen": [
@@ -3384,6 +3391,11 @@
             "id": 246,
             "help_action": 158,
             "help_screen": 16
+        },
+        {
+            "id": 247,
+            "help_action": 159,
+            "help_screen": 25
         }
     ],
     "m_help_screen": [
@@ -136860,7 +136872,7 @@
         {
             "id": 61,
             "code": "e1_awards",
-            "name": "Preisverleihung Vormittag)",
+            "name": "Preisverleihung (Vormittag)",
             "sequence": 531,
             "room_type_group": 5,
             "level": 1,
@@ -143892,7 +143904,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2027-01-01T15:43:23.469304Z",
+        "exported_at": "2027-01-02T14:29:04.047842Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
