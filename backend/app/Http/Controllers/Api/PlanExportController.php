@@ -113,19 +113,10 @@ class PlanExportController extends Controller
 
         // Geplante vs. erwartete Teams prüfen (nur angehängte Programme) ---
 
-        $paramIds = DB::table('m_parameter')
-            ->whereIn('name', ['c_teams', 'e_teams', 'f8_teams'])
-            ->pluck('id', 'name');
-
-        $values = DB::table('plan_param_value')
-            ->where('plan', $plan->id)
-            ->whereIn('parameter', $paramIds->values())
-            ->pluck('set_value', 'parameter')
-            ->map(fn ($v) => (int) $v);
-
-        $plannedChallengeTeams = $values[$paramIds['c_teams'] ?? null] ?? 0;
-        $plannedExploreTeams = $values[$paramIds['e_teams'] ?? null] ?? 0;
-        $plannedFutureTeams = $values[$paramIds['f8_teams'] ?? null] ?? 0;
+        $planned = ExpectedTeamCount::planned((int) $plan->id);
+        $plannedChallengeTeams = $planned['c_teams'] ?? 0;
+        $plannedExploreTeams = $planned['e_teams'] ?? 0;
+        $plannedFutureTeams = $planned['f8_teams'] ?? 0;
 
         $drahtController = app(DrahtController::class);
         $response = $drahtController->show($event);

@@ -721,17 +721,7 @@ class NoticeService
             return [];
         }
 
-        $paramIds = DB::table('m_parameter')
-            ->whereIn('name', ['c_teams', 'e_teams', 'f8_teams'])
-            ->pluck('id', 'name');
-
-        $values = DB::table('plan_param_value')
-            ->where('plan', $plan->id)
-            ->whereIn('parameter', $paramIds->values())
-            ->pluck('set_value', 'parameter')
-            ->map(fn ($v) => (int) $v);
-
-        $planned = fn (string $param): int => $values[$paramIds[$param] ?? null] ?? 0;
+        $planned = ExpectedTeamCount::planned((int) $plan->id);
 
         $drahtPrograms = collect($draht['programs'] ?? []);
         $byProgram = [];
@@ -751,7 +741,7 @@ class NoticeService
             }
             $row = $drahtPrograms->first($match);
             $byProgram[$this->programCompact($name)] = [
-                'planned' => $planned($param),
+                'planned' => $planned[$param] ?? 0,
                 'registered' => ExpectedTeamCount::registered($row),
                 'expected' => ExpectedTeamCount::for($event, $row),
             ];

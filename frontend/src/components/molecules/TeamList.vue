@@ -7,7 +7,6 @@ import {useNoticeStore} from '@/stores/notice'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import SavingToast from '@/components/atoms/SavingToast.vue'
 import TeamsSyncTables from '@/components/teams/TeamsSyncTables.vue'
-import {planFollowsCapacity} from '@/utils/expectedTeamCount'
 import {drahtIdFor, programDisplayName, programMatchesSlug} from '@/utils/eventPrograms'
 import {hasSyncWork, mergeTeams, visibleDrahtTeams} from '@/utils/teamSync'
 import {
@@ -66,11 +65,6 @@ const planCapacity = computed(() => {
 
 const enrolledCount = computed(() => visibleRemoteTeams.value.length)
 const venueCapacity = computed(() => Number(props.remoteCapacity || 0))
-const followsCapacity = computed(() => planFollowsCapacity(event.value?.level, props.program))
-const planMismatch = computed(() =>
-  planCapacity.value !== (followsCapacity.value ? venueCapacity.value : enrolledCount.value),
-)
-const MISMATCH_CLASS = 'bg-amber-50 px-1.5 py-0.5 rounded-md text-amber-950 font-medium'
 
 const teamsBeyondCapacity = computed(() => teamList.value.length > planCapacity.value)
 
@@ -251,15 +245,13 @@ onMounted(async () => {
             {{ programLabel }}
           </h2>
           <p class="team-list__stats text-sm text-[var(--color-text-subtle)]">
-            <span :class="planMismatch && !followsCapacity ? MISMATCH_CLASS : ''">
+            <span :class="planCapacity !== enrolledCount ? 'bg-amber-50 px-1.5 py-0.5 rounded-md text-amber-950 font-medium' : ''">
               Angemeldet: {{ enrolledCount }}
             </span>,
-            <span :class="planMismatch ? MISMATCH_CLASS : ''">
+            <span :class="planCapacity !== enrolledCount ? 'bg-amber-50 px-1.5 py-0.5 rounded-md text-amber-950 font-medium' : ''">
               Ablauf für: {{ planCapacity }}
             </span>,
-            <span :class="planMismatch && followsCapacity ? MISMATCH_CLASS : ''">
-              Kapazität: {{ venueCapacity }}
-            </span>
+            Kapazität: {{ venueCapacity }}
           </p>
           <div v-if="hasTwoExploreGroups" class="team-list__legend">
             <span class="flex items-center gap-1">

@@ -234,6 +234,20 @@ class NoticeApiTest extends TestCase
         $this->assertTrue($dots(1)['challenge'], 'A regional follows the registered teams');
     }
 
+    public function test_team_count_without_a_stored_value_uses_the_default_like_the_schedule_page(): void
+    {
+        $this->seedEvent(date: '2026-11-20');
+        DB::table('event')->where('id', 1)->update(['level' => 3]);
+        DB::table('m_parameter')->insert(['id' => 1, 'name' => 'e_teams', 'value' => '7']);
+        $this->mockDraht([['first_program' => 1, 'name' => 'EXPLORE', 'capacity' => 0, 'teams' => []]]);
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+
+        $this->assertTrue($payload['dots']['schedule']);
+        $this->assertTrue($payload['dots']['schedule_counts_by_program']['explore']);
+        $this->assertContains('schedule_counts', collect($payload['messages'])->pluck('key')->all());
+    }
+
     public function test_unattached_program_does_not_affect_schedule_counts(): void
     {
         $this->seedEvent(date: '2026-11-20');
@@ -959,6 +973,7 @@ class NoticeApiTest extends TestCase
         Schema::create('m_parameter', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');
+            $table->string('value')->nullable();
         });
 
         Schema::create('plan_param_value', function (Blueprint $table) {

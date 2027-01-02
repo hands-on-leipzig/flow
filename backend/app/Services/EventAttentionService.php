@@ -224,18 +224,9 @@ class EventAttentionService
     {
         try {
             // Get planned team counts
-            $paramIds = DB::table('m_parameter')
-                ->whereIn('name', ['c_teams', 'e_teams'])
-                ->pluck('id', 'name');
-
-            $values = DB::table('plan_param_value')
-                ->where('plan', $planId)
-                ->whereIn('parameter', $paramIds->values())
-                ->pluck('set_value', 'parameter')
-                ->map(fn($v) => (int)$v);
-
-            $plannedChallengeTeams = $values[$paramIds['c_teams']] ?? 0;
-            $plannedExploreTeams = $values[$paramIds['e_teams']] ?? 0;
+            $planned = ExpectedTeamCount::planned($planId);
+            $plannedChallengeTeams = $planned['c_teams'] ?? 0;
+            $plannedExploreTeams = $planned['e_teams'] ?? 0;
 
             // Get expected team counts from DRAHT
             $drahtController = app(DrahtController::class);
