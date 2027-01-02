@@ -13,6 +13,8 @@ const props = defineProps<{
   shown: number
   total: number
   resettable: boolean
+  /** Date, level and program only. */
+  basic?: boolean
 }>()
 
 defineEmits<{(e: 'reset'): void}>()
@@ -55,8 +57,8 @@ const ROSTER_OPTIONS: {id: RosterFilter; label: string}[] = [
       >
         <span class="glass-filter-chip__label">{{ level }}</span>
       </button>
-      <span class="vol-staffing-filters__sep" aria-hidden="true"/>
       <template v-if="f.showPrograms">
+        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
         <button
             v-for="program in f.programs"
             :key="programId(program)"
@@ -69,48 +71,52 @@ const ROSTER_OPTIONS: {id: RosterFilter; label: string}[] = [
           <ProgramLogo :program="program" size="chip" decorative class="glass-filter-chip__logo"/>
           <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
         </button>
-        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
       </template>
-      <button
-          type="button"
-          class="glass-filter-chip"
-          :class="{'glass-filter-chip--active': f.withoutPlanOnly}"
-          :aria-pressed="f.withoutPlanOnly"
-          @click="f.withoutPlanOnly = !f.withoutPlanOnly"
-      >
-        <span class="glass-filter-chip__label">Noch ohne Plan</span>
-      </button>
-      <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-      <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Öffentliche Seite">
-        <i class="bi glass-filter-chip__icon" :class="PUBLIC_PAGE_ICON" title="Öffentliche Seite" aria-hidden="true"/>
+      <!-- Filters of a single page, each group starts with a separator. -->
+      <slot/>
+      <template v-if="!basic">
+        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
         <button
-            v-for="option in PUBLICATION_LEVELS"
-            :key="`publication-${option.id}`"
             type="button"
             class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': !f.hiddenPublications.has(option.id)}"
-            :aria-pressed="!f.hiddenPublications.has(option.id)"
-            @click="f.togglePublication(option.id)"
+            :class="{'glass-filter-chip--active': f.withoutPlanOnly}"
+            :aria-pressed="f.withoutPlanOnly"
+            @click="f.withoutPlanOnly = !f.withoutPlanOnly"
         >
-          <span class="glass-filter-chip__label">{{ option.level === 4 ? 'Volle Details' : option.name }}</span>
+          <span class="glass-filter-chip__label">Noch ohne Plan</span>
         </button>
-      </div>
-      <span class="vol-staffing-filters__sep" aria-hidden="true"/>
-      <div class="inline-flex flex-wrap gap-2 items-center" role="radiogroup" aria-label="Helfer:innenliste">
-        <i class="bi glass-filter-chip__icon" :class="ROSTER_ICON" title="Helfer:innenliste" aria-hidden="true"/>
-        <button
-            v-for="option in ROSTER_OPTIONS"
-            :key="option.id"
-            type="button"
-            role="radio"
-            class="glass-filter-chip"
-            :class="{'glass-filter-chip--active': f.roster === option.id}"
-            :aria-checked="f.roster === option.id"
-            @click="f.roster = option.id"
-        >
-          <span class="glass-filter-chip__label">{{ option.label }}</span>
-        </button>
-      </div>
+        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
+        <div class="inline-flex flex-wrap gap-2 items-center" role="group" aria-label="Öffentliche Seite">
+          <i class="bi glass-filter-chip__icon" :class="PUBLIC_PAGE_ICON" title="Öffentliche Seite" aria-hidden="true"/>
+          <button
+              v-for="option in PUBLICATION_LEVELS"
+              :key="`publication-${option.id}`"
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': !f.hiddenPublications.has(option.id)}"
+              :aria-pressed="!f.hiddenPublications.has(option.id)"
+              @click="f.togglePublication(option.id)"
+          >
+            <span class="glass-filter-chip__label">{{ option.level === 4 ? 'Volle Details' : option.name }}</span>
+          </button>
+        </div>
+        <span class="vol-staffing-filters__sep" aria-hidden="true"/>
+        <div class="inline-flex flex-wrap gap-2 items-center" role="radiogroup" aria-label="Helfer:innenliste">
+          <i class="bi glass-filter-chip__icon" :class="ROSTER_ICON" title="Helfer:innenliste" aria-hidden="true"/>
+          <button
+              v-for="option in ROSTER_OPTIONS"
+              :key="option.id"
+              type="button"
+              role="radio"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': f.roster === option.id}"
+              :aria-checked="f.roster === option.id"
+              @click="f.roster = option.id"
+          >
+            <span class="glass-filter-chip__label">{{ option.label }}</span>
+          </button>
+        </div>
+      </template>
     </template>
     <template #trailing>
       <span class="vol-staffing-filters__sep" aria-hidden="true"/>

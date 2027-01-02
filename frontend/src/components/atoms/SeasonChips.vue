@@ -5,6 +5,7 @@ import {seasonLogoSrc} from '@/utils/images'
 defineProps<{
   seasons: {id: number; name: string}[]
   currentSeasonId: number | null
+  disabled?: boolean
 }>()
 
 const selectedId = defineModel<number | null>({required: true})
@@ -20,6 +21,7 @@ const selectedId = defineModel<number | null>({required: true})
         class="season-chip"
         :class="{'is-active': selectedId === season.id}"
         :aria-selected="selectedId === season.id"
+        :disabled="disabled"
         @click="selectedId = season.id"
     >
       <img :src="seasonLogoSrc(season.name)" alt="" class="season-chip-logo">
@@ -51,7 +53,12 @@ const selectedId = defineModel<number | null>({required: true})
   transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.season-chip:hover {
+.season-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.season-chip:hover:not(:disabled) {
   color: var(--color-text);
   border-color: color-mix(in srgb, var(--color-border-strong) 60%, transparent);
 }

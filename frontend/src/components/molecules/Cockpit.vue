@@ -4,6 +4,7 @@ import Spinner from '@/components/atoms/Spinner.vue'
 import {useRouter} from 'vue-router'
 import axios from 'axios'
 import AdminEventFilterBar from '@/components/molecules/AdminEventFilterBar.vue'
+import CockpitEmailOutreach from '@/components/molecules/CockpitEmailOutreach.vue'
 import SeasonChips from '@/components/atoms/SeasonChips.vue'
 import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
 import StatisticsExpertParametersModal from '@/components/molecules/statistics/StatisticsExpertParametersModal.vue'
@@ -22,6 +23,7 @@ import {PLAN_NAV, planScreen} from '@/constants/planNav'
 import {flowFilename} from '@/utils/flowFilename'
 import {formatDuration} from '@/utils/usageNumbers'
 import {publicationLevelName} from '@/constants/publicationLevels'
+import '@/assets/admin-event-list.css'
 import '@/assets/volunteers.css'
 
 defineOptions({name: 'Cockpit'})
@@ -102,11 +104,14 @@ const programsStore = useProgramsStore()
 
 const filters = useAdminEventFilters(events, {upcomingOnly: true})
 const programChips = filters.programs
-const resettable = computed(() => filters.active.value || sortKey.value !== 'date' || sortDir.value !== 'asc')
+/** Events ticked for an e-mail. A filter only hides them, it does not untick them. */
+const selectedIds = ref<Set<number>>(new Set())
+const resettable = computed(() => filters.active.value || selectedIds.value.size > 0 || sortKey.value !== 'date' || sortDir.value !== 'asc')
 
-/** Everything visible, sorted by date from old to new. The season stays. */
+/** Everything visible, nothing selected, sorted by date from old to new. The season stays. */
 function resetList() {
   filters.reset()
+  selectedIds.value = new Set()
   sortKey.value = 'date'
   sortDir.value = 'asc'
 }
@@ -155,6 +160,27 @@ const filteredRows = computed(() => {
   })
   return rows
 })
+
+/** Only what is selected and visible gets an e-mail. */
+const selectedRows = computed(() => filteredRows.value.filter((row) => selectedIds.value.has(row.event_id)))
+const allSelected = computed(() => filteredRows.value.length > 0 && selectedRows.value.length === filteredRows.value.length)
+
+function toggleRow(id: number) {
+  const next = new Set(selectedIds.value)
+  if (!next.delete(id)) next.add(id)
+  selectedIds.value = next
+}
+
+/** Selects all visible rows, or unselects them if all are selected. */
+function toggleAllRows() {
+  const next = new Set(selectedIds.value)
+  const select = !allSelected.value
+  for (const row of filteredRows.value) {
+    if (select) next.add(row.event_id)
+    else next.delete(row.event_id)
+  }
+  selectedIds.value = next
+}
 
 function toggleSort(key: SortKey) {
   if (sortKey.value === key) {
@@ -353,6 +379,7 @@ async function loadSeasons() {
 
 async function loadEvents() {
   resetTeamDots()
+  selectedIds.value = new Set()
   if (!selectedSeasonId.value) {
     events.value = []
     return
@@ -392,17 +419,20 @@ onMounted(async () => {
   <div class="cockpit">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <h2 class="text-xl font-bold">Cockpit</h2>
-      <button
-          type="button"
-          class="glass-btn-secondary vol-upload-trigger"
-          :class="{'vol-upload-trigger--active': exportBusy}"
-          :disabled="loading || exportBusy || !filteredRows.length"
-          @click="downloadExcel"
-      >
-        <Spinner v-if="exportBusy" size="sm"/>
-        <i v-else class="bi bi-download" aria-hidden="true"/>
-        {{ exportBusy ? 'Erzeuge…' : 'Download' }}
-      </button>
+      <div class="flex items-center gap-2 flex-wrap">
+        <CockpitEmailOutreach :events="selectedRows"/>
+        <button
+            type="button"
+            class="glass-btn-secondary vol-upload-trigger"
+            :class="{'vol-upload-trigger--active': exportBusy}"
+            :disabled="loading || exportBusy || !filteredRows.length"
+            @click="downloadExcel"
+        >
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
+        </button>
+      </div>
     </div>
 
     <SeasonChips v-model="selectedSeasonId" :seasons="seasons" :current-season-id="currentSeasonId"/>
@@ -424,6 +454,18 @@ onMounted(async () => {
         <table class="min-w-full text-sm">
           <thead class="cockpit-head text-left">
             <tr>
+              <th class="pl-3 py-2" scope="col">
+                <input
+                    type="checkbox"
+                    class="cockpit-check"
+                    :checked="allSelected"
+                    :indeterminate.prop="selectedRows.length > 0 && !allSelected"
+                    :disabled="!filteredRows.length"
+                    aria-label="Alle sichtbaren Veranstaltungen auswählen"
+                    title="Alle sichtbaren auswählen"
+                    @change="toggleAllRows"
+                >
+              </th>
               <th class="px-3 py-2" scope="col">
                 <button
                     type="button"
@@ -515,6 +557,15 @@ onMounted(async () => {
                 :key="row.event_id"
                 class="border-t border-[var(--color-border)]"
             >
+              <td class="pl-3 py-2">
+                <input
+                    type="checkbox"
+                    class="cockpit-check"
+                    :checked="selectedIds.has(row.event_id)"
+                    :aria-label="`${row.event_name} auswählen`"
+                    @change="toggleRow(row.event_id)"
+                >
+              </td>
               <td class="px-3 py-2">
                 {{ row.regional_partner_name ?? '' }}
               </td>
@@ -704,71 +755,3 @@ onMounted(async () => {
     </div>
   </teleport>
 </template>
-
-<style scoped>
-/* Fills the admin area, so the list is the only thing that scrolls and its horizontal bar stays in view. */
-.cockpit {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  /* Room for the shadow of the card, which overflow would cut off. */
-  margin: -1rem;
-  padding: 1rem;
-  overflow-y: auto;
-}
-
-.cockpit > * {
-  flex-shrink: 0;
-}
-
-.cockpit > .cockpit-card {
-  display: flex;
-  flex: 1 1 0;
-  min-height: 16rem;
-  overflow: hidden;
-}
-
-.cockpit-scroll {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: auto;
-}
-
-/* Must stay opaque: Glass --color-bg-muted is translucent and lets scrolled rows show through. */
-.cockpit-head {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: #f4f6f9;
-}
-
-:root[data-theme='dark'] .cockpit-scroll {
-  color-scheme: dark;
-}
-
-:root[data-theme='dark'] .cockpit-head {
-  background: #292524;
-}
-
-.cockpit-dot {
-  display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 999px;
-  vertical-align: middle;
-}
-
-.cockpit-dot--on {
-  background: #dc2626;
-}
-
-.cockpit-dot--off {
-  background: #fff;
-  box-shadow: inset 0 0 0 1px var(--color-border);
-}
-
-.cockpit-dot--disabled {
-  background: #d1d5db;
-  opacity: 0.45;
-}
-</style>

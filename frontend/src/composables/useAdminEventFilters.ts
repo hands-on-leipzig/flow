@@ -8,9 +8,10 @@ export type FilterableEvent = {
   event_date: string | null
   event_level: number
   programs: number[]
-  generator_last_end: string | null
-  publication_level: number | null
-  helferliste_count: number
+  /** Only on pages with the full filter bar. */
+  generator_last_end?: string | null
+  publication_level?: number | null
+  helferliste_count?: number
 }
 
 export type RosterFilter = 'empty' | 'filled' | 'both'
@@ -37,7 +38,7 @@ function toggled(set: Set<number>, id: number): Set<number> {
   return next
 }
 
-/** The filters of Admin → Cockpit and Nutzung. The backend applies the same ones to the Excel file. */
+/** The filters of Admin → Cockpit, Nutzung and Plan Qualität. For the first two the backend applies the same ones to the Excel file. */
 export function useAdminEventFilters<T extends FilterableEvent>(events: Ref<T[]>, options: {upcomingOnly: boolean}) {
   const programsStore = useProgramsStore()
 
@@ -72,7 +73,7 @@ export function useAdminEventFilters<T extends FilterableEvent>(events: Ref<T[]>
       && (!showPrograms.value || event.programs.some((id) => activePrograms.value.includes(id)))
       && (!withoutPlanOnly.value || !event.generator_last_end)
       && !hiddenPublications.value.has(publicationId(event))
-      && (roster.value === 'both' || (event.helferliste_count > 0) === (roster.value === 'filled')))
+      && (roster.value === 'both' || ((event.helferliste_count ?? 0) > 0) === (roster.value === 'filled')))
   })
 
   /** True while something is filtered out. */
@@ -115,6 +116,7 @@ export function useAdminEventFilters<T extends FilterableEvent>(events: Ref<T[]>
     hiddenPublications,
     programs,
     showPrograms,
+    activePrograms,
     filtered,
     active,
     toggleLevel: (level: number) => { hiddenLevels.value = toggled(hiddenLevels.value, level) },
