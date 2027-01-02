@@ -14,8 +14,9 @@ const handleMarkRead = () => {
   emit('markRead', props.news.id)
 }
 
-const readBtnRef = ref(null)
-onMounted(() => readBtnRef.value?.focus())
+// Focus goes to the window, not to the button: Enter must not close the message unread.
+const dialogRef = ref(null)
+onMounted(() => dialogRef.value?.focus())
 
 const createdAt = computed(() => new Date(props.news.created_at).toLocaleString('de-DE', {
   year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -28,18 +29,23 @@ const mailtoLink = computed(() => {
 </script>
 
 <template>
-  <!-- Closes only with "Gelesen", so nobody misses a message by accident. -->
+  <!-- Blue on purpose, unlike every question: it has to stand out. Closes only with "Gelesen". -->
   <Teleport to="body">
     <div class="glass-scrim fixed inset-0 z-[10900] flex items-center justify-center">
       <div
+          ref="dialogRef"
           class="glass-modal news-modal"
           role="dialog"
           aria-modal="true"
           aria-labelledby="news-modal-title"
+          tabindex="-1"
       >
-        <header>
-          <h2 id="news-modal-title" class="text-lg font-medium text-[var(--color-text)]">{{ news.title }}</h2>
-          <p class="text-sm text-[var(--color-text-muted)]">{{ createdAt }}</p>
+        <header class="news-modal__header">
+          <i class="bi bi-newspaper news-modal__icon" aria-hidden="true"/>
+          <div class="min-w-0">
+            <p class="text-sm">Neues von FLOW · {{ createdAt }}</p>
+            <h2 id="news-modal-title" class="news-modal__title">{{ news.title }}</h2>
+          </div>
         </header>
 
         <div class="news-modal__body">
@@ -56,8 +62,8 @@ const mailtoLink = computed(() => {
           </p>
         </div>
 
-        <footer class="flex justify-center">
-          <button ref="readBtnRef" type="button" class="glass-btn-accent" @click="handleMarkRead">Gelesen</button>
+        <footer class="news-modal__footer">
+          <button type="button" class="news-modal__read" @click="handleMarkRead">Gelesen</button>
         </footer>
       </div>
     </div>
@@ -66,11 +72,43 @@ const mailtoLink = computed(() => {
 
 <style scoped>
 .news-modal {
+  --news-blue: #1d4ed8;
+  --news-blue-hover: #1e40af;
+  --news-link: #1d4ed8;
+
   display: flex;
   flex-direction: column;
-  gap: 1rem;
   max-width: 42rem;
   max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: hidden;
+  outline: none;
+}
+
+html[data-theme='dark'] .news-modal {
+  --news-link: #93c5fd;
+}
+
+.news-modal__header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-shrink: 0;
+  padding: 1.25rem 1.5rem;
+  background: var(--news-blue);
+  color: #fff;
+}
+
+.news-modal__icon {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.news-modal__title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .news-modal__body {
@@ -78,14 +116,38 @@ const mailtoLink = computed(() => {
   flex-direction: column;
   gap: 1rem;
   min-height: 0;
+  padding: 1.5rem;
   overflow-y: auto;
 }
 
 .news-modal__link {
-  color: var(--color-accent);
+  color: var(--news-link);
 }
 
 .news-modal__link:hover {
   text-decoration: underline;
+}
+
+.news-modal__footer {
+  flex-shrink: 0;
+  padding: 0 1.5rem 1.5rem;
+}
+
+.news-modal__read {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: var(--news-blue);
+  color: #fff;
+  font-weight: 600;
+}
+
+.news-modal__read:hover {
+  background: var(--news-blue-hover);
+}
+
+.news-modal__read:focus-visible {
+  outline: 2px solid var(--news-link);
+  outline-offset: 2px;
 }
 </style>
