@@ -362,7 +362,7 @@ onMounted(async () => {
             @click="evaluate(visibleTasks)"
         >
           <Spinner v-if="progress" size="sm"/>
-          <i v-else class="bi bi-clipboard-check" aria-hidden="true"/>
+          <i v-else class="bi bi-search" aria-hidden="true"/>
           <template v-if="progress">Prüfe… {{ progress.current }} / {{ progress.total }}</template>
           <template v-else>Qualität prüfen ({{ visibleTasks.length }})</template>
         </button>
@@ -421,7 +421,7 @@ onMounted(async () => {
               <td colspan="4"/>
               <th class="quality-group" colspan="7" scope="colgroup">Plan</th>
               <th class="quality-group" colspan="6" scope="colgroup">Qualität</th>
-              <td colspan="2"/>
+              <td/>
             </tr>
             <tr>
               <th scope="col">
@@ -452,16 +452,15 @@ onMounted(async () => {
               <th scope="col" title="Teams mit 3, 2 und 1 verschiedenen Gegnern, darunter wie gut das Ziel im Schnitt erreicht ist">Gegner</th>
               <th scope="col" title="Pause zwischen den Matches: oben Durchschnitt, unten Streuung">Abstand</th>
               <th scope="col"><span class="sr-only">Details</span></th>
-              <th scope="col"><span class="sr-only">Prüfen</span></th>
             </tr>
           </thead>
           <tbody v-for="{event, rows} in visibleEvents" :key="event.event_id" class="border-t border-[var(--color-border)]">
             <template v-for="(row, index) in rows" :key="row.first_program">
               <tr>
                 <template v-if="index === 0">
-                  <td :rowspan="eventRowspan(event, rows)">{{ event.regional_partner_name ?? '' }}</td>
-                  <td :rowspan="eventRowspan(event, rows)" class="whitespace-nowrap">{{ formatDateOnly(event.event_date) }}</td>
-                  <td :rowspan="eventRowspan(event, rows)">
+                  <td :rowspan="eventRowspan(event, rows)" :class="{'align-top': eventRowspan(event, rows) > rows.length}">{{ event.regional_partner_name ?? '' }}</td>
+                  <td :rowspan="eventRowspan(event, rows)" :class="{'align-top': eventRowspan(event, rows) > rows.length}" class="whitespace-nowrap">{{ formatDateOnly(event.event_date) }}</td>
+                  <td :rowspan="eventRowspan(event, rows)" :class="{'align-top': eventRowspan(event, rows) > rows.length}">
                     <button
                         type="button"
                         class="text-left text-[var(--color-accent)] hover:underline"
@@ -489,13 +488,27 @@ onMounted(async () => {
                   <td v-for="n in 7" :key="n" :class="{'quality-group': n === 1}" class="text-[var(--color-text-subtle)]">–</td>
                 </template>
                 <td class="quality-group">
-                  <Spinner v-if="runningKey === keyOf(event, row)" size="sm" title="Wird geprüft…"/>
-                  <span
-                      v-else-if="rowStatus(event, row)"
-                      class="quality-chip"
-                      :class="rowStatus(event, row)?.class"
-                      :title="rowStatus(event, row)?.title"
-                  >{{ rowStatus(event, row)?.label }}</span>
+                  <div class="flex items-center gap-2">
+                    <!-- One button per event, it checks all its visible rows. -->
+                    <button
+                        v-if="index === 0"
+                        type="button"
+                        class="quality-check text-[var(--color-accent)] disabled:opacity-40"
+                        title="Qualität dieser Veranstaltung prüfen"
+                        :disabled="!!progress"
+                        @click="evaluate(rows.map((entry) => ({event, row: entry})))"
+                    >
+                      <i class="bi bi-search" aria-hidden="true"/>
+                    </button>
+                    <span v-else class="quality-check" aria-hidden="true"/>
+                    <Spinner v-if="runningKey === keyOf(event, row)" size="sm" title="Wird geprüft…"/>
+                    <span
+                        v-else-if="rowStatus(event, row)"
+                        class="quality-chip"
+                        :class="rowStatus(event, row)?.class"
+                        :title="rowStatus(event, row)?.title"
+                    >{{ rowStatus(event, row)?.label }}</span>
+                  </div>
                 </td>
                 <template v-if="row.q_plan">
                   <td
@@ -529,18 +542,7 @@ onMounted(async () => {
                       :aria-expanded="isExpanded(event, row)"
                       @click="toggleDetails(keyOf(event, row))"
                   >
-                    <i class="bi" :class="isExpanded(event, row) ? 'bi-chevron-up' : 'bi-search'" aria-hidden="true"/>
-                  </button>
-                </td>
-                <td v-if="index === 0" :rowspan="eventRowspan(event, rows)">
-                  <button
-                      type="button"
-                      class="text-[var(--color-accent)] disabled:opacity-40"
-                      title="Qualität dieser Veranstaltung prüfen"
-                      :disabled="!!progress"
-                      @click="evaluate(rows.map((entry) => ({event, row: entry})))"
-                  >
-                    <i class="bi bi-clipboard-check" aria-hidden="true"/>
+                    <i class="bi" :class="isExpanded(event, row) ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"/>
                   </button>
                 </td>
               </tr>
@@ -603,6 +605,11 @@ onMounted(async () => {
 .quality-second {
   margin-left: 1rem;
   color: var(--color-text-muted);
+}
+
+.quality-check {
+  flex: none;
+  width: 1rem;
 }
 
 .quality-chip {
