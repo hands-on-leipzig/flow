@@ -106,6 +106,7 @@ export class Slide {
 
 /** Says itself when the next slide follows: its display time only starts after everything was shown once. */
 export function advancesByItself(slide: Slide): boolean {
+    if (slide.content instanceof TeamsMapSlideContent) return slide.content.view !== 'labels';
     return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent', 'PhotosSlideContent']
         .includes(slide.type);
 }
