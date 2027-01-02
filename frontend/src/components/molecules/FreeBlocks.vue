@@ -302,7 +302,7 @@ function handleEndTimeChange(block: FreeExtraBlock, time: string) {
 const deleteMessage = computed(() => {
   if (!blockToDelete.value) return ''
   const name = (blockToDelete.value.name || '').trim() || 'Unbenannt'
-  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+  return `„${name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`
 })
 
 function isBlockOutsideEventDates(block: FreeExtraBlock): boolean {
@@ -483,7 +483,7 @@ const hasBlocksOutsideEventDates = computed(() =>
 
     <ConfirmationModal
         :show="!!blockToDelete"
-        title="Block löschen"
+        title="Block löschen?"
         :message="deleteMessage"
         type="danger"
         confirm-text="Löschen"

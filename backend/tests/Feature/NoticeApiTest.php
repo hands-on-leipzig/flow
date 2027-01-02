@@ -202,6 +202,87 @@ class NoticeApiTest extends TestCase
         $this->assertFalse($payload['dots']['schedule_counts_by_program']['challenge']);
     }
 
+    public function test_qualification_and_finale_compare_the_plan_with_the_capacity_except_for_explore(): void
+    {
+        $this->seedEvent(date: '2026-11-20', programs: [
+            ['id' => 1, 'name' => 'EXPLORE', 'display_name' => 'Explore'],
+            ['id' => 2, 'name' => 'CHALLENGE', 'display_name' => 'Challenge'],
+            ['id' => 3, 'name' => 'FUTURE_8', 'display_name' => 'Future 8+'],
+        ]);
+        foreach (['e_teams' => 1, 'c_teams' => 16, 'f8_teams' => 16] as $name => $planned) {
+            $id = DB::table('m_parameter')->insertGetId(['name' => $name]);
+            DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => $id, 'set_value' => (string) $planned]);
+        }
+        $this->mockDraht([
+            ['first_program' => 1, 'name' => 'EXPLORE', 'capacity' => 6, 'teams' => [['ref' => '1', 'name' => 'A']]],
+            ['first_program' => 2, 'name' => 'CHALLENGE', 'capacity' => 16, 'teams' => []],
+            ['first_program' => 3, 'name' => 'FUTURE_8', 'capacity' => 15, 'teams' => []],
+        ]);
+        $dots = function (int $level): array {
+            DB::table('event')->where('id', 1)->update(['level' => $level]);
+
+            return $this->getJson('/api/events/1/notices')->assertOk()->json('dots.schedule_counts_by_program');
+        };
+
+        foreach ([2, 3] as $level) {
+            $counts = $dots($level);
+            $this->assertFalse($counts['explore'], 'Explore follows the registered teams');
+            $this->assertFalse($counts['challenge'], 'Challenge matches the capacity');
+            $this->assertTrue(collect($counts)->except(['explore', 'challenge'])->first(), 'Future differs from the capacity');
+        }
+
+        $this->assertTrue($dots(1)['challenge'], 'A regional follows the registered teams');
+    }
+
+    public function test_missing_teams_light_teamdaten_in_a_qualification_but_not_in_a_regional(): void
+    {
+        $this->addNotice('registration_counts', 'red_dot', 'registration_counts', 2, 'Für {program} sind im Ablauf {planned} Teams geplant, angemeldet sind {registered}.', 9);
+        $this->seedEvent(date: '2026-11-20', programs: [['id' => 2, 'name' => 'CHALLENGE', 'display_name' => 'Challenge']]);
+        DB::table('m_parameter')->insert(['id' => 2, 'name' => 'c_teams', 'value' => '11']);
+        DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => 2, 'set_value' => '15']);
+        $this->mockDraht(
+            [['first_program' => 2, 'name' => 'CHALLENGE', 'capacity' => 15, 'scheduledata' => ['id' => 102], 'teams' => []]],
+            [102 => ['team_data_deadline' => '2026-11-14']],
+        );
+        $load = function (int $level): array {
+            DB::table('event')->where('id', 1)->update(['level' => $level]);
+
+            return $this->getJson('/api/events/1/notices')->assertOk()->json();
+        };
+        $cockpit = fn () => $this->getJson('/api/admin/cockpit/events/1/team-dot')->assertOk()->json('team');
+
+        foreach ([2, 3] as $level) {
+            $payload = $load($level);
+            $this->assertFalse($payload['dots']['schedule']);
+            $this->assertTrue($payload['dots']['registration_counts']);
+            $this->assertSame(
+                'Für Challenge sind im Ablauf 15 Teams geplant, angemeldet sind 0.',
+                collect($payload['messages'])->firstWhere('key', 'registration_counts')['body'],
+            );
+            $this->assertTrue($cockpit());
+        }
+
+        $payload = $load(1);
+        $this->assertTrue($payload['dots']['schedule']);
+        $this->assertFalse($payload['dots']['registration_counts']);
+        $this->assertNotContains('registration_counts', collect($payload['messages'])->pluck('key')->all());
+        $this->assertFalse($cockpit());
+    }
+
+    public function test_team_count_without_a_stored_value_uses_the_default_like_the_schedule_page(): void
+    {
+        $this->seedEvent(date: '2026-11-20');
+        DB::table('event')->where('id', 1)->update(['level' => 3]);
+        DB::table('m_parameter')->insert(['id' => 1, 'name' => 'e_teams', 'value' => '7']);
+        $this->mockDraht([['first_program' => 1, 'name' => 'EXPLORE', 'capacity' => 0, 'teams' => []]]);
+
+        $payload = $this->getJson('/api/events/1/notices')->assertOk()->json();
+
+        $this->assertTrue($payload['dots']['schedule']);
+        $this->assertTrue($payload['dots']['schedule_counts_by_program']['explore']);
+        $this->assertContains('schedule_counts', collect($payload['messages'])->pluck('key')->all());
+    }
+
     public function test_unattached_program_does_not_affect_schedule_counts(): void
     {
         $this->seedEvent(date: '2026-11-20');
@@ -840,6 +921,7 @@ class NoticeApiTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');
+            $table->unsignedTinyInteger('level')->nullable();
             $table->date('date')->nullable();
             $table->boolean('collect_meal')->nullable();
             $table->boolean('volunteer_collect_t_shirt')->nullable();
@@ -926,6 +1008,7 @@ class NoticeApiTest extends TestCase
         Schema::create('m_parameter', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');
+            $table->string('value')->nullable();
         });
 
         Schema::create('plan_param_value', function (Blueprint $table) {

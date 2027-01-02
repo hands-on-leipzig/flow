@@ -27,7 +27,9 @@ export async function loadEventPrograms(eventId: number): Promise<EventProgramRe
     return Array.isArray(data?.programs) ? data.programs : [];
 }
 
-export async function loadVenuePoint(eventId: number): Promise<{lat: number, lon: number} | null> {
+export type Point = {lat: number, lon: number};
+
+export async function loadVenuePoint(eventId: number): Promise<Point & {country?: string} | null> {
     try {
         const {data} = await axios.get(`/publish/public-information/${eventId}`);
         const address = String(data?.address ?? '').trim();
@@ -42,7 +44,7 @@ export async function loadVenuePoint(eventId: number): Promise<{lat: number, lon
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
             return null;
         }
-        return {lat, lon};
+        return {lat, lon, country: data?.country || undefined};
     } catch (e) {
         console.error(e);
         return null;
@@ -50,15 +52,20 @@ export async function loadVenuePoint(eventId: number): Promise<{lat: number, lon
 }
 
 export type CityCoordinates = {
-    points: Record<string, {lat: number, lon: number}>,
+    points: Record<string, Point>,
     missing: string[],
 };
 
-export async function loadCityCoordinates(cities: string[]): Promise<CityCoordinates> {
+/** Of several places with the same name, the one near the event counts. */
+export async function loadCityCoordinates(cities: string[], venue: Point & {country?: string} | null): Promise<CityCoordinates> {
     if (cities.length === 0) {
         return {points: {}, missing: []};
     }
-    const {data} = await axios.post('/geocode-cities', {cities});
+    const {data} = await axios.post('/geocode-cities', {
+        cities,
+        near: venue ? {lat: venue.lat, lon: venue.lon} : undefined,
+        country: venue?.country,
+    });
     const rows = data?.cities;
     const missing = data?.missing;
     return {

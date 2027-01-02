@@ -105,7 +105,7 @@ const cancelDeleteQRun = () => {
 
 const deleteQRunMessage = computed(() => {
   if (qrunToDelete.value === null) return ''
-  return `QRun ${qrunToDelete.value || 'Unbekannt'} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+  return `QRun ${qrunToDelete.value || 'Unbekannt'} wird gelöscht. Das lässt sich nicht rückgängig machen.`
 })
 
 const deletePreviewMessage = computed(() => {
@@ -113,8 +113,8 @@ const deletePreviewMessage = computed(() => {
   if (n < 1) {
     return 'Es gibt derzeit keine Preview-/ReRun-QRuns (selection leer).'
   }
-  return `${n} Preview-/ReRun-QRun${n === 1 ? '' : 's'} (ohne selection) löschen? ` +
-    'Zugehörige Qualitätsdaten (q_plan / Teams / Matches) werden entfernt. Event-Pläne bleiben erhalten.'
+  return `${n} Preview-/ReRun-QRun${n === 1 ? '' : 's'} (ohne selection) ${n === 1 ? 'wird' : 'werden'} gelöscht. ` +
+    'Zugehörige Qualitätsdaten (q_plan / Teams / Matches) werden entfernt. Event-Pläne bleiben erhalten. Das lässt sich nicht rückgängig machen.'
 })
 
 async function handleDelete() {
@@ -287,7 +287,7 @@ function programTheme(qrun) {
 
   <ConfirmationModal
     :show="qrunToDelete !== null"
-    title="QRun löschen"
+    title="QRun löschen?"
     :message="deleteQRunMessage"
     type="danger"
     confirm-text="Löschen"
@@ -298,7 +298,7 @@ function programTheme(qrun) {
 
   <ConfirmationModal
     :show="showDeletePreviewConfirm"
-    title="Preview-QRuns löschen"
+    title="Preview-QRuns löschen?"
     :message="deletePreviewMessage"
     type="danger"
     confirm-text="Löschen"

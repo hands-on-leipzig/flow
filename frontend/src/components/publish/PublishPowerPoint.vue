@@ -6,6 +6,7 @@
  */
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import Spinner from '@/components/atoms/Spinner.vue'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import axios from 'axios'
 import {useEventStore} from '@/stores/event'
 import {useAuth} from '@/composables/useAuth'
@@ -179,8 +180,11 @@ async function downloadTemplate(name: string) {
   }
 }
 
-async function deleteTemplate(name: string) {
-  if (!window.confirm(`Vorlage „${displayName(name)}“ löschen?`)) return
+const templateToDelete = ref('')
+
+async function deleteTemplate() {
+  const name = templateToDelete.value
+  templateToDelete.value = ''
   templateError.value = ''
   try {
     const {data} = await axios.delete(`/powerpoint/templates/${encodeURIComponent(name)}`)
@@ -297,7 +301,7 @@ function saveBlob(blob: Blob, filename: string) {
               title="Vorlage löschen"
               aria-label="Vorlage löschen"
               :disabled="!!busy"
-              @click="deleteTemplate(template.name)"
+              @click="templateToDelete = template.name"
             ><i class="bi bi-trash" aria-hidden="true"/></button>
           </div>
         </div>
@@ -541,6 +545,17 @@ function saveBlob(blob: Blob, filename: string) {
         </table>
       </div>
     </section>
+
+    <ConfirmationModal
+        :show="!!templateToDelete"
+        type="danger"
+        title="Vorlage löschen?"
+        :message="`„${displayName(templateToDelete)}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
+        confirm-text="Löschen"
+        cancel-text="Abbrechen"
+        @confirm="deleteTemplate"
+        @cancel="templateToDelete = ''"
+    />
   </div>
 </template>
 

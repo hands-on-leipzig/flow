@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Carbon\Carbon;
 
 class SlideShow extends Model
 {
@@ -16,11 +16,25 @@ class SlideShow extends Model
         'event',
         'transition_time',
         'standard',
+        'position',
+        'show_season_logo',
+        'show_event_logos',
+        'show_qr_code',
     ];
 
     protected $casts = [
         'standard' => 'boolean',
+        'position' => 'integer',
+        'show_season_logo' => 'boolean',
+        'show_event_logos' => 'boolean',
+        'show_qr_code' => 'boolean',
     ];
+
+    /** The order of the organiser; new ones have no position yet and come first. */
+    public function scopeSorted(Builder $query): void
+    {
+        $query->orderBy('position')->orderByDesc('id');
+    }
 
     public function event()
     {

@@ -1,6 +1,7 @@
 <script setup>
-import {ref, onMounted} from 'vue'
+import {computed, ref, onMounted} from 'vue'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 
 const relations = ref([])
@@ -118,6 +119,22 @@ const clearUserSelection = () => {
   selectedUserId.value = null
   userSearchQuery.value = ''
   showUserDropdown.value = false
+}
+
+/** {user, partner} */
+const relationToRemove = ref(null)
+
+const relationMessage = computed(() => {
+  if (!relationToRemove.value) return ''
+  const {user, partner} = relationToRemove.value
+  const name = user.user_name || user.user_email || user.user_subject || `Person ${user.user_id}`
+  return `${name} gehört dann nicht mehr zu „${partner.name}“.`
+})
+
+const confirmRemoveRelation = () => {
+  const {user, partner} = relationToRemove.value
+  relationToRemove.value = null
+  return removeRelation(user.user_id, partner.id, partner.source)
 }
 
 const removeRelation = async (userId, regionalPartnerId, source) => {
@@ -384,7 +401,7 @@ onMounted(() => {
 
                 <button
                     v-if="partner.source === 'manual'"
-                    @click="removeRelation(userRelation.user_id, partner.id, partner.source)"
+                    @click="relationToRemove = {user: userRelation, partner}"
                     class="ml-3 inline-flex items-center px-2 py-1 border border-transparent text-xs font-medium rounded text-red-700 bg-red-100 hover:bg-red-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
                 >
                   Entfernen
@@ -428,6 +445,17 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <ConfirmationModal
+        :show="!!relationToRemove"
+        type="danger"
+        title="Zuordnung entfernen?"
+        :message="relationMessage"
+        confirm-text="Entfernen"
+        cancel-text="Abbrechen"
+        @confirm="confirmRemoveRelation"
+        @cancel="relationToRemove = null"
+    />
   </div>
 </template>
 

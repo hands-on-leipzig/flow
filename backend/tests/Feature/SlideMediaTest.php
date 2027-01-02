@@ -83,7 +83,7 @@ class SlideMediaTest extends TestCase
             ['type' => 'Image', 'src' => 'fest', 'leer' => (object) []],
         ]);
 
-        $first = $this->elements("/api/carousel/1/slide/$id", 'content');
+        $first = $this->elements("/api/slides/$id", 'content');
         $this->assertSame('data:image/png;base64,'.$this->png(100), $first->objects[0]->src);
         $this->assertEquals([100, 1.0], [$first->objects[0]->width, $first->objects[0]->scaleX]);
         // No WLAN: the last code stays. Everything else is untouched.
@@ -111,7 +111,7 @@ class SlideMediaTest extends TestCase
         $photo = fn (string $name) => $this->postJson('/api/events/1/media', ['file' => UploadedFile::fake()->image($name)])->json('id');
         $all = $this->putJson('/api/slideshow/10/add', ['type' => 'PhotosSlideContent', 'content' => '{}'])->assertOk()
             ->assertJsonPath('slide.name', 'Fotos')->json('slide.id');
-        $shown = fn (int $slide) => array_column(json_decode($this->getJson("/api/carousel/1/slide/$slide")->json('content'), true)['photos'], 'id');
+        $shown = fn (int $slide) => array_column(json_decode($this->getJson("/api/slides/$slide")->json('content'), true)['photos'], 'id');
         $version = fn () => $this->getJson('/api/carousel/1/screens/1/state')->json('version');
         $this->assertSame([], $shown($all));
 
@@ -137,7 +137,7 @@ class SlideMediaTest extends TestCase
         ]);
         $slide = $this->putJson('/api/slideshow/10/add', ['type' => 'PartnersSlideContent', 'content' => '{}'])->assertOk()
             ->assertJsonPath('slide.name', 'Unsere Partner')->json('slide.id');
-        $logos = fn () => json_decode($this->getJson("/api/carousel/1/slide/$slide")->json('content'))->logos;
+        $logos = fn () => json_decode($this->getJson("/api/slides/$slide")->json('content'))->logos;
         $version = fn () => $this->getJson('/api/carousel/1/screens/1/state')->json('version');
         $this->assertSame([], $logos());
 
@@ -145,13 +145,16 @@ class SlideMediaTest extends TestCase
         DB::table('event_logo')->insert([['event' => 1, 'logo' => 1, 'sort_order' => 2], ['event' => 1, 'logo' => 2, 'sort_order' => 1], ['event' => 2, 'logo' => 3, 'sort_order' => 0]]);
         $this->assertSame(['/storage/logos/b.png', '/storage/logos/a.png'], $logos());
         $this->assertNotSame($before, $version());
+
+        $this->putJson("/api/slides/$slide", ['content' => '{"hiddenLogos":[2]}'])->assertOk();
+        $this->assertSame(['/storage/logos/a.png'], $logos());
     }
 
     public function test_the_season_slide_knows_the_season_of_the_event(): void
     {
         $slide = $this->putJson('/api/slideshow/10/add', ['type' => 'SeasonSlideContent', 'content' => '{}'])->assertOk()
             ->assertJsonPath('slide.name', 'Die Saison')->json('slide.id');
-        $season = fn () => json_decode($this->getJson("/api/carousel/1/slide/$slide")->json('content'))->season;
+        $season = fn () => json_decode($this->getJson("/api/slides/$slide")->json('content'))->season;
         $this->assertNull($season());
 
         DB::table('m_season')->insert(['id' => 3, 'name' => 'BIOGLOW', 'year' => 2026]);
@@ -186,7 +189,7 @@ class SlideMediaTest extends TestCase
         $live = function (array $content) {
             $id = DB::table('slide')->insertGetId(['slideshow_id' => 10, 'type' => 'HostSlideContent', 'name' => 'Gastgeber', 'content' => json_encode($content)]);
 
-            return json_decode($this->getJson("/api/carousel/1/slide/$id")->json('content'))->live;
+            return json_decode($this->getJson("/api/slides/$id")->json('content'))->live;
         };
 
         $own = $live(['logoId' => 1, 'photoId' => 7, 'website' => 'https://example.org/']);
@@ -301,6 +304,7 @@ class SlideMediaTest extends TestCase
         });
         (require database_path('migrations/2026_12_25_120000_create_event_screen_table.php'))->up();
         (require database_path('migrations/2026_12_30_120000_add_livestream_to_event_screen.php'))->up();
+        (require database_path('migrations/2027_01_02_120000_add_order_and_frame_to_slideshow.php'))->up();
         (require database_path('migrations/2026_12_29_180000_create_event_media_table.php'))->up();
     }
 }

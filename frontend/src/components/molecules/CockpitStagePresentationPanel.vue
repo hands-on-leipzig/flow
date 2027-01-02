@@ -3,6 +3,7 @@ import {onMounted, onUnmounted, ref, watch} from 'vue'
 import type {AxiosInstance} from 'axios'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
+import RoundToggle from '@/components/atoms/RoundToggle.vue'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
 
 defineOptions({name: 'CockpitStagePresentationPanel'})
@@ -67,6 +68,16 @@ function optionsFor(section: ProgramSection, slot: Slot): TeamOption[] {
   return section.teams.filter((team) => !takenElsewhere.has(team.id))
 }
 
+function chosen(section: ProgramSection): number {
+  return section.slots.filter((slot) => slot.team !== null).length
+}
+
+/** Second line of the tile. Empty slots may be published too. */
+function tileNote(section: ProgramSection): string | undefined {
+  if (!section.locked) return `${chosen(section)} von ${section.slots.length}`
+  return section.locked_at_time ? `um ${section.locked_at_time}` : undefined
+}
+
 let requestNo = 0
 
 async function loadState(silent = false) {
@@ -122,7 +133,7 @@ async function setLock(section: ProgramSection, locked: boolean) {
     })
     apply(data)
   } catch (e: any) {
-    error.value = e?.response?.data?.error || 'Sperren fehlgeschlagen.'
+    error.value = e?.response?.data?.error || (locked ? 'Veröffentlichen fehlgeschlagen.' : 'Zurücknehmen fehlgeschlagen.')
   } finally {
     busy.value = ''
   }
@@ -199,48 +210,30 @@ onUnmounted(() => {
         </li>
       </ol>
 
-      <div class="cp-stage__foot">
-        <button
-            v-if="!section.locked"
-            type="button"
-            class="glass-btn-secondary cp-stage__lock"
-            :class="{'glass-btn--sm': compact}"
-            :disabled="busy === section.program"
-            @click="setLock(section, true)"
-        >
-          <i class="bi bi-lock-fill" aria-hidden="true"/>
-          Sperren
-        </button>
-
-        <button
-            v-else
-            type="button"
-            class="glass-btn-secondary cp-stage__lock"
-            :class="{'glass-btn--sm': compact}"
-            :disabled="busy === section.program"
-            @click="unlockTarget = section"
-        >
-          <i class="bi bi-unlock-fill" aria-hidden="true"/>
-          Entsperren
-        </button>
-
-        <p v-if="section.locked && section.locked_at_time" class="cp-stage__locked-at">
-          Gesperrt um {{ section.locked_at_time }}
-        </p>
-      </div>
+      <RoundToggle
+          class="cp-stage__publish"
+          :on="section.locked"
+          :ready="chosen(section) === section.slots.length"
+          :note="tileNote(section)"
+          :busy="busy === section.program"
+          :disabled="busy === section.program"
+          :compact="compact"
+          @toggle="section.locked ? unlockTarget = section : setLock(section, true)"
+      >
+        {{ section.locked ? 'Veröffentlicht' : 'Veröffentlichen' }}
+      </RoundToggle>
       <p v-if="section.in_plan === false" class="cp-stage__note">
         Plan neu erzeugen, damit die Teams im Zeitplan stehen.
       </p>
-      <p v-else class="cp-stage__note">Gesperrt = öffentlich im Online-Zeitplan</p>
     </section>
 
     <ConfirmationModal
         :show="!!unlockTarget"
-        type="warning"
-        title="Sperre wirklich aufheben?"
-        message="Die Auswahl kann dann wieder geändert werden. Bis zum nächsten Sperren stehen die Teams nicht mehr im Online-Zeitplan."
-        confirm-text="Ja"
-        cancel-text="Nein"
+        type="info"
+        title="Veröffentlichung zurücknehmen?"
+        message="Die Teams stehen dann nicht mehr im Online-Zeitplan. Die Auswahl kann wieder geändert werden."
+        confirm-text="Zurücknehmen"
+        cancel-text="Abbrechen"
         @confirm="unlockTarget && setLock(unlockTarget, false)"
         @cancel="unlockTarget = null"
     />
@@ -331,29 +324,14 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
 }
 
-.cp-stage__foot {
-  display: contents;
+/* Same height before and after publishing. */
+.cp-stage .cp-stage__publish {
+  line-height: 1.35;
 }
 
-.cp-stage__lock {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.cp-stage__lock:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.cp-stage__locked-at {
-  margin: 0;
-  text-align: center;
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
+.cp-stage--compact .cp-stage__publish {
+  align-self: flex-start;
+  min-width: 8.5rem;
 }
 
 .cp-stage--compact {
@@ -397,17 +375,5 @@ onUnmounted(() => {
 .cp-stage__locked-team--empty {
   font-weight: 400;
   color: var(--color-text-muted);
-}
-
-.cp-stage--compact .cp-stage__foot {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.cp-stage--compact .cp-stage__lock {
-  width: auto;
 }
 </style>

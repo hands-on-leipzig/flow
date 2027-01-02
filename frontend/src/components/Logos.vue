@@ -215,7 +215,7 @@ const cancelDeleteLogo = () => {
 const deleteLogoMessage = computed(() => {
   if (!logoToDelete.value) return ''
   const name = (logoToDelete.value.title || '').trim() || 'Unbenannt'
-  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+  return `„${name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`
 })
 
 const currentEventId = computed(() => selectedEvent.value?.id || eventStore.selectedEvent?.id || null)
@@ -745,7 +745,7 @@ onMounted(async () => {
 
     <ConfirmationModal
         :show="!!logoToDelete"
-        title="Logo löschen"
+        title="Logo löschen?"
         :message="deleteLogoMessage"
         type="danger"
         confirm-text="Löschen"

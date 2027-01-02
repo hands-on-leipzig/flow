@@ -246,4 +246,4 @@ export function adminSectionPath(key: string = ADMIN_DEFAULT_SECTION): string {
   return `/plan/admin/${key}`
 }
 
-export const ADMIN_FILL_SECTIONS = new Set(['cockpit', 'main-tables', 'parameters', 'roles', 'help', 'email'])
+export const ADMIN_FILL_SECTIONS = new Set(['cockpit', 'plan-qualitaet', 'main-tables', 'parameters', 'roles', 'help', 'email'])

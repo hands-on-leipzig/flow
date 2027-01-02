@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import {renewLogin} from '@/keycloak.js'
 import MatchPlanList from '@/components/molecules/MatchPlanList.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -207,16 +208,35 @@ function teamClass(round, matchNo, team) {
   return classes.join(' ')
 }
 
-function confirmDiscard() {
-  return !dirty.value || window.confirm('Ungespeicherte Änderungen verwerfen?')
+/** The open question, with `resolve` taking the answer. */
+const question = ref(null)
+
+/** Asks in the shared dialog and waits for the answer. */
+function ask(content) {
+  return new Promise((resolve) => {
+    question.value = {type: 'danger', ...content, resolve}
+  })
+}
+
+function answer(yes) {
+  question.value?.resolve(yes)
+  question.value = null
+}
+
+async function confirmDiscard() {
+  if (!dirty.value) return true
+  return ask({
+    title: 'Änderungen verwerfen?',
+    message: 'Die ungespeicherten Änderungen am Plan gehen verloren.',
+    confirmText: 'Verwerfen',
+  })
 }
 
 async function onProgramSelect(event) {
   const value = event.target.value
-  if (!confirmDiscard()) {
-    event.target.value = String(programSelection.value)
-    return
-  }
+  // Shows the old program until the change is certain.
+  event.target.value = String(programSelection.value)
+  if (!await confirmDiscard()) return
   finale.value = value === FINALE_OPTION
   firstProgram.value = finale.value ? FIRST_PROGRAM_CHALLENGE : Number(value)
   planSelected.value = false
@@ -410,7 +430,7 @@ async function loadSupportedPlans() {
 
 /** Open the stored plan of a row, or its proposal. */
 async function openPlan(row, proposal = null) {
-  if (loading.value || !confirmDiscard()) return
+  if (loading.value || !await confirmDiscard()) return
   loading.value = true
   try {
     const {data} = await axios.get('/admin/match-plans', {
@@ -486,7 +506,7 @@ function dropProposal(key) {
 
 async function proposeSelected() {
   const row = selectedRow.value
-  if (!row || !confirmDiscard()) return
+  if (!row || !await confirmDiscard()) return
   dirty.value = false
   proposing.value = true
   try {
@@ -554,10 +574,13 @@ async function calculateAll() {
 async function adoptBetter() {
   const rows = supportedPlans.value.filter((row) => proposals.value[planKey(row)]?.better)
   const replaced = rows.filter((row) => row.quality).length
-  if (!confirmDiscard()) return
-  const ok = window.confirm(
-    `${rows.length} Vorschläge in der DB speichern? Davon überschreiben ${replaced} einen vorhandenen Plan.`,
-  )
+  if (!await confirmDiscard()) return
+  const ok = await ask({
+    type: replaced ? 'danger' : 'info',
+    title: 'Vorschläge speichern?',
+    message: `${rows.length} Vorschläge werden in der DB gespeichert. ${replaced ? `Davon überschreiben ${replaced} einen vorhandenen Plan.` : 'Vorhandene Pläne werden nicht überschrieben.'}`,
+    confirmText: 'Speichern',
+  })
   if (!ok) return
   saving.value = true
   let saved = 0
@@ -592,9 +615,11 @@ async function adoptBetter() {
 
 async function saveToDb() {
   if (existsInDb.value) {
-    const ok = window.confirm(
-      `Plan für ${finale.value ? 'das Finale' : `Programm ${firstProgram.value}`}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value}, ${gameRounds.value} Spielrunden existiert bereits und wird überschrieben. Fortfahren?`,
-    )
+    const ok = await ask({
+      title: 'Vorhandenen Plan überschreiben?',
+      message: `Den Plan für ${finale.value ? 'das Finale' : `Programm ${firstProgram.value}`}, ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value}, ${gameRounds.value} Spielrunden gibt es schon. Er wird überschrieben.`,
+      confirmText: 'Überschreiben',
+    })
     if (!ok) return
   }
   saveCommentDraft.value = comment.value ?? ''
@@ -638,7 +663,12 @@ async function deleteFromDb() {
     showGlassToast('Kein Plan in der DB für diesen Schlüssel', 'info')
     return
   }
-  if (!window.confirm('Plan in der DB löschen?')) return
+  const ok = await ask({
+    title: 'Plan löschen?',
+    message: `Der Plan für ${teams.value} Teams, ${lanes.value} Lanes, ${tables.value} ${tablesWord.value}, ${gameRounds.value} Spielrunden wird aus der DB gelöscht. Das lässt sich nicht rückgängig machen.`,
+    confirmText: 'Löschen',
+  })
+  if (!ok) return
   try {
     await axios.delete('/admin/match-plans', {
       data: {
@@ -1064,6 +1094,17 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+
+    <ConfirmationModal
+        :show="!!question"
+        :type="question?.type || 'danger'"
+        :title="question?.title || ''"
+        :message="question?.message || ''"
+        :confirm-text="question?.confirmText || ''"
+        cancel-text="Abbrechen"
+        @confirm="answer(true)"
+        @cancel="answer(false)"
+    />
   </div>
 </template>
 

@@ -17,9 +17,18 @@ class EventScreenController extends Controller
         return response()->json($this->screens->state($event));
     }
 
-    public function store(Event $event): JsonResponse
+    public function store(Request $request, Event $event): JsonResponse
     {
-        $this->screens->add($event);
+        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:60']]);
+        $this->screens->add($event, $data['name'] ?? null);
+
+        return $this->index($event);
+    }
+
+    public function sort(Request $request, Event $event): JsonResponse
+    {
+        $data = $request->validate(['numbers' => ['required', 'array'], 'numbers.*' => ['integer']]);
+        $this->screens->sort($event, array_values($data['numbers']));
 
         return $this->index($event);
     }

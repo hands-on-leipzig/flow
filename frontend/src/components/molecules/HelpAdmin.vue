@@ -2,6 +2,7 @@
 import {computed, onMounted, ref} from 'vue'
 import {RouterLink} from 'vue-router'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import draggable from 'vuedraggable'
 import PageTabs from '@hands-on/glass/page-tabs'
 import PanelSplitter from '@/components/atoms/PanelSplitter.vue'
@@ -237,9 +238,11 @@ async function saveAction() {
   }
 }
 
+const showDeleteAction = ref(false)
+
 async function deleteAction() {
+  showDeleteAction.value = false
   if (selectedActionId.value == null) return
-  if (!window.confirm('Löschen?')) return
   try {
     const id = selectedActionId.value
     await axios.delete(`/admin/help/actions/${id}`)
@@ -342,7 +345,10 @@ async function saveTopic() {
   }
 }
 
+const showDeleteTopic = ref(false)
+
 async function deleteTopic() {
+  showDeleteTopic.value = false
   if (selectedTopic.value == null) return
   try {
     const id = selectedTopic.value.id
@@ -614,7 +620,7 @@ onMounted(() => {
             <div class="flex gap-2 shrink-0">
               <button type="button" class="glass-btn-accent !px-4 !py-2" :disabled="saving" @click="saveAction">Speichern</button>
               <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="copyAction">Kopieren</button>
-              <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="deleteAction">Löschen</button>
+              <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="showDeleteAction = true">Löschen</button>
             </div>
           </div>
         </div>
@@ -631,12 +637,34 @@ onMounted(() => {
             </label>
             <div class="flex gap-2">
               <button type="button" class="glass-btn-accent !px-4 !py-2" :disabled="saving" @click="saveTopic">Speichern</button>
-              <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="deleteTopic">Löschen</button>
+              <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="showDeleteTopic = !!selectedTopic">Löschen</button>
             </div>
           </div>
         </div>
       </section>
     </div>
+
+    <ConfirmationModal
+        :show="showDeleteAction"
+        type="danger"
+        title="Aktion löschen?"
+        :message="`„${selectedAction?.title || 'Ohne Titel'}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
+        confirm-text="Löschen"
+        cancel-text="Abbrechen"
+        @confirm="deleteAction"
+        @cancel="showDeleteAction = false"
+    />
+
+    <ConfirmationModal
+        :show="showDeleteTopic"
+        type="danger"
+        title="Thema löschen?"
+        :message="`„${selectedTopic?.name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
+        confirm-text="Löschen"
+        cancel-text="Abbrechen"
+        @confirm="deleteTopic"
+        @cancel="showDeleteTopic = false"
+    />
   </div>
 </template>
 

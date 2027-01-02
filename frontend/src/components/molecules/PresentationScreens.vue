@@ -2,7 +2,11 @@
 /** Screens of the event: name and link of each. What runs where is chosen in the Cockpit. */
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
+import draggable from 'vuedraggable'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
+import DragHandle from '@/components/atoms/DragHandle.vue'
+import ItemCard from '@/components/molecules/ItemCard.vue'
+import ItemComposer from '@/components/molecules/ItemComposer.vue'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
 import ToggleSwitch from '@/components/atoms/ToggleSwitch.vue'
@@ -16,9 +20,14 @@ const loadFailed = ref(false)
 const busy = ref(false)
 const toDelete = ref<EventScreen | null>(null)
 
-const deleteMessage = computed(() => toDelete.value
-  ? `„${toDelete.value.name}“ wirklich löschen? Wer den Link noch offen hat, sieht dann die erste Slideshow.`
-  : '')
+const newName = ref('')
+
+const deleteMessage = computed(() => {
+  if (!toDelete.value) return ''
+  return `„${toDelete.value.name}“ wird gelöscht. ` + (screens.value.length === 1
+    ? 'Weil es der letzte ist, legt FLOW gleich wieder einen „Bildschirm 1“ an.'
+    : 'Wer den Link noch offen hat, sieht dann die Slideshow für den Veranstaltungstag.')
+})
 
 const baseUrl = `/events/${props.eventId}/screens`
 
@@ -45,6 +54,13 @@ async function save(request: () => Promise<{data: {screens: EventScreen[]}}>) {
   } finally {
     busy.value = false
   }
+}
+
+async function add() {
+  const name = newName.value.trim().slice(0, 60)
+  if (!name || busy.value) return
+  newName.value = ''
+  await save(() => axios.post(baseUrl, {name}))
 }
 
 function rename(screen: EventScreen, input: HTMLInputElement) {
@@ -87,71 +103,79 @@ onMounted(load)
     </p>
     <p v-if="loadFailed" class="glass-alert-error !mb-0" role="alert">Bildschirme konnten nicht geladen werden.</p>
 
-    <div v-for="screen in screens" :key="screen.number" class="screens__item liquid-surface-inner">
-      <div class="screens__row">
-        <input
-            type="text"
-            class="glass-input glass-input--sm liquid-surface-control screens__name"
-            maxlength="60"
-            :value="screen.name"
-            :disabled="busy"
-            :aria-label="`Name von ${screen.name}`"
-            @blur="rename(screen, $event.target as HTMLInputElement)"
-            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-        >
-        <IconDangerButton
-            v-if="screen.number !== 1"
-            :label="`${screen.name} löschen`"
-            :disabled="busy"
-            @click="toDelete = screen"
-        />
-      </div>
-      <div class="screens__row">
-        <a
-            :href="linkOf(screen)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="screens__link"
-            :title="linkOf(screen)"
-        >{{ linkOf(screen) }}</a>
-        <button
-            type="button"
-            class="glass-btn-secondary glass-btn--sm"
-            :aria-label="`Link von ${screen.name} kopieren`"
-            title="Link kopieren"
-            @click="copyLink(screen)"
-        >
-          <i class="bi bi-clipboard" aria-hidden="true"/>
-        </button>
-      </div>
-      <div class="screens__row">
-        <ToggleSwitch
-            :model-value="screen.livestream"
-            :disabled="busy"
-            :aria-label="`${screen.name} für Livestream`"
-            @update:model-value="setLivestream(screen, $event)"
-        />
-        <div class="screens__option">
-          Für Livestream
-          <span>Durchsichtiger Hintergrund (für OBS), ohne Logos der Veranstaltung</span>
-        </div>
-      </div>
-    </div>
+    <ItemComposer
+        v-model:title="newName"
+        :disabled="busy || !screens.length"
+        title-placeholder="Neuer Bildschirm"
+        @commit="add"
+    />
 
-    <button
-        v-if="screens.length"
-        type="button"
-        class="glass-btn-secondary glass-btn--sm screens__add"
+    <draggable
+        v-model="screens"
+        class="space-y-2"
+        item-key="number"
+        handle=".drag-handle"
+        ghost-class="opacity-50"
+        animation="200"
         :disabled="busy"
-        @click="save(() => axios.post(baseUrl))"
+        @update="save(() => axios.put(`${baseUrl}/order`, {numbers: screens.map((screen) => screen.number)}))"
     >
-      <i class="bi bi-plus" aria-hidden="true"/>
-      Bildschirm hinzufügen
-    </button>
+      <template #item="{ element: screen }">
+        <ItemCard>
+          <template v-if="screens.length > 1" #leading>
+            <DragHandle/>
+          </template>
+          <template #title>
+            <input
+                type="text"
+                class="item-card__title glass-input glass-input--sm liquid-surface-control"
+                maxlength="60"
+                :value="screen.name"
+                :disabled="busy"
+                :aria-label="`Name von ${screen.name}`"
+                @blur="rename(screen, $event.target as HTMLInputElement)"
+                @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            >
+          </template>
+          <template #trailing>
+            <IconDangerButton :label="`${screen.name} löschen`" :disabled="busy" @click="toDelete = screen"/>
+          </template>
+          <div class="screens__row">
+            <a
+                :href="linkOf(screen)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="screens__link"
+                :title="linkOf(screen)"
+            >{{ linkOf(screen) }}</a>
+            <button
+                type="button"
+                class="glass-btn-secondary glass-btn--sm"
+                :aria-label="`Link von ${screen.name} kopieren`"
+                title="Link kopieren"
+                @click="copyLink(screen)"
+            >
+              <i class="bi bi-clipboard" aria-hidden="true"/>
+            </button>
+          </div>
+          <div class="screens__row">
+            <ToggleSwitch
+                :model-value="screen.livestream"
+                :disabled="busy"
+                :aria-label="`${screen.name}: durchsichtiger Hintergrund`"
+                @update:model-value="setLivestream(screen, $event)"
+            />
+            <div class="screens__option">
+              Durchsichtiger Hintergrund <span>(z.B. für Livestream mit OBS)</span>
+            </div>
+          </div>
+        </ItemCard>
+      </template>
+    </draggable>
 
     <ConfirmationModal
         :show="!!toDelete"
-        title="Bildschirm löschen"
+        title="Bildschirm löschen?"
         :message="deleteMessage"
         type="danger"
         confirm-text="Löschen"
@@ -169,25 +193,11 @@ onMounted(load)
   gap: 0.6rem;
 }
 
-.screens__item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.55rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-}
-
 .screens__row {
   display: flex;
+  margin-top: 0.5rem;
   align-items: center;
   gap: 0.5rem;
-}
-
-.screens__name {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
 }
 
 .screens__link {
@@ -210,11 +220,6 @@ onMounted(load)
 }
 
 .screens__option span {
-  display: block;
   color: var(--color-text-muted);
-}
-
-.screens__add {
-  align-self: flex-end;
 }
 </style>

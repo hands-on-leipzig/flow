@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Print\MatchPlanScoreAssembler;
 use App\Services\ActivityFetcherService;
+use App\Support\ExpectedTeamCount;
 use App\Support\OverviewPlanStyle;
 use App\Support\ProgramCatalog;
 use Carbon\Carbon;
@@ -110,52 +111,38 @@ class PlanExportController extends Controller
             ]);
         }
 
-        // Geplante vs. angemeldete Teams prüfen (nur angehängte Programme) ---
+        // Geplante vs. erwartete Teams prüfen (nur angehängte Programme) ---
 
-        $paramIds = DB::table('m_parameter')
-            ->whereIn('name', ['c_teams', 'e_teams', 'f8_teams'])
-            ->pluck('id', 'name');
-
-        $values = DB::table('plan_param_value')
-            ->where('plan', $plan->id)
-            ->whereIn('parameter', $paramIds->values())
-            ->pluck('set_value', 'parameter')
-            ->map(fn ($v) => (int) $v);
-
-        $plannedChallengeTeams = $values[$paramIds['c_teams'] ?? null] ?? 0;
-        $plannedExploreTeams = $values[$paramIds['e_teams'] ?? null] ?? 0;
-        $plannedFutureTeams = $values[$paramIds['f8_teams'] ?? null] ?? 0;
+        $planned = ExpectedTeamCount::planned((int) $plan->id);
+        $plannedChallengeTeams = $planned['c_teams'] ?? 0;
+        $plannedExploreTeams = $planned['e_teams'] ?? 0;
+        $plannedFutureTeams = $planned['f8_teams'] ?? 0;
 
         $drahtController = app(DrahtController::class);
         $response = $drahtController->show($event);
         $drahtData = $response->getData(true);
 
         $drahtPrograms = collect($drahtData['programs'] ?? []);
-        $countFor = function (callable $match) use ($drahtPrograms): int {
-            $row = $drahtPrograms->first($match);
-            $teams = $row['teams'] ?? [];
+        $countFor = fn (callable $match): int => ExpectedTeamCount::for($event, $drahtPrograms->first($match));
 
-            return is_array($teams) ? count($teams) : 0;
-        };
-
-        $registeredExploreTeams = $countFor(
+        $expectedExploreTeams = $countFor(
             fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::EXPLORE) === 0
         );
-        $registeredChallengeTeams = $countFor(
+        $expectedChallengeTeams = $countFor(
             fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::CHALLENGE) === 0
         );
-        $registeredFutureTeams = $countFor(
+        $expectedFutureTeams = $countFor(
             fn ($p) => ProgramCatalog::isFuture($p['name'] ?? null)
         );
 
         $exploreTeamsOk = $hasExplore
-            ? ($plannedExploreTeams === $registeredExploreTeams)
+            ? ($plannedExploreTeams === $expectedExploreTeams)
             : true;
         $challengeTeamsOk = $hasChallenge
-            ? ($plannedChallengeTeams === $registeredChallengeTeams)
+            ? ($plannedChallengeTeams === $expectedChallengeTeams)
             : true;
         $futureTeamsOk = $hasFuture
-            ? ($plannedFutureTeams === $registeredFutureTeams)
+            ? ($plannedFutureTeams === $expectedFutureTeams)
             : true;
 
         // Raum-Mapping prüfen ---

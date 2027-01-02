@@ -205,10 +205,10 @@ async function restoreAll() {
 
     <ConfirmationModal
         :show="!!hideTarget"
-        type="warning"
-        title="Nicht mehr anzeigen?"
-        message="Diese Nachricht wird für diese Veranstaltung ausgeblendet."
-        confirm-text="Nicht mehr anzeigen"
+        type="info"
+        title="Nachricht ausblenden?"
+        message="Sie wird für diese Veranstaltung nicht mehr angezeigt."
+        confirm-text="Ausblenden"
         cancel-text="Abbrechen"
         :disable-confirm-button="hiding"
         @confirm="confirmHide"

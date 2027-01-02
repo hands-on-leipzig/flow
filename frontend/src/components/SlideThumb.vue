@@ -77,22 +77,16 @@ async function updateSlideName(slide: Slide) {
   });
 }
 
-function copySingleLink() {
-  const url = `${window.location.origin}/carousel/${event.value.id}/${props.slide.id}`;
-  navigator.clipboard.writeText(url);
-}
-
-const emit = defineEmits(['deleteSlide', 'editSlide']);
+const emit = defineEmits(['deleteSlide', 'duplicate', 'copy']);
 const componentSlide = Slide.fromObject(props.slide);
 </script>
 
 <template>
   <div
-      :data-slide-id="slide.id"
-      class="flex flex-col relative bg-white w-56 h-52 m-2 rounded-lg shadow-md border border-[var(--color-border)] hover:shadow-lg transition-shadow overflow-hidden group">
+      class="flex flex-col relative bg-white w-56 h-52 rounded-lg shadow-md border border-[var(--color-border)] hover:shadow-lg transition-shadow overflow-hidden group">
     <!-- Preview Area -->
     <div class="relative w-full h-36 bg-[var(--color-bg-muted)] flex items-center justify-center overflow-hidden">
-      <div class="w-full h-full flex items-center justify-center relative z-0 group-hover:pointer-events-none">
+      <div class="w-full h-full flex items-center justify-center relative z-0 pointer-events-none">
         <SlideContentRenderer :slide="componentSlide" :preview="true" :eventId="event.id"></SlideContentRenderer>
       </div>
 
@@ -102,28 +96,20 @@ const componentSlide = Slide.fromObject(props.slide);
         {{ missingContent(componentSlide) }}
       </div>
 
-      <!-- Overlay with controls (shown on hover) -->
-      <div
-          class="absolute inset-0 z-[60] bg-black bg-opacity-0 group-hover:bg-opacity-40 transition-all duration-200 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto">
-        <router-link
-            :to="'/plan/editSlide/' + slide.id"
-            class="relative z-50 w-10 h-10 flex items-center justify-center bg-white rounded-full shadow-lg hover:bg-blue-50 transition-colors pointer-events-auto"
-            @click="emit('editSlide')"
-            title="Bearbeiten"
-        >
-          <i class="bi bi-pencil text-[var(--color-text-muted)]"></i>
+      <router-link :to="`/plan/editSlide/${slide.id}`" class="slide-open" draggable="false"
+                   :aria-label="`Folie ${slide.name || 'Unbenannt'} bearbeiten`" title="Bearbeiten"/>
+      <div class="slide-actions">
+        <router-link :to="`/plan/editSlide/${slide.id}`" class="slide-actions__btn" title="Bearbeiten" aria-label="Bearbeiten">
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </router-link>
-        <button class="relative z-50 w-10 h-10 flex items-center justify-center bg-white rounded-full shadow-lg hover:bg-red-50 transition-colors pointer-events-auto"
-                @click="copySingleLink"
-                title="Direktlink kopieren">
-          <i class="bi bi-clipboard-plus text-[var(--color-text-muted)]"></i>
+        <button type="button" class="slide-actions__btn" title="Duplizieren" aria-label="Duplizieren" @click="emit('duplicate')">
+          <i class="bi bi-copy" aria-hidden="true"></i>
         </button>
-        <button
-            class="relative z-50 w-10 h-10 flex items-center justify-center bg-white rounded-full shadow-lg hover:bg-red-50 transition-colors pointer-events-auto"
-            @click.stop="confirmDelete"
-            title="Löschen"
-        >
-          <i class="bi bi-trash-fill text-red-600"></i>
+        <button type="button" class="slide-actions__btn" title="Kopieren, um sie woanders einzufügen" aria-label="Kopieren" @click="emit('copy')">
+          <i class="bi bi-clipboard-plus" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="slide-actions__btn slide-actions__btn--danger" title="Löschen" aria-label="Löschen" @click="confirmDelete">
+          <i class="bi bi-trash3" aria-hidden="true"></i>
         </button>
       </div>
 
@@ -194,8 +180,8 @@ const componentSlide = Slide.fromObject(props.slide);
     <!-- Delete Confirmation Modal -->
     <ConfirmationModal
         :show="showDeleteModal"
-        title="Folie löschen"
-        :message="`Folie ${slide.name || 'Unbenannt'} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`"
+        title="Folie löschen?"
+        :message="`„${slide.name || 'Unbenannt'}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
         type="danger"
         confirm-text="Löschen"
         cancel-text="Abbrechen"
@@ -207,6 +193,70 @@ const componentSlide = Slide.fromObject(props.slide);
 </template>
 
 <style scoped>
+/* The whole picture opens the editor; the buttons lie above it. */
+.slide-open {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  transition: background-color 0.2s;
+}
+
+.group:hover .slide-open {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.slide-open:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.slide-actions {
+  position: absolute;
+  right: 0;
+  bottom: 0.4rem;
+  left: 0;
+  z-index: 65;
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.group:hover .slide-actions,
+.slide-actions:focus-within {
+  opacity: 1;
+}
+
+/* Without a mouse there is no hovering. */
+@media (hover: none) {
+  .slide-actions {
+    opacity: 1;
+  }
+}
+
+.slide-actions__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+  color: #475569;
+  pointer-events: auto;
+}
+
+.slide-actions__btn:hover {
+  background: #fff3e6;
+}
+
+.slide-actions__btn--danger {
+  color: #dc2626;
+}
+
 .duration-bubble {
   position: absolute;
   top: 0.4rem;

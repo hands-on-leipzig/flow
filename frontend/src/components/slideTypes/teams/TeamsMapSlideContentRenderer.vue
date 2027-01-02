@@ -1,178 +1,34 @@
 <script setup lang="ts">
+import {ref} from "vue";
 import {TeamsMapSlideContent} from "../../../models/teamsMapSlideContent";
-import {
-  loadCityCoordinates,
-  loadEventPrograms,
-  loadTeamLanes,
-  loadVenuePoint,
-  programForLane,
-  selectedLanes,
-  type TeamLane
-} from "./teamLanes";
-import type {EventProgramRef} from "../../../utils/eventPrograms";
-import {onMounted, ref} from "vue";
-import GenericLeafletMap from "../../molecules/GenericLeafletMap.vue";
-import {programLogoAlt, programLogoSrc} from "../../../utils/images";
+import {useTeamPlaces} from "./teamPlaces";
+import TeamsMapSigns from "./TeamsMapSigns.vue";
+import TeamsMapList from "./TeamsMapList.vue";
+import TeamsMapTour from "./TeamsMapTour.vue";
 
 const props = withDefaults(defineProps<{
   content: TeamsMapSlideContent,
   preview: boolean,
-  eventId: number
+  eventId: number,
+  visible?: boolean
 }>(), {
-  preview: false
+  preview: false,
+  visible: false
 });
 
-const coordinates = ref<Array<{lat: number, lon: number, label: string}> | null>(null);
+const emit = defineEmits<{ (e: 'next'): void }>();
 
-const MAX_GEOCODE_ROUNDS = 12;
+const places = useTeamPlaces(props.eventId, () => props.content.programs, props.preview);
 
-function escapeHtml(value: string): string {
-  return value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#39;');
-}
-
-function venueMarker(point: {lat: number, lon: number}) {
-  return {
-    lat: point.lat,
-    lon: point.lon,
-    venue: true,
-    label: '<div class="map-pin-label__box"><span class="map-pin-label__row">Wir sind hier</span></div>',
-  };
-}
-
-function teamMarkers(lanes: TeamLane[], programRows: EventProgramRef[], points: Record<string, {lat: number, lon: number}>) {
-  const byCity = new Map();
-
-  for (const lane of lanes) {
-    const program = programForLane(lane, programRows);
-    const teams = Array.isArray(lane.teams) ? lane.teams : [];
-    for (const team of teams) {
-      const teamName = String(team?.name ?? '').trim();
-      const city = String(team?.location ?? '').trim();
-      const point = city === '' ? undefined : points[city];
-      if (teamName === '' || !point) {
-        continue;
-      }
-      if (!byCity.has(city)) {
-        byCity.set(city, {lat: point.lat, lon: point.lon, rows: []});
-      }
-      const src = programLogoSrc(program);
-      const alt = escapeHtml(programLogoAlt(program));
-      const name = escapeHtml(teamName);
-      byCity.get(city).rows.push(
-          `<span class="map-pin-label__row"><img src="${src}" alt="${alt}">${name}</span>`
-      );
-    }
-  }
-
-  return [...byCity.values()].map((city) => ({
-    lat: city.lat,
-    lon: city.lon,
-    label: `<div class="map-pin-label__box">${city.rows.join('')}</div>`,
-  }));
-}
-
-async function loadCoordinates() {
-  const venuePromise = loadVenuePoint(props.eventId);
-  let venue: {lat: number, lon: number} | null = null;
-  venuePromise.then((point) => {
-    venue = point;
-    if (point && coordinates.value) {
-      coordinates.value = [...coordinates.value, venueMarker(point)];
-    }
-  });
-
-  const show = (markers: Array<{lat: number, lon: number, label: string}>) => {
-    coordinates.value = venue ? [...markers, venueMarker(venue)] : markers;
-  };
-
-  try {
-    const [lanes, eventProgramRows] = await Promise.all([
-      loadTeamLanes(props.eventId),
-      loadEventPrograms(props.eventId),
-    ]);
-    const selected = selectedLanes(lanes, props.content.programs);
-    const cities = new Set<string>();
-    for (const lane of selected) {
-      for (const team of lane.teams ?? []) {
-        const city = String(team?.location ?? '').trim();
-        if (city !== '') {
-          cities.add(city);
-        }
-      }
-    }
-
-    // The backend answers as many towns as its rate limit allows and reports the
-    // rest, so a big event fills the map over a few rounds instead of timing out.
-    const points: Record<string, {lat: number, lon: number}> = {};
-    let pending = [...cities];
-    for (let round = 0; round < MAX_GEOCODE_ROUNDS && pending.length > 0; round++) {
-      const resolved = await loadCityCoordinates(pending);
-      Object.assign(points, resolved.points);
-      show(teamMarkers(selected, eventProgramRows, points));
-      pending = resolved.missing;
-    }
-    if (!coordinates.value) {
-      show([]);
-    }
-  } catch (e) {
-    console.error(e);
-    await venuePromise;
-    show([]);
-  }
-}
-
-onMounted(loadCoordinates)
-
+const tour = ref<InstanceType<typeof TeamsMapTour> | null>(null);
+const handleArrow = (direction: 'left' | 'right') => tour.value?.handleArrow(direction) ?? false;
+defineExpose({handleArrow});
 </script>
 
 <template>
-  <div class="relative w-full h-full overflow-hidden">
-    <div class="map-slide">
-      <GenericLeafletMap
-          v-if="coordinates"
-          :markers="coordinates"
-          height="100%"
-          min-height="0"
-          :hideControls="true"
-          :static-map="true"
-          class="w-full h-full">
-      </GenericLeafletMap>
-    </div>
+  <div v-if="places" class="relative w-full h-full">
+    <TeamsMapList v-if="content.view === 'list'" :places="places" :active="visible && !preview" @next="emit('next')"/>
+    <TeamsMapTour v-else-if="content.view === 'tour'" ref="tour" :places="places" :active="visible && !preview" @next="emit('next')"/>
+    <TeamsMapSigns v-else :places="places"/>
   </div>
 </template>
-
-<style scoped>
-.map-slide {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border: 0.8cqh solid #fff;
-  border-radius: 1.6cqh;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
-  overflow: hidden;
-  background: #fff;
-}
-
-.map-slide :deep(.leaflet-container) {
-  background: transparent;
-}
-
-.map-slide :deep(.map-pin-label__row) {
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-  white-space: nowrap;
-}
-
-.map-slide :deep(.map-pin-label__row img) {
-  width: 1.25rem;
-  height: 1.25rem;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-</style>

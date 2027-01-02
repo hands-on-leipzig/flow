@@ -7,6 +7,7 @@ use App\Models\FirstProgram;
 use App\Http\Controllers\Api\DrahtController;
 use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\PlanRoomTypeController;
+use App\Support\ExpectedTeamCount;
 use App\Support\ProgramCatalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +18,7 @@ class EventAttentionService
     /**
      * Calculate if an event needs attention based on:
      * - Teams: Discrepancy between local and DRAHT teams
-     * - Schedule: Planned teams vs registered teams mismatch
+     * - Schedule: Planned teams don't match the expected count (see ExpectedTeamCount)
      * - Rooms: Unmapped room types or teams without rooms
      * 
      * Returns true if ANY of these conditions indicate attention is needed
@@ -39,7 +40,7 @@ class EventAttentionService
         // Check 1: Team Discrepancy (Teams tab)
         $hasTeamDiscrepancy = $this->checkTeamDiscrepancy($event);
         
-        // Check 2: Schedule - Planned vs Registered Teams (Schedule tab)
+        // Check 2: Schedule - Planned vs expected teams (Schedule tab)
         $hasScheduleIssue = $this->checkScheduleTeams($event, $plan->id);
         
         // Check 3: Room Mapping (Rooms tab)
@@ -217,50 +218,39 @@ class EventAttentionService
 
     /**
      * Check 2: Schedule Teams
-     * Returns true if planned teams don't match registered teams
+     * Returns true if planned teams don't match the expected count
      */
     private function checkScheduleTeams(Event $event, int $planId): bool
     {
         try {
             // Get planned team counts
-            $paramIds = DB::table('m_parameter')
-                ->whereIn('name', ['c_teams', 'e_teams'])
-                ->pluck('id', 'name');
+            $planned = ExpectedTeamCount::planned($planId);
+            $plannedChallengeTeams = $planned['c_teams'] ?? 0;
+            $plannedExploreTeams = $planned['e_teams'] ?? 0;
 
-            $values = DB::table('plan_param_value')
-                ->where('plan', $planId)
-                ->whereIn('parameter', $paramIds->values())
-                ->pluck('set_value', 'parameter')
-                ->map(fn($v) => (int)$v);
-
-            $plannedChallengeTeams = $values[$paramIds['c_teams']] ?? 0;
-            $plannedExploreTeams = $values[$paramIds['e_teams']] ?? 0;
-
-            // Get registered team counts from DRAHT
+            // Get expected team counts from DRAHT
             $drahtController = app(DrahtController::class);
             $response = $drahtController->show($event);
             $drahtData = $response->getData(true);
 
             $drahtPrograms = collect($drahtData['programs'] ?? []);
-            $countFor = function (string $name) use ($drahtPrograms): int {
-                $row = $drahtPrograms->first(fn ($p) => strcasecmp((string) ($p['name'] ?? ''), $name) === 0);
-                $teams = $row['teams'] ?? [];
+            $countFor = fn (string $name): int => ExpectedTeamCount::for(
+                $event,
+                $drahtPrograms->first(fn ($p) => strcasecmp((string) ($p['name'] ?? ''), $name) === 0),
+            );
 
-                return is_array($teams) ? count($teams) : 0;
-            };
-
-            $registeredChallengeTeams = $countFor('CHALLENGE');
-            $registeredExploreTeams = $countFor('EXPLORE');
+            $expectedChallengeTeams = $countFor('CHALLENGE');
+            $expectedExploreTeams = $countFor('EXPLORE');
 
             $exploreTeamsOk = true;
             $challengeTeamsOk = true;
 
             if (ProgramCatalog::hasExplore($event)) {
-                $exploreTeamsOk = ($plannedExploreTeams === $registeredExploreTeams);
+                $exploreTeamsOk = ($plannedExploreTeams === $expectedExploreTeams);
             }
 
             if (ProgramCatalog::hasChallenge($event)) {
-                $challengeTeamsOk = ($plannedChallengeTeams === $registeredChallengeTeams);
+                $challengeTeamsOk = ($plannedChallengeTeams === $expectedChallengeTeams);
             }
 
             return !$exploreTeamsOk || !$challengeTeamsOk;

@@ -1,10 +1,42 @@
 import {slideElements} from "@/utils/slideElements";
 
+/** Null means: as the slideshow says. */
+export type FrameChoice = boolean | null;
+
 export type FrameSettings = {
     heading: string
-    showSeasonLogo: boolean
-    showEventLogos: boolean
+    showSeasonLogo: FrameChoice
+    showEventLogos: FrameChoice
+    showQrCode: FrameChoice
 };
+
+/** What a slideshow sets for all its slides; fields as on the server. */
+export type SlideshowFrame = {
+    show_season_logo: boolean
+    show_event_logos: boolean
+    show_qr_code: boolean
+};
+
+/** What can be switched on and off for a whole slideshow and for a single slide. */
+export const FRAME_OPTIONS = [
+    {field: 'showSeasonLogo', inSlideshow: 'show_season_logo', label: 'Saison-Logo', available: canShowSeasonLogo},
+    {field: 'showQrCode', inSlideshow: 'show_qr_code', label: 'QR-Code zum Online-Zeitplan', available: canShowQrCode},
+    {field: 'showEventLogos', inSlideshow: 'show_event_logos', label: 'Logos der Veranstaltung', available: canShowEventLogos},
+] as const;
+
+export type FrameOption = typeof FRAME_OPTIONS[number];
+
+type FramedContent = Partial<Record<FrameOption['field'], FrameChoice>> | null | undefined;
+
+export function isShown(option: FrameOption, type: string, content: FramedContent, slideshow: SlideshowFrame): boolean {
+    return option.available(type) && (content?.[option.field] ?? slideshow[option.inSlideshow]);
+}
+
+/** The settings in which a slide differs from its slideshow. */
+export function ownFrameOptions(type: string, content: FramedContent, slideshow: SlideshowFrame): FrameOption[] {
+    return FRAME_OPTIONS.filter((option) =>
+        option.available(type) && isShown(option, type, content, slideshow) !== slideshow[option.inSlideshow]);
+}
 
 /** Slides with content from FLOW, and the heading they have unless another one is entered. */
 const DEFAULT_HEADINGS: Record<string, string> = {
@@ -47,6 +79,11 @@ export function canShowSeasonLogo(type: string): boolean {
     return !['UrlSlideContent', 'SeasonSlideContent'].includes(type);
 }
 
+/** The small QR code can be at the bottom, unless the slide shows the same one in large. */
+export function canShowQrCode(type: string): boolean {
+    return !['UrlSlideContent', 'QrPlanSlideContent', 'QrWifiSlideContent'].includes(type);
+}
+
 export function defaultHeading(type: string, content?: object | null): string {
     const season = type === 'SeasonSlideContent' && content && 'season' in content ? content.season : '';
     return season ? `Die Saison ${season}` : DEFAULT_HEADINGS[type] ?? '';
@@ -55,14 +92,25 @@ export function defaultHeading(type: string, content?: object | null): string {
 export function readFrameSettings(data: any, type: string): FrameSettings & {background?: object} {
     const settings = {
         heading: String(data.heading ?? '').trim(),
-        showSeasonLogo: flag(data.showSeasonLogo, hasFrame(type)),
-        showEventLogos: flag(data.showEventLogos, hasFrame(type)),
+        showSeasonLogo: readChoice(data.showSeasonLogo, type),
+        showEventLogos: readChoice(data.showEventLogos, type),
+        showQrCode: readChoice(data.showQrCode, type),
     };
     return hasFrame(type) && data.heading === undefined ? {...settings, ...headingFromElements(data.background)} : settings;
 }
 
-function flag(value: unknown, fallback: boolean): boolean {
-    return value === undefined ? fallback : value === true || value === 1 || value === '1';
+/**
+ * Slides from before slideshows had these settings store true for what was the default, so true follows the slideshow
+ * and only "on" is a choice of the slide. Free slides without a value never had any logos and stay as they are.
+ */
+function readChoice(value: unknown, type: string): FrameChoice {
+    if (value === 'on') return true;
+    if (value === undefined) return hasFrame(type) ? null : false;
+    return value === true || value === 1 || value === '1' ? null : false;
+}
+
+export function storedChoice(choice: FrameChoice): boolean | 'on' {
+    return choice === null ? true : choice && 'on';
 }
 
 /** Older slides have their heading as a text box at the top. The texts FLOW put there become the default heading. */

@@ -3,7 +3,7 @@
 import draggable from "vuedraggable";
 import SlideThumb from "@/components/SlideThumb.vue";
 import {useEventStore} from "@/stores/event";
-import {computed, markRaw, nextTick, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onActivated, onMounted, provide, ref, watch} from "vue";
 import {durationChoices, type Slideshow} from "@/models/slideshow";
 import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
@@ -16,6 +16,7 @@ import PresentationMedia from "@/components/molecules/PresentationMedia.vue";
 import ItemCard from "@/components/molecules/ItemCard.vue";
 import ItemComposer from "@/components/molecules/ItemComposer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
+import DragHandle from "@/components/atoms/DragHandle.vue";
 import IconDangerButton from "@/components/atoms/IconDangerButton.vue";
 import PanelSplitter from "@/components/atoms/PanelSplitter.vue";
 import LoaderFlow from "@/components/atoms/LoaderFlow.vue";
@@ -24,9 +25,16 @@ import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import {showGlassToast} from "@/composables/useGlassToast";
 import {useAdminInlineVisibility} from "@/composables/useAdminInlineVisibility";
 import {createText} from "@/components/slideEditor/objectFactory";
-import IconChallenge from "@/components/icons/IconChallenge.vue";
-import IconFuture8 from "@/components/icons/IconFuture8.vue";
+import SlideSelectionDialog from "@/components/molecules/SlideSelectionDialog.vue";
+import {slideshowFrame, slideshowFrameKey} from "@/components/slideTypes/slideshowFrame";
+import {FRAME_OPTIONS, ownFrameOptions, type FrameOption} from "@/models/slideFrame";
+import {NO_LOGOS_HINT, reloadSlideFrame, useIdleFrameOptions} from "@/composables/useSlideFrame";
+import NewSlideDialog from "@/components/molecules/NewSlideDialog.vue";
+import {SLIDE_TEMPLATES} from "@/constants/slideTemplates";
+import {copiedSlide, editedSlide, returnFromEditor} from "@/composables/useSlideEditing";
+import {useRouter} from "vue-router";
 
+const router = useRouter();
 const eventStore = useEventStore();
 const event = computed(() => eventStore.selectedEvent);
 
@@ -63,7 +71,10 @@ const canAddSlideshow = computed(() =>
 const deleteSlideshowMessage = computed(() => {
   if (!slideshowToDelete.value) return '';
   const name = (slideshowToDelete.value.name || '').trim() || 'Unbenannt';
-  const message = `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`;
+  const message = `„${name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`;
+  if (slideshows.value.length === 1) {
+    return `${message} Solange die Veranstaltung nicht vorbei ist, legt FLOW sofort die Slideshow „Veranstaltungstag“ mit den Standardfolien neu an.`;
+  }
   return slideshowToDelete.value.standard
       ? `${message} Solange die Veranstaltung nicht vorbei ist, legt FLOW sie beim nächsten Öffnen dieser Seite mit den Standardfolien neu an.`
       : message;
@@ -94,6 +105,7 @@ watch(
     return {
       id: s.id,
       transition: s.transition_time,
+      frame: FRAME_OPTIONS.map((option) => s[option.inSlideshow]).join(','),
       slideIds: (s.slides ?? []).map((slide) => slide.id).join(','),
     };
   },
@@ -120,51 +132,29 @@ function reloadLivePreview() {
 
 const slidesKey = ref(1);
 
-const slideType = ref("");
-const showSlideTypeModal = ref(false);
-const currentSlideshow = ref<Slideshow | null>(null);
-const creatingSlideType = ref<string | null>(null);
 const isDragging = ref(false);
 const draggedSlideId = ref<number | null>(null);
-const eventChoices = [
-  {slide: 'WelcomeSlideContent', label: 'Herzlich willkommen', icon: 'bi-emoji-smile'},
-  {slide: 'HostSlideContent', label: 'Euer Gastgeber', icon: 'bi-house-heart'},
-  {slide: 'PartnersSlideContent', label: 'Unsere Partner (alle Logos)', icon: 'bi-hexagon-half'},
-  {slide: 'AboutHotSlideContent', label: 'Über HANDS on TECHNOLOGY', icon: 'bi-info-circle'},
-  {slide: 'SeasonSlideContent', label: 'Die Saison', icon: 'bi-stars'},
-  {slide: 'TeamNumbersSlideContent', label: 'Teams in Zahlen', icon: 'bi-123'},
-  {slide: 'SurveyTeamsSlideContent', label: 'Umfrage für Teams (Future 8+)', icon: 'bi-chat-heart'},
-  {slide: 'SurveyCoachesSlideContent', label: 'Umfrage für Coaches (Future 8+)', icon: 'bi-chat-square-text'},
-];
-const publicPlanChoices = [
-  {slide: 'PublicPlanUpcomingSlideContent', label: 'Jetzt und gleich, nach Programm', icon: 'bi-collection-play'},
-  {slide: 'PublicPlanNextEventSlideContent', label: 'Nächster Programmpunkt (groß)', icon: 'bi-alphabet-uppercase'},
-  {slide: 'QrPlanSlideContent', label: 'QR-Code zum Online-Zeitplan', icon: 'bi-qr-code'},
-  {slide: 'QrWifiSlideContent', label: 'QR-Codes für WLAN und Online-Zeitplan', icon: 'bi-wifi'},
-];
-const teamsChoices = [
-  {slide: 'TeamsMapSlideContent', label: 'Karte aller Teams', icon: 'bi-geo-alt'},
-  {slide: 'TeamsTableSlideContent', label: 'Tabelle aller Teams', icon: 'bi-table'},
-];
-
-const slideTypes = [
-  {subModal: eventChoices, label: 'Veranstaltung', icon: 'bi-flag'},
-  {subModal: publicPlanChoices, label: 'Online-Zeitplan', icon: 'bi-calendar'},
-  {subModal: teamsChoices, label: 'Teams', icon: 'bi-people'},
-  {slide: 'FutureGameSlideContent', label: 'Spiel-Ergebnisse', iconComponent: markRaw(IconFuture8)},
-  {slide: 'RobotGameSlideContent', label: 'Robot-Game-Ergebnisse', iconComponent: markRaw(IconChallenge)},
-  {slide: 'PhotosSlideContent', label: 'Fotos', icon: 'bi-images'},
-  {slide: 'FabricSlideContent', label: 'Eigener Inhalt', icon: 'bi-pencil-square'},
-  {slide: 'UrlSlideContent', label: 'Externer Inhalt', icon: 'bi-link-45deg'},
-];
-
-const addSliceChoices = ref(null);
-
 onMounted(async () => {
-  await ensureStandardSlideshow();
+  const [edited] = await Promise.all([returnFromEditor(), ensureStandardSlideshow()]);
+  if (edited) selectedSlideshowId.value = edited.slideshowId;
   await loadSlideshows();
+  if (edited) await scrollToSlide(edited.slideId, 'center');
 });
 onMounted(fetchPlanId);
+
+/** The page stays alive while the editor is open, so it has to fetch what was changed there. */
+onActivated(async () => {
+  if (loading.value) return;
+  const renamed = editedSlide();
+  const slide = slideshows.value.flatMap(({slides}) => slides).find(({id}) => id === renamed?.slideId);
+  if (renamed && slide) slide.name = renamed.name;
+  if (event.value) reloadSlideFrame(event.value.id);
+  const edited = await returnFromEditor();
+  if (!edited) return;
+  selectedSlideshowId.value = edited.slideshowId;
+  await reloadSlides();
+  await scrollToSlide(edited.slideId, 'center');
+});
 
 /** Name of the slideshow FLOW has just created, to tell the organiser about it. */
 const createdStandardName = ref('');
@@ -262,25 +252,41 @@ function deleteSlide(slideshow: Slideshow, slideId: number) {
   if (index !== -1) {
     slideshow.slides.splice(index, 1);
   }
+  if (copiedSlide.value?.id === slideId) copiedSlide.value = null;
 }
 
-async function addSlideshow() {
+/** Name of the slideshow to create, while the dialog asks for its first slides. */
+const slideshowToCreate = ref('');
+
+function askForStandardSlides() {
   const name = newSlideshowName.value.trim();
+  if (name && canAddSlideshow.value) slideshowToCreate.value = name;
+}
+
+function cancelNewSlideshow() {
+  slideshowToCreate.value = '';
+  newSlideshowName.value = '';
+}
+
+async function addSlideshow(withStandardSlides: boolean) {
+  const name = slideshowToCreate.value;
+  slideshowToCreate.value = '';
   if (!name || !canAddSlideshow.value) return;
   isCreating.value = true;
   try {
     const response = await axios.post(`/slideshow/${event.value?.id}`, {
-      planId: planId.value,
       name,
+      ...(withStandardSlides ? {planId: planId.value} : {empty: true}),
     });
 
     const slideshow = response.data.slideshow;
     slideshow.slides = slideshow.slides ?? [];
-    slideshows.value.push(slideshow);
+    slideshows.value.unshift(slideshow);
     selectedSlideshowId.value = slideshow.id;
     newSlideshowName.value = '';
   } catch (e) {
     console.error(e);
+    showGlassToast('Slideshow konnte nicht angelegt werden', 'error');
   } finally {
     isCreating.value = false;
   }
@@ -288,11 +294,6 @@ async function addSlideshow() {
 
 const {showAdminInline} = useAdminInlineVisibility();
 const isCreatingFromTemplates = ref(false);
-
-/** Every type that can be added by hand, so new templates are included without a change here. */
-function allSlideTypes(): string[] {
-  return slideTypes.flatMap((choice) => choice.subModal ?? [choice]).map((choice) => choice.slide);
-}
 
 /** Content for the types that are empty until somebody fills them in. */
 async function fillWithSample(slide: Slide) {
@@ -317,12 +318,12 @@ async function addSlideshowWithAllTemplates() {
       name: `Alle Templates ${now.replace(',', '')}`,
     });
     const slides: Slide[] = [];
-    for (const type of allSlideTypes()) {
+    for (const {type} of SLIDE_TEMPLATES) {
       const slide = newSlide(type);
       await fillWithSample(slide);
       slides.push(await storeSlide(data.slideshow.id, slide, slides.length));
     }
-    slideshows.value.push({...data.slideshow, slides});
+    slideshows.value.unshift({...data.slideshow, slides});
     selectedSlideshowId.value = data.slideshow.id;
   } catch (e) {
     console.error(e);
@@ -331,6 +332,17 @@ async function addSlideshowWithAllTemplates() {
   } finally {
     isCreating.value = false;
     isCreatingFromTemplates.value = false;
+  }
+}
+
+async function saveSlideshowOrder() {
+  savingToast?.value?.show();
+  try {
+    await axios.put(`/slideshow/${event.value?.id}/order`, {slideshow_ids: slideshows.value.map((slideshow) => slideshow.id)});
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Reihenfolge konnte nicht gespeichert werden', 'error');
+    await loadSlideshows();
   }
 }
 
@@ -346,8 +358,12 @@ async function confirmDeleteSlideshow() {
   const slideshow = slideshowToDelete.value;
   if (!slideshow) return;
   try {
-    await axios.delete(`/slideshow/${slideshow.id}`);
+    const {data} = await axios.delete(`/slideshow/${slideshow.id}`);
     slideshows.value = slideshows.value.filter((s) => s.id !== slideshow.id);
+    if (data.created) {
+      slideshows.value.unshift(data.created);
+      createdStandardName.value = data.created.name;
+    }
     if (selectedSlideshowId.value === slideshow.id) {
       selectedSlideshowId.value = slideshows.value[0]?.id ?? null;
     }
@@ -373,8 +389,8 @@ async function updateTransitionTime(slideshow: Slideshow) {
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
-  'Bei „Jetzt und gleich“ gilt die Zeit für jedes Programm.',
-  'Bei den Ergebnissen und der Tabelle aller Teams beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
+  'Bei „Jetzt und gleich“ gilt die Zeit für jedes Programm, bei der Rundfahrt auf der Karte aller Teams für jede Gegend.',
+  'Bei den Ergebnissen, der Tabelle aller Teams und der Karte mit Liste beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
 ].join(' ')
 
 const slidesWithOwnDuration = computed(() =>
@@ -382,12 +398,6 @@ const slidesWithOwnDuration = computed(() =>
 );
 
 const showDurationPicker = ref(false);
-const durationPickerIds = ref<number[]>([]);
-
-function openDurationPicker() {
-  durationPickerIds.value = slidesWithOwnDuration.value.map((slide) => slide.id);
-  showDurationPicker.value = true;
-}
 
 /** Resets the slides' own time so they follow the slideshow time again. */
 async function applySlideshowDuration(slides: Slide[]) {
@@ -410,10 +420,65 @@ async function applySlideshowDuration(slides: Slide[]) {
   }
 }
 
-async function applyDurationToPicked() {
-  const picked = slidesWithOwnDuration.value.filter((slide) => durationPickerIds.value.includes(slide.id));
+async function applyDurationToPicked(ids: number[]) {
   showDurationPicker.value = false;
-  await applySlideshowDuration(picked);
+  await applySlideshowDuration(slidesWithOwnDuration.value.filter((slide) => ids.includes(slide.id)));
+}
+
+const FRAME_INFO = [
+  'Das gilt für alle Folien, bei denen du nichts anderes einstellst.',
+  'Eine einzelne Folie änderst du in ihren Einstellungen.',
+].join(' ')
+
+const inSlideshow = slideshowFrame(() => selectedSlideshow.value);
+provide(slideshowFrameKey, inSlideshow);
+const isIdle = useIdleFrameOptions(() => event.value?.id);
+
+/** Slides that show other logos than the slideshow says, with what is different. */
+const slidesWithOwnFrame = computed(() => (selectedSlideshow.value?.slides ?? []).flatMap((slide) => {
+  const {type, content} = Slide.fromObject(slide);
+  const own = ownFrameOptions(type, content, inSlideshow.value).filter((option) => !isIdle(option));
+  if (!own.length) return [];
+  return [{
+    id: slide.id,
+    name: slide.name,
+    detail: own.map((option) => `${inSlideshow.value[option.inSlideshow] ? 'ohne' : 'mit'} ${option.label}`).join(', '),
+  }];
+}));
+const showFramePicker = ref(false);
+
+async function setSlideshowFrame(option: FrameOption, on: boolean) {
+  const slideshow = selectedSlideshow.value;
+  if (!slideshow) return;
+  slideshow[option.inSlideshow] = on;
+  savingToast?.value?.show();
+  try {
+    await axios.put(`/slideshow/${slideshow.id}`, {[option.inSlideshow]: on});
+    // The server makes the QR code when it is first needed.
+    reloadSlideFrame(event.value!.id);
+  } catch (e) {
+    console.error(e);
+    slideshow[option.inSlideshow] = !on;
+    showGlassToast('Einstellung konnte nicht gespeichert werden', 'error');
+  }
+}
+
+/** Resets what these slides show on their own, so they follow the slideshow again. */
+async function applySlideshowFrame(ids: number[]) {
+  showFramePicker.value = false;
+  const slides = (selectedSlideshow.value?.slides ?? []).filter((slide) => ids.includes(slide.id));
+  savingToast?.value?.show();
+  try {
+    await Promise.all(slides.map((raw) => {
+      const {type, content} = Slide.fromObject(raw);
+      for (const option of FRAME_OPTIONS) content[option.field] = null;
+      return axios.put(`slides/${raw.id}`, {type, content: JSON.stringify(content.toJSON())});
+    }));
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Logos und QR-Code konnten nicht für alle Folien übernommen werden', 'error');
+  }
+  await reloadSlides();
 }
 
 async function persistSlideshowName(slideshow: Slideshow) {
@@ -428,29 +493,23 @@ async function persistSlideshowName(slideshow: Slideshow) {
   }
 }
 
-function openSlideTypeModal(slideshow: Slideshow) {
-  currentSlideshow.value = slideshow;
-  addSliceChoices.value = slideTypes;
-  showSlideTypeModal.value = true;
-}
+/** Where the dialog puts the new slide, counted from 0; null while it is closed. */
+const newSlidePlace = ref<number | null>(null);
+/** What the dialog is creating: a type of slide or "copy". */
+const creating = ref<string | null>(null);
 
-function closeSlideTypeModal() {
-  if (creatingSlideType.value) return; // Prevent closing while creating
-  showSlideTypeModal.value = false;
-  currentSlideshow.value = null;
-  slideType.value = "";
-  addSliceChoices.value = null;
-  creatingSlideType.value = null;
-}
-
-function changeSlideChoices(value) {
-  addSliceChoices.value = value;
-}
+const programIds = computed(() => eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0));
+const slideToPaste = computed(() => copiedSlide.value?.eventId === event.value?.id ? copiedSlide.value : null);
+/** Name of the slideshow the copied slide comes from, if it is another one than the open one. */
+const pasteFrom = computed(() => {
+  const source = slideshows.value.find(({slides}) => slides.some(({id}) => id === slideToPaste.value?.id));
+  return source && source.id !== selectedSlideshowId.value ? source.name : null;
+});
 
 /** A slide with the defaults for this event, not stored yet. */
 function newSlide(type: string): Slide {
   const slide = Slide.createNewSlide(type);
-  const programs = eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0);
+  const programs = programIds.value;
   if (['PublicPlanUpcomingSlideContent', 'PublicPlanNextEventSlideContent'].includes(type)) {
     Object.assign(slide.content, {planId: planId.value, joint: true, programs, legacyRole: null});
   } else if (showsTeams(slide)) {
@@ -465,24 +524,62 @@ async function storeSlide(slideshowId: number, slide: Slide, order: number): Pro
   return response.data.slide;
 }
 
-async function addSlide(selectedType: string) {
-  if (!currentSlideshow.value || !selectedType || creatingSlideType.value) return;
-
-  creatingSlideType.value = selectedType;
-  const slideshow = currentSlideshow.value;
-  slideType.value = selectedType;
-
+/** Inserts a slide at the place the dialog was opened for. */
+async function createSlide(what: string, create: (slideshow: Slideshow, place: number) => Promise<Slide>): Promise<Slide | null> {
+  const slideshow = selectedSlideshow.value;
+  const place = newSlidePlace.value;
+  if (!slideshow || place === null || creating.value) return null;
+  creating.value = what;
   try {
-    const slide = await storeSlide(slideshow.id, newSlide(selectedType), slideshow.slides.length + 1);
-    slideshow.slides.push(slide);
-    creatingSlideType.value = null;
-    closeSlideTypeModal();
-    await nextTick();
-    document.querySelector(`[data-slide-id="${slide.id}"]`)?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    const slide = await create(slideshow, place);
+    slideshow.slides.splice(place, 0, slide);
+    newSlidePlace.value = null;
+    return slide;
   } catch (e) {
     console.error(e);
-    creatingSlideType.value = null;
+    showGlassToast('Folie konnte nicht angelegt werden', 'error');
+    return null;
+  } finally {
+    creating.value = null;
   }
+}
+
+async function addSlide(type: string) {
+  const slide = await createSlide(type, (slideshow, place) => storeSlide(slideshow.id, newSlide(type), place));
+  if (slide) await router.push(`/plan/editSlide/${slide.id}`);
+}
+
+async function pasteSlide() {
+  const source = slideToPaste.value;
+  if (!source) return;
+  const slide = await createSlide('copy', (slideshow, place) => copySlide(source.id, slideshow.id, place));
+  if (slide) await scrollToSlide(slide.id);
+}
+
+async function copySlide(id: number, slideshowId: number, order: number): Promise<Slide> {
+  return (await axios.post(`/slides/${id}/copy`, {slideshow_id: slideshowId, order})).data.slide;
+}
+
+async function duplicateSlide(slideshow: Slideshow, slide: Slide) {
+  const place = slideshow.slides.indexOf(slide) + 1;
+  try {
+    const copy = await copySlide(slide.id, slideshow.id, place);
+    slideshow.slides.splice(place, 0, copy);
+    await scrollToSlide(copy.id);
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Folie konnte nicht dupliziert werden', 'error');
+  }
+}
+
+function rememberCopy(slide: Slide) {
+  copiedSlide.value = {id: slide.id, name: slide.name, eventId: event.value!.id};
+  showGlassToast('Folie kopiert. Mit „+“ fügst du sie ein, auch in einer anderen Slideshow.', 'success');
+}
+
+async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest') {
+  await nextTick();
+  document.querySelector(`[data-slide-id="${id}"]`)?.scrollIntoView({block});
 }
 </script>
 
@@ -512,8 +609,7 @@ async function addSlide(selectedType: string) {
                 v-model:title="newSlideshowName"
                 :disabled="!canAddSlideshow"
                 title-placeholder="Neue Slideshow"
-                empty-hint="Name eintragen. Es werden Standardfolien angelegt."
-                @commit="addSlideshow"
+                @commit="askForStandardSlides"
             />
 
             <div v-if="showAdminInline" class="flex items-center gap-2">
@@ -543,31 +639,44 @@ async function addSlide(selectedType: string) {
               </button>
             </div>
 
-            <ItemCard
-                v-for="slideshow in slideshows"
-                :key="slideshow.id"
-                interactive
-                :selected="selectedSlideshowId === slideshow.id"
-                @click="selectSlideshow(slideshow)"
+            <draggable
+                v-model="slideshows"
+                class="space-y-2"
+                item-key="id"
+                handle=".drag-handle"
+                ghost-class="drag-ghost"
+                animation="200"
+                @update="saveSlideshowOrder"
             >
-              <template #title>
-                <input
-                    v-model="slideshow.name"
-                    type="text"
-                    class="item-card__title glass-input glass-input--sm liquid-surface-control"
-                    @click.stop
-                    @blur="persistSlideshowName(slideshow)"
-                    @keydown.enter.prevent="persistSlideshowName(slideshow)"
-                />
+              <template #item="{ element: slideshow }">
+                <ItemCard
+                    interactive
+                    :selected="selectedSlideshowId === slideshow.id"
+                    @click="selectSlideshow(slideshow)"
+                >
+                  <template v-if="slideshows.length > 1" #leading>
+                    <DragHandle/>
+                  </template>
+                  <template #title>
+                    <input
+                        v-model="slideshow.name"
+                        type="text"
+                        class="item-card__title glass-input glass-input--sm liquid-surface-control"
+                        @click.stop
+                        @blur="persistSlideshowName(slideshow)"
+                        @keydown.enter.prevent="persistSlideshowName(slideshow)"
+                    />
+                  </template>
+                  <template #trailing>
+                    <IconDangerButton label="Slideshow löschen" @click.stop="askDeleteSlideshow(slideshow)"/>
+                  </template>
+                  <p class="item-card__hint">
+                    {{ slideshow.slides?.length ?? 0 }}
+                    Folie{{ (slideshow.slides?.length ?? 0) !== 1 ? 'n' : '' }}
+                  </p>
+                </ItemCard>
               </template>
-              <template #trailing>
-                <IconDangerButton label="Slideshow löschen" @click.stop="askDeleteSlideshow(slideshow)"/>
-              </template>
-              <p class="item-card__hint">
-                {{ slideshow.slides?.length ?? 0 }}
-                Folie{{ (slideshow.slides?.length ?? 0) !== 1 ? 'n' : '' }}
-              </p>
-            </ItemCard>
+            </draggable>
           </div>
 
           <div v-show="section === 'screens'" class="digital-workspace__section">
@@ -632,7 +741,37 @@ async function addSlide(selectedType: string) {
                               @click="applySlideshowDuration(slidesWithOwnDuration)">
                         Für alle übernehmen
                       </button>
-                      <button type="button" class="digital-workspace__timing-action" @click="openDurationPicker">
+                      <button type="button" class="digital-workspace__timing-action" @click="showDurationPicker = true">
+                        Für Auswahl übernehmen…
+                      </button>
+                    </div>
+                  </div>
+                  <div class="digital-workspace__timing-row digital-workspace__timing-row--next">
+                    <div class="flex items-center gap-1">
+                      <h3 class="digital-workspace__timing-label">
+                        <i class="bi bi-eye" aria-hidden="true"/>
+                        Auf allen Folien
+                      </h3>
+                      <InfoPopover :text="FRAME_INFO"/>
+                    </div>
+                    <label v-for="option in FRAME_OPTIONS" :key="option.field" class="digital-workspace__frame-option"
+                           :title="isIdle(option) ? NO_LOGOS_HINT : undefined">
+                      <input type="checkbox" :disabled="isIdle(option)" :checked="inSlideshow[option.inSlideshow]"
+                             @change="setSlideshowFrame(option, ($event.target as HTMLInputElement).checked)"/>
+                      {{ option.label }}
+                    </label>
+                  </div>
+                  <div v-if="slidesWithOwnFrame.length" class="digital-workspace__timing-apply">
+                    <span class="digital-workspace__timing-status">
+                      <template v-if="slidesWithOwnFrame.length === 1">1 Folie weicht ab</template>
+                      <template v-else>{{ slidesWithOwnFrame.length }} Folien weichen ab</template>
+                    </span>
+                    <div class="digital-workspace__timing-actions">
+                      <button type="button" class="digital-workspace__timing-action"
+                              @click="applySlideshowFrame(slidesWithOwnFrame.map(({id}) => id))">
+                        Für alle übernehmen
+                      </button>
+                      <button type="button" class="digital-workspace__timing-action" @click="showFramePicker = true">
                         Für Auswahl übernehmen…
                       </button>
                     </div>
@@ -662,7 +801,7 @@ async function addSlide(selectedType: string) {
                     v-if="previewUrl && previewHasSlides"
                     type="button"
                     class="digital-workspace__live-stage"
-                    title="In neuem Fenster öffnen"
+                    title="Vorschau in eigenem Fenster"
                     @click="openSlideshowInNewWindow(selectedSlideshow)"
                 >
                   <div class="digital-workspace__live-scaler">
@@ -685,15 +824,15 @@ async function addSlide(selectedType: string) {
                     @click="openSlideshowInNewWindow(selectedSlideshow)"
                 >
                   <i class="bi bi-box-arrow-up-right" aria-hidden="true"/>
-                  In neuem Fenster öffnen
+                  Vorschau in eigenem Fenster
                 </button>
               </div>
             </div>
 
             <div class="digital-workspace__editor-body">
             <!-- Slides Grid -->
-            <div class="bg-gray-800 rounded-xl p-4 min-h-[200px]">
-              <div class="flex flex-wrap gap-3" :class="{ 'dragging': isDragging }">
+            <div class="bg-gray-800 rounded-xl py-5 pr-4 pl-1 min-h-[200px]">
+              <div class="flex flex-wrap gap-x-1 gap-y-5" :class="{ 'dragging': isDragging }">
                 <!-- Slides (draggable) - using contents to make items direct children of flex container -->
                 <template v-if="selectedSlideshow.slides?.length">
                   <draggable
@@ -709,21 +848,28 @@ async function addSlide(selectedType: string) {
                       animation="200"
                       @start="onDragStart"
                       @end="onDragEnd(selectedSlideshow)">
-                    <template #item="{ element }">
-                      <SlideThumb
-                          class="scroll-my-6"
-                          :slide="element"
-                          :default-transition-time="selectedSlideshow.transition_time"
-                          :class="{ 'opacity-0': draggedSlideId === element.id && isDragging }"
-                          @deleteSlide="deleteSlide(selectedSlideshow, element.id)"/>
+                    <template #item="{ element, index }">
+                      <div class="slide-place scroll-my-6" :data-slide-id="element.id"
+                           :class="{ 'opacity-0': draggedSlideId === element.id && isDragging }">
+                        <button type="button" class="slide-place__add" title="Folie hier einfügen" aria-label="Folie hier einfügen"
+                                @click="newSlidePlace = index">
+                          <i class="bi bi-plus-lg" aria-hidden="true"/>
+                        </button>
+                        <SlideThumb
+                            :slide="element"
+                            :default-transition-time="selectedSlideshow.transition_time"
+                            @duplicate="duplicateSlide(selectedSlideshow, element)"
+                            @copy="rememberCopy(element)"
+                            @deleteSlide="deleteSlide(selectedSlideshow, element.id)"/>
+                      </div>
                     </template>
                   </draggable>
                 </template>
 
                 <!-- New Slide Button -->
                 <button
-                    class="flex flex-col items-center justify-center w-56 h-52 m-2 border-2 border-dashed border-gray-500 rounded-xl hover:border-green-500 hover:bg-gray-700 transition-all cursor-pointer group flex-shrink-0"
-                    @click="openSlideTypeModal(selectedSlideshow)">
+                    class="slide-place__new flex flex-col items-center justify-center w-56 h-52 border-2 border-dashed border-gray-500 rounded-xl hover:border-green-500 hover:bg-gray-700 transition-all cursor-pointer group flex-shrink-0"
+                    @click="newSlidePlace = selectedSlideshow.slides?.length ?? 0">
                   <i class="bi bi-plus-circle text-4xl text-[var(--color-text-subtle)] group-hover:text-green-500 mb-2 transition-colors"></i>
                   <span
                       class="text-sm font-medium text-[var(--color-text-subtle)] group-hover:text-green-500 text-center">Neue Folie</span>
@@ -753,7 +899,7 @@ async function addSlide(selectedType: string) {
 
     <ConfirmationModal
         :show="!!slideshowToDelete"
-        title="Slideshow löschen"
+        title="Slideshow löschen?"
         :message="deleteSlideshowMessage"
         type="danger"
         confirm-text="Löschen"
@@ -762,117 +908,54 @@ async function addSlide(selectedType: string) {
         @cancel="cancelDeleteSlideshow"
     />
 
-    <!-- Slideshow-Zeit auf ausgewählte Folien übernehmen -->
-    <div
+    <ConfirmationModal
+        :show="!!slideshowToCreate"
+        type="info"
+        title="Standardfolien übernehmen?"
+        :message="`„${slideshowToCreate}“ bekommt dann gleich alle Folien, die zu deiner Veranstaltung passen. Sonst ist sie leer.`"
+        confirm-text="Übernehmen"
+        cancel-text="Abbrechen"
+        @confirm="addSlideshow(true)"
+        @cancel="cancelNewSlideshow"
+    >
+      <template #extra-action>
+        <button type="button" class="glass-btn-secondary" @click="addSlideshow(false)">Leer anfangen</button>
+      </template>
+    </ConfirmationModal>
+
+    <SlideSelectionDialog
         v-if="showDurationPicker && selectedSlideshow"
-        class="glass-scrim fixed inset-0 flex items-center justify-center z-[100] p-4"
-        @click="showDurationPicker = false"
+        title="Zeit für Auswahl übernehmen"
+        :slides="slidesWithOwnDuration.map((slide) => ({
+          id: slide.id, name: slide.name, detail: `${slide.transition_time} s → ${selectedSlideshow.transition_time} s`,
+        }))"
+        @apply="applyDurationToPicked"
+        @close="showDurationPicker = false"
     >
-      <div class="glass-modal w-full !max-w-lg" @click.stop>
-        <div class="glass-modal-header flex items-center justify-between gap-3">
-          <h3 class="text-lg font-semibold">Zeit für Auswahl übernehmen</h3>
-          <button type="button" class="text-2xl leading-none opacity-80 hover:opacity-100" title="Schließen"
-                  @click="showDurationPicker = false">&times;
-          </button>
-        </div>
-        <p class="text-sm text-[var(--color-text-muted)] mb-3">
-          Die ausgewählten Folien verlieren ihre eigene Zeit und nutzen wieder
-          <strong>{{ selectedSlideshow.transition_time }} s</strong> aus der Slideshow.
-        </p>
-        <div class="duration-picker">
-          <label v-for="slide in slidesWithOwnDuration" :key="slide.id" class="duration-picker__row">
-            <input v-model="durationPickerIds" type="checkbox" :value="slide.id"/>
-            <span class="duration-picker__name">{{ slide.name || 'Unbenannte Folie' }}</span>
-            <span class="duration-picker__time">
-              {{ slide.transition_time }} s
-              <i class="bi bi-arrow-right"></i>
-              {{ selectedSlideshow.transition_time }} s
-            </span>
-          </label>
-        </div>
-        <div class="glass-modal-footer flex items-center justify-between gap-3">
-          <button type="button" class="text-sm font-medium whitespace-nowrap text-[var(--color-accent)]"
-                  @click="durationPickerIds = durationPickerIds.length ? [] : slidesWithOwnDuration.map((s) => s.id)">
-            {{ durationPickerIds.length ? 'Keine auswählen' : 'Alle auswählen' }}
-          </button>
-          <div class="flex gap-2">
-            <button type="button" class="glass-btn-secondary duration-picker__btn" @click="showDurationPicker = false">
-              Abbrechen
-            </button>
-            <button type="button" class="glass-btn-accent duration-picker__btn" :disabled="!durationPickerIds.length"
-                    @click="applyDurationToPicked">
-              Übernehmen ({{ durationPickerIds.length }})
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+      Die ausgewählten Folien verlieren ihre eigene Zeit und nutzen wieder
+      <strong>{{ selectedSlideshow.transition_time }} s</strong> aus der Slideshow.
+    </SlideSelectionDialog>
 
-    <!-- Slide Type Selection Modal -->
-    <div
-        v-if="showSlideTypeModal"
-        class="glass-scrim fixed inset-0 flex items-center justify-center z-[100]"
-        @click="closeSlideTypeModal"
+    <SlideSelectionDialog
+        v-if="showFramePicker"
+        title="Logos und QR-Code für Auswahl übernehmen"
+        :slides="slidesWithOwnFrame"
+        @apply="applySlideshowFrame"
+        @close="showFramePicker = false"
     >
-      <div class="bg-white rounded-lg p-6 max-w-2xl mx-4 w-full" @click.stop>
-        <div class="flex items-center justify-between mb-6">
-          <h3 class="text-lg font-semibold text-[var(--color-text)]">Folientyp wählen</h3>
-          <button
-              @click="closeSlideTypeModal"
-              class="text-[var(--color-text-subtle)] hover:text-[var(--color-text-muted)] text-2xl leading-none"
-          >
-            ×
-          </button>
-        </div>
+      Die ausgewählten Folien zeigen Logos und QR-Code wieder so, wie es für die Slideshow eingestellt ist.
+    </SlideSelectionDialog>
 
-        <div class="grid grid-cols-2 gap-4">
-          <template
-              v-for="type of addSliceChoices"
-              :key="type.label">
-            <button
-                @click="type.slide ? addSlide(type.slide) : changeSlideChoices(type.subModal)"
-                :disabled="!!creatingSlideType"
-                :class="[
-                    'p-6 flex flex-col items-center justify-center border-2 rounded-lg transition-all relative',
-                creatingSlideType === type.slide
-                  ? 'border-blue-500 bg-blue-50 cursor-wait'
-                  : creatingSlideType
-                  ? 'border-[var(--color-border)] opacity-50 cursor-not-allowed'
-                  : 'border-[var(--color-border)] hover:border-blue-500 hover:bg-blue-50 cursor-pointer group'
-              ]"
-            >
-              <div v-if="creatingSlideType === type.slide"
-                   class="absolute inset-0 flex items-center justify-center bg-blue-50 bg-opacity-75 rounded-lg">
-                <Spinner size="md"/>
-              </div>
-              <component :is="type.iconComponent ?? 'i'" :class="[
-              type.iconComponent ? '' : `bi ${type.icon}`,
-              'text-4xl mb-3 transition-colors',
-              creatingSlideType === type.slide
-                ? 'text-blue-600'
-                : 'text-[var(--color-text-muted)] group-hover:text-blue-600'
-            ]"/>
-              <span :class="[
-              'text-sm font-medium text-center',
-              creatingSlideType === type.slide
-                ? 'text-blue-700'
-                : 'text-[var(--color-text-muted)] group-hover:text-blue-700'
-            ]">{{ type.label }}</span>
-            </button>
-          </template>
-        </div>
-
-        <div class="mt-6 flex justify-end">
-          <button
-              @click="closeSlideTypeModal"
-              :disabled="!!creatingSlideType"
-              class="px-4 py-2 text-sm font-medium text-[var(--color-text-muted)] bg-white border border-[var(--color-border)] rounded-md hover:bg-[var(--color-bg-hover)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Abbrechen
-          </button>
-        </div>
-      </div>
-    </div>
+    <NewSlideDialog
+        v-if="newSlidePlace !== null"
+        :programs="programIds"
+        :copied="slideToPaste ? slideToPaste.name : null"
+        :copied-from="pasteFrom"
+        :busy="creating"
+        @pick="addSlide"
+        @paste="pasteSlide"
+        @close="newSlidePlace = null"
+    />
   </div>
 </template>
 
@@ -1045,6 +1128,28 @@ async function addSlide(selectedType: string) {
   gap: 0.4rem 0.9rem;
 }
 
+.digital-workspace__timing-row--next {
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-border-strong) 55%, transparent);
+}
+
+.digital-workspace__frame-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.digital-workspace__frame-option:has(:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.digital-workspace__frame-option input {
+  accent-color: var(--color-accent);
+}
+
 .digital-workspace__timing-presets {
   display: flex;
   flex-wrap: wrap;
@@ -1108,61 +1213,11 @@ async function addSlide(selectedType: string) {
   background: var(--color-accent-muted);
 }
 
-.duration-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 50vh;
-  overflow-y: auto;
-  padding: 0.3rem;
-  border-radius: 10px;
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-bg-elevated);
-}
-
-.duration-picker__row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.45rem 0.5rem;
-  border-radius: 7px;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.duration-picker__row:hover {
-  background: var(--color-bg-hover);
-}
-
-.duration-picker__row input {
-  accent-color: var(--color-accent);
-}
-
-.duration-picker__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.duration-picker__btn {
-  padding: 0.55rem 1rem;
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-.duration-picker__time {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-
 .digital-workspace__live-tile {
   display: flex;
   flex-direction: column;
   flex: 0 0 15rem;
+  align-self: flex-start;
   max-width: 100%;
   overflow: hidden;
   border-radius: 0.5rem;
@@ -1248,6 +1303,7 @@ async function addSlide(selectedType: string) {
 }
 
 .digital-workspace__live-open {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1298,6 +1354,32 @@ async function addSlide(selectedType: string) {
     flex: 1 1 auto !important;
     max-height: 42vh;
   }
+}
+
+/* A narrow "+" before every slide, so that all rows start the same way. */
+.slide-place {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.slide-place__add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  color: #94a3b8;
+}
+
+.slide-place__add:hover,
+.slide-place__add:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.slide-place__new {
+  margin-left: 1.9rem;
 }
 
 .drag-ghost {

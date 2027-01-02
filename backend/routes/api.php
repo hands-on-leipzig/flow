@@ -104,7 +104,6 @@ Route::get('/profile', function (Illuminate\Http\Request $request) {
 
 // Public routes (no authentication required)
 Route::get('/carousel/{event}/slideshows', [CarouselController::class, 'getPublicSlideshowForEvent']);
-Route::get('/carousel/{event}/slide/{slide}', [CarouselController::class, 'getPublicSingleSlide']);
 Route::get('/carousel/{event}/frame', [CarouselController::class, 'getFrame']);
 Route::get('/carousel/{event}/wifi', [CarouselController::class, 'getWifi']);
 Route::get('/carousel/{event}/screens/{number}', [EventScreenController::class, 'show'])->whereNumber('number');
@@ -400,8 +399,10 @@ Route::middleware(['keycloak'])->group(function () {
     Route::post('/website-check', [CarouselController::class, 'checkWebsite'])->middleware('throttle:60,1');
     Route::get('/slides/{slide}', [CarouselController::class, 'getSlide']);
     Route::put('/slides/{slide}', [CarouselController::class, 'updateSlide']);
+    Route::post('/slides/{slide}/copy', [CarouselController::class, 'copySlide']);
     Route::delete('/slides/{slide}', [CarouselController::class, 'deleteSlide']);
     Route::get('/slideshow/{event}', [CarouselController::class, 'getAllSlideshows']);
+    Route::put('/slideshow/{event}/order', [CarouselController::class, 'sortSlideshows']);
     Route::put('/slideshow/{slideshow}/updateOrder', [CarouselController::class, 'updateSlideshowOrder']);
     Route::put('/slideshow/{slideshow}', [CarouselController::class, 'updateSlideshow']);
     Route::delete('/slideshow/{slideshow}', [CarouselController::class, 'deleteSlideshow']);
@@ -585,12 +586,14 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('admin/plan-quality')->group(function () {
         Route::get('/events', [PlanQualityController::class, 'listEvents']);
+        Route::get('/events.xlsx', [PlanQualityController::class, 'spreadsheet']);
         Route::post('/evaluate/{planId}', [PlanQualityController::class, 'evaluatePlan']);
     });
 
     Route::get('/admin/cockpit.xlsx', [AdminCockpitController::class, 'spreadsheet']);
     Route::get('/admin/cockpit', [AdminCockpitController::class, 'index']);
     Route::get('/admin/cockpit/events/{event}/team-dot', [AdminCockpitController::class, 'teamDot']);
+    Route::get('/admin/cockpit/events/{event}/contact-emails', [AdminCockpitController::class, 'contactEmails']);
     Route::get('/admin/cockpit/events/{event}/slideshow', [AdminCockpitController::class, 'slideshow']);
     Route::get('/admin/cockpit/events/{event}/prints', [AdminCockpitController::class, 'prints']);
     Route::get('/admin/usage.xlsx', [AdminUsageController::class, 'spreadsheet']);
@@ -678,6 +681,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::prefix('events/{event}/screens')->middleware('event.access')->group(function () {
         Route::get('/', [EventScreenController::class, 'index']);
         Route::post('/', [EventScreenController::class, 'store']);
+        Route::put('/order', [EventScreenController::class, 'sort']);
         Route::put('/{number}', [EventScreenController::class, 'update'])->whereNumber('number');
         Route::delete('/{number}', [EventScreenController::class, 'destroy'])->whereNumber('number');
     });

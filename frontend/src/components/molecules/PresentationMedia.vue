@@ -7,16 +7,16 @@ import {useEventMedia, type EventMedium} from '@/composables/useEventMedia';
 
 const props = defineProps<{ eventId: number }>();
 
-const {media, loaded, uploading, load, upload, remove} = useEventMedia(() => props.eventId);
+const {media, uploading, load, upload, remove} = useEventMedia(() => props.eventId);
 const emit = defineEmits<{ change: [] }>();
 const toDelete = ref<EventMedium | null>(null);
 
 const deleteMessage = computed(() => {
   const slides = toDelete.value?.slides ?? [];
   const names = slides.map((name) => `„${name}“`).join(', ');
-  return slides.length
+  return `„${toDelete.value?.title}“ wird gelöscht. ` + (slides.length
       ? `Das Foto verschwindet auch von ${slides.length === 1 ? 'dieser Folie' : 'diesen Folien'}: ${names}.`
-      : 'Das Foto ist auf keiner Folie. Es lässt sich nicht wiederherstellen.';
+      : 'Das Foto ist auf keiner Folie. Es lässt sich nicht wiederherstellen.');
 });
 
 function usage(medium: EventMedium) {
@@ -47,10 +47,6 @@ onMounted(load);
   <div>
     <MediaUpload :uploading="uploading" @files="onFiles"/>
 
-    <p v-if="loaded && !media.length && !uploading" class="glass-settings-hint !mb-0">
-      Noch keine Fotos. Du fügst sie im Folien-Editor über „Medien“ ein.
-    </p>
-
     <ul class="media-list">
       <li v-for="medium in media" :key="medium.id" class="media-list__item">
         <img :src="medium.url" :alt="medium.title" loading="lazy"/>
@@ -66,7 +62,7 @@ onMounted(load);
 
     <ConfirmationModal
         :show="!!toDelete"
-        :title="`Foto „${toDelete?.title}“ löschen`"
+        title="Foto löschen?"
         :message="deleteMessage"
         type="danger"
         confirm-text="Löschen"

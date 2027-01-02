@@ -59,6 +59,7 @@ async function reset() {
         confirm-text="Zurücksetzen"
         cancel-text="Abbrechen"
         :disable-confirm-button="busy"
+        :close-on-backdrop="false"
         @confirm="reset"
         @cancel="open = false"
     >
@@ -69,7 +70,7 @@ async function reset() {
         <div>
           <p class="cp-reset__label">Wird gelöscht:</p>
           <ul>
-            <li>Teams „Auf der Bühne“ und ihre Sperren, auch im Online-Zeitplan</li>
+            <li>Teams „Auf der Bühne“, auch im Online-Zeitplan</li>
             <li>Freigaben der Ergebnisse, die Ergebnisse selbst bleiben. Ist die Automatik an, werden fertige Runden wieder sichtbar.</li>
             <li>Sichtbarkeit der freiwilligen Teams, die Zuordnung selbst bleibt</li>
           </ul>

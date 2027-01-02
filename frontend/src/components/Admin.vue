@@ -164,8 +164,7 @@ onMounted(() => {
       <EmailAdmin/>
     </div>
 
-    <div v-else-if="activeTab === 'plan-qualitaet'">
-      <h2 class="text-xl font-bold mb-4">Plan Qualität</h2>
+    <div v-else-if="activeTab === 'plan-qualitaet'" class="admin-shell__fill-child">
       <PlanQualitaet/>
     </div>
 

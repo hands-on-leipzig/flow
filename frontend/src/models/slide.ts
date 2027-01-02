@@ -97,8 +97,8 @@ export class Slide {
     public static createNewSlide(type: string): Slide {
         const content = Slide.getContentFromType({type, content: "{}"});
         if (type === 'FabricSlideContent') {
-            // Older free slides have no logos unless switched on; new ones start like all other slides.
-            Object.assign(content, {showSeasonLogo: true, showEventLogos: true});
+            // Older free slides have no logos unless switched on; new ones follow the slideshow like all others.
+            Object.assign(content, {showSeasonLogo: null, showEventLogos: null, showQrCode: null});
         }
         return new Slide({type}, content);
     }
@@ -106,6 +106,7 @@ export class Slide {
 
 /** Says itself when the next slide follows: its display time only starts after everything was shown once. */
 export function advancesByItself(slide: Slide): boolean {
+    if (slide.content instanceof TeamsMapSlideContent) return slide.content.view !== 'labels';
     return ['RobotGameSlideContent', 'FutureGameSlideContent', 'TeamsTableSlideContent', 'PublicPlanUpcomingSlideContent', 'PhotosSlideContent']
         .includes(slide.type);
 }

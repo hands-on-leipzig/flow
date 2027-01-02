@@ -65,4 +65,20 @@ class GeocodeOwnAppsTest extends TestCase
 
         Http::assertNothingSent();
     }
+
+    public function test_cities_take_the_place_near_the_event(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(fn () => Http::response([
+            ['lat' => '49.78', 'lon' => '9.68', 'display_name' => 'Würzburg', 'addresstype' => 'village', 'importance' => 0.45],
+            ['lat' => '47.88', 'lon' => '11.70', 'display_name' => 'Miesbach', 'addresstype' => 'town', 'importance' => 0.44],
+        ]));
+        $ask = fn (array $near) => $this->withHeaders(['Origin' => 'https://handson.tools'])
+            ->postJson('/api/geocode-cities', ['cities' => ['Holzkirchen'], 'near' => $near, 'country' => 'de']);
+
+        $ask(['lat' => 48.14, 'lon' => 11.58])->assertOk()
+            ->assertJsonPath('cities.Holzkirchen.lat', 47.88)
+            ->assertJsonPath('missing', []);
+        $ask(['lat' => 48.14])->assertUnprocessable();
+    }
 }

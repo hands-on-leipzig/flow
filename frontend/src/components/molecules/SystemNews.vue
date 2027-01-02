@@ -69,7 +69,7 @@ const cancelDeleteNews = () => {
 
 const deleteNewsMessage = computed(() => {
   if (!newsToDelete.value) return ''
-  return `News "${newsToDelete.value.title || 'Unbekannt'}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+  return `„${newsToDelete.value.title || 'Unbekannt'}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`
 })
 
 const deleteNews = async () => {
@@ -253,7 +253,7 @@ onMounted(() => {
 
   <ConfirmationModal
     :show="!!newsToDelete"
-    title="News löschen"
+    title="News löschen?"
     :message="deleteNewsMessage"
     type="danger"
     confirm-text="Löschen"

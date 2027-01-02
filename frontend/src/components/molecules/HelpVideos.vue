@@ -5,6 +5,7 @@
  */
 import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import draggable from 'vuedraggable'
 import Spinner from '@/components/atoms/Spinner.vue'
 import {useAuth} from '@/composables/useAuth'
@@ -76,8 +77,12 @@ function save() {
   })
 }
 
-function remove(video: Video) {
-  if (!window.confirm(`„${video.title}“ aus der Hilfe entfernen? Das Video bleibt in SharePoint.`)) return
+const videoToRemove = ref<Video | null>(null)
+
+function remove() {
+  const video = videoToRemove.value
+  videoToRemove.value = null
+  if (!video) return
   return run(async () => {
     await axios.delete(`/admin/help/videos/${video.id}`)
     await load()
@@ -117,7 +122,7 @@ function saveOrder() {
               <i class="bi bi-pencil" aria-hidden="true"/>
             </button>
             <button type="button" class="glass-btn-icon glass-btn-icon--danger" title="Entfernen" aria-label="Entfernen"
-                    :disabled="busy" @click="remove(video)">
+                    :disabled="busy" @click="videoToRemove = video">
               <i class="bi bi-trash" aria-hidden="true"/>
             </button>
           </div>
@@ -158,6 +163,17 @@ function saveOrder() {
     </template>
 
     <p v-if="error" class="help-videos__error" role="alert">{{ error }}</p>
+
+    <ConfirmationModal
+        :show="!!videoToRemove"
+        type="danger"
+        title="Video entfernen?"
+        :message="`„${videoToRemove?.title}“ erscheint nicht mehr in der Hilfe. Das Video bleibt in SharePoint.`"
+        confirm-text="Entfernen"
+        cancel-text="Abbrechen"
+        @confirm="remove"
+        @cancel="videoToRemove = null"
+    />
   </aside>
 </template>
 

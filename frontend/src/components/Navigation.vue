@@ -333,9 +333,10 @@ function hasWarning(tabPath: string): boolean {
   const path = normalizePlanPath(tabPath)
 
   // A dot sits only where the problem can be fixed. Other pages repeat the hint without a dot.
-  // Teamdaten: registration changes to sync, teams incomplete after the deadline, or missing order answers.
+  // Teamdaten: registration changes to sync, teams missing in a qualification or the finale, teams incomplete after the deadline, or missing order answers.
   if (path === '/plan/teams/data') {
-    return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.team_data || !!dots.orders_teams
+    return Object.values(dots.teams_by_program ?? {}).some(Boolean) || !!dots.registration_counts
+      || !!dots.team_data || !!dots.orders_teams
   }
   // Reihenfolge pages repeat the hints without a dot: the fix is on Teamdaten or Ablauf.
   if (path.startsWith('/plan/teams/')) return false
