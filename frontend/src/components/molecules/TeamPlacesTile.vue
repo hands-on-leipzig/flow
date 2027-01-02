@@ -22,6 +22,8 @@ const summary = ref<Summary | null>(null)
 const failed = ref(false)
 const running = ref(false)
 let wake: (() => void) | undefined
+/** Counts the starts, so that a search that was stopped does not go on next to a new one. */
+let runNo = 0
 
 const done = computed(() => summary.value ? summary.value.total - summary.value.missing : 0)
 const pausedUntil = computed(() => summary.value?.paused_until
@@ -48,21 +50,23 @@ async function load() {
 async function start() {
   if (running.value) return
   running.value = true
+  const no = ++runNo
   try {
-    while (running.value && summary.value?.missing) {
+    while (no === runNo && summary.value?.missing) {
       const before = summary.value.missing
       summary.value = (await axios.post<Summary>(URL)).data
-      if (running.value && summary.value.missing === before) await pause()
+      if (no === runNo && summary.value.missing === before) await pause()
     }
-    if (running.value) showGlassToast('Alle Orte der Teams sind gesucht.', 'success')
+    if (no === runNo) showGlassToast('Alle Orte der Teams sind gesucht.', 'success')
   } catch (error: any) {
     showGlassToast('Fehler bei der Ortssuche: ' + (error.response?.data?.message || error.message), 'error')
   } finally {
-    running.value = false
+    if (no === runNo) running.value = false
   }
 }
 
 function stop() {
+  runNo++
   running.value = false
   wake?.()
 }
@@ -86,7 +90,10 @@ onBeforeUnmount(stop)
           {{ summary.season }}: {{ summary.total }} Orte, {{ summary.found }} gefunden,
           {{ summary.unknown.length }} unbekannt, {{ summary.missing }} noch nicht gesucht
         </p>
-        <progress v-if="running" class="places-progress" :value="done" :max="summary.total"/>
+        <div v-if="running" class="places-progress" role="progressbar" aria-label="Fortschritt" aria-valuemin="0"
+             :aria-valuenow="done" :aria-valuemax="summary.total">
+          <div :style="{width: `${done / summary.total * 100}%`}"/>
+        </div>
         <p v-if="pausedUntil && summary.missing">
           Der Kartendienst macht gerade Pause. {{ running ? 'Weiter geht es' : 'Wieder möglich' }} um {{ pausedUntil }} Uhr.
         </p>
@@ -130,8 +137,16 @@ onBeforeUnmount(stop)
 }
 
 .places-progress {
-  width: 100%;
-  accent-color: var(--color-accent, #f78b1f);
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.3);
+}
+
+.places-progress > div {
+  height: 100%;
+  background: #f78b1f;
+  transition: width 0.3s;
 }
 
 .places-body summary {

@@ -14,10 +14,10 @@ const waiting = computed(() => props.places.waiting ? teamsOf(true) : []);
 </script>
 
 <template>
-  <p v-if="names.length || waiting.length" class="missing-teams">
-    <template v-if="names.length"><strong>Nicht auf der Karte:</strong> {{ names.join(' · ') }} </template>
-    <template v-if="waiting.length"><strong>Ort wird noch gesucht:</strong> {{ waiting.join(' · ') }}</template>
-  </p>
+  <div v-if="names.length || waiting.length" class="missing-teams">
+    <div v-if="names.length"><strong>Nicht auf der Karte:</strong> {{ names.join(' · ') }}</div>
+    <div v-if="waiting.length"><strong>Ort wird noch gesucht:</strong> {{ waiting.join(' · ') }}</div>
+  </div>
 </template>
 
 <style scoped>
