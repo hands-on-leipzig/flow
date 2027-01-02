@@ -44,8 +44,8 @@ const deleteConfirmMessage = computed(() => (deleteTarget.value ? deleteCustomFi
 const disableMealMessage = computed(() => {
   const n = usageMeal.value
   return n > 0
-    ? `Essen abschalten? ${n} Einträge werden geleert (Helfer:innen und Teams).`
-    : 'Essens-Spalte wirklich abschalten? (gilt für Helfer:innen und Teams)'
+    ? `${n} Einträge werden geleert (Helfer:innen und Teams).`
+    : 'Das gilt für Helfer:innen und Teams. Einträge gibt es noch keine.'
 })
 
 async function loadFields() {
@@ -254,7 +254,7 @@ watch(
 
   <ConfirmationModal
       :show="!!deleteTarget"
-      type="warning"
+      type="danger"
       title="Spalte löschen?"
       :message="deleteConfirmMessage"
       confirm-text="Löschen"
@@ -266,7 +266,7 @@ watch(
 
   <ConfirmationModal
       :show="disableMeal"
-      type="warning"
+      type="danger"
       title="Essen abschalten?"
       :message="disableMealMessage"
       confirm-text="Abschalten"

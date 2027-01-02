@@ -51,14 +51,14 @@ const disableConfirmMessage = computed(() => {
   if (disableTarget.value === 't_shirt') {
     const n = usage.value.t_shirt
     return n > 0
-      ? `T-Shirt abschalten? ${n} Einträge werden geleert.`
-      : 'T-Shirt-Spalte wirklich abschalten?'
+      ? `${n} Einträge werden geleert.`
+      : 'Einträge gibt es noch keine.'
   }
   if (disableTarget.value === 'meal') {
     const n = usage.value.meal
     return n > 0
-      ? `Essen abschalten? ${n} Einträge werden geleert (Helfer:innen und Teams).`
-      : 'Essens-Spalte wirklich abschalten? (gilt für Helfer:innen und Teams)'
+      ? `${n} Einträge werden geleert (Helfer:innen und Teams).`
+      : 'Das gilt für Helfer:innen und Teams. Einträge gibt es noch keine.'
   }
   return ''
 })
@@ -286,7 +286,7 @@ watch(
 
   <ConfirmationModal
       :show="!!deleteTarget"
-      type="warning"
+      type="danger"
       title="Spalte löschen?"
       :message="deleteConfirmMessage"
       confirm-text="Löschen"
@@ -298,7 +298,7 @@ watch(
 
   <ConfirmationModal
       :show="!!disableTarget"
-      type="warning"
+      type="danger"
       :title="disableConfirmTitle"
       :message="disableConfirmMessage"
       confirm-text="Abschalten"

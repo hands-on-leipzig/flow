@@ -49,9 +49,9 @@ export function customFieldTypeLabel(type: CustomFieldDefinition['type']) {
 export function deleteCustomFieldConfirmMessage(field: CustomFieldDefinition) {
   const n = Number(field.usage_count ?? 0)
   if (n > 0) {
-    return `„${field.label}“ löschen? ${n} Einträge werden gelöscht.`
+    return `„${field.label}“ wird gelöscht. ${n === 1 ? '1 Eintrag geht' : `${n} Einträge gehen`} verloren.`
   }
-  return `„${field.label}“ und alle Werte werden entfernt.`
+  return `„${field.label}“ wird gelöscht. Einträge gibt es noch keine.`
 }
 
 export function canAddCustomField(draft: CustomFieldDraft, adding: boolean) {

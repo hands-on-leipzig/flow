@@ -278,12 +278,12 @@ watch(personSearchMatches, (matches) => {
 const deleteRoleMessage = computed(() => {
   if (!roleToDelete.value) return ''
   const name = (roleToDelete.value.label || '').trim() || 'Unbenannt'
-  return `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+  return `„${name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`
 })
 
 const multiAssignMessage = computed(() => {
   if (!pendingMultiAssign.value) return ''
-  return `${volunteerDisplayName(pendingMultiAssign.value.person)} hat bereits eine andere Rolle.\nTrotzdem zuordnen?`
+  return `${volunteerDisplayName(pendingMultiAssign.value.person)} hat bereits eine andere Rolle.`
 })
 
 const peopleGroup = {name: 'staffing-people', pull: true, put: false}
@@ -866,7 +866,7 @@ watch(programFilters, () => syncTileFilters())
 
     <ConfirmationModal
         :show="!!roleToDelete"
-        title="Rolle löschen"
+        title="Rolle löschen?"
         :message="deleteRoleMessage"
         type="danger"
         confirm-text="Löschen"
@@ -877,11 +877,11 @@ watch(programFilters, () => syncTileFilters())
 
     <ConfirmationModal
         :show="!!pendingMultiAssign"
-        title="Mehrfache Zuordnung"
+        title="Trotzdem zuordnen?"
         :message="multiAssignMessage"
         type="info"
-        confirm-text="Ja"
-        cancel-text="Nein"
+        confirm-text="Zuordnen"
+        cancel-text="Abbrechen"
         @confirm="confirmMultiAssign"
         @cancel="cancelMultiAssign"
     />

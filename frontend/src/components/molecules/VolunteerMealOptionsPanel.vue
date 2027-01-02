@@ -38,9 +38,9 @@ const deleteMessage = computed(() => {
     losses.push(`Bei den Teams ${teamCount === 1 ? 'entfällt 1 gemeldetes Essen' : `entfallen ${teamCount} gemeldete Essen`}.`)
   }
   if (losses.length) {
-    return `„${target.label}" wird gelöscht. ${losses.join(' ')}`
+    return `„${target.label}“ wird gelöscht. ${losses.join(' ')}`
   }
-  return `„${target.label}" wird dauerhaft entfernt.`
+  return `„${target.label}“ wird gelöscht.`
 })
 
 function requestClose() {
@@ -206,7 +206,7 @@ watch(
   <Teleport to="body">
     <ConfirmationModal
         :show="!!deleteTarget"
-        type="warning"
+        type="danger"
         title="Essensoption löschen?"
         :message="deleteMessage"
         confirm-text="Löschen"
