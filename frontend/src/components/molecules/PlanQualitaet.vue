@@ -1,201 +1,589 @@
-<script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+<script setup lang="ts">
+import {computed, onMounted, ref, watch} from 'vue'
 import axios from 'axios'
-import EventQualityTable from '@/components/molecules/EventQualityTable.vue'
-import { showGlassToast } from '@/composables/useGlassToast'
+import ProgramLogo from '@/components/atoms/ProgramLogo.vue'
+import QPlanDetails from '@/components/atoms/QPlanDetails.vue'
+import SeasonChips from '@/components/atoms/SeasonChips.vue'
+import Spinner from '@/components/atoms/Spinner.vue'
+import AdminEventFilterBar from '@/components/molecules/AdminEventFilterBar.vue'
+import {useAdminEventFilters} from '@/composables/useAdminEventFilters'
+import {showGlassToast} from '@/composables/useGlassToast'
+import {useGoToEventSchedule} from '@/composables/useGoToEventSchedule'
+import {
+  evaluationReasonsTooltip,
+  evaluationStatusChipClass,
+  evaluationStatusLabel,
+} from '@/composables/useQualityEvaluationStatus'
+import {useQualityMetrics} from '@/composables/useQualityMetrics'
+import {useProgramsStore} from '@/stores/programs'
+import {formatDateOnly} from '@/utils/dateTimeFormat'
+import {flowFilename} from '@/utils/flowFilename'
+import {checkOptionLabel} from '@/utils/qualityRounds'
+import {
+  FIRST_PROGRAM_CHALLENGE,
+  FIRST_PROGRAM_FUTURE_8,
+  tableFieldPlural,
+  tableFieldPluralSlash,
+} from '@/utils/tableFieldLabels'
+import '@/assets/admin-event-list.css'
+import '@/assets/volunteers.css'
 
-const events = ref([])
-const seasons = ref([])
-const selectedSeasonId = ref(null)
+type QPlan = {
+  c_teams: number
+  j_lanes: number
+  r_tables: number
+  j_rounds: number
+  r_asym: boolean
+  r_robot_check: boolean
+  q1_ok_count: number | null
+  q2_ok_count: number | null
+  q2_1_count: number | null
+  q2_2_count: number | null
+  q2_3_count: number | null
+  q2_score_avg: number | null
+  q3_ok_count: number | null
+  q3_1_count: number | null
+  q3_2_count: number | null
+  q3_3_count: number | null
+  q3_score_avg: number | null
+  q4_ok_count: number | null
+  q5_idle_avg: number | null
+  q5_idle_stddev: number | null
+  q6_duration: number | null
+  evaluation_status: string | null
+  evaluation_reasons: string[] | null
+}
+
+type ProgramRow = {
+  first_program: number
+  label: string
+  q_plan: QPlan | null
+  stale: boolean
+  stale_reason: 'missing' | 'plan_changed' | null
+}
+
+type QualityEvent = {
+  event_id: number
+  event_name: string
+  event_date: string | null
+  event_level: number
+  regional_partner_id: number
+  regional_partner_name: string | null
+  plan_id: number
+  rows: ProgramRow[]
+  /** Ids of the rows, for the shared filters. */
+  programs: number[]
+}
+
+type Season = {id: number; name: string}
+type SortKey = 'rp' | 'date'
+type Task = {event: QualityEvent; row: ProgramRow}
+
+const {
+  ampelfarbeQ1Q4,
+  ampelfarbeQ2,
+  ampelfarbeQ3,
+  formatDistribution,
+  farbeQ5Idle,
+  farbeQ5Stddev,
+  formatDuration,
+} = useQualityMetrics()
+const {goToEventSchedule} = useGoToEventSchedule()
+const programsStore = useProgramsStore()
+
+const seasons = ref<Season[]>([])
+const selectedSeasonId = ref<number | null>(null)
+const currentSeasonId = ref<number | null>(null)
+const events = ref<QualityEvent[]>([])
 const loading = ref(true)
-const running = ref(false)
-const runningEventId = ref(null)
-const progress = ref(null)
-const programErrors = ref({})
+const exportBusy = ref(false)
+const sortKey = ref<SortKey>('date')
+const sortDir = ref<'asc' | 'desc'>('asc')
+const expandedKey = ref<string | null>(null)
+const runningKey = ref<string | null>(null)
+const progress = ref<{current: number; total: number} | null>(null)
+const failedKeys = ref<Set<string>>(new Set())
 
-const stalePrograms = computed(() => {
-  const items = []
-  for (const event of events.value) {
-    if (event.status !== 'evaluable' || !event.plan_id) continue
-    for (const program of event.programs || []) {
-      if (program.stale) {
-        items.push({ event, program })
-      }
+const filters = useAdminEventFilters(events, {upcomingOnly: true})
+const resettable = computed(() => filters.active.value || sortKey.value !== 'date' || sortDir.value !== 'asc')
+
+function resetList() {
+  filters.reset()
+  sortKey.value = 'date'
+  sortDir.value = 'asc'
+}
+
+/** The programs of an event stay together; a switched-off program only hides its own row. */
+const visibleEvents = computed(() => {
+  const dir = sortDir.value === 'desc' ? -1 : 1
+  const byRp = (a: QualityEvent, b: QualityEvent) =>
+    (a.regional_partner_name ?? '').localeCompare(b.regional_partner_name ?? '', 'de', {numeric: true, sensitivity: 'base'})
+  const byDate = (a: QualityEvent, b: QualityEvent) => (a.event_date ?? '').localeCompare(b.event_date ?? '')
+  const [first, second] = sortKey.value === 'rp' ? [byRp, byDate] : [byDate, byRp]
+  return filters.filtered.value
+    .map((event) => ({
+      event,
+      rows: event.rows.filter((row) => filters.activePrograms.value.includes(row.first_program)),
+    }))
+    .sort((a, b) => first(a.event, b.event) * dir || second(a.event, b.event) || a.event.event_id - b.event.event_id)
+})
+
+const visibleTasks = computed<Task[]>(() => visibleEvents.value.flatMap(({event, rows}) => rows.map((row) => ({event, row}))))
+const staleTasks = computed(() => visibleTasks.value.filter(({row}) => row.stale))
+
+const visiblePrograms = computed(() => new Set(visibleTasks.value.map(({row}) => row.first_program)))
+const checkHeader = computed(() => {
+  const future = visiblePrograms.value.has(FIRST_PROGRAM_FUTURE_8)
+  if (future && visiblePrograms.value.has(FIRST_PROGRAM_CHALLENGE)) return 'Check / Allianz'
+  return future ? 'Allianz-Gespräch' : 'Robot-Check'
+})
+const tablesHeader = computed(() => {
+  const future = visiblePrograms.value.has(FIRST_PROGRAM_FUTURE_8)
+  if (future && visiblePrograms.value.has(FIRST_PROGRAM_CHALLENGE)) return tableFieldPluralSlash().replace('/', '\u00a0/ ')
+  return tableFieldPlural(future ? FIRST_PROGRAM_FUTURE_8 : FIRST_PROGRAM_CHALLENGE)
+})
+
+function keyOf(event: QualityEvent, row: ProgramRow): string {
+  return `${event.event_id}_${row.first_program}`
+}
+
+function toggleSort(key: SortKey) {
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+    return
+  }
+  sortKey.value = key
+  sortDir.value = 'asc'
+}
+
+function sortIcon(key: SortKey) {
+  if (sortKey.value !== key) return 'bi-arrow-down-up'
+  return sortDir.value === 'asc' ? 'bi-sort-up' : 'bi-sort-down'
+}
+
+const DOT_CLASS: Record<string, string> = {
+  '🟢': 'quality-dot--good',
+  '🟡': 'quality-dot--fair',
+  '🔴': 'quality-dot--bad',
+}
+
+function dotClass(light: string): string {
+  return DOT_CLASS[light] ?? 'quality-dot--unknown'
+}
+
+/** The four values that count teams. */
+function teamMetrics(q: QPlan): {key: string; dot: string; text: string | number; score?: number | null}[] {
+  return [
+    {key: 'transfer', dot: dotClass(ampelfarbeQ1Q4(q.q1_ok_count, q.c_teams)), text: q.q1_ok_count ?? '–'},
+    {key: 'test', dot: dotClass(ampelfarbeQ1Q4(q.q4_ok_count, q.c_teams)), text: q.q4_ok_count ?? '–'},
+    {
+      key: 'tables',
+      dot: dotClass(ampelfarbeQ2(q.q2_ok_count, q.q2_1_count, q.c_teams)),
+      text: formatDistribution(q.q2_1_count, q.q2_2_count, q.q2_3_count, null),
+      score: q.q2_score_avg,
+    },
+    {
+      key: 'opponents',
+      dot: dotClass(ampelfarbeQ3(q.q3_ok_count, q.q3_2_count, q.c_teams)),
+      text: formatDistribution(q.q3_1_count, q.q3_2_count, q.q3_3_count, null),
+      score: q.q3_score_avg,
+    },
+  ]
+}
+
+/** Nothing to say about a result that is up to date and complete. */
+function rowStatus(event: QualityEvent, row: ProgramRow): {label: string; class: string; title: string} | null {
+  if (failedKeys.value.has(keyOf(event, row))) {
+    return {label: 'Fehler', class: evaluationStatusChipClass('not_evaluable'), title: 'Die Prüfung ist fehlgeschlagen'}
+  }
+  if (row.stale_reason === 'missing') {
+    return {label: 'Ungeprüft', class: 'quality-chip--open', title: 'Die Qualität wurde noch nicht geprüft'}
+  }
+  if (row.stale) {
+    return {label: 'Veraltet', class: evaluationStatusChipClass('incomplete'), title: 'Der Plan wurde seit der Prüfung geändert'}
+  }
+  const label = evaluationStatusLabel(row.q_plan?.evaluation_status)
+  if (!label) return null
+  return {label, class: evaluationStatusChipClass(row.q_plan?.evaluation_status), title: evaluationReasonsTooltip(row.q_plan)}
+}
+
+function hasDetails(row: ProgramRow): boolean {
+  return !!row.q_plan && !row.stale && row.q_plan.evaluation_status !== 'not_evaluable'
+}
+
+function toggleDetails(key: string) {
+  expandedKey.value = expandedKey.value === key ? null : key
+}
+
+function isExpanded(event: QualityEvent, row: ProgramRow): boolean {
+  return hasDetails(row) && expandedKey.value === keyOf(event, row)
+}
+
+/** The cells of the event also span the row with the open details. */
+function eventRowspan(event: QualityEvent, rows: ProgramRow[]): number {
+  return rows.length + (rows.some((row) => isExpanded(event, row)) ? 1 : 0)
+}
+
+async function evaluate(tasks: Task[], force: boolean) {
+  if (progress.value || !tasks.length) return
+  failedKeys.value = new Set()
+  progress.value = {current: 0, total: tasks.length}
+  for (const {event, row} of tasks) {
+    const key = keyOf(event, row)
+    progress.value = {current: progress.value.current + 1, total: tasks.length}
+    runningKey.value = key
+    if (expandedKey.value === key) expandedKey.value = null
+    try {
+      const {data} = await axios.post(`/admin/plan-quality/evaluate/${event.plan_id}`, {
+        first_program: row.first_program,
+        force,
+      })
+      row.q_plan = data
+      row.stale = false
+      row.stale_reason = null
+    } catch (err) {
+      console.error(err)
+      failedKeys.value = new Set(failedKeys.value).add(key)
     }
   }
-  return items
-})
+  runningKey.value = null
+  progress.value = null
+  const failed = failedKeys.value.size
+  if (!failed) showGlassToast('Qualitätsprüfung abgeschlossen.', 'success')
+  else showGlassToast(failed === 1 ? '1 Prüfung ist fehlgeschlagen.' : `${failed} Prüfungen sind fehlgeschlagen.`, 'error')
+}
 
-const canRun = computed(() => !running.value && stalePrograms.value.length > 0)
-
-const runButtonLabel = computed(() => {
-  if (running.value) return 'Prüfe…'
-  if (stalePrograms.value.length === 0) return 'Alles aktuell'
-  return `Qualität prüfen (${stalePrograms.value.length})`
-})
-
-async function loadSeasons() {
-  const [seasonsRes, currentRes] = await Promise.all([
-    axios.get('/seasons'),
-    axios.get('/current-season'),
-  ])
-  seasons.value = seasonsRes.data
-  selectedSeasonId.value = currentRes.data.id
+async function downloadExcel() {
+  if (exportBusy.value || !visibleTasks.value.length) return
+  exportBusy.value = true
+  try {
+    const response = await axios.get('/admin/plan-quality/events.xlsx', {
+      params: {
+        season: selectedSeasonId.value,
+        rows: visibleTasks.value.map(({event, row}) => keyOf(event, row)).join(','),
+      },
+      responseType: 'blob',
+    })
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = response.headers['x-filename'] || flowFilename('Plan Qualität', 'xlsx')
+    link.click()
+    window.URL.revokeObjectURL(url)
+  } catch (err) {
+    console.error(err)
+    showGlassToast('Export fehlgeschlagen', 'error')
+  } finally {
+    exportBusy.value = false
+  }
 }
 
 async function loadEvents() {
-  if (!selectedSeasonId.value) return
   loading.value = true
-  programErrors.value = {}
+  expandedKey.value = null
+  failedKeys.value = new Set()
+  const season = selectedSeasonId.value
   try {
-    const { data } = await axios.get('/admin/plan-quality/events', {
-      params: { season: selectedSeasonId.value },
-    })
-    events.value = data.events
+    const {data} = await axios.get('/admin/plan-quality/events', {params: {season}})
+    if (season !== selectedSeasonId.value) return
+    const loaded: (Omit<QualityEvent, 'rows' | 'programs'> & {programs: ProgramRow[]})[] =
+      Array.isArray(data?.events) ? data.events : []
+    events.value = loaded.map(({programs, ...event}) => ({
+      ...event,
+      rows: programs,
+      programs: programs.map((row) => row.first_program),
+    }))
   } catch (err) {
-    console.error('Fehler beim Laden der Events', err)
+    if (season !== selectedSeasonId.value) return
+    console.error(err)
+    events.value = []
     showGlassToast('Events konnten nicht geladen werden.', 'error')
-  } finally {
-    loading.value = false
   }
+  loading.value = false
 }
 
-function patchProgram(eventId, firstProgram, qPlan) {
-  const event = events.value.find((e) => e.event_id === eventId)
-  if (!event) return
-  const program = event.programs?.find((p) => p.first_program === firstProgram)
-  if (!program) return
-  program.q_plan = qPlan
-  program.stale = false
-  program.stale_reason = null
-}
-
-function rowKey(eventId, firstProgram) {
-  return `${eventId}_${firstProgram}`
-}
-
-async function evaluatePrograms(items, { force = false } = {}) {
-  if (items.length === 0) return
-
-  running.value = true
-  const total = items.length
-  let done = 0
-
-  for (const { event, program } of items) {
-    done += 1
-    runningEventId.value = event.event_id
-    progress.value = {
-      current: done,
-      total,
-      eventName: event.event_name,
-      programLabel: program.label,
-    }
-
-    try {
-      const { data } = await axios.post(`/admin/plan-quality/evaluate/${event.plan_id}`, {
-        first_program: program.first_program,
-        force,
-      })
-      patchProgram(event.event_id, program.first_program, data)
-    } catch (err) {
-      console.error('Evaluation fehlgeschlagen', err)
-      const key = rowKey(event.event_id, program.first_program)
-      programErrors.value = {
-        ...programErrors.value,
-        [key]: 'Fehler',
-      }
-      showGlassToast(
-        `${event.event_name} (${program.label}): Prüfung fehlgeschlagen.`,
-        'error',
-      )
-    }
-  }
-
-  running.value = false
-  runningEventId.value = null
-  progress.value = null
-}
-
-async function runQualityCheck() {
-  if (!canRun.value) return
-
-  const toRun = [...stalePrograms.value]
-  programErrors.value = {}
-  await evaluatePrograms(toRun)
-
-  if (stalePrograms.value.length === 0) {
-    showGlassToast('Qualitätsprüfung abgeschlossen.', 'success')
-  }
-}
-
-async function runEventQuality(event) {
-  if (running.value || event.status !== 'evaluable' || !event.plan_id) return
-
-  const toRun = (event.programs || []).map((program) => ({ event, program }))
-  if (toRun.length === 0) return
-
-  programErrors.value = {}
-  await evaluatePrograms(toRun, { force: true })
-
-  showGlassToast(`${event.event_name}: Qualitätsprüfung abgeschlossen.`, 'success')
-}
-
-watch(selectedSeasonId, () => {
-  void loadEvents()
+watch(selectedSeasonId, (id) => {
+  if (id != null) void loadEvents()
 })
 
 onMounted(async () => {
-  await loadSeasons()
-  await loadEvents()
+  try {
+    const [, seasonsResponse, currentResponse] = await Promise.all([
+      programsStore.ensureLoaded(),
+      axios.get('/seasons'),
+      axios.get('/current-season'),
+    ])
+    seasons.value = Array.isArray(seasonsResponse.data) ? seasonsResponse.data : []
+    currentSeasonId.value = currentResponse.data?.id ?? null
+    selectedSeasonId.value = currentSeasonId.value ?? seasons.value[0]?.id ?? null
+  } catch (err) {
+    console.error(err)
+    showGlassToast('Plan Qualität konnte nicht geladen werden.', 'error')
+  }
+  if (selectedSeasonId.value == null) loading.value = false
 })
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div v-if="!loading" class="flex flex-wrap items-center gap-3">
-      <label class="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
-        <span>Saison</span>
-        <select
-          v-model="selectedSeasonId"
-          class="glass-input !py-1.5 !text-sm"
-          :disabled="running"
+  <div class="cockpit">
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div>
+        <h2 class="text-xl font-bold">Plan Qualität</h2>
+        <p class="text-xs text-[var(--color-text-muted)]">Alle Veranstaltungen mit einem Plan für Challenge oder Future 8+</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button
+            type="button"
+            class="glass-btn-accent inline-flex items-center gap-2"
+            :disabled="loading || !!progress || !staleTasks.length"
+            title="Prüft alle sichtbaren Zeilen, die ungeprüft oder veraltet sind"
+            @click="evaluate(staleTasks, false)"
         >
-          <option v-for="s in seasons" :key="s.id" :value="s.id">
-            {{ s.name }} ({{ s.year }})
-          </option>
-        </select>
-      </label>
-
-      <button
-        type="button"
-        class="glass-btn-accent"
-        :disabled="!canRun"
-        @click="runQualityCheck"
-      >
-        <i class="bi bi-clipboard-check" aria-hidden="true" />
-        {{ runButtonLabel }}
-      </button>
-
-      <span class="text-xs text-[var(--color-text-muted)]">
-        Nur-Explore-Events werden nicht angezeigt.
-      </span>
-
-      <span v-if="progress" class="text-sm text-[var(--color-text-muted)]">
-        {{ progress.current }}/{{ progress.total }} · {{ progress.eventName }} · {{ progress.programLabel }}
-      </span>
+          <Spinner v-if="progress" size="sm"/>
+          <i v-else class="bi bi-clipboard-check" aria-hidden="true"/>
+          <template v-if="progress">Prüfe… {{ progress.current }} / {{ progress.total }}</template>
+          <template v-else-if="staleTasks.length">Qualität prüfen ({{ staleTasks.length }})</template>
+          <template v-else>Alles aktuell</template>
+        </button>
+        <button
+            type="button"
+            class="glass-btn-secondary vol-upload-trigger"
+            :class="{'vol-upload-trigger--active': exportBusy}"
+            :disabled="loading || exportBusy || !visibleTasks.length"
+            @click="downloadExcel"
+        >
+          <Spinner v-if="exportBusy" size="sm"/>
+          <i v-else class="bi bi-download" aria-hidden="true"/>
+          {{ exportBusy ? 'Erzeuge…' : 'Download' }}
+        </button>
+      </div>
     </div>
+
+    <SeasonChips
+        v-model="selectedSeasonId"
+        :seasons="seasons"
+        :current-season-id="currentSeasonId"
+        :disabled="!!progress"
+    />
+
+    <AdminEventFilterBar
+        basic
+        :filters="filters"
+        :shown="visibleEvents.length"
+        :total="events.length"
+        :resettable="resettable"
+        @reset="resetList"
+    />
 
     <div v-if="loading" class="text-[var(--color-text-subtle)] text-sm">
       Lade Events…
     </div>
 
-    <EventQualityTable
-      v-else
-      :events="events"
-      :program-errors="programErrors"
-      :running="running"
-      :running-event-id="runningEventId"
-      @run-event="runEventQuality"
-    />
+    <div v-else class="glass-card liquid-surface-inner cockpit-card">
+      <div class="cockpit-scroll">
+        <table class="min-w-full text-sm quality-table">
+          <thead class="cockpit-head text-left">
+            <tr class="text-xs text-[var(--color-text-muted)]">
+              <td colspan="4"/>
+              <th class="quality-group" colspan="7" scope="colgroup">Plan</th>
+              <th class="quality-group" colspan="6" scope="colgroup">Qualität</th>
+              <td colspan="2"/>
+            </tr>
+            <tr>
+              <th scope="col">
+                <button type="button" class="vol-sort" :class="{'vol-sort--active': sortKey === 'rp'}" @click="toggleSort('rp')">
+                  RP
+                  <i class="bi" :class="sortIcon('rp')" aria-hidden="true"/>
+                </button>
+              </th>
+              <th scope="col">
+                <button type="button" class="vol-sort" :class="{'vol-sort--active': sortKey === 'date'}" @click="toggleSort('date')">
+                  Datum
+                  <i class="bi" :class="sortIcon('date')" aria-hidden="true"/>
+                </button>
+              </th>
+              <th scope="col">Event</th>
+              <th scope="col"><span class="sr-only">Programm</span></th>
+              <th class="quality-group" scope="col">Teams</th>
+              <th scope="col">Spuren</th>
+              <th scope="col">{{ tablesHeader }}</th>
+              <th scope="col">Runden</th>
+              <th scope="col" title="Robot-Game asymmetrisch">RG asym</th>
+              <th scope="col">{{ checkHeader }}</th>
+              <th scope="col">Dauer</th>
+              <th class="quality-group" scope="col">Stand</th>
+              <th scope="col" title="Teams mit genug Zeit zwischen allen Terminen">Transfer</th>
+              <th scope="col" title="Teams, die in der Testrunde am selben Platz gegen dasselbe Team spielen wie in der Wertung">Testrunde</th>
+              <th scope="col" title="Teams mit 3, 2 und 1 verschiedenen, darunter wie gut das Ziel im Schnitt erreicht ist">{{ tablesHeader }}</th>
+              <th scope="col" title="Teams mit 3, 2 und 1 verschiedenen Gegnern, darunter wie gut das Ziel im Schnitt erreicht ist">Gegner</th>
+              <th scope="col" title="Pause zwischen den Matches: oben Durchschnitt, unten Streuung">Abstand</th>
+              <th scope="col"><span class="sr-only">Details</span></th>
+              <th scope="col"><span class="sr-only">Prüfen</span></th>
+            </tr>
+          </thead>
+          <tbody v-for="{event, rows} in visibleEvents" :key="event.event_id" class="border-t border-[var(--color-border)]">
+            <template v-for="(row, index) in rows" :key="row.first_program">
+              <tr>
+                <template v-if="index === 0">
+                  <td :rowspan="eventRowspan(event, rows)">{{ event.regional_partner_name ?? '' }}</td>
+                  <td :rowspan="eventRowspan(event, rows)" class="whitespace-nowrap">{{ formatDateOnly(event.event_date) }}</td>
+                  <td :rowspan="eventRowspan(event, rows)">
+                    <button
+                        type="button"
+                        class="text-left text-[var(--color-accent)] hover:underline"
+                        title="Ablauf öffnen"
+                        @click="goToEventSchedule(event.event_id, event.regional_partner_id)"
+                    >
+                      {{ event.event_name }}
+                    </button>
+                  </td>
+                </template>
+                <td class="quality-program">
+                  <ProgramLogo :program="row.first_program" size="chip" decorative :title="row.label"/>
+                  <span class="sr-only">{{ row.label }}</span>
+                </td>
+                <template v-if="row.q_plan">
+                  <td class="quality-group">{{ row.q_plan.c_teams }}</td>
+                  <td>{{ row.q_plan.j_lanes }}</td>
+                  <td>{{ row.q_plan.r_tables }}</td>
+                  <td>{{ row.q_plan.j_rounds }}</td>
+                  <td>{{ row.q_plan.r_asym ? 'Ja' : 'Nein' }}</td>
+                  <td>{{ checkOptionLabel(row.first_program, row.q_plan.r_robot_check) }}</td>
+                  <td>{{ formatDuration(row.q_plan.q6_duration) }}</td>
+                </template>
+                <template v-else>
+                  <td v-for="n in 7" :key="n" :class="{'quality-group': n === 1}" class="text-[var(--color-text-subtle)]">–</td>
+                </template>
+                <td class="quality-group">
+                  <Spinner v-if="runningKey === keyOf(event, row)" size="sm" title="Wird geprüft…"/>
+                  <span
+                      v-else-if="rowStatus(event, row)"
+                      class="quality-chip"
+                      :class="rowStatus(event, row)?.class"
+                      :title="rowStatus(event, row)?.title"
+                  >{{ rowStatus(event, row)?.label }}</span>
+                </td>
+                <template v-if="row.q_plan">
+                  <td
+                      v-for="metric in teamMetrics(row.q_plan)"
+                      :key="metric.key"
+                      class="whitespace-nowrap"
+                      :class="{'quality-old': row.stale}"
+                  >
+                    <span class="quality-dot" :class="metric.dot"/>
+                    {{ metric.text }}
+                    <div v-if="metric.score != null" class="quality-second">{{ metric.score.toFixed(0) }}%</div>
+                  </td>
+                  <td class="whitespace-nowrap" :class="{'quality-old': row.stale}">
+                    <span class="quality-dot" :style="{background: farbeQ5Idle(row.q_plan.q5_idle_avg, row.q_plan.c_teams)}"/>
+                    {{ row.q_plan.q5_idle_avg?.toFixed(2) ?? '–' }}
+                    <div>
+                      <span class="quality-dot" :style="{background: farbeQ5Stddev(row.q_plan.q5_idle_stddev, row.q_plan.c_teams)}"/>
+                      {{ row.q_plan.q5_idle_stddev?.toFixed(2) ?? '–' }}
+                    </div>
+                  </td>
+                </template>
+                <template v-else>
+                  <td v-for="n in 5" :key="n" class="text-[var(--color-text-subtle)]">–</td>
+                </template>
+                <td>
+                  <button
+                      v-if="hasDetails(row)"
+                      type="button"
+                      class="text-[var(--color-accent)]"
+                      :title="isExpanded(event, row) ? 'Details schließen' : 'Details anzeigen'"
+                      :aria-expanded="isExpanded(event, row)"
+                      @click="toggleDetails(keyOf(event, row))"
+                  >
+                    <i class="bi" :class="isExpanded(event, row) ? 'bi-chevron-up' : 'bi-search'" aria-hidden="true"/>
+                  </button>
+                </td>
+                <td v-if="index === 0" :rowspan="eventRowspan(event, rows)">
+                  <button
+                      type="button"
+                      class="text-[var(--color-accent)] disabled:opacity-40"
+                      title="Qualität dieser Veranstaltung prüfen"
+                      :disabled="!!progress"
+                      @click="evaluate(rows.map((entry) => ({event, row: entry})), true)"
+                  >
+                    <i class="bi bi-clipboard-check" aria-hidden="true"/>
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="isExpanded(event, row)">
+                <td colspan="15" class="quality-details">
+                  <QPlanDetails :plan-id="event.plan_id" :first-program="row.first_program"/>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <p v-if="!visibleEvents.length" class="p-4 text-sm text-[var(--color-text-muted)]">Keine Veranstaltungen</p>
+      </div>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.quality-table :is(th, td) {
+  padding: 0.5rem 0.4rem;
+}
+
+/* Keeps the logo from shrinking with the column. */
+.quality-table .quality-program {
+  min-width: 2rem;
+}
+
+/* Starts a group of columns. */
+.quality-table .quality-group {
+  border-left: 1px solid var(--color-border);
+}
+
+.quality-table .quality-details {
+  padding: 0 0.5rem 1rem;
+}
+
+.quality-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+}
+
+.quality-dot--good {
+  background: #16a34a;
+}
+
+.quality-dot--fair {
+  background: #facc15;
+}
+
+.quality-dot--bad {
+  background: #dc2626;
+}
+
+.quality-dot--unknown {
+  background: #d1d5db;
+}
+
+.quality-second {
+  margin-left: 1rem;
+  color: var(--color-text-muted);
+}
+
+.quality-chip {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.quality-chip--open {
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-text-muted) 15%, transparent);
+}
+
+.quality-old {
+  opacity: 0.5;
+}
+</style>

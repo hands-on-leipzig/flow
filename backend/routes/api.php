@@ -586,6 +586,7 @@ Route::middleware(['keycloak'])->group(function () {
 
     Route::prefix('admin/plan-quality')->group(function () {
         Route::get('/events', [PlanQualityController::class, 'listEvents']);
+        Route::get('/events.xlsx', [PlanQualityController::class, 'spreadsheet']);
         Route::post('/evaluate/{planId}', [PlanQualityController::class, 'evaluatePlan']);
     });
 

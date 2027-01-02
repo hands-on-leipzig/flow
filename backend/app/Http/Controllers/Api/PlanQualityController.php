@@ -2,142 +2,51 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\FirstProgram;
+use App\Export\Admin\PlanQualitySpreadsheetSource;
+use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Http\Controllers\Controller;
-use App\Models\Event;
-use App\Models\QPlan;
+use App\Services\PlanQualityListService;
 use App\Services\QualityEvaluatorService;
-use App\Services\EventTitleService;
 use App\Services\SeasonService;
 use App\Support\ChallengeShapedParamMap;
-use App\Support\PlanParameter;
-use App\Support\ProgramPresence;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class PlanQualityController extends Controller
 {
-    private const PROGRAM_LABELS = [
-        FirstProgram::CHALLENGE->value => 'Challenge',
-        FirstProgram::FUTURE_8->value => 'Future 8+',
-    ];
-
     public function __construct(
         private readonly QualityEvaluatorService $evaluator,
-        private readonly EventTitleService $eventTitles,
+        private readonly PlanQualityListService $list,
     ) {}
 
     public function listEvents(Request $request): JsonResponse
     {
-        $seasonId = (int) ($request->query('season') ?: SeasonService::currentSeasonId());
-
-        $rows = DB::table('event')
-            ->leftJoin('regional_partner', 'regional_partner.id', '=', 'event.regional_partner')
-            ->leftJoin('plan', 'plan.event', '=', 'event.id')
-            ->where('event.season', $seasonId)
-            ->where('regional_partner.name', 'not like', '%QPlan RP%')
-            ->orderBy('event.date')
-            ->orderBy('event.name')
-            ->get([
-                'event.id as event_id',
-                'event.name as event_name',
-                'event.level as event_level',
-                'event.date as event_date',
-                'regional_partner.name as regional_partner_name',
-                'regional_partner.id as regional_partner_id',
-                'plan.id as plan_id',
-                'plan.last_change as plan_last_change',
-            ]);
-
-        $planIds = $rows->pluck('plan_id')->filter()->unique()->values()->all();
-
-        $qPlansByPlanProgram = [];
-        if ($planIds !== []) {
-            $qPlanRows = DB::table('q_plan')
-                ->whereIn('plan', $planIds)
-                ->where('calculated', 1)
-                ->orderByDesc('id')
-                ->get();
-
-            foreach ($qPlanRows as $qp) {
-                $key = $qp->plan.'_'.$qp->first_program;
-                if (! isset($qPlansByPlanProgram[$key])) {
-                    $qPlansByPlanProgram[$key] = $qp;
-                }
-            }
-        }
-
-        $titleByEventId = [];
-        $eventIds = $rows->pluck('event_id')->unique()->filter()->values();
-        if ($eventIds->isNotEmpty()) {
-            foreach (Event::query()->whereIn('id', $eventIds)->get() as $event) {
-                $titleByEventId[(int) $event->id] = $this->eventTitles->titles($event);
-            }
-        }
-
-        $events = [];
-        foreach ($rows as $row) {
-            $planId = $row->plan_id ? (int) $row->plan_id : null;
-            $status = 'no_plan';
-            $programs = [];
-
-            if ($planId !== null) {
-                $pp = PlanParameter::load($planId);
-                $presence = ProgramPresence::forPlan($planId, $pp);
-                $challengePrograms = $presence->challengeShapedOnIds();
-
-                if ($challengePrograms === []) {
-                    continue;
-                }
-
-                $status = 'evaluable';
-                $planObj = (object) [
-                    'last_change' => $row->plan_last_change,
-                ];
-
-                foreach ($challengePrograms as $programId) {
-                    $key = $planId.'_'.$programId;
-                    $qplanRow = $qPlansByPlanProgram[$key] ?? null;
-                    $stale = $this->evaluator->isQPlanStale($planObj, $qplanRow);
-                    $staleReason = null;
-                    if ($stale) {
-                        $staleReason = $qplanRow === null ? 'missing' : 'plan_changed';
-                    }
-
-                    $programs[] = [
-                        'first_program' => $programId,
-                        'label' => self::PROGRAM_LABELS[$programId] ?? "Program {$programId}",
-                        'q_plan' => $qplanRow ? $this->serializeQPlan($qplanRow) : null,
-                        'stale' => $stale,
-                        'stale_reason' => $staleReason,
-                    ];
-                }
-            }
-
-            $titles = $titleByEventId[(int) $row->event_id] ?? $this->eventTitles->titles((object) [
-                'name' => $row->event_name,
-                'level' => $row->event_level ?? 0,
-                'programs' => [],
-            ]);
-
-            $events[] = [
-                'event_id' => (int) $row->event_id,
-                'event_name' => $titles['title_short'],
-                'event_date' => $row->event_date,
-                'regional_partner_name' => $row->regional_partner_name,
-                'regional_partner_id' => $row->regional_partner_id ? (int) $row->regional_partner_id : null,
-                'plan_id' => $planId,
-                'status' => $status,
-                'programs' => $programs,
-                ...$titles,
-            ];
-        }
+        $seasonId = $this->seasonId($request);
 
         return response()->json([
             'season_id' => $seasonId,
-            'events' => $events,
+            'events' => $this->list->events($seasonId),
         ]);
+    }
+
+    /** The page sends its visible rows as "event_program" in their order, so filters and sorting live in one place. */
+    public function spreadsheet(Request $request): Response
+    {
+        $available = [];
+        foreach ($this->list->events($this->seasonId($request)) as $event) {
+            foreach ($event['programs'] as $program) {
+                $available[$event['event_id'].'_'.$program['first_program']] = ['event' => $event, 'program' => $program];
+            }
+        }
+        $rows = [];
+        foreach (array_unique(explode(',', $request->string('rows')->toString())) as $key) {
+            if (isset($available[$key])) {
+                $rows[] = $available[$key];
+            }
+        }
+
+        return SpreadsheetResponse::download((new PlanQualitySpreadsheetSource($rows))->document());
     }
 
     public function evaluatePlan(Request $request, int $planId): JsonResponse
@@ -165,10 +74,8 @@ class PlanQualityController extends Controller
         return response()->json($qPlan);
     }
 
-    private function serializeQPlan(object $row): array
+    private function seasonId(Request $request): int
     {
-        $model = QPlan::find($row->id);
-
-        return $model ? $model->toArray() : (array) $row;
+        return $request->integer('season') ?: SeasonService::currentSeasonId();
     }
 }
