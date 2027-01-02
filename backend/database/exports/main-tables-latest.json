@@ -133279,6 +133279,21 @@
             "abs_end": null,
             "rel_start_days": null,
             "rel_end_days": null
+        },
+        {
+            "id": 20,
+            "key": "registration_counts",
+            "kind": "red_dot",
+            "condition_key": "registration_counts",
+            "help_screen": 2,
+            "title": null,
+            "body": "F\u00fcr {program} sind im Ablauf {planned} Teams geplant, angemeldet sind {registered}.",
+            "sort_order": 2,
+            "time_mode": null,
+            "abs_start": null,
+            "abs_end": null,
+            "rel_start_days": null,
+            "rel_end_days": null
         }
     ],
     "m_parameter": [
@@ -143904,7 +143919,7 @@
         }
     ],
     "_metadata": {
-        "exported_at": "2027-01-02T14:29:04.047842Z",
+        "exported_at": "2027-01-02T14:53:54.956272Z",
         "tables": [
             "m_activity_type",
             "m_activity_type_detail",
