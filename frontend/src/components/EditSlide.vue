@@ -141,8 +141,10 @@ async function loadRooms() {
   rooms.value = Array.isArray(roomsData) ? roomsData : (roomsData?.rooms ?? [])
 }
 
+/** Every change goes through here, whether a setting, the name or an element, so all behave the same. */
 function scheduleSave() {
   revision++;
+  savingToast.value?.show();
   clearSaveTimers();
 
   // Show unsaved changes indicator after a delay (so it doesn't flash on every click)
@@ -213,7 +215,6 @@ function updateByName(name: string, value: any) {
   if (!slide.value) return;
   slide.value.content[name] = value;
   scheduleSave();
-  savingToast?.value?.show();
 }
 
 const WEBSITE_HINTS: Record<string, { text: string, warn?: boolean }> = {
