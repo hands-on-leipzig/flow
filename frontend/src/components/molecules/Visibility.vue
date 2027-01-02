@@ -2,6 +2,7 @@
 import {computed, nextTick, onMounted, ref, watch, type Ref} from 'vue'
 import draggable from 'vuedraggable'
 import axios from 'axios'
+import {useEscapeToClose} from '@/composables/useEscapeToClose'
 import {useAnchoredPanel} from '@/composables/useAnchoredPanel'
 import {programLogoAlt, programLogoSrc} from '@/utils/images'
 import {showGlassToast} from '@/composables/useGlassToast'
@@ -356,6 +357,8 @@ function cancelToggle() {
   confirmAnchor.value = null
 }
 
+useEscapeToClose(showConfirmDialog, cancelToggle)
+
 watch(showConfirmDialog, async (open) => {
   if (!open) return
   await nextTick()
@@ -691,20 +694,20 @@ onMounted(loadMatrix)
         <p class="visibility-admin__confirm-message">{{ confirmMessage }}</p>
         <div class="visibility-admin__confirm-actions">
           <button
+            type="button"
+            class="glass-btn-secondary !px-3 !py-1.5 !text-sm"
+            @click="cancelToggle"
+          >
+            Abbrechen
+          </button>
+          <button
             ref="confirmButtonRef"
             type="button"
             class="glass-btn-accent !px-3 !py-1.5 !text-sm"
             :disabled="toggling"
             @click="confirmToggle"
           >
-            Ja
-          </button>
-          <button
-            type="button"
-            class="glass-btn-secondary !px-3 !py-1.5 !text-sm"
-            @click="cancelToggle"
-          >
-            Nein
+            {{ pendingToggle?.visible ? 'Einschalten' : 'Ausschalten' }}
           </button>
         </div>
       </div>
