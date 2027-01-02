@@ -362,6 +362,8 @@ useEscapeToClose(showConfirmDialog, cancelToggle)
 watch(showConfirmDialog, async (open) => {
   if (!open) return
   await nextTick()
+  // The panel stays hidden until it is placed, and a hidden button takes no focus.
+  await nextTick()
   confirmButtonRef.value?.focus()
 })
 
@@ -996,7 +998,7 @@ onMounted(loadMatrix)
   max-width: min(18rem, calc(100vw - 1.5rem));
   margin: 0;
   padding: 0.75rem 0.85rem;
-  z-index: 200;
+  z-index: 11000;
 }
 
 .visibility-admin__confirm-title {
