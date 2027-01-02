@@ -11,11 +11,9 @@ import TeamsMap, {type MapView} from "./TeamsMap.vue";
 import TeamsMapLabels from "./TeamsMapLabels.vue";
 import VenuePin from "./VenuePin.vue";
 
-/** First the whole map with a circle for every region, then one region after the other with the names. */
+/** First the whole map with a circle for every region, then one region after the other with the names. Each stays for the display time of the slide. */
 const props = defineProps<{places: TeamPlaces, active: boolean}>();
 const emit = defineEmits<{ (e: 'next'): void }>();
-
-const STOP_SECONDS = 6;
 
 const split = computed(() => splitFar(props.places.towns.filter(isPlace), props.places.venue));
 const areas = computed<Place[][]>(() => [...regions(split.value.near), ...split.value.far.map((place) => [place])]);
@@ -33,7 +31,6 @@ const focus = computed(() => area.value
 const slideSeconds = inject(slideSecondsKey, ref(15));
 const heldByKey = useHeldByEnter(() => props.active);
 const running = computed(() => props.active && !heldByKey.value && !slidesPaused.value);
-const seconds = computed(() => Math.max(STOP_SECONDS, slideSeconds.value / Math.max(1, stops.value.length)));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -53,11 +50,11 @@ function run() {
       index.value = 0;
       run();
     }
-  }, seconds.value * 1000);
+  }, slideSeconds.value * 1000);
 }
 
 watch(() => props.active, (active) => { if (active) index.value = 0; });
-watch([running, seconds], run, {immediate: true});
+watch([running, slideSeconds], run, {immediate: true});
 onUnmounted(() => clearTimeout(timer));
 
 function handleArrow(direction: 'left' | 'right'): boolean {

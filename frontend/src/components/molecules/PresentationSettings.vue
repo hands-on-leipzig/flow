@@ -389,8 +389,8 @@ async function updateTransitionTime(slideshow: Slideshow) {
 const DURATION_INFO = [
   'Diese Zeit gilt für alle Folien ohne eigene Zeit.',
   'Die Zeit einer einzelnen Folie änderst du über die Uhr oben rechts an der Folie.',
-  'Bei „Jetzt und gleich“ gilt die Zeit für jedes Programm.',
-  'Bei den Ergebnissen und der Tabelle aller Teams beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
+  'Bei „Jetzt und gleich“ gilt die Zeit für jedes Programm, bei der Rundfahrt auf der Karte aller Teams für jede Gegend.',
+  'Bei den Ergebnissen, der Tabelle aller Teams und der Karte mit Liste beginnt die Zeit erst, wenn ganz nach unten gescrollt ist.',
 ].join(' ')
 
 const slidesWithOwnDuration = computed(() =>
