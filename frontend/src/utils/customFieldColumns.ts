@@ -51,7 +51,7 @@ export function deleteCustomFieldConfirmMessage(field: CustomFieldDefinition) {
   if (n > 0) {
     return `„${field.label}“ wird gelöscht. ${n === 1 ? '1 Eintrag geht' : `${n} Einträge gehen`} verloren.`
   }
-  return `„${field.label}“ wird gelöscht. Einträge gibt es noch keine.`
+  return `„${field.label}“ und alle Einträge dazu werden gelöscht.`
 }
 
 export function canAddCustomField(draft: CustomFieldDraft, adding: boolean) {

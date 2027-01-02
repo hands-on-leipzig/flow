@@ -45,7 +45,7 @@ const disableMealMessage = computed(() => {
   const n = usageMeal.value
   return n > 0
     ? `${n} Einträge werden geleert (Helfer:innen und Teams).`
-    : 'Das gilt für Helfer:innen und Teams. Einträge gibt es noch keine.'
+    : 'Das gilt für Helfer:innen und Teams.'
 })
 
 async function loadFields() {

@@ -234,7 +234,7 @@ const acceptInquiryMessage = computed(() => {
   const linked = inquiry.has_account
     ? ' Dabei wird sie mit ihrem Hands-on-Konto verknüpft.'
     : ''
-  return `${inquiryName(inquiry)} kommt als Person zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
+  return `${inquiryName(inquiry)} kommt zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
 })
 
 const declineInquiryMessage = computed(() => {

@@ -52,13 +52,13 @@ const disableConfirmMessage = computed(() => {
     const n = usage.value.t_shirt
     return n > 0
       ? `${n} Einträge werden geleert.`
-      : 'Einträge gibt es noch keine.'
+      : 'T-Shirts werden dann nicht mehr abgefragt.'
   }
   if (disableTarget.value === 'meal') {
     const n = usage.value.meal
     return n > 0
       ? `${n} Einträge werden geleert (Helfer:innen und Teams).`
-      : 'Das gilt für Helfer:innen und Teams. Einträge gibt es noch keine.'
+      : 'Das gilt für Helfer:innen und Teams.'
   }
   return ''
 })
