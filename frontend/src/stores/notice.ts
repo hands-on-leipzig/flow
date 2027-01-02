@@ -23,6 +23,8 @@ export type NoticeDots = {
   volunteers_staffing: boolean
   teams_by_program: Record<string, boolean>
   schedule_counts_by_program: Record<string, boolean>
+  /** Qualification and finale: planned and registered teams differ (elsewhere the schedule dot covers it). */
+  registration_counts: boolean
   /** Team data deadline passed and teams still incomplete. */
   team_data: boolean
   /** HERO inquiries for an open role that are neither accepted nor declined. */
@@ -44,6 +46,7 @@ const emptyDots = (): NoticeDots => ({
   volunteers_staffing: false,
   teams_by_program: {},
   schedule_counts_by_program: {},
+  registration_counts: false,
   team_data: false,
   volunteer_inquiries: false,
   orders_teams: false,

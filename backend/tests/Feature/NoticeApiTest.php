@@ -234,6 +234,41 @@ class NoticeApiTest extends TestCase
         $this->assertTrue($dots(1)['challenge'], 'A regional follows the registered teams');
     }
 
+    public function test_missing_teams_light_teamdaten_in_a_qualification_but_not_in_a_regional(): void
+    {
+        $this->addNotice('registration_counts', 'red_dot', 'registration_counts', 2, 'Für {program} sind im Ablauf {planned} Teams geplant, angemeldet sind {registered}.', 9);
+        $this->seedEvent(date: '2026-11-20', programs: [['id' => 2, 'name' => 'CHALLENGE', 'display_name' => 'Challenge']]);
+        DB::table('m_parameter')->insert(['id' => 2, 'name' => 'c_teams', 'value' => '11']);
+        DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => 2, 'set_value' => '15']);
+        $this->mockDraht(
+            [['first_program' => 2, 'name' => 'CHALLENGE', 'capacity' => 15, 'scheduledata' => ['id' => 102], 'teams' => []]],
+            [102 => ['team_data_deadline' => '2026-11-14']],
+        );
+        $load = function (int $level): array {
+            DB::table('event')->where('id', 1)->update(['level' => $level]);
+
+            return $this->getJson('/api/events/1/notices')->assertOk()->json();
+        };
+        $cockpit = fn () => $this->getJson('/api/admin/cockpit/events/1/team-dot')->assertOk()->json('team');
+
+        foreach ([2, 3] as $level) {
+            $payload = $load($level);
+            $this->assertFalse($payload['dots']['schedule']);
+            $this->assertTrue($payload['dots']['registration_counts']);
+            $this->assertSame(
+                'Für Challenge sind im Ablauf 15 Teams geplant, angemeldet sind 0.',
+                collect($payload['messages'])->firstWhere('key', 'registration_counts')['body'],
+            );
+            $this->assertTrue($cockpit());
+        }
+
+        $payload = $load(1);
+        $this->assertTrue($payload['dots']['schedule']);
+        $this->assertFalse($payload['dots']['registration_counts']);
+        $this->assertNotContains('registration_counts', collect($payload['messages'])->pluck('key')->all());
+        $this->assertFalse($cockpit());
+    }
+
     public function test_team_count_without_a_stored_value_uses_the_default_like_the_schedule_page(): void
     {
         $this->seedEvent(date: '2026-11-20');
