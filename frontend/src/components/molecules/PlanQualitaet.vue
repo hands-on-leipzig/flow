@@ -216,8 +216,8 @@ function teamMetrics(q: QPlan): {key: string; dot: string; text: string | number
   ]
 }
 
-/** Nothing to say about a result that is up to date and complete. */
-function rowStatus(event: QualityEvent, row: ProgramRow): {label: string; class: string; title: string} | null {
+/** An up-to-date result that is incomplete says so instead of "Aktuell". */
+function rowStatus(event: QualityEvent, row: ProgramRow): {label: string; class: string; title: string} {
   if (failedKeys.value.has(keyOf(event, row))) {
     return {label: 'Fehler', class: evaluationStatusChipClass('not_evaluable'), title: 'Die Prüfung ist fehlgeschlagen'}
   }
@@ -228,7 +228,7 @@ function rowStatus(event: QualityEvent, row: ProgramRow): {label: string; class:
     return {label: 'Veraltet', class: evaluationStatusChipClass('incomplete'), title: 'Der Plan wurde seit der Prüfung geändert'}
   }
   const label = evaluationStatusLabel(row.q_plan?.evaluation_status)
-  if (!label) return null
+  if (!label) return {label: 'Aktuell', class: 'quality-chip--current', title: 'Geprüft, seitdem wurde der Plan nicht geändert'}
   return {label, class: evaluationStatusChipClass(row.q_plan?.evaluation_status), title: evaluationReasonsTooltip(row.q_plan)}
 }
 
@@ -507,11 +507,11 @@ onMounted(async () => {
                     <span v-else class="quality-check" aria-hidden="true"/>
                     <Spinner v-if="runningKey === keyOf(event, row)" size="sm" title="Wird geprüft…"/>
                     <span
-                        v-else-if="rowStatus(event, row)"
+                        v-else
                         class="quality-chip"
-                        :class="rowStatus(event, row)?.class"
-                        :title="rowStatus(event, row)?.title"
-                    >{{ rowStatus(event, row)?.label }}</span>
+                        :class="rowStatus(event, row).class"
+                        :title="rowStatus(event, row).title"
+                    >{{ rowStatus(event, row).label }}</span>
                   </div>
                 </td>
                 <template v-if="row.q_plan">
@@ -626,6 +626,15 @@ onMounted(async () => {
 .quality-chip--open {
   color: var(--color-text-muted);
   background: color-mix(in srgb, var(--color-text-muted) 15%, transparent);
+}
+
+.quality-chip--current {
+  color: #15803d;
+  background: rgb(34 197 94 / 0.2);
+}
+
+:root[data-theme='dark'] .quality-chip--current {
+  color: #86efac;
 }
 
 .quality-old {
