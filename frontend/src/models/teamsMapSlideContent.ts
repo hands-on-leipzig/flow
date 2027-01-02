@@ -4,7 +4,7 @@ import {SlideContent} from "./slideContent";
 export const TEAMS_MAP_VIEWS = [
     {id: 'labels', label: 'Schilder', hint: 'Die Teamnamen stehen direkt auf der Karte. Bei sehr vielen Teams passen nicht alle, dann besser „Karte mit Liste“.'},
     {id: 'list', label: 'Karte mit Liste', hint: 'Nummern auf der Karte, daneben alle Teams nach Ort.'},
-    {id: 'tour', label: 'Rundfahrt', hint: 'Erst die Übersicht, dann nacheinander die einzelnen Gegenden.'},
+    {id: 'tour', label: 'Rundfahrt', hint: 'Erst die Übersicht mit einem Kreis je Gegend, dann nacheinander die einzelnen Gegenden.'},
 ] as const;
 
 export type TeamsMapView = typeof TEAMS_MAP_VIEWS[number]['id'];

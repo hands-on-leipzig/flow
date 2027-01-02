@@ -4,13 +4,14 @@ import {slidesPaused, useHeldByEnter} from "../slidePause";
 import {slideSecondsKey} from "../slideSeconds";
 import {emptyMapText, isPlace, regions, splitFar, type Place, type TeamPlaces} from "./teamPlaces";
 import {atEdge, inPicture} from "./mapEdge";
+import {circleAround} from "./areaCircles";
 import {spreadOut} from "./spreadOut";
 import MissingTeams from "./MissingTeams.vue";
 import TeamsMap, {type MapView} from "./TeamsMap.vue";
 import TeamsMapLabels from "./TeamsMapLabels.vue";
 import VenuePin from "./VenuePin.vue";
 
-/** First the whole map with the number of teams, then one region after the other with the names. */
+/** First the whole map with a circle for every region, then one region after the other with the names. */
 const props = defineProps<{places: TeamPlaces, active: boolean}>();
 const emit = defineEmits<{ (e: 'next'): void }>();
 
@@ -69,17 +70,33 @@ function handleArrow(direction: 'left' | 'right'): boolean {
 
 defineExpose({handleArrow});
 
-/** The number of teams of every town, next to each other and not on the venue. */
-function counts(view: MapView) {
-  const diameter = view.height * 0.063;
-  const {inside, outside} = inPicture(split.value.far, view, diameter);
-  const all = [
-    ...[...split.value.near, ...inside].map((place) => ({place, at: view.project(place.point)})),
-    ...atEdge(outside, view, venue.value, diameter * 0.6),
-  ];
+/** One circle for every region that follows, with its number of teams. */
+function circles(view: MapView) {
+  const text = view.height * 0.08;
+  const {outside} = inPicture(split.value.far, view, text);
+  const edge = new Map(atEdge(outside, view, venue.value, text * 1.5).map((far) => [far.place, far]));
+  const inside = (at: number, radius: number, size: number) => Math.min(Math.max(at, Math.min(radius, size / 2)), Math.max(size - radius, size / 2));
+  const all = areas.value.map((places) => {
+    const far = edge.get(places[0]);
+    const circle = circleAround(far ? [far.at] : places.map(({point}) => view.project(point)));
+    const radius = Math.max(circle.radius + text * 0.5, text);
+    return {
+      x: inside(circle.x, radius + text * 0.1, view.width),
+      y: inside(circle.y, radius + text * 0.1, view.height),
+      radius,
+      angle: far?.angle ?? null,
+      teams: places.reduce((sum, place) => sum + place.teams.length, 0),
+    };
+  });
   const pin = venue.value && view.project(venue.value);
-  const spots = spreadOut(all.map(({at}) => at), pin ? [{x: pin.x, y: pin.y - diameter * 0.6}] : [], diameter, view);
-  return all.map(({place}, position) => ({place, at: spots[position]}));
+  const spots = spreadOut(all, pin ? [{x: pin.x, y: pin.y - text * 0.4}] : [], text * 2, view);
+  return all.map((circle, position) => {
+    const at = spots[position];
+    // Large circles stay where the teams are and only the text moves, small ones move with their text.
+    const apart = Math.hypot(at.x - circle.x, at.y - circle.y);
+    const pull = Math.max(0, apart - (circle.radius - text)) / (apart || 1);
+    return {...circle, x: circle.x + (at.x - circle.x) * pull, y: circle.y + (at.y - circle.y) * pull, at};
+  }).sort((a, b) => b.radius - a.radius);
 }
 
 /** The venue, if it is in the picture. */
@@ -97,9 +114,17 @@ function venueIn({width, height, project}: MapView) {
       <template #default="view">
         <TeamsMapLabels v-if="area" :key="index" v-bind="view" :places="area" :far="[]" :venue="venueIn(view)" show-town/>
         <template v-else>
-          <VenuePin v-if="venue" :at="view.project(venue)"/>
-          <span v-for="{place, at} in counts(view)" :key="place.name" class="teams-tour__count"
-                :style="{ left: `${at.x}px`, top: `${at.y}px` }">{{ place.teams.length }}</span>
+          <template v-for="list in [circles(view)]" :key="0">
+            <span v-for="({x, y, radius, angle}, position) in list" :key="`circle-${position}`" class="teams-tour__circle"
+                  :style="{ left: `${x}px`, top: `${y}px`, width: `${radius * 2}px`, height: `${radius * 2}px` }">
+              <span v-if="angle !== null" class="teams-tour__arrow" :style="{ transform: `rotate(${angle}deg)` }"></span>
+            </span>
+            <VenuePin v-if="venue" :at="view.project(venue)"/>
+            <span v-for="({at, teams}, position) in list" :key="`text-${position}`" class="teams-tour__count"
+                  :style="{ left: `${at.x}px`, top: `${at.y}px` }">
+              <b>{{ teams }}</b>{{ teams === 1 ? 'Team' : 'Teams' }}
+            </span>
+          </template>
         </template>
         <div v-if="stops.length > 1" class="teams-tour__stops" aria-hidden="true">
           <span v-for="(_, stop) in stops" :key="stop" :class="{ 'is-current': stop === index }"></span>
@@ -121,23 +146,49 @@ function venueIn({width, height, project}: MapView) {
   flex: 1;
 }
 
+.teams-tour__circle {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0.5cqh solid #f78b1f;
+  border-radius: 50%;
+  background: rgba(255, 237, 213, 0.6);
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.3);
+  transform: translate(-50%, -50%);
+}
+
+/* Points from the edge of the map to a region outside. */
+.teams-tour__arrow {
+  position: absolute;
+  inset: -0.5cqh;
+}
+
+.teams-tour__arrow::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  border: 1.2cqh solid transparent;
+  border-right-width: 0;
+  border-left: 1.6cqh solid #f78b1f;
+  transform: translateY(-50%);
+}
+
 .teams-tour__count {
   position: absolute;
   display: flex;
-  box-sizing: border-box;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: 4.4cqh;
-  height: 4.4cqh;
-  border: 0.4cqh solid #fff;
-  border-radius: 50%;
-  background: #f78b1f;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5);
   color: #0f172a;
-  font-size: 2.4cqh;
+  font-size: 2.5cqh;
+  font-weight: 700;
+  line-height: 1.1;
+  transform: translate(-50%, -50%);
+}
+
+.teams-tour__count b {
+  font-size: 4.6cqh;
   font-weight: 700;
   line-height: 1;
-  transform: translate(-50%, -50%);
 }
 
 .teams-tour__stops {
