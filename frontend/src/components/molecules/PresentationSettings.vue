@@ -28,7 +28,7 @@ import {createText} from "@/components/slideEditor/objectFactory";
 import SlideSelectionDialog from "@/components/molecules/SlideSelectionDialog.vue";
 import {slideshowFrame, slideshowFrameKey} from "@/components/slideTypes/slideshowFrame";
 import {FRAME_OPTIONS, ownFrameOptions, type FrameOption} from "@/models/slideFrame";
-import {reloadSlideFrame} from "@/composables/useSlideFrame";
+import {NO_LOGOS_HINT, reloadSlideFrame, useIdleFrameOptions} from "@/composables/useSlideFrame";
 import NewSlideDialog from "@/components/molecules/NewSlideDialog.vue";
 import {SLIDE_TEMPLATES} from "@/constants/slideTemplates";
 import {copiedSlide, returnFromEditor} from "@/composables/useSlideEditing";
@@ -145,6 +145,7 @@ onMounted(fetchPlanId);
 /** The page stays alive while the editor is open, so it has to fetch what was changed there. */
 onActivated(async () => {
   if (loading.value) return;
+  if (event.value) reloadSlideFrame(event.value.id);
   const edited = await returnFromEditor();
   if (!edited) return;
   selectedSlideshowId.value = edited.slideshowId;
@@ -432,11 +433,12 @@ const FRAME_INFO = [
 
 const inSlideshow = slideshowFrame(() => selectedSlideshow.value);
 provide(slideshowFrameKey, inSlideshow);
+const isIdle = useIdleFrameOptions(() => event.value?.id);
 
 /** Slides that show other logos than the slideshow says, with what is different. */
 const slidesWithOwnFrame = computed(() => (selectedSlideshow.value?.slides ?? []).flatMap((slide) => {
   const {type, content} = Slide.fromObject(slide);
-  const own = ownFrameOptions(type, content, inSlideshow.value);
+  const own = ownFrameOptions(type, content, inSlideshow.value).filter((option) => !isIdle(option));
   if (!own.length) return [];
   return [{
     id: slide.id,
@@ -753,8 +755,9 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
                       </h3>
                       <InfoPopover :text="FRAME_INFO"/>
                     </div>
-                    <label v-for="option in FRAME_OPTIONS" :key="option.field" class="digital-workspace__frame-option">
-                      <input type="checkbox" :checked="inSlideshow[option.inSlideshow]"
+                    <label v-for="option in FRAME_OPTIONS" :key="option.field" class="digital-workspace__frame-option"
+                           :title="isIdle(option) ? NO_LOGOS_HINT : undefined">
+                      <input type="checkbox" :disabled="isIdle(option)" :checked="inSlideshow[option.inSlideshow]"
                              @change="setSlideshowFrame(option, ($event.target as HTMLInputElement).checked)"/>
                       {{ option.label }}
                     </label>
@@ -1150,6 +1153,11 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
   gap: 0.4rem;
   font-size: 0.8125rem;
   cursor: pointer;
+}
+
+.digital-workspace__frame-option:has(:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .digital-workspace__frame-option input {

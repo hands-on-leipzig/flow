@@ -1,5 +1,6 @@
-import {onScopeDispose, ref, type Ref} from 'vue';
+import {computed, effectScope, onScopeDispose, shallowRef, watch, type Ref} from 'vue';
 import axios from 'axios';
+import type {FrameOption} from '@/models/slideFrame';
 
 /** What all slides of an event share. Images are missing when the season has none. */
 export type SlideFrameData = {
@@ -21,7 +22,7 @@ const entries = new Map<number, Entry>();
 export function useSlideFrame(eventId: number): Ref<SlideFrameData> {
   let entry = entries.get(eventId);
   if (!entry) {
-    const data = ref<SlideFrameData>(EMPTY);
+    const data = shallowRef<SlideFrameData>(EMPTY);
     const load = () => axios.get(`/carousel/${eventId}/frame`)
         .then((response) => { data.value = response.data; })
         .catch((e) => console.error('Slide frame could not be loaded:', e));
@@ -38,6 +39,23 @@ export function useSlideFrame(eventId: number): Ref<SlideFrameData> {
   });
   return used.data;
 }
+
+/** For the settings: whether an option does nothing, because the event has no logos. False until that is known. */
+export function useIdleFrameOptions(eventId: () => number | undefined) {
+  const frame = shallowRef<Ref<SlideFrameData>>();
+  watch(eventId, (id, _, onCleanup) => {
+    const scope = effectScope();
+    frame.value = id ? scope.run(() => useSlideFrame(id)) : undefined;
+    onCleanup(() => scope.stop());
+  }, {immediate: true});
+  const withoutLogos = computed(() => {
+    const data = frame.value?.value;
+    return !!data && data !== EMPTY && !data.logos.length;
+  });
+  return (option: FrameOption) => option.field === 'showEventLogos' && withoutLogos.value;
+}
+
+export const NO_LOGOS_HINT = 'Für die Veranstaltung ist kein Logo eingeschaltet.';
 
 /** After a change that the slides on this page should show at once. */
 export function reloadSlideFrame(eventId: number) {

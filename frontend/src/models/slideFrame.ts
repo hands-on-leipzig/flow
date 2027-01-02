@@ -20,8 +20,8 @@ export type SlideshowFrame = {
 /** What can be switched on and off for a whole slideshow and for a single slide. */
 export const FRAME_OPTIONS = [
     {field: 'showSeasonLogo', inSlideshow: 'show_season_logo', label: 'Saison-Logo', available: canShowSeasonLogo},
-    {field: 'showEventLogos', inSlideshow: 'show_event_logos', label: 'Logos der Veranstaltung', available: canShowEventLogos},
     {field: 'showQrCode', inSlideshow: 'show_qr_code', label: 'QR-Code zum Online-Zeitplan', available: canShowQrCode},
+    {field: 'showEventLogos', inSlideshow: 'show_event_logos', label: 'Logos der Veranstaltung', available: canShowEventLogos},
 ] as const;
 
 export type FrameOption = typeof FRAME_OPTIONS[number];

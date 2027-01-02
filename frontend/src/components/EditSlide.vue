@@ -6,7 +6,7 @@ import axios from "axios";
 import {showsTeams, Slide} from "@/models/slide";
 import {defaultHeading, FRAME_OPTIONS, hasHeading, isShown, ownFrameOptions, type FrameOption, type SlideshowFrame} from "@/models/slideFrame";
 import {slideshowFrame, slideshowFrameKey} from "@/components/slideTypes/slideshowFrame";
-import {reloadSlideFrame} from "@/composables/useSlideFrame";
+import {NO_LOGOS_HINT, reloadSlideFrame, useIdleFrameOptions} from "@/composables/useSlideFrame";
 import PartnerSettings from "@/components/slideEditor/PartnerSettings.vue";
 import FabricEditor from "@/components/FabricEditor.vue";
 import ColorField from "@/components/slideEditor/ColorField.vue";
@@ -37,6 +37,7 @@ const slide = ref<Slide | null>(null);
 const slideshow = ref<SlideshowFrame | null>(null);
 const inSlideshow = slideshowFrame(() => slideshow.value);
 provide(slideshowFrameKey, inSlideshow);
+const isIdle = useIdleFrameOptions(() => event.value?.id);
 const frameOptions = computed(() => FRAME_OPTIONS.filter((option) => option.available(slide.value?.type ?? '')));
 const ownOptions = computed(() => slide.value ? ownFrameOptions(slide.value.type, slide.value.content, inSlideshow.value) : []);
 
@@ -392,11 +393,12 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
                    :value="slide.content.heading"
                    @input="updateByName('heading', ($event.target as HTMLInputElement).value)"/>
           </label>
-          <label v-for="option in frameOptions" :key="option.field" class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" class="se-switch" :checked="isShown(option, slide.type, slide.content, inSlideshow)"
+          <label v-for="option in frameOptions" :key="option.field" class="flex items-center gap-2"
+                 :class="isIdle(option) ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'" :title="isIdle(option) ? NO_LOGOS_HINT : undefined">
+            <input type="checkbox" class="se-switch" :disabled="isIdle(option)" :checked="isShown(option, slide.type, slide.content, inSlideshow)"
                    @change="setFrameOption(option, ($event.target as HTMLInputElement).checked)"/>
             <span class="se-label">{{ option.label }}</span>
-            <span v-if="ownOptions.includes(option)" class="text-xs text-[var(--color-accent)]">nur diese Folie</span>
+            <span v-if="ownOptions.includes(option) && !isIdle(option)" class="text-xs text-[var(--color-accent)]">nur diese Folie</span>
           </label>
         </section>
 
