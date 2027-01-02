@@ -499,6 +499,11 @@ const creating = ref<string | null>(null);
 
 const programIds = computed(() => eventPrograms(event.value).map((program) => programId(program)).filter((id) => id > 0));
 const slideToPaste = computed(() => copiedSlide.value?.eventId === event.value?.id ? copiedSlide.value : null);
+/** Name of the slideshow the copied slide comes from, if it is another one than the open one. */
+const pasteFrom = computed(() => {
+  const source = slideshows.value.find(({slides}) => slides.some(({id}) => id === slideToPaste.value?.id));
+  return source && source.id !== selectedSlideshowId.value ? source.name : null;
+});
 
 /** A slide with the defaults for this event, not stored yet. */
 function newSlide(type: string): Slide {
@@ -956,6 +961,7 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
         v-if="newSlidePlace !== null"
         :programs="programIds"
         :copied="slideToPaste ? slideToPaste.name : null"
+        :copied-from="pasteFrom"
         :busy="creating"
         @pick="addSlide"
         @paste="pasteSlide"

@@ -11,6 +11,8 @@ const props = defineProps<{
   programs: number[]
   /** Name of the copied slide, or null if none is copied. */
   copied: string | null
+  /** Name of the slideshow it comes from, or null if that is the open one. */
+  copiedFrom: string | null
   /** Type of the slide that is being created, or "copy". */
   busy: string | null
 }>()
@@ -52,7 +54,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <Spinner v-if="busy === 'copy'" size="sm"/>
           <i v-else class="bi bi-clipboard-check" aria-hidden="true"/>
           <strong>Einfügen</strong>
-          <span>{{ copied || 'Unbenannte Folie' }}</span>
+          <span>{{ copied || 'Unbenannte Folie' }}<template v-if="copiedFrom"> aus „{{ copiedFrom }}“</template></span>
         </button>
 
         <div class="new-slide__grid">
