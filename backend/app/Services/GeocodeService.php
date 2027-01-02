@@ -101,6 +101,9 @@ class GeocodeService
             }
 
             $settlements = array_filter($hits, fn (array $hit) => in_array($hit['kind'], self::SETTLEMENTS, true));
+            // Independent towns such as Aschaffenburg are listed as a county; "Landkreis …" has another name.
+            $settlements = $settlements ?: array_filter($hits, fn (array $hit) => in_array($hit['kind'], ['county', 'state'], true)
+                && mb_strtolower(trim(explode(',', $hit['display_name'])[0])) === mb_strtolower($candidate));
             $best = $this->bestPlace($settlements, $near, $country);
             if ($best !== null) {
                 return $best + ['query' => $candidate];
@@ -455,6 +458,10 @@ class GeocodeService
         $candidates[] = trim(explode('/', $withoutSuffix)[0]);
         // "Leipzig Nord" is a station, the town is in front.
         $candidates[] = preg_replace('/[\s-]+(?:Nord|Süd|Ost|West|Mitte)$/iu', '', $withoutSuffix);
+        // "Dresden Tolkewitz": the town in front is close enough.
+        if (preg_match('/^(\p{L}{5,})\s/u', $withoutSuffix, $match) === 1) {
+            $candidates[] = $match[1];
+        }
 
         return $this->unique($candidates);
     }

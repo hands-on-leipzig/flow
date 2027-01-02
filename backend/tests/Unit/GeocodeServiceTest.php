@@ -206,6 +206,8 @@ class GeocodeServiceTest extends TestCase
 
         $this->assertNotNull(app(GeocodeService::class)->city('Leipzig OT Liebertwolkwitz'));
         $this->assertNotNull(app(GeocodeService::class)->city('Leipzig (Sachsen)'));
+        $this->assertNotNull(app(GeocodeService::class)->city('Leipzig Nord'));
+        $this->assertNotNull(app(GeocodeService::class)->city('Leipzig Lindenau'));
     }
 
     public function test_hits_are_cached(): void
@@ -293,6 +295,16 @@ class GeocodeServiceTest extends TestCase
         ] : []));
 
         $this->assertSame('Chur, Graubünden', app(GeocodeService::class)->city('Chur')['display_name']);
+    }
+
+    public function test_an_independent_town_is_listed_as_a_county(): void
+    {
+        Http::fake(fn () => Http::response([
+            $this->place('Landkreis Aschaffenburg, Bayern', 50.0, 9.3, 'county', 0.7, 'de'),
+            $this->place('Aschaffenburg, Bayern', 49.97, 9.14, 'county', 0.6, 'de'),
+        ]));
+
+        $this->assertSame('Aschaffenburg, Bayern', app(GeocodeService::class)->city('Aschaffenburg')['display_name']);
     }
 
     public function test_something_that_is_no_settlement_counts_only_near_the_event(): void
