@@ -162,12 +162,11 @@ onMounted(load)
             <ToggleSwitch
                 :model-value="screen.livestream"
                 :disabled="busy"
-                :aria-label="`${screen.name} für Livestream`"
+                :aria-label="`${screen.name}: durchsichtiger Hintergrund`"
                 @update:model-value="setLivestream(screen, $event)"
             />
             <div class="screens__option">
-              Für Livestream
-              <span>Durchsichtiger Hintergrund (für OBS), ohne Logos der Veranstaltung und QR-Code</span>
+              Durchsichtiger Hintergrund <span>(z.B. für Livestream mit OBS)</span>
             </div>
           </div>
         </ItemCard>
@@ -221,7 +220,6 @@ onMounted(load)
 }
 
 .screens__option span {
-  display: block;
   color: var(--color-text-muted);
 }
 </style>

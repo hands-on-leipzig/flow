@@ -428,7 +428,6 @@ async function applyDurationToPicked(ids: number[]) {
 const FRAME_INFO = [
   'Das gilt für alle Folien, bei denen du nichts anderes einstellst.',
   'Eine einzelne Folie änderst du in ihren Einstellungen.',
-  'Im Livestream erscheinen weder die Logos der Veranstaltung noch der QR-Code.',
 ].join(' ')
 
 const inSlideshow = slideshowFrame(() => selectedSlideshow.value);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, inject, ref} from 'vue';
 import type {SlideContent} from '@/models/slideContent';
-import {defaultHeading, FRAME_OPTIONS, hasFrame, isShown, programLogoStem} from '@/models/slideFrame';
+import {defaultHeading, FRAME_OPTIONS, hasFrame, isShown, programLogoStem, type FrameOption} from '@/models/slideFrame';
 import {useSlideFrame} from '@/composables/useSlideFrame';
 import {imageUrl, programLogoSrc} from '@/utils/images';
 import {livestreamKey} from './livestream';
@@ -39,11 +39,11 @@ const programLogo = computed(() => {
   return stem ? programLogoSrc({logo_stem: stem}) : null;
 });
 const inSlideshow = inject(slideshowFrameKey, () => slideshowFrame(() => null), true);
-const [seasonLogoOption, eventLogosOption, qrCodeOption] = FRAME_OPTIONS;
-const shows = (option: typeof FRAME_OPTIONS[number]) => isShown(option, props.type, props.content, inSlideshow.value);
-const seasonLogo = computed(() => shows(seasonLogoOption) ? frame.value.season_logo : null);
-const eventLogos = computed(() => !transparent.value && shows(eventLogosOption) ? props.logos ?? frame.value.logos : []);
-const qrCode = computed(() => !livestream.value && shows(qrCodeOption) ? frame.value.qr_code : null);
+const shows = (field: FrameOption['field']) =>
+    isShown(FRAME_OPTIONS.find((option) => option.field === field)!, props.type, props.content, inSlideshow.value);
+const seasonLogo = computed(() => shows('showSeasonLogo') ? frame.value.season_logo : null);
+const eventLogos = computed(() => !props.onlyTop && shows('showEventLogos') ? props.logos ?? frame.value.logos : []);
+const qrCode = computed(() => shows('showQrCode') ? frame.value.qr_code : null);
 </script>
 
 <template>
