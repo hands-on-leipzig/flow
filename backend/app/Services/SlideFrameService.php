@@ -14,24 +14,26 @@ use App\Models\MSeason;
  */
 class SlideFrameService
 {
-    /** @return array{background: string|null, season_logo: string|null, logos: list<string>} */
+    /** @return array{background: string|null, season_logo: string|null, logos: list<string>, qr_code: string|null} */
     public function forEvent(Event $event): array
     {
         return [
             'background' => $this->seasonImage($event->seasonRel, 'slide_background'),
             'season_logo' => $this->seasonImage($event->seasonRel, 'slide_logo') ?? $this->seasonImage($event->seasonRel, 'v'),
             'logos' => $this->logos($event),
+            'qr_code' => $event->qrcode ? 'data:image/png;base64,'.$event->qrcode : null,
         ];
     }
 
     /**
      * The logos the organiser chose for the event, in the order of the online schedule and the prints.
      *
+     * @param  list<int>  $except  ids of logos to leave out
      * @return list<string>
      */
-    public function logos(Event $event): array
+    public function logos(Event $event, array $except = []): array
     {
-        return $event->logos()->orderBy('event_logo.sort_order')->get()->pluck('url')->all();
+        return $event->logos()->orderBy('event_logo.sort_order')->get()->except($except)->pluck('url')->all();
     }
 
     private function seasonImage(?MSeason $season, string $kind): ?string
