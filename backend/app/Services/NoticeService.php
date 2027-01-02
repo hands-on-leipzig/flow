@@ -9,6 +9,7 @@ use App\Models\EventNoticeHidden;
 use App\Models\MNotice;
 use App\Models\VolunteerInquiry;
 use App\Support\EventOrderSummary;
+use App\Support\ExpectedTeamCount;
 use App\Support\ProgramCatalog;
 use App\Support\TeamPlayers;
 use Carbon\Carbon;
@@ -91,8 +92,8 @@ class NoticeService
     }
 
     /**
-     * The menu dot at Teamdaten for the admin cockpit: registration changes, incomplete teams after
-     * the deadline, or missing order answers. Null when DRAHT did not answer and nothing else is red.
+     * The menu dot at Teamdaten for the admin cockpit: registration changes, teams missing in a qualification or
+     * the finale, incomplete teams after the deadline, or missing order answers. Null when DRAHT did not answer and nothing else is red.
      */
     public function teamDot(Event $event, ?Carbon $today = null): ?bool
     {
@@ -109,6 +110,9 @@ class NoticeService
             return null;
         }
 
+        $plan = DB::table('plan')->where('event', $event->id)->first();
+        $countsOff = $this->registrationCountsOff($event, $this->scheduleCountsByProgram($event, $plan, $draht));
+
         $answered = true;
         foreach ($programs as $program) {
             $row = collect($draht['programs'] ?? [])->firstWhere('first_program', $program->first_program);
@@ -117,14 +121,14 @@ class NoticeService
 
                 continue;
             }
-            if ($this->programHasDiscrepancy($event, $program, $draht)) {
+            if (($countsOff[$this->programCompact((string) $program->name)] ?? false)
+                || $this->programHasDiscrepancy($event, $program, $draht)) {
                 return true; // The people request is slow, so it is skipped once the answer is clear.
             }
         }
 
         $event->setRelation('programs', $programs);
         $people = $this->peopleByProgram($event);
-        $plan = DB::table('plan')->where('event', $event->id)->first();
         if ($this->incompleteTeamsAfterDeadline($event, $plan, $people, $today) > 0
             || EventOrderSummary::openAnswers($event, $this->peopleCountByTeam($event, $people))['teams']) {
             return true;
@@ -167,7 +171,8 @@ class NoticeService
      *     rooms_teams: bool,
      *     staffing_below_min: array<string, string>,
      *     staffing_surplus: bool,
-     *     schedule_counts_detail: array<string, array{planned: int, registered: int}>,
+     *     schedule_counts_detail: array<string, array{planned: int, registered: int, expected: int}>,
+     *     registration_counts_by_program: array<string, bool>,
      *     team_data_incomplete: int,
      *     team_data_no_deadline: bool,
      *     volunteer_inquiries_pending: bool,
@@ -194,12 +199,13 @@ class NoticeService
         }
         $countsDetail = $this->scheduleCountsByProgram($event, $plan, $draht);
         $countsByProgram = array_map(
-            fn (array $counts) => $counts['planned'] !== $counts['registered'],
+            fn (array $counts) => $counts['planned'] !== $counts['expected'],
             $countsDetail,
         );
 
         return [
             'schedule_counts_detail' => $countsDetail,
+            'registration_counts_by_program' => $this->registrationCountsOff($event, $countsDetail),
             'team_data_incomplete' => $this->incompleteTeamsAfterDeadline($event, $plan, $people, $today),
             'team_data_no_deadline' => $this->noTeamDataDeadline($people),
             'teams_by_program' => $teamsByProgram,
@@ -227,6 +233,12 @@ class NoticeService
         return match ($key) {
             'teams_discrepancy' => $this->teamsMessages($row, $conditions),
             'schedule_counts' => $this->scheduleCountsMessages($row, $conditions),
+            'registration_counts' => $this->perProgramMessages(
+                $row,
+                $conditions['registration_counts_by_program'] ?? [],
+                $conditions,
+                $this->countPlaceholders($conditions),
+            ),
             'team_data_incomplete' => $this->teamDataIncompleteMessages($row, $conditions),
             'rooms_activities' => ($conditions['rooms_activities'] ?? false)
                 ? [$this->singletonMessage($row, hideable: false)]
@@ -272,20 +284,29 @@ class NoticeService
     private function scheduleCountsMessages(MNotice $row, array $conditions): array
     {
         if ($this->isPerProgramScreen($row)) {
-            $placeholders = [];
-            foreach ($conditions['schedule_counts_detail'] ?? [] as $compact => $counts) {
-                $placeholders[$compact] = [
-                    '{planned}' => (string) $counts['planned'],
-                    '{registered}' => (string) $counts['registered'],
-                ];
-            }
-
-            return $this->perProgramMessages($row, $conditions['schedule_counts_by_program'] ?? [], $conditions, $placeholders);
+            return $this->perProgramMessages(
+                $row,
+                $conditions['schedule_counts_by_program'] ?? [],
+                $conditions,
+                $this->countPlaceholders($conditions),
+            );
         }
 
         return ($conditions['schedule_counts'] ?? false)
             ? [$this->singletonMessage($row, hideable: false)]
             : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $conditions
+     * @return array<string, array<string, string>> program compact => {placeholder} => value
+     */
+    private function countPlaceholders(array $conditions): array
+    {
+        return array_map(fn (array $counts) => [
+            '{planned}' => (string) $counts['planned'],
+            '{registered}' => (string) $counts['registered'],
+        ], $conditions['schedule_counts_detail'] ?? []);
     }
 
     private function isPerProgramScreen(MNotice $row): bool
@@ -425,6 +446,7 @@ class NoticeService
             'volunteers_staffing' => $belowMin !== [] || $surplus,
             'teams_by_program' => $teamsByProgram,
             'schedule_counts_by_program' => $countsByProgram,
+            'registration_counts' => in_array(true, $conditions['registration_counts_by_program'] ?? [], true),
             'team_data' => (int) ($conditions['team_data_incomplete'] ?? 0) > 0,
             'volunteer_inquiries' => (bool) ($conditions['volunteer_inquiries_pending'] ?? false),
             'orders_teams' => (bool) ($conditions['orders_missing']['teams'] ?? false),
@@ -710,9 +732,9 @@ class NoticeService
     }
 
     /**
-     * Planned team count (plan parameter) differs from the registration, per program.
+     * Planned team count (plan parameter), registered teams and the count the plan has to match, per program.
      *
-     * @return array<string, array{planned: int, registered: int}> program compact => team counts
+     * @return array<string, array{planned: int, registered: int, expected: int}> program compact => team counts
      */
     private function scheduleCountsByProgram(Event $event, mixed $plan, array $draht): array
     {
@@ -720,26 +742,9 @@ class NoticeService
             return [];
         }
 
-        $paramIds = DB::table('m_parameter')
-            ->whereIn('name', ['c_teams', 'e_teams', 'f8_teams'])
-            ->pluck('id', 'name');
-
-        $values = DB::table('plan_param_value')
-            ->where('plan', $plan->id)
-            ->whereIn('parameter', $paramIds->values())
-            ->pluck('set_value', 'parameter')
-            ->map(fn ($v) => (int) $v);
-
-        $planned = fn (string $param): int => $values[$paramIds[$param] ?? null] ?? 0;
+        $planned = ExpectedTeamCount::planned((int) $plan->id);
 
         $drahtPrograms = collect($draht['programs'] ?? []);
-        $countFor = function (callable $match) use ($drahtPrograms): int {
-            $row = $drahtPrograms->first($match);
-            $teams = $row['teams'] ?? [];
-
-            return is_array($teams) ? count($teams) : 0;
-        };
-
         $byProgram = [];
         foreach ($event->programs as $program) {
             $name = (string) $program->name;
@@ -755,13 +760,35 @@ class NoticeService
             } else {
                 continue;
             }
+            $row = $drahtPrograms->first($match);
             $byProgram[$this->programCompact($name)] = [
-                'planned' => $planned($param),
-                'registered' => $countFor($match),
+                'planned' => $planned[$param] ?? 0,
+                'registered' => ExpectedTeamCount::registered($row),
+                'expected' => ExpectedTeamCount::for($event, $row),
             ];
         }
 
         return $byProgram;
+    }
+
+    /**
+     * Where the schedule follows the capacity, its dot says nothing about the registration. So Teamdaten compares
+     * the plan with the registered teams there. Everywhere else the schedule dot already does.
+     *
+     * @param  array<string, array{planned: int, registered: int, expected: int}>  $counts
+     * @return array<string, bool> program compact => planned and registered teams differ
+     */
+    private function registrationCountsOff(Event $event, array $counts): array
+    {
+        $off = [];
+        foreach ($event->programs as $program) {
+            $row = $counts[$this->programCompact((string) $program->name)] ?? null;
+            if ($row !== null && ExpectedTeamCount::usesCapacity($event, $program->name)) {
+                $off[$this->programCompact((string) $program->name)] = $row['planned'] !== $row['registered'];
+            }
+        }
+
+        return $off;
     }
 
     private function roomsActivitiesOk(mixed $plan): bool

@@ -4,6 +4,7 @@ import {RadioGroup, RadioGroupOption} from '@headlessui/vue'
 import InfoPopover from "@/components/atoms/InfoPopover.vue";
 import TeamPlanBar from "@/components/molecules/TeamPlanBar.vue";
 import CapacityOverrideDialog from '@/components/atoms/CapacityOverrideDialog.vue'
+import {planFollowsCapacity} from '@/utils/expectedTeamCount'
 import SupportedPlansDialog from '@/components/atoms/SupportedPlansDialog.vue'
 import {useEventStore} from '@/stores/event'
 import ProgramSection from '@/components/atoms/ProgramSection.vue'
@@ -82,6 +83,9 @@ const capacityOverride = ref<number | null>(null)
 const effectiveCapacity = computed(() =>
   finale.value ? planTeams.value : capacityOverride.value ?? drahtCapacity.value,
 )
+const expectedCapacity = computed(() =>
+  planFollowsCapacity(event.value?.level, 'challenge') ? drahtCapacity.value : null,
+)
 /** Slider ceiling: effective capacity (DRAHT or override); catalog max if unset. */
 const planMax = computed(() => {
   const cap = Number(effectiveCapacity.value)
@@ -125,6 +129,7 @@ const teamsPerJuryHint = computed(() => {
         :plan-teams="planTeams"
         :registered-teams="registeredTeams"
         :capacity="effectiveCapacity"
+        :expected-capacity="expectedCapacity"
         :min-teams="challengeTeamLimits.min"
         :max-teams="planMax"
         :on-update="setTeams"
