@@ -138,7 +138,7 @@ export function layoutLabels(items: LabelItem[], options: {
     for (let step = 0; step <= 8; step++) {
         const letter = largest - (largest - smallest) * step / 8;
         const labels = arrange(items, {...area, letter, cut: false});
-        if (labels.every(Boolean)) return {letter, labels, complete: true};
+        if (labels.every(Boolean)) return {letter, labels};
     }
-    return {letter: smallest, labels: arrange(items, {...area, letter: smallest, cut: true}), complete: false};
+    return {letter: smallest, labels: arrange(items, {...area, letter: smallest, cut: true})};
 }

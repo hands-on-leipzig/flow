@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {layoutLabels, LOGO, COLUMN_GAP, PADDING, ROW, type Box, type LabelItem} from "./labelLayout";
 import {atEdge, inPicture} from "./mapEdge";
 import type {Place} from "./teamPlaces";
@@ -15,8 +15,6 @@ const props = defineProps<MapView & {
   /** With the name of the town above the teams. */
   showTown?: boolean,
 }>();
-
-const emit = defineEmits<{ (e: 'complete', complete: boolean): void }>();
 
 const HERE = 'Wir sind hier';
 const root = ref<HTMLElement | null>(null);
@@ -92,10 +90,6 @@ const layout = computed(() => {
     }),
   };
 });
-
-watch(() => layout.value?.complete, (complete) => {
-  if (complete !== undefined) emit('complete', complete);
-}, {immediate: true});
 </script>
 
 <template>

@@ -2,7 +2,7 @@ import {SlideContent} from "./slideContent";
 
 /** How the teams are shown: names on the map, numbers with a list, or one region after the other. */
 export const TEAMS_MAP_VIEWS = [
-    {id: 'labels', label: 'Schilder', hint: 'Die Teamnamen stehen direkt auf der Karte.'},
+    {id: 'labels', label: 'Schilder', hint: 'Die Teamnamen stehen direkt auf der Karte. Bei sehr vielen Teams passen nicht alle, dann besser „Karte mit Liste“.'},
     {id: 'list', label: 'Karte mit Liste', hint: 'Nummern auf der Karte, daneben alle Teams nach Ort.'},
     {id: 'tour', label: 'Rundfahrt', hint: 'Erst die Übersicht, dann nacheinander die einzelnen Gegenden.'},
 ] as const;

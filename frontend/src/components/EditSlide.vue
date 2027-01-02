@@ -20,7 +20,6 @@ import {resolvedAudienceSelection, type AbstractPublicPlanSlideContent} from "@/
 import {websiteAddress} from "@/utils/website";
 import HostSettings from "@/components/slideEditor/HostSettings.vue";
 import {TEAMS_MAP_VIEWS} from "@/models/teamsMapSlideContent";
-import {labelsCut} from "@/components/slideTypes/teams/labelsCut";
 import PhotoSettings from "@/components/slideEditor/PhotoSettings.vue";
 import {rememberEditedSlide, rememberPendingSave} from '@/composables/useSlideEditing'
 import ScreenLink from '@/components/atoms/ScreenLink.vue'
@@ -448,10 +447,7 @@ function setTableBackgroundFromHexAndOpacity(hex: string, opacityPercent: number
               <span>{{ view.label }}</span>
             </label>
           </div>
-          <p v-if="slide.content.view === 'labels' && labelsCut" class="se-hint se-hint--warn" role="status">
-            <i class="bi bi-exclamation-triangle"></i> Nicht alle Teamnamen passen auf die Karte. „Karte mit Liste“ zeigt alle.
-          </p>
-          <p v-else class="se-hint">{{ TEAMS_MAP_VIEWS.find(({id}) => id === slide.content.view)?.hint }}</p>
+          <p class="se-hint">{{ TEAMS_MAP_VIEWS.find(({id}) => id === slide.content.view)?.hint }}</p>
         </section>
 
         <section v-if="showsTeams(slide)" class="se-section">
