@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\EventVolunteerRoster;
 use App\Models\VolunteerPerson;
 use App\Services\PdfDownloadRecorder;
+use App\Services\VolunteerCancellationService;
 use App\Services\VolunteerPersonImportService;
 use App\Support\GermanMobileNumber;
 use App\Support\PersonIdsFilter;
@@ -26,7 +27,7 @@ class VolunteerPersonController extends Controller
     /**
      * RP pool for the event's regional partner.
      */
-    public function index(Request $request, Event $event): JsonResponse
+    public function index(Request $request, Event $event, VolunteerCancellationService $cancellations): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
 
@@ -51,15 +52,17 @@ class VolunteerPersonController extends Controller
             ->pluck('volunteer_person')
             ->all();
 
+        $cancelledAt = $cancellations->datesByPerson($event->id);
         $persons = $query->get();
         $eventsByPerson = $this->eventsByPerson($persons->modelKeys());
 
-        $people = $persons->map(function (VolunteerPerson $person) use ($rosterIds, $event, $eventsByPerson) {
+        $people = $persons->map(function (VolunteerPerson $person) use ($rosterIds, $event, $eventsByPerson, $cancelledAt) {
             $otherEvents = array_diff_key($eventsByPerson[$person->id] ?? [], [$event->id => true]);
 
             return [
                 ...$this->serializePerson($person, in_array($person->id, $rosterIds, true)),
                 'other_rosters' => array_values($otherEvents),
+                'cancelled_at' => ($cancelledAt[$person->id] ?? null)?->toIso8601String(),
             ];
         });
 

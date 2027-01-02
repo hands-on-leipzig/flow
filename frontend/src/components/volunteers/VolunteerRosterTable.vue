@@ -3,6 +3,8 @@ import axios from 'axios'
 import {ref} from 'vue'
 import {RouterLink} from 'vue-router'
 import EmailActions from '@/components/atoms/EmailActions.vue'
+import VolunteerCancelButton from '@/components/volunteers/VolunteerCancelButton.vue'
+import VolunteerCancelledBadge from '@/components/volunteers/VolunteerCancelledBadge.vue'
 import StaffingScopeLeading from '@/components/volunteers/StaffingScopeLeading.vue'
 import {volunteerDisplayName} from '@/utils/volunteerPerson'
 import {rosterAssignmentCaption} from '@/volunteers/staffingLabel'
@@ -74,11 +76,6 @@ function rosterIconTooltip(entry: RosterEntry) {
     return 'Von Helfer:innenliste entfernen — Zuordnungen werden ebenfalls entfernt'
   }
   return 'Von Helfer:innenliste entfernen'
-}
-
-function cancelLabel(entry: RosterEntry) {
-  const name = volunteerDisplayName(entry.person)
-  return entry.cancelled_at ? `Zurücknehmen: Absage von ${name}` : `Absagen: ${name} kommt nicht zu dieser Veranstaltung`
 }
 
 function entryCustom(entry: RosterEntry) {
@@ -230,19 +227,14 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
                 {{ volunteerDisplayName(entry.person) }}
               </RouterLink>
               <EmailActions :email="entry.person.email" class="vol-table__email"/>
-              <span
-                  v-if="entry.cancelled_at"
-                  class="vol-cancelled-badge"
-                  :title="`Abgesagt am ${formatDateTime(entry.cancelled_at, true)}`"
-              >Abgesagt</span>
-              <button
-                  type="button"
-                  class="vol-cancel-btn"
+              <VolunteerCancelledBadge :cancelled-at="entry.cancelled_at" class="vol-table__cancel"/>
+              <VolunteerCancelButton
+                  class="vol-table__cancel"
+                  :person="entry.person"
+                  :cancelled="!!entry.cancelled_at"
                   :disabled="togglingId === entry.person.id"
-                  :aria-label="cancelLabel(entry)"
-                  :title="cancelLabel(entry)"
-                  @click="emit('toggle-cancelled', entry)"
-              >{{ entry.cancelled_at ? 'Zurücknehmen' : 'Absagen' }}</button>
+                  @toggle="emit('toggle-cancelled', entry)"
+              />
             </td>
             <td v-else-if="column.key === 'role'" class="vol-table__role">
               <div v-if="entry.assignments?.length" class="vol-table__assignments">
@@ -432,32 +424,8 @@ function setCustomBoolean(entry: RosterEntry, fieldKey: string, value: boolean |
   text-decoration: line-through;
 }
 
-.vol-cancelled-badge {
+.vol-table__cancel {
   margin-left: 0.4rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-danger, #dc2626) 14%, transparent);
-  color: var(--color-danger, #b91c1c);
-  font-size: 0.65rem;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.vol-cancel-btn {
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--color-text-subtle) 45%, transparent);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: 0.7rem;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.vol-cancel-btn:hover {
-  border-color: var(--color-text-subtle);
-  color: var(--color-text);
 }
 
 .vol-table__sticky {

@@ -24,6 +24,7 @@ class VolunteerInquiryService
 {
     public function __construct(
         private EventTitleService $eventTitles,
+        private VolunteerCancellationService $cancellations,
     ) {}
 
     /**
@@ -154,7 +155,7 @@ class VolunteerInquiryService
         $inquiry = DB::transaction(function () use ($event, $inquiry, $personId, $createNew) {
             $person = $this->resolveOrCreatePerson($event, $inquiry, $personId, $createNew);
 
-            $roster = EventVolunteerRoster::firstOrCreate(
+            EventVolunteerRoster::firstOrCreate(
                 [
                     'event' => $event->id,
                     'volunteer_person' => $person->id,
@@ -164,7 +165,7 @@ class VolunteerInquiryService
                 ]
             );
             // Offering help again takes back an earlier cancellation.
-            $roster->update(['cancelled_at' => null]);
+            $this->cancellations->withdraw((int) $event->id, (int) $person->id);
 
             $inquiry->volunteer_person = $person->id;
             $inquiry->status = VolunteerInquiry::STATUS_ACCEPTED;

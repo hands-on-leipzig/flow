@@ -8,6 +8,8 @@ import VolunteerEmailOutreach from '@/components/molecules/VolunteerEmailOutreac
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import EmailActions from '@/components/atoms/EmailActions.vue'
 import IconDangerButton from '@/components/atoms/IconDangerButton.vue'
+import VolunteerCancelButton from '@/components/volunteers/VolunteerCancelButton.vue'
+import VolunteerCancelledBadge from '@/components/volunteers/VolunteerCancelledBadge.vue'
 import VolunteerPeopleImport from '@/components/molecules/VolunteerPeopleImport.vue'
 import {validateAndNormalizeMobile} from '@/utils/mobileNumber'
 import {formatDateTime} from '@/utils/dateTimeFormat'
@@ -16,7 +18,7 @@ import type {VolunteerTableColumn} from '@/volunteers/columns/types'
 import {showGlassToast} from '@/composables/useGlassToast'
 import {apiError} from '@/utils/apiError'
 import {flowFilename} from '@/utils/flowFilename'
-import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack} from '@/utils/volunteerPerson'
+import {compareVolunteersByName, type VolunteerPersonRef, volunteerDisplayName, volunteerSearchHaystack, withdrawCancellationMessage} from '@/utils/volunteerPerson'
 import ScreenHelpButton from '@/components/atoms/ScreenHelpButton.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import NoticePane from '@/components/molecules/NoticePane.vue'
@@ -67,6 +69,8 @@ const assignedIds = ref<Set<number>>(new Set())
 const search = ref('')
 const notOnRosterOnly = ref(false)
 const sharedEmailOnly = ref(false)
+/** Show only people who called off, or leave them out. */
+const cancelledFilter = ref<'only' | 'without' | null>(null)
 const SORT_KEYS = ['first_name', 'last_name', 'organization', 'updated_at'] as const
 type SortKey = (typeof SORT_KEYS)[number]
 const sortKey = ref<SortKey>('last_name')
@@ -74,6 +78,9 @@ const sortDir = ref<'asc' | 'desc'>('asc')
 const loading = ref(false)
 const togglingId = ref<number | null>(null)
 const removeFromRosterTarget = ref<Person | null>(null)
+const cancelTarget = ref<Person | null>(null)
+/** Called off, and about to be added to the roster after all. */
+const withdrawTarget = ref<Person | null>(null)
 const deletePersonTarget = ref<Person | null>(null)
 const acceptInquiryTarget = ref<Inquiry | null>(null)
 const declineInquiryTarget = ref<Inquiry | null>(null)
@@ -157,6 +164,10 @@ const filtered = computed(() => {
   if (notOnRosterOnly.value) {
     list = list.filter((p) => !p.on_roster)
   }
+  if (cancelledFilter.value) {
+    const wantCancelled = cancelledFilter.value === 'only'
+    list = list.filter((p) => !!p.cancelled_at === wantCancelled)
+  }
   if (sharedEmailOnly.value) {
     list = list.filter((p) => {
       const key = personEmailKey(p)
@@ -175,10 +186,17 @@ const filtered = computed(() => {
   })
 })
 
+const cancelledCount = computed(() => people.value.filter((p) => p.cancelled_at).length)
+
+function toggleCancelledFilter(value: 'only' | 'without') {
+  cancelledFilter.value = cancelledFilter.value === value ? null : value
+}
+
 const removeFromRosterMessage = computed(() => {
   const p = removeFromRosterTarget.value
   if (!p) return ''
   const base = `${volunteerDisplayName(p)} wird von der Helfer:innenliste dieser Veranstaltung entfernt.`
+  if (p.cancelled_at) return `${base} Die Absage bleibt hier sichtbar.`
   if (assignedIds.value.has(p.id)) {
     return `${base} Bestehende Zuordnungen werden ebenfalls entfernt.`
   }
@@ -441,14 +459,45 @@ function onRosterIconClick(p: Person) {
   void addToRoster(p)
 }
 
-async function addToRoster(p: Person) {
+function onToggleCancelled(p: Person) {
+  if (!p.cancelled_at && assignedIds.value.has(p.id)) {
+    cancelTarget.value = p
+    return
+  }
+  void saveCancellation(p, !p.cancelled_at)
+}
+
+async function saveCancellation(p: Person, cancelled: boolean) {
   if (!eventId.value || togglingId.value === p.id) return
+  togglingId.value = p.id
+  try {
+    const {data} = await axios.put(`/events/${eventId.value}/volunteer-roster/${p.id}/cancellation`, {cancelled})
+    p.cancelled_at = data.cancelled_at
+    if (cancelled) assignedIds.value.delete(p.id)
+    cancelTarget.value = null
+    showGlassToast(cancelled ? 'Absage eingetragen' : 'Absage zurückgenommen', 'success')
+  } catch (e: unknown) {
+    showGlassToast(apiError(e, 'Speichern fehlgeschlagen'), 'error')
+  } finally {
+    togglingId.value = null
+  }
+}
+
+async function addToRoster(p: Person, withdrawCancellation = false) {
+  if (!eventId.value || togglingId.value === p.id) return
+  if (p.cancelled_at && !withdrawCancellation) {
+    withdrawTarget.value = p
+    return
+  }
   togglingId.value = p.id
   try {
     await axios.post(`/events/${eventId.value}/volunteer-roster`, {
       volunteer_person: p.id,
+      withdraw_cancellation: withdrawCancellation,
     })
     p.on_roster = true
+    p.cancelled_at = null
+    withdrawTarget.value = null
     showGlassToast('Zur Helfer:innenliste hinzugefügt', 'success')
   } catch (e: unknown) {
     showGlassToast(apiError(e, 'Hinzufügen fehlgeschlagen'), 'error')
@@ -521,7 +570,7 @@ function onPeopleImported(complete: boolean) {
   void load()
 }
 
-watch([search, notOnRosterOnly, sharedEmailOnly], () => {
+watch([search, notOnRosterOnly, sharedEmailOnly, cancelledFilter], () => {
   if (editingId.value !== null) cancelEdit()
 })
 
@@ -537,6 +586,7 @@ watch(() => route.query.q, applyRouteSearch)
 watch(eventId, () => {
   cancelEdit()
   resetCreateDraft()
+  cancelledFilter.value = null
   applyRouteSearch()
   void load()
 }, {immediate: true})
@@ -754,6 +804,30 @@ watch(eventId, () => {
           <i class="bi bi-envelope-exclamation glass-filter-chip__icon" aria-hidden="true"/>
           <span class="glass-filter-chip__label">Mehrfach verwendete E-Mail</span>
         </button>
+        <template v-if="cancelledCount || cancelledFilter">
+          <button
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': cancelledFilter === 'only'}"
+              :aria-pressed="cancelledFilter === 'only'"
+              title="Nur Personen anzeigen, die für diese Veranstaltung abgesagt haben"
+              @click="toggleCancelledFilter('only')"
+          >
+            <i class="bi bi-calendar-x glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Abgesagt ({{ cancelledCount }})</span>
+          </button>
+          <button
+              type="button"
+              class="glass-filter-chip"
+              :class="{'glass-filter-chip--active': cancelledFilter === 'without'}"
+              :aria-pressed="cancelledFilter === 'without'"
+              title="Personen ausblenden, die für diese Veranstaltung abgesagt haben"
+              @click="toggleCancelledFilter('without')"
+          >
+            <i class="bi bi-calendar-check glass-filter-chip__icon" aria-hidden="true"/>
+            <span class="glass-filter-chip__label">Ohne Absagen</span>
+          </button>
+        </template>
         <span class="vol-toolbar__count">{{ filtered.length }} / {{ people.length }}</span>
       </div>
 
@@ -895,9 +969,20 @@ watch(eventId, () => {
                   <span class="vol-person-name">
                     {{ p.first_name }}
                     <span v-if="p.has_account" class="vol-account-badge">Konto</span>
+                    <VolunteerCancelledBadge :cancelled-at="p.cancelled_at"/>
                   </span>
                 </td>
-                <td>{{ p.last_name }}</td>
+                <td>
+                  <span class="vol-person-name">
+                    {{ p.last_name }}
+                    <VolunteerCancelButton
+                        :person="p"
+                        :cancelled="!!p.cancelled_at"
+                        :disabled="togglingId === p.id"
+                        @toggle="onToggleCancelled(p)"
+                    />
+                  </span>
+                </td>
                 <td>
                   <EmailActions v-if="p.email?.trim()" :email="p.email" show-address/>
                   <span v-else>—</span>
@@ -929,6 +1014,28 @@ watch(eventId, () => {
         </table>
       </div>
     </section>
+
+    <ConfirmationModal
+        :show="!!cancelTarget"
+        type="warning"
+        title="Absage eintragen?"
+        :message="cancelTarget ? `${volunteerDisplayName(cancelTarget)} ist noch zugeordnet. Mit der Absage werden diese Zuordnungen entfernt.` : ''"
+        confirm-text="Absage eintragen"
+        cancel-text="Abbrechen"
+        @confirm="cancelTarget && saveCancellation(cancelTarget, true)"
+        @cancel="cancelTarget = null"
+    />
+
+    <ConfirmationModal
+        :show="!!withdrawTarget"
+        type="warning"
+        title="Absage zurücknehmen?"
+        :message="withdrawTarget ? withdrawCancellationMessage(withdrawTarget) : ''"
+        confirm-text="Hinzufügen"
+        cancel-text="Abbrechen"
+        @confirm="withdrawTarget && addToRoster(withdrawTarget, true)"
+        @cancel="withdrawTarget = null"
+    />
 
     <ConfirmationModal
         :show="!!removeFromRosterTarget"
@@ -1048,12 +1155,18 @@ watch(eventId, () => {
   color: var(--color-text-muted);
 }
 
+/* No flex on the cell itself: it would no longer fill rows with two lines. */
 .vol-table__actions {
-  display: flex;
-  gap: 0.2rem;
-  align-items: center;
-  justify-content: flex-end;
+  text-align: right;
   white-space: nowrap;
+}
+
+.vol-table__actions > * {
+  vertical-align: middle;
+}
+
+.vol-table__actions > * + * {
+  margin-left: 0.2rem;
 }
 
 .vol-table__row--editing td {

@@ -171,6 +171,25 @@ class VolunteerPersonApiTest extends TestCase
         $this->assertNull(VolunteerPerson::query()->find(2));
     }
 
+    public function test_people_show_cancellations_of_this_event_and_stay_deletable(): void
+    {
+        foreach ([1, 2, 3] as $id) {
+            $this->seedPerson($id);
+        }
+        DB::table('event_volunteer_cancellation')->insert(['event' => 1, 'volunteer_person' => 1, 'cancelled_at' => now()]);
+        DB::table('event_volunteer_roster')->insert(['event' => 1, 'volunteer_person' => 2, 'created_at' => now(), 'cancelled_at' => now()]);
+        $this->actingAsUser(admin: false, events: [1], partners: [1]);
+
+        $people = collect($this->getJson('/api/events/1/volunteers')->assertOk()->json('people'))->keyBy('id');
+
+        $this->assertNotNull($people[1]['cancelled_at']);
+        $this->assertFalse($people[1]['on_roster']);
+        $this->assertNotNull($people[2]['cancelled_at']);
+        $this->assertTrue($people[2]['on_roster']);
+        $this->assertNull($people[3]['cancelled_at']);
+        $this->deleteJson('/api/volunteers/1')->assertOk();
+    }
+
     public function test_import_skips_people_who_exist_already(): void
     {
         $this->seedPerson(1, ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com']);
@@ -246,6 +265,7 @@ class VolunteerPersonApiTest extends TestCase
             'event_staffing_group',
             'event_staffing_role',
             'event_volunteer_roster',
+            'event_volunteer_cancellation',
             'volunteer_person',
             'event',
         ] as $table) {
@@ -300,6 +320,14 @@ class VolunteerPersonApiTest extends TestCase
             });
         }
 
+        if (! Schema::hasTable('event_volunteer_cancellation')) {
+            Schema::create('event_volunteer_cancellation', function (Blueprint $table) {
+                $table->increments('id');
+                $table->unsignedInteger('event');
+                $table->unsignedInteger('volunteer_person');
+                $table->timestamp('cancelled_at')->nullable();
+            });
+        }
         if (! Schema::hasTable('event_volunteer_roster')) {
             Schema::create('event_volunteer_roster', function (Blueprint $table) {
                 $table->increments('id');

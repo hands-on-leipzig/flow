@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\EventStaffingRole;
 use App\Models\EventVolunteerField;
 use App\Models\VolunteerPerson;
+use App\Services\VolunteerCancellationService;
 use App\Support\VolunteerRosterColumns;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
@@ -287,6 +288,58 @@ class VolunteerRosterApiTest extends TestCase
         $this->assertContains($assign(), [200, 201]);
     }
 
+    public function test_cancellation_works_without_a_roster_entry_and_only_for_this_event(): void
+    {
+        DB::table('event')->insert(['id' => 2, 'name' => 'Anderes', 'slug' => 'anderes', 'regional_partner' => 1, 'date' => '2026-10-02']);
+        $controller = app(EventVolunteerRosterController::class);
+        $event = Event::query()->findOrFail(1);
+        $person = VolunteerPerson::query()->findOrFail(10);
+        $cancellations = app(VolunteerCancellationService::class);
+        $cancel = fn (bool $cancelled) => $controller
+            ->updateCancellation(Request::create('/', 'PUT', ['cancelled' => $cancelled]), $event, $person);
+
+        $this->assertNotNull($cancel(true)->getData(true)['cancelled_at']);
+        $this->assertSame([10], array_keys($cancellations->datesByPerson(1)));
+        $this->assertSame([], $cancellations->datesByPerson(2));
+        $this->assertDatabaseCount('event_volunteer_roster', 0);
+
+        $this->assertNull($cancel(false)->getData(true)['cancelled_at']);
+        $this->assertSame([], $cancellations->datesByPerson(1));
+
+        DB::table('volunteer_person')->where('id', 10)->update(['regional_partner' => 2]);
+        $person->refresh();
+        $this->assertSame(422, $cancel(true)->getStatusCode());
+        $this->assertSame([], $cancellations->datesByPerson(1));
+    }
+
+    public function test_cancellation_survives_leaving_the_roster_until_it_is_withdrawn(): void
+    {
+        $this->seedRoster();
+        $controller = app(EventVolunteerRosterController::class);
+        $event = Event::query()->findOrFail(1);
+        $person = VolunteerPerson::query()->findOrFail(10);
+        $cancellations = app(VolunteerCancellationService::class);
+        $store = fn (array $extra = []) => $controller
+            ->store(Request::create('/', 'POST', ['volunteer_person' => 10] + $extra), $event)->getStatusCode();
+
+        $controller->updateCancellation(Request::create('/', 'PUT', ['cancelled' => true]), $event, $person);
+        $date = $cancellations->dateFor(1, 10);
+        Carbon::setTestNow('2026-09-05');
+        $controller->destroy($event, $person);
+
+        $this->assertDatabaseCount('event_volunteer_roster', 0);
+        $this->assertEquals($date, $cancellations->dateFor(1, 10));
+        $this->assertSame(422, $store());
+        $this->assertDatabaseCount('event_volunteer_roster', 0);
+
+        $this->assertSame(201, $store(['withdraw_cancellation' => true]));
+        $this->assertNull($cancellations->dateFor(1, 10));
+        $this->assertNull($controller->index($event)->getData(true)['roster'][0]['cancelled_at']);
+
+        $controller->destroy($event, $person);
+        $this->assertNull($cancellations->dateFor(1, 10));
+    }
+
     public function test_local_role_may_have_min_zero_but_needs_an_ideal(): void
     {
         $this->seedRoster();
@@ -427,6 +480,7 @@ class VolunteerRosterApiTest extends TestCase
             'event_volunteer_roster_detail',
             'volunteer_inquiry',
             'event_volunteer_roster',
+            'event_volunteer_cancellation',
             'event_volunteer_meal_option',
             'volunteer_person',
             'event',
@@ -488,6 +542,14 @@ class VolunteerRosterApiTest extends TestCase
                 $table->string('mobile')->nullable();
                 $table->string('organization')->nullable();
                 $table->timestamp('updated_at')->nullable();
+            });
+        }
+        if (! Schema::hasTable('event_volunteer_cancellation')) {
+            Schema::create('event_volunteer_cancellation', function (Blueprint $table) {
+                $table->increments('id');
+                $table->unsignedInteger('event');
+                $table->unsignedInteger('volunteer_person');
+                $table->timestamp('cancelled_at')->nullable();
             });
         }
         if (! Schema::hasTable('event_volunteer_roster')) {
