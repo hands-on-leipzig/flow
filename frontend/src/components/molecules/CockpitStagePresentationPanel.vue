@@ -229,11 +229,11 @@ onUnmounted(() => {
 
     <ConfirmationModal
         :show="!!unlockTarget"
-        type="warning"
+        type="info"
         title="Veröffentlichung zurücknehmen?"
         message="Die Teams stehen dann nicht mehr im Online-Zeitplan. Die Auswahl kann wieder geändert werden."
-        confirm-text="Ja"
-        cancel-text="Nein"
+        confirm-text="Zurücknehmen"
+        cancel-text="Abbrechen"
         @confirm="unlockTarget && setLock(unlockTarget, false)"
         @cancel="unlockTarget = null"
     />
