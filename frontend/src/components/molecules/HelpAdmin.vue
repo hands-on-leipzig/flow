@@ -345,7 +345,10 @@ async function saveTopic() {
   }
 }
 
+const showDeleteTopic = ref(false)
+
 async function deleteTopic() {
+  showDeleteTopic.value = false
   if (selectedTopic.value == null) return
   try {
     const id = selectedTopic.value.id
@@ -634,7 +637,7 @@ onMounted(() => {
             </label>
             <div class="flex gap-2">
               <button type="button" class="glass-btn-accent !px-4 !py-2" :disabled="saving" @click="saveTopic">Speichern</button>
-              <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="deleteTopic">Löschen</button>
+              <button type="button" class="glass-btn-secondary !px-4 !py-2" @click="showDeleteTopic = !!selectedTopic">Löschen</button>
             </div>
           </div>
         </div>
@@ -650,6 +653,17 @@ onMounted(() => {
         cancel-text="Abbrechen"
         @confirm="deleteAction"
         @cancel="showDeleteAction = false"
+    />
+
+    <ConfirmationModal
+        :show="showDeleteTopic"
+        type="danger"
+        title="Thema löschen?"
+        :message="`„${selectedTopic?.name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
+        confirm-text="Löschen"
+        cancel-text="Abbrechen"
+        @confirm="deleteTopic"
+        @cancel="showDeleteTopic = false"
     />
   </div>
 </template>

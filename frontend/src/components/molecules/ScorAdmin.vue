@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import {onMounted, ref} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import dayjs from 'dayjs'
 import ScorLocalAccounts from '@/components/scor/ScorLocalAccounts.vue'
 import {SCOR_RIGHTS, hasScorRight, noScorRights, scorRightLabels, type ScorRightKey, type ScorRights} from '@/constants/scorRights'
@@ -217,7 +218,18 @@ async function setPermission(target: {user_id: number} | {invitation_id: number}
   }
 }
 
-async function revoke(target: {user_id: number} | {invitation_id: number}) {
+type RevokeTarget = {user_id: number} | {invitation_id: number}
+
+const revokeTarget = ref<{target: RevokeTarget, name: string} | null>(null)
+const revokesInvitation = computed(() => !!revokeTarget.value && 'invitation_id' in revokeTarget.value.target)
+
+function confirmRevoke() {
+  const current = revokeTarget.value
+  revokeTarget.value = null
+  if (current) void revoke(current.target)
+}
+
+async function revoke(target: RevokeTarget) {
   try {
     const {data} = await axios.delete('/user/access/grants', {
       data: {...target, event_id: selectedId.value},
@@ -341,7 +353,7 @@ onMounted(async () => {
                 <input type="checkbox" :checked="!!row[right.key]" @change="setPermission({user_id: row.user_id}, row, right.key, ($event.target as HTMLInputElement).checked)"/>
                 {{ right.label }}
               </label>
-              <button type="button" class="text-red-700" @click="revoke({user_id: row.user_id})">Entfernen</button>
+              <button type="button" class="text-red-700" @click="revokeTarget = {target: {user_id: row.user_id}, name: row.name || row.email || 'Ohne Namen'}">Entfernen</button>
             </div>
             <span v-else class="text-xs text-gray-500">{{ permissionText(row) }}</span>
           </li>
@@ -362,7 +374,7 @@ onMounted(async () => {
                 <input type="checkbox" :checked="!!inv[right.key]" @change="setPermission({invitation_id: inv.id}, inv, right.key, ($event.target as HTMLInputElement).checked)"/>
                 {{ right.label }}
               </label>
-              <button type="button" class="text-red-700" @click="revoke({invitation_id: inv.id})">Zurückziehen</button>
+              <button type="button" class="text-red-700" @click="revokeTarget = {target: {invitation_id: inv.id}, name: inv.email}">Zurückziehen</button>
             </div>
           </li>
         </ul>
@@ -387,5 +399,16 @@ onMounted(async () => {
         </li>
       </ul>
     </section>
+
+    <ConfirmationModal
+        :show="!!revokeTarget"
+        type="danger"
+        :title="revokesInvitation ? 'Einladung zurückziehen?' : 'Zugriff entfernen?'"
+        :message="revokesInvitation ? `Die Einladung an ${revokeTarget?.name} gilt dann nicht mehr.` : `${revokeTarget?.name} hat dann keinen Zugriff mehr auf diese Veranstaltung.`"
+        :confirm-text="revokesInvitation ? 'Zurückziehen' : 'Entfernen'"
+        cancel-text="Abbrechen"
+        @confirm="confirmRevoke"
+        @cancel="revokeTarget = null"
+    />
   </div>
 </template>
