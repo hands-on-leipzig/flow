@@ -1,0 +1,23 @@
+---
+description: Confirmation dialogs — always the shared ConfirmationModal, a question as title, the action on the button, red only for loss
+globs: frontend/src/**/*.vue
+alwaysApply: false
+---
+
+# How FLOW asks for confirmation
+
+Use `frontend/src/components/molecules/ConfirmationModal.vue` for every question that has to be answered before going on. No `window.confirm` / `alert` / `prompt`, no hand-built copies.
+
+- **Title:** a short question (`Raum löschen?`).
+- **Message:** only the consequences, not the question again.
+- **Confirm button:** names the action (`Löschen`, `Übernehmen`), never `Ja` / `Nein`. `Abbrechen` stays on the left.
+- **Color:** `type="danger"` (red) if something gets lost, otherwise `type="info"` (orange). There is no yellow.
+- **Input or choice in the dialog:** set `:close-on-backdrop="false"`, so a stray click does not discard it.
+
+The component already handles the preselected button (`Abbrechen` on red, the action on orange), Escape, focus and stacking. Do not rebuild that per page.
+
+## Deliberate exceptions
+
+- **System news** (`atoms/NewsModal.vue`): blue head, one wide blue button, closes only with `Gelesen`, which is not preselected.
+- **Admin → Sichtbarkeit:** the small question next to the field.
+- **SCORE** (`components/scor/`): not converted yet. Do not copy its dialogs.
