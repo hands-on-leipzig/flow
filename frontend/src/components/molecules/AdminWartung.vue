@@ -6,6 +6,7 @@ import {showGlassToast} from '@/composables/useGlassToast'
 import {useAdminEnvironment} from '@/composables/useAdminEnvironment'
 import {isDevOrLocalToolAvailable} from '@/constants/adminNav'
 import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
+import TeamPlacesTile from '@/components/molecules/TeamPlacesTile.vue'
 
 defineOptions({name: 'AdminWartung'})
 
@@ -497,6 +498,8 @@ async function runRegenerateSeasonPlans(seasonId) {
           {{ regeneratingLinks ? 'Regeneriere…' : 'Links regenerieren' }}
         </button>
       </div>
+
+      <TeamPlacesTile class="wartung-tile"/>
 
       <div class="wartung-tile glass-card liquid-surface-inner">
         <h3 class="glass-card__title !mb-0">Logo-Bereinigung</h3>
