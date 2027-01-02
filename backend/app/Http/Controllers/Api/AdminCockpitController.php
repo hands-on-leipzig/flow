@@ -7,6 +7,7 @@ use App\Export\Spreadsheet\SpreadsheetResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Services\AdminCockpitService;
+use App\Services\EventContactEmailService;
 use App\Services\NoticeService;
 use App\Services\SlideshowUsageService;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +31,12 @@ class AdminCockpitController extends Controller
     public function teamDot(Event $event, NoticeService $notices): JsonResponse
     {
         return response()->json(['team' => $notices->teamDot($event)]);
+    }
+
+    /** Only for the events selected on the page, each one needs DRAHT requests. */
+    public function contactEmails(Event $event, EventContactEmailService $contacts): JsonResponse
+    {
+        return response()->json($contacts->forEvent($event));
     }
 
     public function slideshow(Event $event, SlideshowUsageService $usage): JsonResponse

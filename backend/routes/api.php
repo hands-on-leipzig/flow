@@ -592,6 +592,7 @@ Route::middleware(['keycloak'])->group(function () {
     Route::get('/admin/cockpit.xlsx', [AdminCockpitController::class, 'spreadsheet']);
     Route::get('/admin/cockpit', [AdminCockpitController::class, 'index']);
     Route::get('/admin/cockpit/events/{event}/team-dot', [AdminCockpitController::class, 'teamDot']);
+    Route::get('/admin/cockpit/events/{event}/contact-emails', [AdminCockpitController::class, 'contactEmails']);
     Route::get('/admin/cockpit/events/{event}/slideshow', [AdminCockpitController::class, 'slideshow']);
     Route::get('/admin/cockpit/events/{event}/prints', [AdminCockpitController::class, 'prints']);
     Route::get('/admin/usage.xlsx', [AdminUsageController::class, 'spreadsheet']);
