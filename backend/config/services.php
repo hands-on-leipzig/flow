@@ -49,7 +49,7 @@ return [
     ],
     'nominatim' => [
         'url' => env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org/search'),
-        'min_interval' => (float) env('NOMINATIM_MIN_INTERVAL', 1.1),
+        'min_interval' => (float) env('NOMINATIM_MIN_INTERVAL', 2),
         // Comma separated ISO codes, empty for a worldwide search.
         'countrycodes' => env('NOMINATIM_COUNTRYCODES', 'de'),
         'timeout' => (int) env('NOMINATIM_TIMEOUT', 8),

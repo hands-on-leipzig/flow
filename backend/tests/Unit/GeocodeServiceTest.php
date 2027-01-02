@@ -2,19 +2,25 @@
 
 namespace Tests\Unit;
 
+use App\Exceptions\PlaceNotSearchedException;
 use App\Services\GeocodeService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\CreatesGeocodedPlaces;
 use Tests\TestCase;
 
 class GeocodeServiceTest extends TestCase
 {
+    use CreatesGeocodedPlaces;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         Cache::flush();
+        $this->createGeocodedPlaces();
         config(['services.nominatim.min_interval' => 0]);
     }
 
@@ -210,12 +216,25 @@ class GeocodeServiceTest extends TestCase
         $this->assertNotNull(app(GeocodeService::class)->city('Leipzig Lindenau'));
     }
 
-    public function test_hits_are_cached(): void
+    /** The name, null if there is no such place, false while nobody knows. */
+    private function cityOrWaiting(string $city, bool $cacheOnly = false): string|false|null
+    {
+        try {
+            return app(GeocodeService::class)->city($city, cacheOnly: $cacheOnly)['display_name'] ?? null;
+        } catch (PlaceNotSearchedException) {
+            return false;
+        }
+    }
+
+    public function test_hits_stay_when_the_cache_is_emptied(): void
     {
         Http::fake(fn () => Http::response($this->hit()));
 
         app(GeocodeService::class)->city('Leipzig');
-        app(GeocodeService::class)->city('Leipzig');
+        Cache::flush();
+        $this->travel(2)->years();
+        $this->assertSame('Leipzig', $this->cityOrWaiting('Leipzig'));
+        $this->assertSame('Leipzig', $this->cityOrWaiting('LEIPZIG', cacheOnly: true));
 
         Http::assertSentCount(1);
     }
@@ -224,8 +243,8 @@ class GeocodeServiceTest extends TestCase
     {
         Http::fake(fn () => Http::response([]));
 
-        $this->assertNull(app(GeocodeService::class)->city('Nirgendwo'));
-        $this->assertNull(app(GeocodeService::class)->city('Nirgendwo'));
+        $this->assertNull($this->cityOrWaiting('Nirgendwo'));
+        $this->assertNull($this->cityOrWaiting('Nirgendwo'));
 
         Http::assertSentCount(1);
     }
@@ -234,7 +253,7 @@ class GeocodeServiceTest extends TestCase
     {
         Http::fake(fn () => Http::response($this->hit()));
 
-        $this->assertNull(app(GeocodeService::class)->city('Leipzig', cacheOnly: true));
+        $this->assertFalse($this->cityOrWaiting('Leipzig', cacheOnly: true));
         Http::assertNothingSent();
 
         app(GeocodeService::class)->city('Leipzig');
@@ -316,7 +335,7 @@ class GeocodeServiceTest extends TestCase
         $this->assertNull(app(GeocodeService::class)->city('Zugerberg'));
     }
 
-    public function test_an_outage_is_forgotten_after_a_few_minutes(): void
+    public function test_after_a_useless_answer_nobody_asks_for_some_minutes(): void
     {
         $down = true;
         Http::fake(function () use (&$down) {
@@ -324,15 +343,129 @@ class GeocodeServiceTest extends TestCase
                 ['addresstype' => 'city', 'importance' => 0.7, 'lat' => '51.34', 'lon' => '12.37', 'display_name' => 'Leipzig, 04109'],
             ]);
         });
-        $service = app(GeocodeService::class);
 
-        $this->assertNull($service->city('Leipzig'));
-        $this->assertNull($service->address('04109 Leipzig'));
+        $this->assertFalse($this->cityOrWaiting('Leipzig'));
         $down = false;
-        $this->assertNull($service->city('Leipzig'));
+        $this->assertFalse($this->cityOrWaiting('Halle'));
+        $this->assertNull(app(GeocodeService::class)->address('04109 Leipzig'));
+        $this->assertNotNull(app(GeocodeService::class)->pausedUntil());
+        Http::assertSentCount(1);
 
-        $this->travel(3)->minutes();
-        $this->assertNotNull($service->city('Leipzig'));
-        $this->assertNotNull($service->address('04109 Leipzig'));
+        $this->travel(6)->minutes();
+        $this->assertNull(app(GeocodeService::class)->pausedUntil());
+        $this->assertSame('Leipzig, 04109', $this->cityOrWaiting('Leipzig'));
+        $this->assertNotNull(app(GeocodeService::class)->address('04109 Leipzig'));
+    }
+
+    public function test_the_service_may_ask_for_a_longer_pause(): void
+    {
+        Http::fake(fn () => Http::response('', 429, ['Retry-After' => '1200']));
+
+        $this->cityOrWaiting('Leipzig');
+
+        $this->assertEqualsWithDelta(1200, now()->diffInSeconds(app(GeocodeService::class)->pausedUntil()), 2);
+    }
+
+    public function test_a_name_the_service_cannot_read_does_not_hold_up_the_others(): void
+    {
+        Http::fake(fn (Request $request) => $request['q'] === '%' ? Http::response('Bad', 400) : Http::response($this->hit()));
+
+        $this->assertNull($this->cityOrWaiting('%'));
+        $this->assertSame('Leipzig', $this->cityOrWaiting('Leipzig'));
+    }
+
+    public function test_nobody_asks_while_somebody_else_does(): void
+    {
+        Http::fake(fn () => Http::response($this->hit()));
+        $lock = Cache::lock('geocode:turn', 30);
+        $lock->get();
+
+        $this->assertFalse($this->cityOrWaiting('Leipzig'));
+        Http::assertNothingSent();
+
+        $lock->release();
+        $this->assertSame('Leipzig', $this->cityOrWaiting('Leipzig'));
+    }
+
+    public function test_a_place_found_by_somebody_else_in_the_meantime_is_not_searched_again(): void
+    {
+        Http::fake(fn () => Http::response($this->hit()));
+        $waiting = app(GeocodeService::class);
+        $waiting->remember(['Leipzig']);
+
+        app(GeocodeService::class)->city('Leipzig');
+
+        $this->assertNotNull($waiting->city('Leipzig'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_a_place_that_was_not_found_is_searched_again_later(): void
+    {
+        $hits = [];
+        Http::fake(function () use (&$hits) {
+            return Http::response($hits);
+        });
+
+        $this->assertNull($this->cityOrWaiting('Leipzig'));
+        $hits = $this->hit();
+        $this->travel(7)->hours();
+        $this->assertNull($this->cityOrWaiting('Leipzig', cacheOnly: true));
+        $this->assertSame('Leipzig', $this->cityOrWaiting('Leipzig'));
+    }
+
+    public function test_places_from_the_cache_of_before_move_to_the_table(): void
+    {
+        Http::fake();
+        Cache::put('geocode:places:'.sha1('de,at,ch,li,fr:leipzig'), [
+            ['lat' => 51.34, 'lon' => 12.37, 'display_name' => 'Leipzig', 'kind' => 'city', 'importance' => 0.7, 'country' => 'de'],
+        ], now()->addDays(30));
+
+        $this->assertSame('Leipzig', $this->cityOrWaiting('Leipzig'));
+
+        $this->assertSame(1, DB::table('geocoded_place')->where('name', 'Leipzig')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_the_last_useless_answers_are_kept_without_the_searched_place(): void
+    {
+        $answers = [
+            Http::response('<p>Access blocked: Leipzig, /search?q=Leipzig</p>', 403, ['Retry-After' => '60', 'Server' => 'nginx']),
+            Http::failedConnection('cURL error 28: Timeout for https://example.org/search?street=Messeallee+1&postalcode=04356'),
+            Http::response('<html>Wartung</html>'),
+        ];
+        Http::fake(function () use (&$answers) {
+            return ($next = array_shift($answers)) instanceof \Closure ? $next(...func_get_args()) : $next ?? Http::response([], 429);
+        });
+        $ask = function (string $city) {
+            Cache::forget('geocode:paused-until');
+            $this->assertFalse($this->cityOrWaiting($city));
+        };
+
+        $ask('Leipzig');
+        $ask('Halle');
+        $ask('Dresden');
+
+        [$noJson, $timeout, $blocked] = Cache::get('geocode:failures');
+        $this->assertSame([403, '60', 'nginx'], [$blocked['status'], $blocked['retry_after'], $blocked['answered_by']]);
+        $this->assertStringContainsString('Access blocked', $blocked['text']);
+        $this->assertStringNotContainsString('Leipzig', $blocked['text']);
+        $this->assertNull($timeout['status']);
+        $this->assertStringContainsString('cURL error 28', $timeout['text']);
+        $this->assertStringNotContainsString('Messeallee', $timeout['text']);
+        $this->assertSame([200, '<html>Wartung</html>'], [$noJson['status'], $noJson['text']]);
+
+        foreach (range(1, 25) as $number) {
+            $ask('Ort'.$number);
+        }
+        $this->assertCount(20, Cache::get('geocode:failures'));
+    }
+
+    public function test_a_place_that_does_not_exist_is_no_useless_answer(): void
+    {
+        Http::fake(fn () => Http::response([]));
+
+        $this->assertNull(app(GeocodeService::class)->city('Nirgendwo'));
+
+        $this->assertNull(Cache::get('geocode:failures'));
     }
 }
