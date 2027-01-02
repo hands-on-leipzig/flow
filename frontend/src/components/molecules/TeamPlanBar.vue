@@ -10,6 +10,8 @@ const props = defineProps<{
   /** Catalog ceiling used when capacity is unset. */
   maxTeams: number
   onUpdate: (value: number) => void
+  /** Set when the plan has to match this capacity instead of the registered teams (qualification, finale). */
+  expectedCapacity?: number | null
   /** Shown only, e.g. in the finale: no dragging, no keys. */
   locked?: boolean
 }>()
@@ -50,7 +52,13 @@ const labelOnLeft = computed(() => handlePct.value > 50)
 
 const overEnrolled = computed(() => props.registeredTeams > props.planTeams)
 
-const planMismatch = computed(() => props.planTeams !== props.registeredTeams)
+const planMismatch = computed(() => props.planTeams !== (props.expectedCapacity ?? props.registeredTeams))
+
+const mismatchTitle = computed(() =>
+    props.expectedCapacity == null
+        ? 'Angemeldete Teams weichen vom Ablauf ab'
+        : `Kapazität (${props.expectedCapacity}) weicht vom Ablauf ab`
+)
 
 function clampPlan(value: number): number {
   return Math.min(dragMax.value, Math.max(props.minTeams, Math.round(value)))
@@ -170,7 +178,7 @@ function onKeydown(event: KeyboardEvent) {
         <span
             v-if="planMismatch"
             class="plan-bar__warning"
-            title="Angemeldete Teams weichen vom Ablauf ab"
+            :title="mismatchTitle"
         />
       </span>
     </div>

@@ -9,6 +9,7 @@ use App\Models\EventNoticeHidden;
 use App\Models\MNotice;
 use App\Models\VolunteerInquiry;
 use App\Support\EventOrderSummary;
+use App\Support\ExpectedTeamCount;
 use App\Support\ProgramCatalog;
 use App\Support\TeamPlayers;
 use Carbon\Carbon;
@@ -167,7 +168,7 @@ class NoticeService
      *     rooms_teams: bool,
      *     staffing_below_min: array<string, string>,
      *     staffing_surplus: bool,
-     *     schedule_counts_detail: array<string, array{planned: int, registered: int}>,
+     *     schedule_counts_detail: array<string, array{planned: int, registered: int, expected: int}>,
      *     team_data_incomplete: int,
      *     team_data_no_deadline: bool,
      *     volunteer_inquiries_pending: bool,
@@ -194,7 +195,7 @@ class NoticeService
         }
         $countsDetail = $this->scheduleCountsByProgram($event, $plan, $draht);
         $countsByProgram = array_map(
-            fn (array $counts) => $counts['planned'] !== $counts['registered'],
+            fn (array $counts) => $counts['planned'] !== $counts['expected'],
             $countsDetail,
         );
 
@@ -710,9 +711,9 @@ class NoticeService
     }
 
     /**
-     * Planned team count (plan parameter) differs from the registration, per program.
+     * Planned team count (plan parameter), registered teams and the count the plan has to match, per program.
      *
-     * @return array<string, array{planned: int, registered: int}> program compact => team counts
+     * @return array<string, array{planned: int, registered: int, expected: int}> program compact => team counts
      */
     private function scheduleCountsByProgram(Event $event, mixed $plan, array $draht): array
     {
@@ -733,13 +734,6 @@ class NoticeService
         $planned = fn (string $param): int => $values[$paramIds[$param] ?? null] ?? 0;
 
         $drahtPrograms = collect($draht['programs'] ?? []);
-        $countFor = function (callable $match) use ($drahtPrograms): int {
-            $row = $drahtPrograms->first($match);
-            $teams = $row['teams'] ?? [];
-
-            return is_array($teams) ? count($teams) : 0;
-        };
-
         $byProgram = [];
         foreach ($event->programs as $program) {
             $name = (string) $program->name;
@@ -755,9 +749,11 @@ class NoticeService
             } else {
                 continue;
             }
+            $row = $drahtPrograms->first($match);
             $byProgram[$this->programCompact($name)] = [
                 'planned' => $planned($param),
-                'registered' => $countFor($match),
+                'registered' => ExpectedTeamCount::registered($row),
+                'expected' => ExpectedTeamCount::for($event, $row),
             ];
         }
 

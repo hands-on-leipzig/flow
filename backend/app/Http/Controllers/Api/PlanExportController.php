@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Print\MatchPlanScoreAssembler;
 use App\Services\ActivityFetcherService;
+use App\Support\ExpectedTeamCount;
 use App\Support\OverviewPlanStyle;
 use App\Support\ProgramCatalog;
 use Carbon\Carbon;
@@ -110,7 +111,7 @@ class PlanExportController extends Controller
             ]);
         }
 
-        // Geplante vs. angemeldete Teams prüfen (nur angehängte Programme) ---
+        // Geplante vs. erwartete Teams prüfen (nur angehängte Programme) ---
 
         $paramIds = DB::table('m_parameter')
             ->whereIn('name', ['c_teams', 'e_teams', 'f8_teams'])
@@ -131,31 +132,26 @@ class PlanExportController extends Controller
         $drahtData = $response->getData(true);
 
         $drahtPrograms = collect($drahtData['programs'] ?? []);
-        $countFor = function (callable $match) use ($drahtPrograms): int {
-            $row = $drahtPrograms->first($match);
-            $teams = $row['teams'] ?? [];
+        $countFor = fn (callable $match): int => ExpectedTeamCount::for($event, $drahtPrograms->first($match));
 
-            return is_array($teams) ? count($teams) : 0;
-        };
-
-        $registeredExploreTeams = $countFor(
+        $expectedExploreTeams = $countFor(
             fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::EXPLORE) === 0
         );
-        $registeredChallengeTeams = $countFor(
+        $expectedChallengeTeams = $countFor(
             fn ($p) => strcasecmp((string) ($p['name'] ?? ''), ProgramCatalog::CHALLENGE) === 0
         );
-        $registeredFutureTeams = $countFor(
+        $expectedFutureTeams = $countFor(
             fn ($p) => ProgramCatalog::isFuture($p['name'] ?? null)
         );
 
         $exploreTeamsOk = $hasExplore
-            ? ($plannedExploreTeams === $registeredExploreTeams)
+            ? ($plannedExploreTeams === $expectedExploreTeams)
             : true;
         $challengeTeamsOk = $hasChallenge
-            ? ($plannedChallengeTeams === $registeredChallengeTeams)
+            ? ($plannedChallengeTeams === $expectedChallengeTeams)
             : true;
         $futureTeamsOk = $hasFuture
-            ? ($plannedFutureTeams === $registeredFutureTeams)
+            ? ($plannedFutureTeams === $expectedFutureTeams)
             : true;
 
         // Raum-Mapping prüfen ---

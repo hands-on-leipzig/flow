@@ -202,6 +202,38 @@ class NoticeApiTest extends TestCase
         $this->assertFalse($payload['dots']['schedule_counts_by_program']['challenge']);
     }
 
+    public function test_qualification_and_finale_compare_the_plan_with_the_capacity_except_for_explore(): void
+    {
+        $this->seedEvent(date: '2026-11-20', programs: [
+            ['id' => 1, 'name' => 'EXPLORE', 'display_name' => 'Explore'],
+            ['id' => 2, 'name' => 'CHALLENGE', 'display_name' => 'Challenge'],
+            ['id' => 3, 'name' => 'FUTURE_8', 'display_name' => 'Future 8+'],
+        ]);
+        foreach (['e_teams' => 1, 'c_teams' => 16, 'f8_teams' => 16] as $name => $planned) {
+            $id = DB::table('m_parameter')->insertGetId(['name' => $name]);
+            DB::table('plan_param_value')->insert(['plan' => 1, 'parameter' => $id, 'set_value' => (string) $planned]);
+        }
+        $this->mockDraht([
+            ['first_program' => 1, 'name' => 'EXPLORE', 'capacity' => 6, 'teams' => [['ref' => '1', 'name' => 'A']]],
+            ['first_program' => 2, 'name' => 'CHALLENGE', 'capacity' => 16, 'teams' => []],
+            ['first_program' => 3, 'name' => 'FUTURE_8', 'capacity' => 15, 'teams' => []],
+        ]);
+        $dots = function (int $level): array {
+            DB::table('event')->where('id', 1)->update(['level' => $level]);
+
+            return $this->getJson('/api/events/1/notices')->assertOk()->json('dots.schedule_counts_by_program');
+        };
+
+        foreach ([2, 3] as $level) {
+            $counts = $dots($level);
+            $this->assertFalse($counts['explore'], 'Explore follows the registered teams');
+            $this->assertFalse($counts['challenge'], 'Challenge matches the capacity');
+            $this->assertTrue(collect($counts)->except(['explore', 'challenge'])->first(), 'Future differs from the capacity');
+        }
+
+        $this->assertTrue($dots(1)['challenge'], 'A regional follows the registered teams');
+    }
+
     public function test_unattached_program_does_not_affect_schedule_counts(): void
     {
         $this->seedEvent(date: '2026-11-20');
@@ -840,6 +872,7 @@ class NoticeApiTest extends TestCase
         Schema::create('event', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
             $table->string('name');
+            $table->unsignedTinyInteger('level')->nullable();
             $table->date('date')->nullable();
             $table->boolean('collect_meal')->nullable();
             $table->boolean('volunteer_collect_t_shirt')->nullable();
