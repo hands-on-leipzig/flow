@@ -18,7 +18,6 @@ import {useQualityMetrics} from '@/composables/useQualityMetrics'
 import {useProgramsStore} from '@/stores/programs'
 import {formatDateOnly} from '@/utils/dateTimeFormat'
 import {flowFilename} from '@/utils/flowFilename'
-import {checkOptionLabel} from '@/utils/qualityRounds'
 import {
   FIRST_PROGRAM_CHALLENGE,
   FIRST_PROGRAM_FUTURE_8,
@@ -33,7 +32,7 @@ type QPlan = {
   j_lanes: number
   r_tables: number
   j_rounds: number
-  r_asym: boolean
+  /** Challenge: with robot check. Future 8+: alliance talk apart from the matches. */
   r_robot_check: boolean
   q1_ok_count: number | null
   q2_ok_count: number | null
@@ -153,11 +152,6 @@ const visibleEvents = computed(() => {
 const visibleTasks = computed<Task[]>(() => visibleEvents.value.flatMap(({event, rows}) => rows.map((row) => ({event, row}))))
 
 const visiblePrograms = computed(() => new Set(visibleTasks.value.map(({row}) => row.first_program)))
-const checkHeader = computed(() => {
-  const future = visiblePrograms.value.has(FIRST_PROGRAM_FUTURE_8)
-  if (future && visiblePrograms.value.has(FIRST_PROGRAM_CHALLENGE)) return 'Check / Allianz'
-  return future ? 'Allianz-Gespräch' : 'Robot-Check'
-})
 const tablesHeader = computed(() => {
   const future = visiblePrograms.value.has(FIRST_PROGRAM_FUTURE_8)
   if (future && visiblePrograms.value.has(FIRST_PROGRAM_CHALLENGE)) return tableFieldPluralSlash().replace('/', '\u00a0/ ')
@@ -166,6 +160,16 @@ const tablesHeader = computed(() => {
 
 function keyOf(event: QualityEvent, row: ProgramRow): string {
   return `${event.event_id}_${row.first_program}`
+}
+
+function allianceTalk(row: ProgramRow): string {
+  if (row.first_program !== FIRST_PROGRAM_FUTURE_8) return '–'
+  return row.q_plan?.r_robot_check ? 'G' : 'I'
+}
+
+function robotCheck(row: ProgramRow): string {
+  if (row.first_program !== FIRST_PROGRAM_CHALLENGE) return '–'
+  return row.q_plan?.r_robot_check ? 'An' : 'Aus'
 }
 
 function toggleSort(key: SortKey) {
@@ -442,8 +446,8 @@ onMounted(async () => {
               <th scope="col">Spuren</th>
               <th scope="col">{{ tablesHeader }}</th>
               <th scope="col">Runden</th>
-              <th scope="col" title="Robot-Game asymmetrisch">RG asym</th>
-              <th scope="col">{{ checkHeader }}</th>
+              <th scope="col" title="G = Getrennt, I = Integriert, – = nicht anwendbar">Allianz&shy;gespräch</th>
+              <th scope="col" title="– = nicht anwendbar">Robot-Check</th>
               <th scope="col">Dauer</th>
               <th class="quality-group" scope="col">Stand</th>
               <th scope="col" title="Teams mit genug Zeit zwischen allen Terminen">Transfer</th>
@@ -480,8 +484,8 @@ onMounted(async () => {
                   <td>{{ row.q_plan.j_lanes }}</td>
                   <td>{{ row.q_plan.r_tables }}</td>
                   <td>{{ row.q_plan.j_rounds }}</td>
-                  <td>{{ row.q_plan.r_asym ? 'Ja' : 'Nein' }}</td>
-                  <td>{{ checkOptionLabel(row.first_program, row.q_plan.r_robot_check) }}</td>
+                  <td>{{ allianceTalk(row) }}</td>
+                  <td>{{ robotCheck(row) }}</td>
                   <td>{{ formatDuration(row.q_plan.q6_duration) }}</td>
                 </template>
                 <template v-else>

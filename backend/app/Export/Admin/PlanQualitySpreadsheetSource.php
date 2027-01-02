@@ -31,8 +31,8 @@ final class PlanQualitySpreadsheetSource implements SpreadsheetSource
             new SpreadsheetColumn('lanes', 'Spuren', $number),
             new SpreadsheetColumn('tables', 'Tische / Felder', $number),
             new SpreadsheetColumn('rounds', 'Runden', $number),
-            new SpreadsheetColumn('asym', 'RG asym'),
-            new SpreadsheetColumn('check', 'Check / Allianz'),
+            new SpreadsheetColumn('alliance', 'Allianzgespräch'),
+            new SpreadsheetColumn('check', 'Robot-Check'),
             new SpreadsheetColumn('duration', 'Dauer (Min.)', $number),
             new SpreadsheetColumn('status', 'Stand'),
             new SpreadsheetColumn('q1', 'Transfer ok', $number),
@@ -69,7 +69,9 @@ final class PlanQualitySpreadsheetSource implements SpreadsheetSource
         if ($q === null) {
             return [...$head, null, null, null, null, '', '', null, $this->status($program), null, null, null, null, null, null, null, null];
         }
-        $separate = (bool) $q['r_robot_check'];
+        // One flag with two meanings, see the two columns below.
+        $check = (bool) $q['r_robot_check'];
+        $future = $program['first_program'] === FirstProgram::FUTURE_8->value;
 
         return [
             ...$head,
@@ -77,10 +79,8 @@ final class PlanQualitySpreadsheetSource implements SpreadsheetSource
             $q['j_lanes'],
             $q['r_tables'],
             $q['j_rounds'],
-            $q['r_asym'] ? 'Ja' : 'Nein',
-            $program['first_program'] === FirstProgram::FUTURE_8->value
-                ? ($separate ? 'Getrennt' : 'Integriert')
-                : ($separate ? 'An' : 'Aus'),
+            $future ? ($check ? 'G' : 'I') : '–',
+            $future ? '–' : ($check ? 'An' : 'Aus'),
             $q['q6_duration'],
             $this->status($program),
             $q['q1_ok_count'],

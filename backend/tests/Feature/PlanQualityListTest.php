@@ -81,6 +81,7 @@ class PlanQualityListTest extends TestCase
 
     public function test_excel_has_the_requested_rows_in_their_order(): void
     {
+        $this->qPlan(10, 8, '2026-12-09 10:00:00', 5);
         $response = $this->get('/api/admin/plan-quality/events.xlsx?season=1&rows=4_3,1_3,1_8,2_2,x')->assertOk();
         $file = tempnam(sys_get_temp_dir(), 'plan-quality-');
         file_put_contents($file, $response->getContent());
@@ -92,8 +93,10 @@ class PlanQualityListTest extends TestCase
 
         $column = static fn (string $label) => array_slice(array_column($rows, array_search($label, $rows[0], true)), 1, 4);
         $this->assertSame(['Challenge', 'Challenge', 'Future 8+'], array_values(array_filter($column('Programm'))));
-        $this->assertSame(['Veraltet', 'Aktuell', 'Ungeprüft'], array_values(array_filter($column('Stand'))));
-        $this->assertEquals([8, 7], array_values(array_filter($column('Transfer ok'))));
+        $this->assertSame(['Veraltet', 'Aktuell', 'Veraltet'], array_values(array_filter($column('Stand'))));
+        $this->assertEquals([8, 7, 5], array_values(array_filter($column('Transfer ok'))));
+        $this->assertSame(['–', '–', 'G'], array_values(array_filter($column('Allianzgespräch'))));
+        $this->assertSame(['An', 'An', '–'], array_values(array_filter($column('Robot-Check'))));
     }
 
     private function qPlan(int $plan, int $program, string $changed, int $transfer, bool $calculated = true): void
