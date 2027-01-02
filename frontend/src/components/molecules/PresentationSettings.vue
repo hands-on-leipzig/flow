@@ -31,7 +31,7 @@ import {FRAME_OPTIONS, ownFrameOptions, type FrameOption} from "@/models/slideFr
 import {NO_LOGOS_HINT, reloadSlideFrame, useIdleFrameOptions} from "@/composables/useSlideFrame";
 import NewSlideDialog from "@/components/molecules/NewSlideDialog.vue";
 import {SLIDE_TEMPLATES} from "@/constants/slideTemplates";
-import {copiedSlide, returnFromEditor} from "@/composables/useSlideEditing";
+import {copiedSlide, editedSlide, returnFromEditor} from "@/composables/useSlideEditing";
 import {useRouter} from "vue-router";
 
 const router = useRouter();
@@ -145,6 +145,9 @@ onMounted(fetchPlanId);
 /** The page stays alive while the editor is open, so it has to fetch what was changed there. */
 onActivated(async () => {
   if (loading.value) return;
+  const renamed = editedSlide();
+  const slide = slideshows.value.flatMap(({slides}) => slides).find(({id}) => id === renamed?.slideId);
+  if (renamed && slide) slide.name = renamed.name;
   if (event.value) reloadSlideFrame(event.value.id);
   const edited = await returnFromEditor();
   if (!edited) return;

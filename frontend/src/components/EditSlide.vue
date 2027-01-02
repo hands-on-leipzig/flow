@@ -35,6 +35,7 @@ const event = computed(() => eventStore.selectedEvent);
 
 const slide = ref<Slide | null>(null);
 
+let slideshowId = 0;
 const slideshow = ref<SlideshowFrame | null>(null);
 const inSlideshow = slideshowFrame(() => slideshow.value);
 provide(slideshowFrameKey, inSlideshow);
@@ -129,7 +130,8 @@ async function loadSlide() {
     slide.value = Slide.fromObject(response.data);
     nameField.value = slide.value.name;
     slideshow.value = response.data.slideshow;
-    rememberEditedSlide(response.data.slideshow_id, response.data.id);
+    slideshowId = response.data.slideshow_id;
+    rememberEditedSlide(slideshowId, slide.value.id, slide.value.name);
   }
   return null;
 }
@@ -203,6 +205,7 @@ function rename() {
   const name = nameField.value.trim();
   if (!slide.value || !name) return;
   slide.value.name = name;
+  rememberEditedSlide(slideshowId, slide.value.id, name);
   scheduleSave();
 }
 

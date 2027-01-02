@@ -3,12 +3,17 @@ import {ref} from 'vue';
 /** What the overview of the slides and the editor know of each other. Both pages are never open at the same time. */
 
 /** The slide that was open in the editor, to return to it. */
-let lastEdited: {slideshowId: number, slideId: number} | null = null;
+let lastEdited: {slideshowId: number, slideId: number, name: string} | null = null;
 /** A save that still runs while the editor closes. */
 let pendingSave: Promise<void> | null = null;
 
-export function rememberEditedSlide(slideshowId: number, slideId: number) {
-  lastEdited = {slideshowId, slideId};
+export function rememberEditedSlide(slideshowId: number, slideId: number, name: string) {
+  lastEdited = {slideshowId, slideId, name};
+}
+
+/** What the overview can show at once, before the last changes are stored and loaded. */
+export function editedSlide() {
+  return lastEdited;
 }
 
 export function rememberPendingSave(save: Promise<void>) {
