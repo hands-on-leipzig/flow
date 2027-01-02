@@ -9,6 +9,10 @@ const props = defineProps<{
   on: boolean
   /** Teams with a score in the round, shown as "3 von 5". Scores unknown: null. */
   progress?: { done: number | null, total: number } | null
+  /** Green border without progress, e.g. once every stage slot has a team. Never locks. */
+  ready?: boolean
+  /** Second line in place of the progress. */
+  note?: string
   busy?: boolean
   disabled?: boolean
   compact?: boolean
@@ -26,11 +30,12 @@ const locked = computed(() => !props.on && !!known.value && !complete.value)
       type="button"
       :disabled="disabled || locked"
       :aria-pressed="on"
-      :class="['round-toggle', on ? 'round-toggle--on' : 'glass-btn-secondary', !on && complete ? 'round-toggle--ready' : '', busy ? 'opacity-70' : '', compact ? 'round-toggle--compact' : '']"
+      :class="['round-toggle', on ? 'round-toggle--on' : 'glass-btn-secondary', !on && (complete || ready) ? 'round-toggle--ready' : '', busy ? 'opacity-70' : '', compact ? 'round-toggle--compact' : '']"
       @click="emit('toggle')"
   >
     <slot/>
     <span v-if="progress" class="round-toggle__progress">{{ progress.done ?? '–' }} von {{ progress.total }}</span>
+    <span v-else-if="note" class="round-toggle__progress">{{ note }}</span>
   </button>
 </template>
 

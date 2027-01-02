@@ -77,7 +77,7 @@ class CockpitStagePresentationService
 
         $stageId = $this->stageRowId($event, $program);
         if ($this->isLocked($stageId)) {
-            abort(423, 'Die Auswahl ist gesperrt.');
+            abort(423, 'Die Auswahl ist schon veröffentlicht.');
         }
 
         if (count($teamIds) > $slots) {
