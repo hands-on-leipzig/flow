@@ -72,6 +72,8 @@ const ROSTER_OPTIONS: {id: RosterFilter; label: string}[] = [
           <span class="glass-filter-chip__label">{{ programDisplayName(program) }}</span>
         </button>
       </template>
+      <!-- Filters of a single page, each group starts with a separator. -->
+      <slot/>
       <template v-if="!basic">
         <span class="vol-staffing-filters__sep" aria-hidden="true"/>
         <button

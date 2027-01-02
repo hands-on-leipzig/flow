@@ -77,6 +77,7 @@ type QualityEvent = {
 
 type Season = {id: number; name: string}
 type SortKey = 'rp' | 'date'
+type CheckState = 'missing' | 'plan_changed' | 'current'
 type Task = {event: QualityEvent; row: ProgramRow}
 
 const {
@@ -104,16 +105,35 @@ const runningKey = ref<string | null>(null)
 const progress = ref<{current: number; total: number} | null>(null)
 const failedKeys = ref<Set<string>>(new Set())
 
+/** Every row is in exactly one of these states. */
+const CHECK_STATES: {id: CheckState; label: string}[] = [
+  {id: 'missing', label: 'Ungeprüft'},
+  {id: 'plan_changed', label: 'Veraltet'},
+  {id: 'current', label: 'Aktuell'},
+]
+
 const filters = useAdminEventFilters(events, {upcomingOnly: true})
-const resettable = computed(() => filters.active.value || sortKey.value !== 'date' || sortDir.value !== 'asc')
+const hiddenStates = ref<Set<CheckState>>(new Set())
+const resettable = computed(() => filters.active.value || hiddenStates.value.size > 0 || sortKey.value !== 'date' || sortDir.value !== 'asc')
+
+function checkState(row: ProgramRow): CheckState {
+  return row.stale_reason ?? 'current'
+}
+
+function toggleState(id: CheckState) {
+  const next = new Set(hiddenStates.value)
+  if (!next.delete(id)) next.add(id)
+  hiddenStates.value = next
+}
 
 function resetList() {
   filters.reset()
+  hiddenStates.value = new Set()
   sortKey.value = 'date'
   sortDir.value = 'asc'
 }
 
-/** The programs of an event stay together; a switched-off program only hides its own row. */
+/** The programs of an event stay together; a switched-off program or state only hides its own row. */
 const visibleEvents = computed(() => {
   const dir = sortDir.value === 'desc' ? -1 : 1
   const byRp = (a: QualityEvent, b: QualityEvent) =>
@@ -123,13 +143,14 @@ const visibleEvents = computed(() => {
   return filters.filtered.value
     .map((event) => ({
       event,
-      rows: event.rows.filter((row) => filters.activePrograms.value.includes(row.first_program)),
+      rows: event.rows.filter((row) =>
+        filters.activePrograms.value.includes(row.first_program) && !hiddenStates.value.has(checkState(row))),
     }))
+    .filter(({rows}) => rows.length > 0)
     .sort((a, b) => first(a.event, b.event) * dir || second(a.event, b.event) || a.event.event_id - b.event.event_id)
 })
 
 const visibleTasks = computed<Task[]>(() => visibleEvents.value.flatMap(({event, rows}) => rows.map((row) => ({event, row}))))
-const staleTasks = computed(() => visibleTasks.value.filter(({row}) => row.stale))
 
 const visiblePrograms = computed(() => new Set(visibleTasks.value.map(({row}) => row.first_program)))
 const checkHeader = computed(() => {
@@ -224,7 +245,8 @@ function eventRowspan(event: QualityEvent, rows: ProgramRow[]): number {
   return rows.length + (rows.some((row) => isExpanded(event, row)) ? 1 : 0)
 }
 
-async function evaluate(tasks: Task[], force: boolean) {
+/** Checks the given rows again, whatever their state is. */
+async function evaluate(tasks: Task[]) {
   if (progress.value || !tasks.length) return
   failedKeys.value = new Set()
   progress.value = {current: 0, total: tasks.length}
@@ -236,7 +258,7 @@ async function evaluate(tasks: Task[], force: boolean) {
     try {
       const {data} = await axios.post(`/admin/plan-quality/evaluate/${event.plan_id}`, {
         first_program: row.first_program,
-        force,
+        force: true,
       })
       row.q_plan = data
       row.stale = false
@@ -335,15 +357,14 @@ onMounted(async () => {
         <button
             type="button"
             class="glass-btn-accent inline-flex items-center gap-2"
-            :disabled="loading || !!progress || !staleTasks.length"
-            title="Prüft alle sichtbaren Zeilen, die ungeprüft oder veraltet sind"
-            @click="evaluate(staleTasks, false)"
+            :disabled="loading || !!progress || !visibleTasks.length"
+            title="Prüft alle Zeilen, die gerade in der Tabelle stehen"
+            @click="evaluate(visibleTasks)"
         >
           <Spinner v-if="progress" size="sm"/>
           <i v-else class="bi bi-clipboard-check" aria-hidden="true"/>
           <template v-if="progress">Prüfe… {{ progress.current }} / {{ progress.total }}</template>
-          <template v-else-if="staleTasks.length">Qualität prüfen ({{ staleTasks.length }})</template>
-          <template v-else>Alles aktuell</template>
+          <template v-else>Qualität prüfen ({{ visibleTasks.length }})</template>
         </button>
         <button
             type="button"
@@ -373,7 +394,20 @@ onMounted(async () => {
         :total="events.length"
         :resettable="resettable"
         @reset="resetList"
-    />
+    >
+      <span class="vol-staffing-filters__sep" aria-hidden="true"/>
+      <button
+          v-for="state in CHECK_STATES"
+          :key="state.id"
+          type="button"
+          class="glass-filter-chip"
+          :class="{'glass-filter-chip--active': !hiddenStates.has(state.id)}"
+          :aria-pressed="!hiddenStates.has(state.id)"
+          @click="toggleState(state.id)"
+      >
+        <span class="glass-filter-chip__label">{{ state.label }}</span>
+      </button>
+    </AdminEventFilterBar>
 
     <div v-if="loading" class="text-[var(--color-text-subtle)] text-sm">
       Lade Events…
@@ -504,7 +538,7 @@ onMounted(async () => {
                       class="text-[var(--color-accent)] disabled:opacity-40"
                       title="Qualität dieser Veranstaltung prüfen"
                       :disabled="!!progress"
-                      @click="evaluate(rows.map((entry) => ({event, row: entry})), true)"
+                      @click="evaluate(rows.map((entry) => ({event, row: entry})))"
                   >
                     <i class="bi bi-clipboard-check" aria-hidden="true"/>
                   </button>
