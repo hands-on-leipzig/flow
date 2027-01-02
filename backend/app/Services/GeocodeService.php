@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\CountryCode;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -21,6 +22,11 @@ class GeocodeService
 
     /** When the service does not answer, nobody asks it again for this long. */
     private const FAILURE_TTL_MINUTES = 2;
+
+    /** The last answers that were of no use, newest first, to find out why without access to the server. */
+    private const FAILURES_KEY = 'geocode:failures';
+
+    private const FAILURES_KEPT = 20;
 
     private const TEAM_COUNTRIES = ['de', 'at', 'ch', 'li', 'fr'];
 
@@ -537,22 +543,55 @@ class GeocodeService
                 ->get((string) config('services.nominatim.url'), $query);
         } catch (\Throwable $e) {
             Log::warning('Geocoding request failed', ['query' => $query, 'error' => $e->getMessage()]);
+            $this->rememberFailure($query, error: $e->getMessage());
 
             return null;
         }
 
         if (! $response->successful()) {
             Log::warning('Geocoding request rejected', ['query' => $query, 'status' => $response->status()]);
+            $this->rememberFailure($query, $response);
 
             return null;
         }
 
         $data = $response->json();
         if (! is_array($data)) {
+            $this->rememberFailure($query, $response);
+
             return null;
         }
 
         return array_values(array_filter($data, fn ($row) => isset($row['lat'], $row['lon'])));
+    }
+
+    /**
+     * Without the place that was searched: a message of cURL, or a page with an error, may repeat it.
+     *
+     * @param  array<string, string|int>  $query
+     */
+    private function rememberFailure(array $query, ?Response $response = null, string $error = ''): void
+    {
+        $words = [];
+        foreach (array_intersect_key($query, array_flip(['q', 'street', 'postalcode', 'city'])) as $value) {
+            array_push($words, (string) $value, rawurlencode((string) $value), urlencode((string) $value), e((string) $value));
+        }
+        $text = preg_replace('/\?\S*/', '?…', mb_scrub($response?->body() ?? $error)) ?? '';
+
+        $failure = [
+            'at' => now()->toIso8601String(),
+            'server' => gethostname().' '.config('app.url'),
+            'status' => $response?->status(),
+            'retry_after' => $response?->header('Retry-After') ?: null,
+            'answered_by' => $response?->header('Server') ?: null,
+            'text' => mb_substr(str_ireplace($words, '…', $text), 0, 500),
+        ];
+        $last = Cache::get(self::FAILURES_KEY);
+        Cache::put(
+            self::FAILURES_KEY,
+            array_slice([$failure, ...is_array($last) ? $last : []], 0, self::FAILURES_KEPT),
+            now()->addDays(30),
+        );
     }
 
     private function throttle(): void

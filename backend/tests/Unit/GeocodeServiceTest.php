@@ -335,4 +335,44 @@ class GeocodeServiceTest extends TestCase
         $this->assertNotNull($service->city('Leipzig'));
         $this->assertNotNull($service->address('04109 Leipzig'));
     }
+
+    public function test_the_last_useless_answers_are_kept_without_the_searched_place(): void
+    {
+        $answers = [
+            Http::response('<p>Access blocked: Leipzig, /search?q=Leipzig</p>', 403, ['Retry-After' => '60', 'Server' => 'nginx']),
+            Http::failedConnection('cURL error 28: Timeout for https://example.org/search?street=Messeallee+1&postalcode=04356'),
+            Http::response('<html>Wartung</html>'),
+        ];
+        Http::fake(function () use (&$answers) {
+            return ($next = array_shift($answers)) instanceof \Closure ? $next(...func_get_args()) : $next ?? Http::response([], 429);
+        });
+        $service = app(GeocodeService::class);
+
+        $service->city('Leipzig');
+        $service->city('Halle');
+        $service->city('Dresden');
+
+        [$noJson, $timeout, $blocked] = Cache::get('geocode:failures');
+        $this->assertSame([403, '60', 'nginx'], [$blocked['status'], $blocked['retry_after'], $blocked['answered_by']]);
+        $this->assertStringContainsString('Access blocked', $blocked['text']);
+        $this->assertStringNotContainsString('Leipzig', $blocked['text']);
+        $this->assertNull($timeout['status']);
+        $this->assertStringContainsString('cURL error 28', $timeout['text']);
+        $this->assertStringNotContainsString('Messeallee', $timeout['text']);
+        $this->assertSame([200, '<html>Wartung</html>'], [$noJson['status'], $noJson['text']]);
+
+        foreach (range(1, 25) as $number) {
+            $service->city('Ort'.$number);
+        }
+        $this->assertCount(20, Cache::get('geocode:failures'));
+    }
+
+    public function test_a_place_that_does_not_exist_is_no_useless_answer(): void
+    {
+        Http::fake(fn () => Http::response([]));
+
+        $this->assertNull(app(GeocodeService::class)->city('Nirgendwo'));
+
+        $this->assertNull(Cache::get('geocode:failures'));
+    }
 }
