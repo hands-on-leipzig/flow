@@ -9,6 +9,7 @@
       <div
           ref="dialogRef"
           class="glass-modal max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          :class="{'!max-w-lg': $slots['extra-action']}"
           role="alertdialog"
           aria-modal="true"
           :aria-labelledby="titleId"
