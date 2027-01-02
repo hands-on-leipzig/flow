@@ -169,8 +169,7 @@ const renameTarget = ref<any>(null)
 const renameMessage = computed(() => {
   const item = renameTarget.value
   if (!item) return ''
-  return `Alt: „${item.name || '—'}“
-Neu: „${draftById.value[item.id]?.name || '—'}“`
+  return `Alt: „${item.name || '—'}“\nNeu: „${draftById.value[item.id]?.name || '—'}“`
 })
 
 /** A changed name is asked for first. */
