@@ -16,6 +16,7 @@ import PresentationMedia from "@/components/molecules/PresentationMedia.vue";
 import ItemCard from "@/components/molecules/ItemCard.vue";
 import ItemComposer from "@/components/molecules/ItemComposer.vue";
 import ConfirmationModal from "@/components/molecules/ConfirmationModal.vue";
+import DragHandle from "@/components/atoms/DragHandle.vue";
 import IconDangerButton from "@/components/atoms/IconDangerButton.vue";
 import PanelSplitter from "@/components/atoms/PanelSplitter.vue";
 import LoaderFlow from "@/components/atoms/LoaderFlow.vue";
@@ -64,6 +65,9 @@ const deleteSlideshowMessage = computed(() => {
   if (!slideshowToDelete.value) return '';
   const name = (slideshowToDelete.value.name || '').trim() || 'Unbenannt';
   const message = `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`;
+  if (slideshows.value.length === 1) {
+    return `${message} Solange die Veranstaltung nicht vorbei ist, legt FLOW sofort die Slideshow „Veranstaltungstag“ mit den Standardfolien neu an.`;
+  }
   return slideshowToDelete.value.standard
       ? `${message} Solange die Veranstaltung nicht vorbei ist, legt FLOW sie beim nächsten Öffnen dieser Seite mit den Standardfolien neu an.`
       : message;
@@ -264,23 +268,41 @@ function deleteSlide(slideshow: Slideshow, slideId: number) {
   }
 }
 
-async function addSlideshow() {
+/** Name of the slideshow to create, while the dialog asks for its first slides. */
+const slideshowToCreate = ref('');
+
+function askForStandardSlides() {
   const name = newSlideshowName.value.trim();
+  if (name && canAddSlideshow.value) slideshowToCreate.value = name;
+}
+
+const confirmStandardRef = ref<HTMLButtonElement | null>(null);
+watch(confirmStandardRef, (button) => button?.focus());
+
+function cancelNewSlideshow() {
+  slideshowToCreate.value = '';
+  newSlideshowName.value = '';
+}
+
+async function addSlideshow(withStandardSlides: boolean) {
+  const name = slideshowToCreate.value;
+  slideshowToCreate.value = '';
   if (!name || !canAddSlideshow.value) return;
   isCreating.value = true;
   try {
     const response = await axios.post(`/slideshow/${event.value?.id}`, {
-      planId: planId.value,
       name,
+      ...(withStandardSlides ? {planId: planId.value} : {empty: true}),
     });
 
     const slideshow = response.data.slideshow;
     slideshow.slides = slideshow.slides ?? [];
-    slideshows.value.push(slideshow);
+    slideshows.value.unshift(slideshow);
     selectedSlideshowId.value = slideshow.id;
     newSlideshowName.value = '';
   } catch (e) {
     console.error(e);
+    showGlassToast('Slideshow konnte nicht angelegt werden', 'error');
   } finally {
     isCreating.value = false;
   }
@@ -322,7 +344,7 @@ async function addSlideshowWithAllTemplates() {
       await fillWithSample(slide);
       slides.push(await storeSlide(data.slideshow.id, slide, slides.length));
     }
-    slideshows.value.push({...data.slideshow, slides});
+    slideshows.value.unshift({...data.slideshow, slides});
     selectedSlideshowId.value = data.slideshow.id;
   } catch (e) {
     console.error(e);
@@ -331,6 +353,17 @@ async function addSlideshowWithAllTemplates() {
   } finally {
     isCreating.value = false;
     isCreatingFromTemplates.value = false;
+  }
+}
+
+async function saveSlideshowOrder() {
+  savingToast?.value?.show();
+  try {
+    await axios.put(`/slideshow/${event.value?.id}/order`, {slideshow_ids: slideshows.value.map((slideshow) => slideshow.id)});
+  } catch (e) {
+    console.error(e);
+    showGlassToast('Reihenfolge konnte nicht gespeichert werden', 'error');
+    await loadSlideshows();
   }
 }
 
@@ -346,8 +379,12 @@ async function confirmDeleteSlideshow() {
   const slideshow = slideshowToDelete.value;
   if (!slideshow) return;
   try {
-    await axios.delete(`/slideshow/${slideshow.id}`);
+    const {data} = await axios.delete(`/slideshow/${slideshow.id}`);
     slideshows.value = slideshows.value.filter((s) => s.id !== slideshow.id);
+    if (data.created) {
+      slideshows.value.unshift(data.created);
+      createdStandardName.value = data.created.name;
+    }
     if (selectedSlideshowId.value === slideshow.id) {
       selectedSlideshowId.value = slideshows.value[0]?.id ?? null;
     }
@@ -512,8 +549,7 @@ async function addSlide(selectedType: string) {
                 v-model:title="newSlideshowName"
                 :disabled="!canAddSlideshow"
                 title-placeholder="Neue Slideshow"
-                empty-hint="Name eintragen. Es werden Standardfolien angelegt."
-                @commit="addSlideshow"
+                @commit="askForStandardSlides"
             />
 
             <div v-if="showAdminInline" class="flex items-center gap-2">
@@ -543,31 +579,44 @@ async function addSlide(selectedType: string) {
               </button>
             </div>
 
-            <ItemCard
-                v-for="slideshow in slideshows"
-                :key="slideshow.id"
-                interactive
-                :selected="selectedSlideshowId === slideshow.id"
-                @click="selectSlideshow(slideshow)"
+            <draggable
+                v-model="slideshows"
+                class="space-y-2"
+                item-key="id"
+                handle=".drag-handle"
+                ghost-class="drag-ghost"
+                animation="200"
+                @update="saveSlideshowOrder"
             >
-              <template #title>
-                <input
-                    v-model="slideshow.name"
-                    type="text"
-                    class="item-card__title glass-input glass-input--sm liquid-surface-control"
-                    @click.stop
-                    @blur="persistSlideshowName(slideshow)"
-                    @keydown.enter.prevent="persistSlideshowName(slideshow)"
-                />
+              <template #item="{ element: slideshow }">
+                <ItemCard
+                    interactive
+                    :selected="selectedSlideshowId === slideshow.id"
+                    @click="selectSlideshow(slideshow)"
+                >
+                  <template v-if="slideshows.length > 1" #leading>
+                    <DragHandle/>
+                  </template>
+                  <template #title>
+                    <input
+                        v-model="slideshow.name"
+                        type="text"
+                        class="item-card__title glass-input glass-input--sm liquid-surface-control"
+                        @click.stop
+                        @blur="persistSlideshowName(slideshow)"
+                        @keydown.enter.prevent="persistSlideshowName(slideshow)"
+                    />
+                  </template>
+                  <template #trailing>
+                    <IconDangerButton label="Slideshow löschen" @click.stop="askDeleteSlideshow(slideshow)"/>
+                  </template>
+                  <p class="item-card__hint">
+                    {{ slideshow.slides?.length ?? 0 }}
+                    Folie{{ (slideshow.slides?.length ?? 0) !== 1 ? 'n' : '' }}
+                  </p>
+                </ItemCard>
               </template>
-              <template #trailing>
-                <IconDangerButton label="Slideshow löschen" @click.stop="askDeleteSlideshow(slideshow)"/>
-              </template>
-              <p class="item-card__hint">
-                {{ slideshow.slides?.length ?? 0 }}
-                Folie{{ (slideshow.slides?.length ?? 0) !== 1 ? 'n' : '' }}
-              </p>
-            </ItemCard>
+            </draggable>
           </div>
 
           <div v-show="section === 'screens'" class="digital-workspace__section">
@@ -761,6 +810,34 @@ async function addSlide(selectedType: string) {
         @confirm="confirmDeleteSlideshow"
         @cancel="cancelDeleteSlideshow"
     />
+
+    <!-- Outside clicks would commit the composer again, so they stay in the dialog. -->
+    <div
+        v-if="slideshowToCreate"
+        class="glass-scrim fixed inset-0 flex items-center justify-center z-[100] p-4"
+        @click.stop="cancelNewSlideshow"
+        @keydown.esc="cancelNewSlideshow"
+    >
+      <div class="glass-modal w-full !max-w-md" role="dialog" aria-modal="true" aria-labelledby="new-slideshow-title" @click.stop>
+        <div class="glass-modal-header flex items-center justify-between gap-3">
+          <h3 id="new-slideshow-title" class="text-lg font-semibold">Standardfolien übernehmen?</h3>
+          <button type="button" class="text-2xl leading-none opacity-80 hover:opacity-100" title="Abbrechen"
+                  @click="cancelNewSlideshow">&times;
+          </button>
+        </div>
+        <p class="text-sm text-[var(--color-text-muted)] mb-3">
+          „{{ slideshowToCreate }}“ bekommt dann gleich alle Folien, die zu deiner Veranstaltung passen. Sonst ist sie leer.
+        </p>
+        <div class="glass-modal-footer flex justify-end gap-2">
+          <button type="button" class="glass-btn-secondary duration-picker__btn" @click="addSlideshow(false)">
+            Nein, leer anfangen
+          </button>
+          <button ref="confirmStandardRef" type="button" class="glass-btn-accent duration-picker__btn" @click="addSlideshow(true)">
+            Ja, übernehmen
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Slideshow-Zeit auf ausgewählte Folien übernehmen -->
     <div
