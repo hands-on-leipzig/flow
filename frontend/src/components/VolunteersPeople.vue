@@ -232,15 +232,15 @@ const acceptInquiryMessage = computed(() => {
     return `${inquiryName(inquiry)} gibt es schon unter Personen. Ist das dieselbe Person?`
   }
   const linked = inquiry.has_account
-    ? ' Sie wird mit ihrem Hands-on-Konto verknüpft.'
+    ? ' Dabei wird sie mit ihrem Hands-on-Konto verknüpft.'
     : ''
-  return `Bitte bestätige die Übernahme von ${inquiryName(inquiry)}. Die Person kommt zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
+  return `${inquiryName(inquiry)} kommt zu den Personen und auf die Helfer:innenliste dieser Veranstaltung.${linked}`
 })
 
 const declineInquiryMessage = computed(() => {
   const inquiry = declineInquiryTarget.value
   if (!inquiry) return ''
-  return `Bitte bestätige, dass du die Anfrage von ${inquiryName(inquiry)} ablehnst. Die Person wird nicht angelegt.`
+  return `Die Anfrage von ${inquiryName(inquiry)} wird abgelehnt. Die Person wird nicht angelegt.`
 })
 
 async function load() {
@@ -1017,7 +1017,7 @@ watch(eventId, () => {
 
     <ConfirmationModal
         :show="!!cancelTarget"
-        type="warning"
+        type="danger"
         title="Absage eintragen?"
         :message="cancelTarget ? `${volunteerDisplayName(cancelTarget)} ist noch zugeordnet. Mit der Absage werden diese Zuordnungen entfernt.` : ''"
         confirm-text="Absage eintragen"
@@ -1028,8 +1028,8 @@ watch(eventId, () => {
 
     <ConfirmationModal
         :show="!!withdrawTarget"
-        type="warning"
-        title="Absage zurücknehmen?"
+        type="info"
+        title="Trotz Absage hinzufügen?"
         :message="withdrawTarget ? withdrawCancellationMessage(withdrawTarget) : ''"
         confirm-text="Hinzufügen"
         cancel-text="Abbrechen"
@@ -1039,7 +1039,7 @@ watch(eventId, () => {
 
     <ConfirmationModal
         :show="!!removeFromRosterTarget"
-        type="warning"
+        type="danger"
         title="Von Helfer:innenliste entfernen?"
         :message="removeFromRosterMessage"
         confirm-text="Entfernen"
@@ -1067,6 +1067,7 @@ watch(eventId, () => {
         confirm-text="Übernehmen"
         cancel-text="Abbrechen"
         :disable-confirm-button="!!decidingInquiryId || acceptNeedsChoice"
+        :close-on-backdrop="!acceptMatches.length"
         @confirm="confirmAcceptInquiry"
         @cancel="acceptInquiryTarget = null"
     >
@@ -1091,7 +1092,7 @@ watch(eventId, () => {
 
     <ConfirmationModal
         :show="!!declineInquiryTarget"
-        type="warning"
+        type="danger"
         title="Anfrage ablehnen?"
         :message="declineInquiryMessage"
         confirm-text="Ablehnen"

@@ -46,6 +46,12 @@ export function statusQuestion(name: string, next: AttendanceStatus): string {
   return `${name} wieder auf „Offen“ setzen?`
 }
 
+/** The button that answers the question with yes. */
+export function statusAction(next: AttendanceStatus): string {
+  if (next === 'no_show') return 'No-Show eintragen'
+  return next === 'checked_in' ? 'Einchecken' : 'Auf „Offen“ setzen'
+}
+
 export function statusConsequences(
   subject: 'team' | 'volunteer',
   current: ApiStatus,

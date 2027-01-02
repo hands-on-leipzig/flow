@@ -71,7 +71,7 @@ const canAddSlideshow = computed(() =>
 const deleteSlideshowMessage = computed(() => {
   if (!slideshowToDelete.value) return '';
   const name = (slideshowToDelete.value.name || '').trim() || 'Unbenannt';
-  const message = `„${name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`;
+  const message = `„${name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`;
   if (slideshows.value.length === 1) {
     return `${message} Solange die Veranstaltung nicht vorbei ist, legt FLOW sofort die Slideshow „Veranstaltungstag“ mit den Standardfolien neu an.`;
   }
@@ -262,9 +262,6 @@ function askForStandardSlides() {
   const name = newSlideshowName.value.trim();
   if (name && canAddSlideshow.value) slideshowToCreate.value = name;
 }
-
-const confirmStandardRef = ref<HTMLButtonElement | null>(null);
-watch(confirmStandardRef, (button) => button?.focus());
 
 function cancelNewSlideshow() {
   slideshowToCreate.value = '';
@@ -902,7 +899,7 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
 
     <ConfirmationModal
         :show="!!slideshowToDelete"
-        title="Slideshow löschen"
+        title="Slideshow löschen?"
         :message="deleteSlideshowMessage"
         type="danger"
         confirm-text="Löschen"
@@ -911,33 +908,20 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
         @cancel="cancelDeleteSlideshow"
     />
 
-    <!-- Outside clicks would commit the composer again, so they stay in the dialog. -->
-    <div
-        v-if="slideshowToCreate"
-        class="glass-scrim fixed inset-0 flex items-center justify-center z-[100] p-4"
-        @click.stop="cancelNewSlideshow"
-        @keydown.esc="cancelNewSlideshow"
+    <ConfirmationModal
+        :show="!!slideshowToCreate"
+        type="info"
+        title="Standardfolien übernehmen?"
+        :message="`„${slideshowToCreate}“ bekommt dann gleich alle Folien, die zu deiner Veranstaltung passen. Sonst ist sie leer.`"
+        confirm-text="Übernehmen"
+        cancel-text="Abbrechen"
+        @confirm="addSlideshow(true)"
+        @cancel="cancelNewSlideshow"
     >
-      <div class="glass-modal w-full !max-w-md" role="dialog" aria-modal="true" aria-labelledby="new-slideshow-title" @click.stop>
-        <div class="glass-modal-header flex items-center justify-between gap-3">
-          <h3 id="new-slideshow-title" class="text-lg font-semibold">Standardfolien übernehmen?</h3>
-          <button type="button" class="text-2xl leading-none opacity-80 hover:opacity-100" title="Abbrechen"
-                  @click="cancelNewSlideshow">&times;
-          </button>
-        </div>
-        <p class="text-sm text-[var(--color-text-muted)] mb-3">
-          „{{ slideshowToCreate }}“ bekommt dann gleich alle Folien, die zu deiner Veranstaltung passen. Sonst ist sie leer.
-        </p>
-        <div class="glass-modal-footer flex justify-end gap-2">
-          <button type="button" class="glass-btn-secondary new-slideshow__btn" @click="addSlideshow(false)">
-            Nein, leer anfangen
-          </button>
-          <button ref="confirmStandardRef" type="button" class="glass-btn-accent new-slideshow__btn" @click="addSlideshow(true)">
-            Ja, übernehmen
-          </button>
-        </div>
-      </div>
-    </div>
+      <template #extra-action>
+        <button type="button" class="glass-btn-secondary" @click="addSlideshow(false)">Leer anfangen</button>
+      </template>
+    </ConfirmationModal>
 
     <SlideSelectionDialog
         v-if="showDurationPicker && selectedSlideshow"
@@ -1227,12 +1211,6 @@ async function scrollToSlide(id: number, block: ScrollLogicalPosition = 'nearest
 
 .digital-workspace__timing-action:hover {
   background: var(--color-accent-muted);
-}
-
-.new-slideshow__btn {
-  padding: 0.55rem 1rem;
-  font-size: 0.875rem;
-  white-space: nowrap;
 }
 
 .digital-workspace__live-tile {

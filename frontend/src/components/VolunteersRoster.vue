@@ -511,7 +511,7 @@ watch(eventId, () => load(), {immediate: true})
 
     <ConfirmationModal
         :show="!!cancelTarget"
-        type="warning"
+        type="danger"
         title="Absage eintragen?"
         :message="cancelMessage"
         confirm-text="Absage eintragen"
@@ -522,8 +522,8 @@ watch(eventId, () => load(), {immediate: true})
 
     <ConfirmationModal
         :show="!!withdrawTarget"
-        type="warning"
-        title="Absage zurücknehmen?"
+        type="info"
+        title="Trotz Absage hinzufügen?"
         :message="withdrawTarget ? withdrawCancellationMessage(withdrawTarget) : ''"
         confirm-text="Hinzufügen"
         cancel-text="Abbrechen"
@@ -533,7 +533,7 @@ watch(eventId, () => load(), {immediate: true})
 
     <ConfirmationModal
         :show="!!removeTarget"
-        type="warning"
+        type="danger"
         title="Von Helfer:innenliste entfernen?"
         :message="removeMessage"
         confirm-text="Entfernen"

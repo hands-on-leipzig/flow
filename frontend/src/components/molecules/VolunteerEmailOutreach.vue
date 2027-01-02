@@ -270,7 +270,7 @@ async function downloadExcel(people: VolunteerOutreachPerson[]) {
   <ConfirmationModal
       :show="!!pendingAction"
       type="info"
-      title="Personen ohne E-Mail"
+      title="Ohne diese Personen weiter?"
       :message="missingEmailMessage"
       confirm-text="Weiter"
       cancel-text="Abbrechen"

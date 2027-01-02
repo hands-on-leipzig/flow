@@ -59,6 +59,7 @@ async function reset() {
         confirm-text="Zurücksetzen"
         cancel-text="Abbrechen"
         :disable-confirm-button="busy"
+        :close-on-backdrop="false"
         @confirm="reset"
         @cancel="open = false"
     >

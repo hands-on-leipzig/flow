@@ -328,7 +328,7 @@ const filteredTableData = computed(() => {
 const deleteRecordMessage = computed(() => {
   const r = recordToDelete.value
   if (!r) return ''
-  const parts = [`Datensatz ${primaryKey.value}=${r[primaryKey.value]} wirklich löschen?`]
+  const parts = [`Datensatz ${primaryKey.value}=${r[primaryKey.value]} wird gelöscht. Das lässt sich nicht rückgängig machen.`]
   const impact = r.cascade_impact || []
   if (impact.length) {
     const detail = impact

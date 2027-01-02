@@ -449,13 +449,13 @@ function onNewDurationChange(el: HTMLInputElement) {
 const deleteMessage = computed(() => {
   if (!blockToDelete.value) return ''
   const name = (blockToDelete.value.name || '').trim() || 'Unbenannt'
-  return `„${name}“ und alle Team-Zeiten dazu wirklich löschen?`
+  return `„${name}“ und alle Team-Zeiten dazu werden gelöscht.`
 })
 
 const scopeChangeMessage = computed(() => {
   if (!pendingScopeChange.value) return ''
   const name = (pendingScopeChange.value.block.name || '').trim() || 'Unbenannt'
-  return `Programm-Zuordnung für „${name}“ ändern? Alle gespeicherten Team-Startzeiten für diesen Slot werden gelöscht.`
+  return `Alle gespeicherten Team-Startzeiten für „${name}“ werden gelöscht.`
 })
 </script>
 
@@ -629,7 +629,7 @@ const scopeChangeMessage = computed(() => {
 
     <ConfirmationModal
         :show="!!blockToDelete"
-        title="Slot löschen"
+        title="Slot löschen?"
         :message="deleteMessage"
         type="danger"
         confirm-text="Löschen"
@@ -640,9 +640,9 @@ const scopeChangeMessage = computed(() => {
 
     <ConfirmationModal
         :show="!!pendingScopeChange"
-        title="Programm-Zuordnung ändern"
+        title="Programm-Zuordnung ändern?"
         :message="scopeChangeMessage"
-        type="warning"
+        type="danger"
         confirm-text="Ändern und Zeiten löschen"
         cancel-text="Abbrechen"
         @confirm="confirmScopeChange"

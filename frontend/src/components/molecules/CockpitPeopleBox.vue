@@ -17,7 +17,7 @@ import {
   otherStatuses,
   statusConsequences,
   statusIcon,
-  statusQuestion,
+  statusAction, statusQuestion,
   statusTitle,
   type AttendanceFilter,
   type AttendanceStatus,
@@ -551,11 +551,12 @@ onUnmounted(() => {
 
     <ConfirmationModal
         :show="!!target"
-        type="warning"
+        type="info"
         :title="confirmTitle"
         :message="confirmMessage"
-        confirm-text="Ja"
-        cancel-text="Nein"
+        :confirm-text="target ? statusAction(target.status) : ''"
+        :close-on-backdrop="target?.status !== 'no_show'"
+        cancel-text="Abbrechen"
         :disable-confirm-button="saving"
         @confirm="applyStatus"
         @cancel="target = null"

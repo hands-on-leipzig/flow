@@ -47,7 +47,7 @@ const confirmMessage = computed(() => {
 })
 const canDecrease = computed(() => minutes.value > MIN_MINUTES)
 const canIncrease = computed(() => minutes.value < MAX_MINUTES)
-const confirmTitle = computed(() => `Wirklich alles um ${minutes.value} Minuten verschieben?`)
+const confirmTitle = computed(() => `Alles um ${minutes.value} Minuten verschieben?`)
 
 function toMinutes(time: string): number {
   const [h, m] = time.split(':')
@@ -210,8 +210,8 @@ onUnmounted(() => {
         type="danger"
         :title="confirmTitle"
         :message="confirmMessage"
-        confirm-text="Ja"
-        cancel-text="Nein"
+        confirm-text="Verschieben"
+        cancel-text="Abbrechen"
         :disable-confirm-button="busy"
         @confirm="applyShift"
         @cancel="showConfirm = false"

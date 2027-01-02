@@ -2,6 +2,7 @@
 import draggable from 'vuedraggable'
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import { programLogoSrc, programLogoAlt } from '@/utils/images'
 import {showGlassToast} from '@/composables/useGlassToast'
 import { programDisplayName, programId, type EventProgramRef } from '@/utils/eventPrograms'
@@ -163,21 +164,26 @@ function discard(item:any) {
   }
 }
 
-// Speichern 
-async function save(item) {
+// Speichern
+const renameTarget = ref<any>(null)
+const renameMessage = computed(() => {
+  const item = renameTarget.value
+  if (!item) return ''
+  return `Alt: „${item.name || '—'}“\nNeu: „${draftById.value[item.id]?.name || '—'}“`
+})
+
+/** A changed name is asked for first. */
+function requestSave(item: any) {
   const draft = draftById.value[item.id]
   if (!draft) return
+  if ((item.name ?? '') !== (draft.name ?? '')) renameTarget.value = item
+  else void save(item)
+}
 
-  // Sicherheitsabfrage: Name geändert?
-  const nameChanged =
-    (item.name ?? '') !== (draft.name ?? '')
-
-  if (nameChanged) {
-    const ok = confirm(
-      `Der Name wurde geändert:\n\nAlt: "${item.name || '—'}"\nNeu: "${draft.name || '—'}"\n\nÄnderung wirklich speichern?`
-    )
-    if (!ok) return
-  }
+async function save(item: any) {
+  renameTarget.value = null
+  const draft = draftById.value[item.id]
+  if (!draft) return
 
   savingId.value = item.id
   try {
@@ -453,7 +459,7 @@ const contextBarClass = (ctx: string | null | undefined) => {
                             <button
                             class="px-3 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
                             :disabled="savingId === item.id"
-                            @click="save(item)"
+                            @click="requestSave(item)"
                             >
                             {{ savingId === item.id ? 'Speichern…' : 'Speichern' }}
                             </button>
@@ -478,6 +484,17 @@ const contextBarClass = (ctx: string | null | undefined) => {
         </div>
       </div>
     </div>
+
+    <ConfirmationModal
+        :show="!!renameTarget"
+        type="info"
+        title="Name ändern?"
+        :message="renameMessage"
+        confirm-text="Speichern"
+        cancel-text="Abbrechen"
+        @confirm="save(renameTarget)"
+        @cancel="renameTarget = null"
+    />
   </div>
 </template>
 

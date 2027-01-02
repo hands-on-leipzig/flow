@@ -1,6 +1,7 @@
 <script setup>
 import {ref, onMounted} from 'vue'
 import axios from 'axios'
+import ConfirmationModal from '@/components/molecules/ConfirmationModal.vue'
 import {showGlassToast} from '@/composables/useGlassToast'
 
 
@@ -143,10 +144,12 @@ const saveApplication = async () => {
   }
 }
 
-const deleteApplication = async (application) => {
-  if (!confirm(`Are you sure you want to delete "${application.name}"? This will also delete all associated API keys.`)) {
-    return
-  }
+const applicationToDelete = ref(null)
+
+const deleteApplication = async () => {
+  const application = applicationToDelete.value
+  applicationToDelete.value = null
+  if (!application) return
 
   loading.value = true
   error.value = null
@@ -275,16 +278,19 @@ const updateApiKey = async () => {
   }
 }
 
-const deleteApiKey = async (applicationId, apiKeyId, apiKeyName) => {
-  if (!confirm(`Are you sure you want to delete the API key "${apiKeyName}"?`)) {
-    return
-  }
+/** {applicationId, id, name} */
+const apiKeyToDelete = ref(null)
+
+const deleteApiKey = async () => {
+  const apiKey = apiKeyToDelete.value
+  apiKeyToDelete.value = null
+  if (!apiKey) return
 
   loading.value = true
   error.value = null
 
   try {
-    await axios.delete(`/admin/applications/${applicationId}/api-keys/${apiKeyId}`)
+    await axios.delete(`/admin/applications/${apiKey.applicationId}/api-keys/${apiKey.id}`)
     await fetchApplications()
   } catch (err) {
     error.value = err.response?.data?.error || 'Failed to delete API key'
@@ -385,7 +391,7 @@ onMounted(() => {
               Edit
             </button>
             <button
-              @click="deleteApplication(application)"
+              @click="applicationToDelete = application"
               class="px-3 py-1 bg-red-500 text-white rounded text-sm hover:bg-red-600"
             >
               Delete
@@ -449,7 +455,7 @@ onMounted(() => {
                   {{ apiKey.is_active ? 'Deactivate' : 'Activate' }}
                 </button>
                 <button
-                  @click="deleteApiKey(application.id, apiKey.id, apiKey.name)"
+                  @click="apiKeyToDelete = {applicationId: application.id, id: apiKey.id, name: apiKey.name}"
                   class="px-2 py-1 bg-red-500 text-white rounded text-xs hover:bg-red-600"
                 >
                   Delete
@@ -761,6 +767,28 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <ConfirmationModal
+        :show="!!applicationToDelete"
+        type="danger"
+        title="Anwendung löschen?"
+        :message="`„${applicationToDelete?.name}“ und alle API-Schlüssel dazu werden gelöscht. Das lässt sich nicht rückgängig machen.`"
+        confirm-text="Löschen"
+        cancel-text="Abbrechen"
+        @confirm="deleteApplication"
+        @cancel="applicationToDelete = null"
+    />
+
+    <ConfirmationModal
+        :show="!!apiKeyToDelete"
+        type="danger"
+        title="API-Schlüssel löschen?"
+        :message="`„${apiKeyToDelete?.name}“ wird gelöscht. Das lässt sich nicht rückgängig machen.`"
+        confirm-text="Löschen"
+        cancel-text="Abbrechen"
+        @confirm="deleteApiKey"
+        @cancel="apiKeyToDelete = null"
+    />
   </div>
 </template>
 
